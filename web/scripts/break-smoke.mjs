@@ -1,0 +1,332 @@
+import assert from 'node:assert/strict';
+
+const target = process.argv[2] || 'http://127.0.0.1:4173/break/';
+const debug = process.env.BREAK_CHROMIUM_CDP || 'http://127.0.0.1:9333';
+const page = await fetch(debug + '/json/new?about:blank', { method: 'PUT' }).then(response => response.json());
+assert(page, 'Start a Chromium instance with a remote debugging port first');
+
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+const pending = new Map();
+const errors = [];
+let id = 0;
+ws.addEventListener('message', event => {
+  const message = JSON.parse(event.data);
+  if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description);
+  if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+    errors.push(message.params.args.map(arg => arg.description || arg.value));
+  }
+  if (message.id) {
+    const { resolve, reject } = pending.get(message.id);
+    pending.delete(message.id);
+    if (message.error) reject(new Error(message.error.message));
+    else resolve(message.result);
+  }
+});
+await new Promise((resolve, reject) => {
+  ws.addEventListener('open', resolve, { once: true });
+  ws.addEventListener('error', reject, { once: true });
+});
+function send(method, params = {}) {
+  const request = ++id;
+  return new Promise((resolve, reject) => {
+    pending.set(request, { resolve, reject });
+    ws.send(JSON.stringify({ id: request, method, params }));
+  });
+}
+async function evaluate(fn, ...args) {
+  const { result, exceptionDetails } = await send('Runtime.evaluate', {
+    expression: '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true, awaitPromise: true,
+  });
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
+  return result.value;
+}
+async function open(url) {
+  const unique = new URL(url); unique.searchParams.set('smoke', Date.now().toString()); url = unique.href;
+  await send('Page.navigate', { url });
+  for (let i = 0; i < 60; i++) {
+    if (await evaluate(expected => location.href === expected && Number.isFinite(window.BTL?.last), url)) return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('Game failed to initialize at ' + url + '\n' + JSON.stringify(errors));
+}
+
+try {
+  await send('Runtime.enable');
+  const baseline = process.env.BREAK_BASELINE_URL;
+  if (baseline) {
+    await open(baseline);
+    console.log('Baseline', await evaluate(() => ({ title: document.title, fighters: BTL.fighters.length, mode: BTL.mode })));
+  }
+  const { identifier } = await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: 'window.savedRAF = requestAnimationFrame; window.requestAnimationFrame = () => 0;',
+  });
+  await open(target);
+  const checks = await evaluate(() => {
+    const g = window.BTL, [a, b] = g.fighters, names = [], dt = 1 / 120;
+    const ok = (value, name) => { if (!value) throw new Error(name + ' (' + a.state + ', ' + b.state + ')'); names.push(name); };
+    const key = (code, on = true, repeat = false) => window.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, repeat, cancelable: true }));
+    const steps = n => {
+      for (let i = 0; i < n; i++) {
+        g.combatStamp = Math.max(performance.now(), g.combatStamp + dt * 1000);
+        g.tick(dt);
+      }
+    };
+    const reset = (distance = 72) => {
+      g.start('practice'); g.mode = 'fight'; g.inputLock = false;
+      a.reset(2850, 1); b.reset(2850 + distance, -1);
+      g.combatStamp = performance.now();
+      steps(1);
+    };
+    const attack = (f, id) => {
+      f.startMove(id); f.move.t = f.move.d.st; f.move.activeOn = true;
+    };
+
+    reset();
+    ok(a.power === 0 && a.ch.moves.heavy.kb === b.ch.moves.heavy.kb, 'Equal fighters and zero starting momentum');
+    key('Space'); steps(12); key('Space', false);
+    const vertical = a.vy;
+    steps(12); key('Space'); steps(1);
+    ok(!a.onGround && a.airJumps === 0 && a.vy < vertical + 150, 'Space jump and double jump');
+    reset();
+    key('KeyW'); key('KeyJ'); steps(1);
+    ok(a.move?.id === 'upper', 'Direction selects an up attack');
+    reset();
+    key('KeyL'); steps(1);
+    ok(a.state === 'block', 'L blocks on press');
+    key('KeyD'); steps(12);
+    ok(a.state === 'block', 'Held L does not dodge when direction changes');
+    reset();
+    key('KeyD'); key('KeyL'); steps(1);
+    ok(a.state === 'dodge' && a.vx > 0 && a.invuln > 0 && a.stamina < 100, 'Direction plus L dodges');
+    reset();
+    key('KeyS'); key('KeyL'); steps(1);
+    ok(a.state === 'dodge' && Math.abs(a.vx) < 400 && a.stamina === 91, 'Close down plus L micrododges');
+    reset();
+    key('ShiftLeft'); steps(1);
+    ok(a.state === 'dash' && !a.invuln && a.stamina === 92, 'Shift rush has a stamina cost and no invulnerability');
+    reset(50);
+    attack(b, 'jab'); key('KeyL'); g.input.q.at(-1).stamp = g.combatStamp + 2; steps(1);
+    ok(a.stats.parries === 1 && b.state === 'recoil', 'Extreme counter in a 10 ms timing window');
+    const lock = a.parryLock;
+    key('KeyL', true, true); steps(1);
+    ok(a.parryLock < lock, 'Keyboard repeat cannot refresh defense timing');
+    reset(50);
+    key('KeyL'); steps(5); attack(b, 'jab'); steps(1);
+    ok(a.lastDefense === '精準格擋' && a.state === 'blockstun', 'Precise block outside extreme counter window');
+    reset(50);
+    key('KeyL'); steps(14); attack(b, 'jab'); steps(1);
+    ok(a.lastDefense === '格擋' && a.state === 'blockstun' && a.vx < 0, 'Ordinary block retains physical push');
+    reset();
+    g.hitstop(0.08); key('KeyJ'); key('KeyJ', false);
+    if (!Number.isFinite(g.last) || !Number.isFinite(g.cam.t)) throw Error(JSON.stringify([g.last, g.cam.t, g.time]));
+    g.frame(g.last + 16);
+    ok(g.input.q.some(entry => entry.a === 'light'), 'Hitstop retains a complete press/release');
+    steps(1);
+    ok(a.move?.id === 'jab', 'Buffered quick attack executes');
+    reset();
+    a.stamina = 15; b.stamina = 15; a.staminaDelay = b.staminaDelay = 0.6; g.dbg.action = 'light';
+    g.ai[1].hold.add('light'); g.ai[1].think = 0.1;
+    key('KeyJ'); steps(48);
+    ok(a.stats.clashes === 3 && a.stamina === 0 && b.stamina === 0 && !a.launched && !b.launched,
+      `Three paid collisions and exhaustion: ${a.stats.clashes}, ${a.stamina}, ${b.stamina}`);
+    g.dbg.action = '';
+    ok(g.fx.bolts.length >= 2 && g.lastRushClash > 0, 'A real punch clash produces crossing sparks');
+    reset(230);
+    Object.assign(b, { y: b.y - 115, vx: 650, vy: -80, launched: true, kbFrom: a, onGround: false, state: 'launched', hitstun: 0.15 });
+    key('KeyJ'); steps(1);
+    ok(a.state === 'chase' && a.stamina === 92 && a.vx > 0 && a.vy < 0, 'Pressing attack pursues a launched opponent into the air');
+    steps(24);
+    ok(a.state !== 'chase' && b.hp < 3000, 'Holding attack follows the pursuit with a real hitbox');
+    reset(220);
+    Object.assign(b, { y: b.y - 115, vx: 720, vy: -80, launched: true, kbFrom: a, onGround: false, state: 'launched', hitstun: 0.32 });
+    key('ShiftLeft'); steps(1);
+    ok(a.state === 'chase' && !a.invuln, 'Shift starts a paid pursuit without invulnerability');
+    key('KeyA'); steps(1);
+    ok(a.state !== 'chase' && b.hp === 3000 && b.vx > 600, 'Steering away cancels pursuit without slowing or hitting the opponent');
+    reset(150);
+    key('KeyJ'); steps(1); b.startMove('jab'); steps(13);
+    ok(a.stats.clashes === 0, 'Simultaneous attacks outside hitbox overlap do not clash');
+    reset(48);
+    attack(a, 'jab'); attack(b, 'sweep');
+    steps(1);
+    ok(a.hp < 3000 && b.hp < 3000 && !a.stats.clashes, 'Disjoint hitboxes trade damage on the same step');
+    reset(72);
+    a.stamina = 5; b.stamina = 15; a.staminaDelay = b.staminaDelay = 0.65;
+    g.dbg.action = 'light'; g.ai[1].hold.add('light');
+    key('KeyJ'); steps(32);
+    ok(a.stats.clashes === 1 && a.hp < 3000 && a.stamina === 0, 'Unequal exhaustion leaves the next real hit to decide the exchange');
+    g.dbg.action = '';
+    reset(50);
+    key('KeyK'); steps(1); attack(b, 'jab'); steps(1);
+    ok(a.state === 'hitstun' && a.charge === 0, 'Quick attack interrupts charge');
+    reset(150);
+    g.dbg.infStamina = true; key('KeyK'); steps(80); const early = a.charge;
+    steps(420); const late = a.charge; key('KeyK', false); steps(1);
+    ok(late > early && late < 0.42 && a.move?.d.charge, 'Charge grows continuously beyond three seconds and releases below cap');
+    g.dbg.infStamina = false;
+    reset(200);
+    g.debris.interactable({ x: a.x + 40, y: a.y - 12, w: 17, h: 17, sleep: true, mat: 2 });
+    key('KeyE'); steps(22); key('KeyE', false);
+    const object = a.carried;
+    ok(object && object.carrier === a && a.stamina < 100, 'Acquire nearby physics object with one owner');
+    key('KeyW'); key('KeyE'); steps(22);
+    ok(!a.carried && object.thrown && object.vy < 0 && object.owner === a, 'Directional upward throw releases the same object');
+    reset(90);
+    b.x = a.x + 135;
+    const shot = g.debris.interactable({ x: b.x - 31, y: b.y - 52, w: 18, h: 18, vx: 950, mat: 2 });
+    shot.thrown = true; shot.owner = a;
+    b.c = g.ai[1]; b.enterChargeHeavy();
+    steps(8);
+    const hp = b.hp;
+    ok(hp < 3000 && b.state !== 'chargeHeavy', 'Thrown object interrupts charge on contact');
+    steps(10);
+    ok(b.hp === hp, 'A single object contact is not repeated on adjacent steps');
+    reset(110);
+    attack(a, 'jab');
+    const softball = g.debris.interactable({ x: a.x + 42, y: a.y - 66, w: 12, h: 12, vx: -650, mat: 2 });
+    softball.thrown = true; softball.owner = b;
+    steps(1);
+    ok(!softball.on && a.hp === 3000, 'An active fist shatters a weak thrown object');
+    reset(100);
+    key('KeyL'); steps(10);
+    const blockedShot = g.debris.interactable({ x: a.x + 34, y: a.y - 50, w: 18, h: 18, vx: -900, mat: 2 });
+    blockedShot.owner = b; blockedShot.thrown = true; steps(7);
+    ok(a.lastDefense === '格擋' && a.stamina < 98 && a.hp > 2980, 'L guards an incoming projectile with chip and stamina losses');
+    reset(160);
+    key('KeyA'); key('KeyL'); steps(1);
+    const dodgedShot = g.debris.interactable({ x: a.x + 19, y: a.y - 45, w: 19, h: 19, vx: -1300, mat: 2 });
+    dodgedShot.owner = b; dodgedShot.thrown = true; steps(8);
+    ok(a.hp === 3000, 'Projectile can pass a dodge during its invulnerability');
+    reset(250);
+    const c = Math.floor((a.x + 110) / 16), r = Math.floor((a.y - 42) / 16);
+    g.world.place(c, r, 3);
+    const breaker = g.debris.interactable({ x: c * 16 - 43, y: r * 16 + 7, w: 30, h: 13, vx: 1460, mat: 4, tier: 4 });
+    breaker.owner = a; breaker.thrown = true; steps(18);
+    ok(g.world.mat[r * 400 + c] === 0 && Math.abs(breaker.vx) < 1460,
+      'Thrown object destroys a terrain cell and loses velocity');
+    reset(200);
+    g.debris.interactable({ x: a.x + 42, y: a.y - 22, w: 52, h: 48, sleep: true, mat: 4 });
+    const heavy = [...g.debris.items].find(d => d.mass >= 9);
+    ok(g.debris.nearest(a) !== heavy, 'Opening momentum cannot lift a heavy object');
+    a.power = 100;
+    for (const d of g.debris.items) if (d !== heavy) d.on = false;
+    ok(g.debris.nearest(a) === heavy, 'High momentum allows heavy pickup');
+    key('KeyE'); steps(45);
+    b.x = a.x + 49;
+    attack(b, 'jab'); steps(1);
+    ok(!a.carried && !heavy.carrier && heavy.on, 'A hit drops the held physics object without duplication');
+    reset(90);
+    const wall = Math.floor((b.x + 32) / 16), row = Math.floor((b.y - 1) / 16);
+    for (let r = row - 5; r <= row; r++) g.world.place(wall, r, 1);
+    Object.assign(b, { vx: 1020, vy: 0, onGround: false, launched: true, launchT: 0, hitstun: 0.5, state: 'launched' });
+    steps(7);
+    ok(b.state === 'embedded', 'Mid-energy impact embeds a fighter at a wall');
+    g.dbg.action = 'block'; g.ai[1].press('block'); steps(1);
+    ok(!b.launched && b.state === 'air' && b.vx < 0, 'A paid defense input releases wall control');
+    g.dbg.action = '';
+    reset(90);
+    g.debugBuilding(); steps(130);
+    ok(g.world.destroyedTotal > 0 && g.debris.a.some(d => d.on), 'Impact destroys structure and produces debris');
+    const building = g.world.buildings.find(b => b.st.length > 3);
+    g.world.collapseBuilding(building, building.st.length - 2);
+    steps(420);
+    ok(g.world.mat.includes(8), 'Destroyed structures leave persistent solid rubble');
+    reset();
+    b.y -= 34; b.vy = 900; b.onGround = false; b.launched = true; b.state = 'launched'; b.hitstun = 0.3;
+    g.dbg.action = 'block'; g.ai[1].press('block'); steps(8);
+    ok(b.state === 'tech' && b.stamina < 100, 'L timing produces grounded tech');
+    g.dbg.action = '';
+    reset();
+    g.dbg.ai = g.dbg.auto = g.dbg.infHp = true;
+    const start = performance.now(); steps(9000); const ms = performance.now() - start;
+    ok(g.fighters.every(f => [f.x, f.y, f.hp, f.stamina, f.power].every(Number.isFinite)), '75 simulated seconds remain finite');
+    ok(g.debris.items.size <= 24, 'Physics pickup budget remains bounded');
+    g.renderer.draw(dt);
+    return { names, simulationMs: Math.round(ms), steps: 9000 };
+  });
+  console.log(JSON.stringify(checks, null, 2));
+
+  await evaluate(() => {
+    BTL.start('practice'); BTL.mode = 'fight'; BTL.inputLock = false; BTL.dbg.auto = false;
+  });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'right', x: 250, y: 210, buttons: 2, clickCount: 1 });
+  assert(await evaluate(() => {
+    BTL.combatStamp = performance.now();
+    BTL.tick(1 / 120);
+    return BTL.fighters[0].state === 'chargeHeavy';
+  }), 'Real right mouse press starts charge');
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'right', x: 250, y: 210, buttons: 0, clickCount: 1 });
+  assert(await evaluate(() => {
+    BTL.combatStamp = performance.now();
+    BTL.tick(1 / 120);
+    return BTL.fighters[0].move?.d.charge;
+  }), 'Real right mouse release starts heavy attack');
+  console.log('Desktop CDP mouse input passes press and release');
+  const mobile = new URL(target); mobile.searchParams.set('touch', '1');
+  await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 4 });
+  await open(mobile.href);
+  const positions = await evaluate(() => {
+    BTL.tryFullscreen = () => {};
+    BTL.start('practice'); BTL.mode = 'fight'; BTL.inputLock = false; BTL.dbg.auto = false;
+    const point = sel => { const r = document.querySelector(sel).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+    return { stick: point('#stickZone'), jump: point('[data-k=jump]'), def: point('[data-k=def]') };
+  });
+  const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ ...p, id: i + 1 })) });
+  await touch('touchStart', [positions.stick]);
+  const right = { x: positions.stick.x + 44, y: positions.stick.y };
+  await touch('touchMove', [right]);
+  await touch('touchStart', [right, positions.jump]);
+  assert(await evaluate(() => BTL.input.has('right') && BTL.input.has('jump')), 'Two-finger stick + jump');
+  await touch('touchCancel', []);
+  assert(await evaluate(() => !BTL.input.has('right') && !BTL.input.has('jump')), 'Touch cancellation releases both sources');
+  await touch('touchStart', [positions.def]);
+  const mobileBlock = await evaluate(() => {
+    BTL.combatStamp = performance.now();
+    BTL.tick(1 / 120);
+    return BTL.fighters[0].state;
+  });
+  await touch('touchEnd', []);
+  assert.equal(mobileBlock, 'block', 'Mobile defense starts on pointerdown');
+  console.log('844×390 touch checks: multitouch, cancellation, immediate defense');
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  const perf = [];
+  for (const test of [{ url: mobile.href, label: '844×390 touch' }, { url: target, label: '1280×720 desktop' }]) {
+    if (test.url === target) {
+      await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+      await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+    await open(test.url);
+    const sample = await evaluate(async () => {
+      const g = BTL;
+      g.tryFullscreen = () => {};
+      g.start('watch'); g.mode = 'fight'; g.inputLock = false;
+      g.debugBuilding();
+      const building = g.world.buildings.find(b => b.st.length > 3);
+      g.world.collapseBuilding(building, building.st.length - 2);
+      const start = performance.now();
+      const intervals = [];
+      let last = start, peakDebris = 0;
+      await new Promise(resolve => {
+        function frame(now) {
+          intervals.push(now - last); last = now;
+          peakDebris = Math.max(peakDebris, g.debris.count);
+          if (now - start < 2200) requestAnimationFrame(frame); else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+      intervals.shift();
+      intervals.sort((a, b) => a - b);
+      return { frames: intervals.length, meanFPS: +(1000 * intervals.length / intervals.reduce((sum, n) => sum + n, 0)).toFixed(1),
+        p95FrameMs: +intervals[Math.floor(intervals.length * 0.95)].toFixed(1),
+        peakDebris };
+    });
+    assert(sample.frames > 5, 'Live rendering produced measurable frames');
+    perf.push({ viewport: test.label, ...sample });
+  }
+  console.table(perf);
+  assert.deepEqual(errors, [], 'Browser console errors and unhandled exceptions');
+} finally {
+  ws.close();
+  await fetch(debug + '/json/close/' + page.id);
+}

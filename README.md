@@ -152,3 +152,7 @@ tools/UnityCompileCheck/  用假 Unity API 編譯全部腳本，先抓打錯字
 tools/check_wiring.py     檢查場景工具接線的欄位名稱
 docs/SPEC.md              第一版開發規格
 ```
+
+## 斷界之拳
+
+`web/public/break/` 是《斷界之拳 BREAK THE LAW》的瀏覽器版本。Combat Foundation V3.1 的啟動、操作與驗證方式見 [斷界之拳開發說明](web/docs/break/README.md)。
