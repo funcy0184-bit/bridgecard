@@ -2,14 +2,16 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#08080b">
 <meta name="description" content="斷界之拳 BREAK THE LAW：2D 異能物理格鬥原型。你只是揮了一拳，整條街都會回應你。">
 <title>斷界之拳 BREAK THE LAW</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b0b0e'/%3E%3Cpath d='M6 52 L58 12' stroke='%23ff2236' stroke-width='8'/%3E%3Ctext x='32' y='45' font-size='36' font-weight='900' text-anchor='middle' fill='%23fff'%3E%E6%8B%B3%3C/text%3E%3C/svg%3E">
 <!--
   《斷界之拳 BREAK THE LAW》2D 異能物理格鬥原型（單一 HTML，不需打包、不載入外部素材）
-  程式分區：00 CONFIG（所有數值）→ 01 工具 → 02 輸入 → 03 音效 → 04 粒子／碎片物件池 → 05 可破壞世界
+  程式分區：00 CONFIG（所有數值）→ 01 工具 → 02 輸入（鍵盤）→ 02b 觸控（搖桿＋四鍵）→ 03 音效 → 04 粒子／碎片物件池 → 05 可破壞世界
            → 06 裂痕與特效 → 07 角色資料（招式、姿勢）→ 08 鬥士 → 09 戰鬥判定 → 10 術式實體 → 11 AI
            → 12 鏡頭 → 13 繪製（背景、世界、HUD）→ 14 遊戲主迴圈、流程與 Debug
   規格與調參：web/docs/break/README.md
@@ -17,13 +19,14 @@
 <style>
 :root{--red:#ff2236;--red2:#b3121b;--vio:#9a4dff;--ink:#09090c;--paper:#f3efe6;--mut:#8f8b96;--warn:#ffd400}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--paper);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-body{user-select:none;-webkit-user-select:none}
-#game{position:fixed;inset:0;width:100%;height:100%;display:block;background:#000;outline:none}
-.ov{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--paper);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,a,label,summary{touch-action:manipulation}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;background:#000;outline:none;touch-action:none}
+#safeProbe{position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.ov{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .ov[hidden]{display:none!important}
-.home{position:absolute;left:16px;top:12px;color:#b9b3c2;text-decoration:none;font-size:14px;letter-spacing:.06em;padding:6px 4px}
-.home:hover{color:#fff}
+.home{position:absolute;left:max(16px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));color:#b9b3c2;text-decoration:none;font-size:14px;letter-spacing:.06em;padding:6px 4px}
 /* 標題 */
 #title{background:radial-gradient(120% 95% at 50% 38%,rgba(10,8,14,.25),rgba(4,4,6,.9) 72%)}
 .tw{width:min(1000px,100%);display:grid;gap:14px;justify-items:center;text-align:center;margin:auto}
@@ -42,7 +45,7 @@ body{user-select:none;-webkit-user-select:none}
 .char:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .modes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 .btn{all:unset;cursor:pointer;padding:12px 24px;font-weight:900;letter-spacing:.12em;font-size:16px;background:var(--paper);color:var(--ink);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);transition:transform .1s,filter .1s;text-align:center}
-.btn:hover{transform:translateY(-2px);filter:brightness(1.08)}
+.btn:active{transform:translateY(1px) scale(.97);filter:brightness(1.1)}
 .btn:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .btn.pri{background:var(--red);color:#fff}
 .btn.ghost{background:#26242d;color:#ece7dd}
@@ -61,6 +64,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 5px;border:1px solid #55525c
 .panel .sub{margin:-6px 0 0;color:#aaa3b3;font-size:13px}
 .opt{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
 .opt input[type=range]{width:150px}
+.opt select{font:inherit;background:#1b1a21;color:#fff;border:1px solid #3a3842;padding:4px 6px}
 input[type=range]{accent-color:var(--red)}
 input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -76,16 +80,127 @@ input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
 #dbgBody label{display:flex;align-items:center;gap:6px;justify-content:space-between}
 #dbgBody input[type=range]{width:118px}
 #dbgBody button{all:unset;cursor:pointer;padding:4px 6px;background:#1c1b23;border:1px solid #3a3842;text-align:center}
-#dbgBody button:hover{background:#2c2a35}
+#dbgBody button:active{background:#2c2a35}
 #dbgStats{white-space:pre;color:#9fe0a8;margin:0;font:inherit}
 .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 #hint{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:12;font-size:12px;color:#d4cfdb;background:rgba(8,8,12,.74);padding:6px 12px;border:1px solid #2b2933;letter-spacing:.03em;transition:opacity .8s;pointer-events:none;white-space:nowrap}
 #hint.fade{opacity:0}
+#hint[hidden]{display:none!important}
 @media (max-width:760px){#dbg{top:auto;bottom:10px}#hint{display:none}.char{width:160px}.char canvas{width:140px;height:132px}}
+/* 手機橫向（矮螢幕）：標題畫面整個縮小，一屏放得下 */
+@media (max-height:520px){
+  .tw{gap:8px}.logo{margin-top:0;padding:0 24px 4px}.logo b{font-size:clamp(34px,8.6vh,56px);-webkit-text-stroke:0;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,3px 3px 0 var(--red2),5px 5px 0 #000}
+  .logo i{margin-top:4px;font-size:11px}.tag{font-size:12px}
+  .char{box-sizing:border-box;width:min(45vw,272px);padding:6px 8px 8px 6px;grid-template-columns:auto 1fr;justify-items:start;text-align:left;column-gap:9px}
+  .char canvas{width:58px;height:56px;grid-row:span 3}.char b{font-size:17px;margin:0}.char small{font-size:10.5px}.char em{font-size:10px}
+  .btn{padding:9px 18px;font-size:15px}.keys{padding:6px 10px}.panel{padding:12px 16px;gap:8px}.panel h2{font-size:21px}
+}
+/* ---------- 手機觸控操作 ---------- */
+#pad{position:fixed;inset:0;z-index:12;pointer-events:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;--k:1}
+#pad[hidden]{display:none}
+#stickZone{position:absolute;left:0;bottom:0;width:46%;height:74%;pointer-events:auto;touch-action:none}
+#stickBase{position:absolute;left:calc(env(safe-area-inset-left,0px) + 104px * var(--k));top:calc(100% - 96px * var(--k) - env(safe-area-inset-bottom,0px));width:calc(136px * var(--k));height:calc(136px * var(--k));
+  transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.05) 0 52%,rgba(255,255,255,.1) 53% 56%,rgba(10,10,14,.32) 57%);border:2px solid rgba(255,255,255,.22);opacity:.62;transition:opacity .15s}
+#stickBase.live{opacity:1;border-color:rgba(255,255,255,.5)}
+#stickKnob{position:absolute;left:50%;top:50%;width:calc(58px * var(--k));height:calc(58px * var(--k));margin:calc(-29px * var(--k)) 0 0 calc(-29px * var(--k));border-radius:50%;
+  background:radial-gradient(circle at 40% 35%,#fff 0,#d9d4de 35%,#8e8996 100%);box-shadow:0 0 0 3px #000,0 4px 12px rgba(0,0,0,.6)}
+#stickBase .dir{position:absolute;width:0;height:0;border:7px solid transparent;opacity:.35}
+#stickBase .u{left:50%;top:5px;margin-left:-7px;border-bottom:10px solid #fff;border-top:0}
+#stickBase .d{left:50%;bottom:5px;margin-left:-7px;border-top:10px solid #fff;border-bottom:0}
+#stickBase .l{top:50%;left:5px;margin-top:-7px;border-right:10px solid #fff;border-left:0}
+#stickBase .r{top:50%;right:5px;margin-top:-7px;border-left:10px solid #fff;border-right:0}
+#stickBase[data-dir*=u] .u,#stickBase[data-dir*=d] .d,#stickBase[data-dir*=l] .l,#stickBase[data-dir*=r] .r{opacity:1;filter:drop-shadow(0 0 4px #ff2236)}
+#btns{position:absolute;right:calc(env(safe-area-inset-right,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);width:calc(236px * var(--k));height:calc(214px * var(--k))}
+.tb{all:unset;position:absolute;box-sizing:border-box;pointer-events:auto;touch-action:none;border-radius:50%;display:grid;place-items:center;align-content:center;color:#fff;
+  width:calc(var(--d) * var(--k));height:calc(var(--d) * var(--k));background:radial-gradient(circle at 50% 38%,rgba(40,36,48,.78),rgba(8,8,12,.7));border:3px solid var(--bc);
+  box-shadow:0 0 0 2px #000,0 6px 14px rgba(0,0,0,.5);transition:transform .06s,filter .06s;overflow:visible;--rc:#fff;--p:0;--cd:0;--cap:1}
+.tb b{position:relative;z-index:3;font:900 calc(25px * var(--k))/1 "Noto Sans TC","PingFang TC",sans-serif;text-shadow:2px 2px 0 #000,-1px -1px 0 #000}
+.tb small{position:relative;z-index:3;font:700 calc(8.5px * var(--k))/1.2 "Noto Sans TC","PingFang TC",sans-serif;letter-spacing:.02em;color:#dcd6e2;margin-top:2px;text-shadow:1px 1px 0 #000;white-space:nowrap}
+.tb.down{transform:scale(.9);filter:brightness(1.35)}
+.tb .cd,.tb .ring,.tb .fill{position:absolute;inset:0;border-radius:50%;pointer-events:none}
+.tb .cd{z-index:2;background:conic-gradient(rgba(0,0,0,.7) calc(var(--cd) * 360deg),transparent 0)}
+.tb .ring{inset:-7px;z-index:1;background:conic-gradient(var(--rc) calc(var(--p) * 360deg),rgba(255,255,255,.16) 0 calc(var(--cap) * 360deg),transparent 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px))}
+.tb .fill{overflow:hidden;z-index:0}
+.tb .fill::after{content:"";position:absolute;left:0;right:0;bottom:0;height:calc(var(--f,0) * 100%);background:var(--fc,rgba(255,255,255,.12))}
+.tb .tip{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:4;white-space:nowrap;font:900 11px/1 "Noto Sans TC",sans-serif;color:#fff;background:#ff2236;padding:4px 7px;
+  clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);opacity:0;pointer-events:none}
+.tb.deny{animation:tbShake .32s}
+.tb.deny .tip{animation:tbTip 1.1s forwards}
+@keyframes tbShake{20%{margin-left:-5px}40%{margin-left:5px}60%{margin-left:-3px}80%{margin-left:2px}}
+@keyframes tbTip{0%{opacity:0;transform:translate(-50%,6px)}12%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0}}
+.tb.atk{--d:96px;right:0;bottom:4px;--bc:#ff2236;background:radial-gradient(circle at 50% 38%,rgba(120,14,26,.82),rgba(30,4,8,.75))}
+.tb.atk b{font-size:calc(34px * var(--k))}
+.tb.atk.charging{--rc:#ffd400}.tb.atk.maxed{--rc:#fff;animation:tbMax .12s steps(2) infinite}
+@keyframes tbMax{50%{border-color:#fff}}
+.tb.atk.chase::before{content:"追擊！";position:absolute;top:-10px;right:-6px;z-index:4;font:900 11px/1 sans-serif;background:#ffd400;color:#000;padding:3px 5px;transform:rotate(8deg);animation:tbPulse .5s infinite alternate}
+@keyframes tbPulse{to{transform:rotate(8deg) scale(1.12)}}
+.tb.def{--d:70px;right:calc(108px * var(--k));bottom:0;--bc:#d7dde8}
+.tb.def .fill{--f:var(--gd,1);--fc:rgba(215,221,232,.16)}
+.tb.def.broken{--bc:#ffd400;animation:tbShake .3s infinite}
+.tb.skl{--d:70px;right:calc(92px * var(--k));bottom:calc(98px * var(--k));--bc:var(--cc,#9a4dff)}
+.tb.skl.locked{opacity:.45;filter:grayscale(.8)}
+.tb.skl.locked::after{content:"戰勢25";position:absolute;bottom:-6px;z-index:4;font:900 9px/1 sans-serif;background:#000;color:#ffd400;padding:2px 4px}
+.tb.skl.ready{box-shadow:0 0 0 2px #000,0 0 16px var(--cc,#9a4dff)}
+.tb.skl .cd2{position:absolute;inset:-4px;border-radius:50%;z-index:1;pointer-events:none;background:conic-gradient(rgba(255,255,255,.55) calc(var(--cd2,0) * 360deg),transparent 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px))}
+.tb.skl.ult{--bc:#ffd400;animation:tbUlt 1s linear infinite;box-shadow:0 0 0 2px #000,0 0 22px #ffd400}
+.tb.skl.ult b{font-size:0}.tb.skl.ult b::before{content:"解放";font-size:calc(19px * var(--k));color:#ffd400}
+.tb.skl.ult small{font-size:0}.tb.skl.ult small::before{content:"點一下發動";font-size:calc(8.5px * var(--k))}
+@keyframes tbUlt{50%{--bc:#fff;border-color:#fff}}
+.tb.ki{--d:64px;right:calc(6px * var(--k));bottom:calc(118px * var(--k));--bc:#4fd6ff}
+.tb.ki .fill{--f:var(--ki,0);--fc:rgba(79,214,255,.22)}
+.tb.ki.ready{box-shadow:0 0 0 2px #000,0 0 14px #4fd6ff}
+.tb.ki.charging{--rc:#4fd6ff}
+#bPause{all:unset;position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);pointer-events:auto;touch-action:manipulation;width:38px;height:38px;border-radius:50%;
+  display:grid;place-items:center;background:rgba(8,8,12,.6);border:2px solid rgba(255,255,255,.35);font:900 13px/1 ui-monospace,monospace;color:#fff}
+#bPause:active{background:#ff2236}
+@media (max-height:380px){#pad{--k:.86}.tb small{display:none}}
+@media (min-height:560px) and (pointer:coarse){#pad{--k:1.14}}
+/* 觸控裝置：Debug 改從暫停選單打開，放在畫面上方中央 */
+#pad.watch #stickZone,#pad.watch #btns{display:none}
+body.touch #dbg{top:calc(env(safe-area-inset-top,0px) + 50px);right:auto;left:50%;transform:translateX(-50%)}
+body.touch #dbg:not(.on){display:none}
+body.touch #dbgTab{display:none}
+body.touch #dbgBody{max-height:calc(100vh - 70px)}
+body.touch #hint{bottom:auto;top:calc(env(safe-area-inset-top,0px) + clamp(53px,min(7.5vw,17.14vh),96px) + 6px);white-space:nowrap;text-align:center;font-size:11px;line-height:1.55;display:block;animation:hintIn .4s 2.2s backwards}
+@keyframes hintIn{from{opacity:0}}  /* 觸控版提示放在 HUD 下方（不壓到搖桿和按鈕），等「開打！」橫幅播完才淡入 */
+body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display:none!important}
+/* 直向時：請玩家轉成橫向 */
+#rotate{display:none;position:fixed;inset:0;z-index:40;background:radial-gradient(circle at 50% 40%,#1a0a10,#050507 70%);flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+#rotate .ph{width:74px;height:120px;border:5px solid #fff;border-radius:14px;position:relative;animation:rot 2.2s ease-in-out infinite}
+#rotate .ph::after{content:"";position:absolute;left:50%;bottom:6px;width:18px;height:4px;margin-left:-9px;border-radius:2px;background:#fff}
+#rotate b{font-size:22px;font-weight:900;letter-spacing:.12em}#rotate small{color:#bdb7c4;font-size:13px;line-height:1.6}
+#rotate a{color:#ff6b7a;font-size:13px}
+@keyframes rot{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+@media (orientation:portrait){body.touch #rotate{display:flex}}
 </style>
 </head>
 <body>
 <canvas id="game" tabindex="0" aria-label="斷界之拳 遊戲畫面"></canvas>
+<div id="safeProbe" aria-hidden="true"></div>
+
+<!-- 手機觸控：左手搖桿、右手四顆戰鬥鍵（戰鬥中才顯示） -->
+<div id="pad" hidden>
+  <div id="stickZone" aria-label="移動搖桿：拖曳移動，往上推跳躍，同方向推兩下衝刺">
+    <div id="stickBase"><i class="dir u"></i><i class="dir d"></i><i class="dir l"></i><i class="dir r"></i><div id="stickKnob"></div></div>
+  </div>
+  <div id="btns">
+    <button class="tb atk" data-k="atk" type="button" aria-label="攻：點按連擊，長按蓄力重擊"><i class="ring"></i><i class="fill"></i><i class="cd"></i><b>攻</b><small>連擊・蓄力</small><span class="tip"></span></button>
+    <button class="tb def" data-k="def" type="button" aria-label="防：點按彈反，長按格擋"><i class="ring"></i><i class="fill"></i><i class="cd"></i><b>防</b><small>彈反・格擋</small><span class="tip"></span></button>
+    <button class="tb skl" data-k="skl" type="button" aria-label="術：點按專屬術式，長按強化術式"><i class="cd2"></i><i class="ring"></i><i class="fill"></i><i class="cd"></i><b>術</b><small id="sklSub">術式・強化</small><span class="tip"></span></button>
+    <button class="tb ki" data-k="ki" type="button" aria-label="氣：點按爆氣，長按蓄積術力"><i class="ring"></i><i class="fill"></i><i class="cd"></i><b>氣</b><small>爆氣・集氣</small><span class="tip"></span></button>
+  </div>
+  <button id="bPause" type="button" aria-label="暫停">II</button>
+</div>
+
+<!-- 手機直拿時的提示 -->
+<div id="rotate" role="alert">
+  <div class="ph" aria-hidden="true"></div>
+  <b>請把手機轉成橫向</b>
+  <small>《斷界之拳》是橫向滿版的格鬥遊戲<br>轉過來就能開打（建議關閉直向鎖定）</small>
+  <a href="/">← 回主頁</a>
+</div>
 
 <!-- 標題：背景是 AI 對 AI 自動對打的城市 -->
 <div id="title" class="ov">
@@ -102,10 +217,18 @@ input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
       <button class="btn" data-mode="practice">練習場<small>AI 不出手</small></button>
       <button class="btn ghost" data-mode="watch">觀戰<small>AI 對 AI</small></button>
     </div>
-    <p class="note" id="touchNote" hidden>這款要用實體鍵盤玩；手機可以先按「觀戰」看 AI 對打。</p>
+    <p class="note only-touch">手機請橫向遊玩：左手拖曳搖桿移動，右手「攻・防・術・氣」四顆鍵。</p>
     <details class="keys" id="keys">
-      <summary>操作說明（按 H 也能在戰鬥中叫出提示列）</summary>
-      <table>
+      <summary>操作說明<span class="only-key">（按 H 也能在戰鬥中叫出提示列）</span></summary>
+      <table class="only-touch">
+        <tr><td>左側搖桿</td><td>拖曳移動（手指放哪裡搖桿就在哪裡）・往上推＝跳（空中可再跳一次）・往下＝蹲／空中快速下墜・同一方向快速推兩下＝衝刺，推著不放＝奔跑</td></tr>
+        <tr><td><b>攻</b></td><td>點＝普通連擊（連點自動接段，近距離會自動吸附、自動面向敵人）・長按＝蓄力重擊，放開出招<br>搖桿＋攻：上＝上挑、剛起跳推上＝跳躍上挑、空中下＝下踩；蓄力放開時推上＝向上擊飛、推下＝砸地／空中隕石墜擊<br>敵人被擊飛時再點攻＝高速追擊</td></tr>
+        <tr><td><b>防</b></td><td>點＝精準彈反（按下的瞬間被打到）・長按＝持續格擋（會消耗防禦耐力）・被擊飛撞牆或落地前點＝受身</td></tr>
+        <tr><td><b>術</b></td><td>點＝專屬術式（崩解／重力坍縮）・長按＝強化術式（鋼骨／斥力屏障）・按鈕變金色「解放」時點＝終極術式</td></tr>
+        <tr><td><b>氣</b></td><td>點＝爆氣（耗 40 術力震開對手，被連段時脫身）・長按＝蓄積術力</td></tr>
+        <tr><td>命中瞬間</td><td>搖桿方向決定擊飛方向：推上打得更高、推下往地面砸、往後推把人往背後打</td></tr>
+      </table>
+      <table class="only-key">
         <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>左右移動　<kbd>W</kbd> 跳躍（空中可再跳一次）　<kbd>S</kbd> 蹲下／空中快速下墜</td></tr>
         <tr><td><kbd>Shift</kbd></td><td>高速衝刺（起步有短暫無敵＝閃避），按住方向鍵維持奔跑；空中可衝刺一次</td></tr>
         <tr><td><kbd>J</kbd></td><td>普通攻擊，連按三段；<kbd>W</kbd>+<kbd>J</kbd> 上挑；空中 <kbd>S</kbd>+<kbd>J</kbd> 下踩</td></tr>
@@ -118,6 +241,7 @@ input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
         <tr><td><kbd>Space</kbd></td><td>被擊飛時撞牆／落地前一瞬間按＝受身；對手被擊飛時按＝高速追擊</td></tr>
         <tr><td><kbd>Esc</kbd> <kbd>`</kbd></td><td>暫停與設定（降低閃光、鏡頭震動、音量）／Debug 面板</td></tr>
       </table>
+      <p class="only-key">同一方向鍵快速按兩下也能衝刺。</p>
       <p>戰勢＝這場戰鬥的力量解放程度：0 肉體格鬥 → 25 術式覺醒（地面裂痕）→ 50 超限解放（撞穿牆壁）→ 75 天災級（大規模破壞）→ 100 法則解放。打中、被打、彈反、對碰都會累積，開場誰都拆不了樓。</p>
     </details>
   </div>
@@ -136,6 +260,10 @@ input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
     <label class="opt">降低閃光（衝擊幀改成灰階、不閃白）<input type="checkbox" id="optFlash"></label>
     <label class="opt">鏡頭震動 <input type="range" id="optShake" min="0" max="100" step="5"></label>
     <label class="opt">音量 <input type="range" id="optVol" min="0" max="100" step="5"></label>
+    <label class="opt">操作輔助（自動面向、攻擊吸附、攻擊鍵追擊）<input type="checkbox" id="optAssist"></label>
+    <label class="opt">畫質 <select id="optQuality"><option value="auto">自動（依幀率調整）</option><option value="0">省電</option><option value="1">標準</option><option value="2">高</option><option value="3">極致</option></select></label>
+    <label class="opt only-touch">按鍵震動回饋 <input type="checkbox" id="optVibe"></label>
+    <button class="btn ghost only-touch" id="pDbg" type="button">Debug 面板：開／關</button>
   </div>
 </div>
 
@@ -181,7 +309,7 @@ input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
   </div>
 </div>
 
-<div id="hint" hidden><kbd>A</kbd><kbd>D</kbd> 移動 <kbd>W</kbd> 跳 <kbd>Shift</kbd> 衝刺 · <kbd>J</kbd> 連打 · <kbd>K</kbd> 長按蓄力（放開時 <kbd>W</kbd> 上／<kbd>S</kbd> 下） · <kbd>L</kbd> 格擋 · <kbd>Q</kbd><kbd>E</kbd> 術式 · <kbd>R</kbd> 集氣 · <kbd>F</kbd> 爆氣 · <kbd>G</kbd> 解放 · <kbd>Space</kbd> 受身／追擊 · <kbd>Esc</kbd> 暫停 · <kbd>`</kbd> Debug</div>
+<div id="hint" hidden><span class="only-key"><kbd>A</kbd><kbd>D</kbd> 移動 <kbd>W</kbd> 跳 <kbd>Shift</kbd> 衝刺 · <kbd>J</kbd> 連打 · <kbd>K</kbd> 長按蓄力（放開時 <kbd>W</kbd> 上／<kbd>S</kbd> 下） · <kbd>L</kbd> 格擋 · <kbd>Q</kbd><kbd>E</kbd> 術式 · <kbd>R</kbd> 集氣 · <kbd>F</kbd> 爆氣 · <kbd>G</kbd> 解放 · <kbd>Space</kbd> 受身／追擊 · <kbd>Esc</kbd> 暫停 · <kbd>`</kbd> Debug</span><span class="only-touch">左側搖桿：移動・往上推跳・同方向推兩下衝刺<br><b>攻</b> 點連擊／長按蓄力　<b>防</b> 點彈反／長按格擋<br><b>術</b> 點術式／長按強化（變金色＝解放）　<b>氣</b> 點爆氣／長按集氣</span></div>
 
 <script>
 'use strict';
@@ -238,9 +366,28 @@ const C = {
     DEBRIS: 0.55,                         // 碎片撞擊的破壞力倍率（而且打不壞地面層）
     SKIM: 900,                            // 水平速度高於這個值碰到地面會彈跳滑行
   },
-  CAM: { ZMIN: 0.4, ZMAX: 1.12, PAD_X: 440, PAD_Y: 380, FOLLOW: 7, ZOUT: 6, ZIN: 2.2, SHAKE: 34 },
+  CAM: { ZMIN: 0.4, ZMAX: 1.12, PAD_X: 440, PAD_Y: 380, PAD_Y_SHORT: 230, FOLLOW: 7, ZOUT: 6, ZIN: 2.2, SHAKE: 34 },   // PAD_Y_SHORT：手機橫向這種矮螢幕，上下留白少一點，角色才不會太小
   POOL: { PARTICLES: 2800, DEBRIS: 520, DECALS: 140 },
   FX_BUDGET: { DEBRIS: 26, PARTICLES: 260 },   // 每一步最多生成多少碎片／粒子，避免大爆炸卡頓
+  // 手機觸控（以 CSS 像素計；時間單位秒）
+  TOUCH: {
+    STICK_R: 56,                 // 搖桿最大推動半徑
+    DEAD: 0.28, UP: 0.55,        // 死區；往上要推超過這個比例才算「跳」，避免斜推時誤跳
+    TAP_T: 0.14,                 // 攻：按住超過這個時間＝蓄力，不到＝普通連擊
+    SKILL_HOLD: 0.3,             // 術：長按這麼久＝強化術式（不用放開就發動，防守來得及）
+    KI_HOLD: 0.2,                // 氣：長按這麼久＝集氣，不到＝爆氣
+    DTAP: 0.28,                  // 同方向兩次輸入的間隔上限＝衝刺
+    JUMP_SQUAT: 0.085,           // 觸控起跳預備（比鍵盤長一點，讓「推上＋攻」來得及變上挑）
+  },
+  // 操作輔助（只作用在玩家，AI 不吃）
+  ASSIST: { FACE: 460, MAGNET_X: 200, MAGNET_Y: 120, MAGNET_MAX: 130, CHASE_MIN: 125, RISE_UPPER: 0.3, PARRY_LOCK: 0.32 },
+  // 畫質分級：自動模式會依實際幀率升降；dpr＝渲染解析度上限、part／deb＝粒子／碎片數量比例、fx＝額外特效等級
+  QUALITY: [
+    { name: '省電', dpr: 0.75, part: 0.35, deb: 0.45, fx: 0 },
+    { name: '標準', dpr: 1, part: 0.6, deb: 0.7, fx: 1 },
+    { name: '高', dpr: 1.5, part: 0.85, deb: 0.9, fx: 2 },
+    { name: '極致', dpr: 2, part: 1, deb: 1, fx: 2 },
+  ],
 };
 
 // 材質：耐久 hp、韌性 tough（低於這個撞擊速度不會受損）、吸收 absorb（貫穿一層要扣掉的速度）
@@ -298,7 +445,8 @@ const KEYMAP = {
 };
 class Input {
   constructor() {
-    this.down = new Set(); this.q = []; this.step = 0; this.capture = false; this.hooks = [];
+    this.key = new Set(); this.pad = new Set(); this.q = []; this.step = 0; this.capture = false; this.hooks = [];
+    this.device = 'key'; this.tapA = null; this.tapT = -9; this.runDir = null;
     addEventListener('keydown', e => {
       for (const fn of this.hooks) if (fn(e) === false) return;
       const a = KEYMAP[e.code];
@@ -306,17 +454,34 @@ class Input {
       if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) e.target.blur();
       e.preventDefault();
       if (e.repeat) return;
-      if (!this.down.has(a)) { this.down.add(a); this.q.push({ a, s: this.step }); if (this.q.length > 64) this.q.shift(); }
+      this.device = 'key';
+      if (!this.key.has(a)) { this.key.add(a); this.push(a); if (a === 'left' || a === 'right') this.dirTap(a); }
     });
-    addEventListener('keyup', e => { const a = KEYMAP[e.code]; if (a) { this.down.delete(a); if (this.capture) e.preventDefault(); } });
-    addEventListener('blur', () => this.down.clear());
+    addEventListener('keyup', e => { const a = KEYMAP[e.code]; if (a) { this.key.delete(a); if (a === this.runDir) this.runDir = null; if (this.capture) e.preventDefault(); } });
+    addEventListener('blur', () => this.clear());
   }
+  has(a) { return this.key.has(a) || this.pad.has(a) || (a === 'dash' && this.runDir !== null && this.has(this.runDir)); }
+  push(a) { this.q.push({ a, s: this.step }); if (this.q.length > 64) this.q.shift(); }
+  // 同方向快速輸入兩次＝衝刺（鍵盤連點 A／D、搖桿左右輕推兩下都適用）；第二下按著不放就接著奔跑
+  dirTap(a) {
+    const now = performance.now();
+    if (this.tapA === a && now - this.tapT < C.TOUCH.DTAP * 1000) { this.push('dash'); this.runDir = a; this.tapA = null; }
+    else { this.tapA = a; this.tapT = now; }
+  }
+  // 觸控按鈕／搖桿：on＝按下（同時記一次「按下事件」）、off＝放開
+  padSet(a, on) {
+    this.device = 'touch';
+    if (on) { if (!this.pad.has(a)) { this.pad.add(a); this.push(a); } }
+    else { this.pad.delete(a); if (a === this.runDir) this.runDir = null; }
+  }
+  padPress(a) { this.device = 'touch'; this.push(a); }
   prune() { const lim = this.step - C.BUFFER; if (this.q.length && this.q[0].s < lim) this.q = this.q.filter(p => p.s >= lim); }
-  clear() { this.down.clear(); this.q.length = 0; }
+  clear() { this.key.clear(); this.pad.clear(); this.q.length = 0; this.runDir = null; this.tapA = null; }
 }
 class HumanCtrl {
   constructor(input) { this.in = input; this.human = true; }
-  held(a) { return this.in.down.has(a); }
+  get touch() { return this.in.device === 'touch'; }
+  held(a) { return this.in.has(a); }
   pressed(a) {
     const q = this.in.q, lim = this.in.step - C.BUFFER;
     for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim) { q.splice(i, 1); return true; }
@@ -395,12 +560,173 @@ class Sfx {
 }
 
 // =====================================================================
+// 02b 觸控：左手浮動八方向搖桿＋右手四顆戰鬥鍵（Pointer Events 多點觸控）
+//   每根手指用 pointerId 各自追蹤＋pointer capture；pointercancel／失去捕捉／切出 App 一律當成放開，
+//   不會讓角色卡在移動或蓄力。輸出跟鍵盤一樣的動作名稱，戰鬥邏輯不分裝置。
+// =====================================================================
+const TOUCH_BTN = {
+  atk: { tap: 'light', hold: 'heavy' },     // 攻：點＝普通連擊（被擊飛的敵人＝高速追擊）、長按＝蓄力重擊
+  def: { tap: 'block', hold: 'block' },     // 防：按下的瞬間＝彈反判定、按住＝持續格擋（被擊飛時＝受身）
+  skl: { tap: 'skill', hold: 'guard' },     // 術：點＝專屬術式、長按＝強化術式；終極術式就緒時點＝解放
+  ki: { tap: 'burst', hold: 'charge' },     // 氣：點＝爆氣、長按＝蓄積術力
+};
+class TouchPad {
+  constructor(g) {
+    this.g = g; this.in = g.input; this.el = document.querySelector('#pad'); this.on = false; this.active = false;
+    this.zone = document.querySelector('#stickZone'); this.base = document.querySelector('#stickBase'); this.knob = document.querySelector('#stickKnob');
+    this.st = { id: null, ox: 0, oy: 0, l: false, r: false, u: false, d: false, n: 0 };
+    this.btn = {};
+    for (const el of this.el.querySelectorAll('.tb')) {
+      const k = el.dataset.k, b = this.btn[k] = { k, el, id: null, t0: 0, fired: false, cd: el.querySelector('.cd'), ring: el.querySelector('.ring'), tip: el.querySelector('.tip'), tipT: 0 };
+      el.addEventListener('pointerdown', e => this.down(b, e));
+      el.addEventListener('pointerup', e => this.up(b, e, false));
+      el.addEventListener('pointercancel', e => this.up(b, e, true));
+      el.addEventListener('lostpointercapture', e => this.up(b, e, true));
+    }
+    const z = this.zone;
+    z.addEventListener('pointerdown', e => this.stickDown(e));
+    z.addEventListener('pointermove', e => this.stickMove(e));
+    z.addEventListener('pointerup', e => this.stickUp(e));
+    z.addEventListener('pointercancel', e => this.stickUp(e));
+    z.addEventListener('lostpointercapture', e => this.stickUp(e));
+    // 擋掉瀏覽器手勢：捲動、雙擊縮放、長按選單、文字選取、iOS 雙指縮放
+    for (const t of [this.el, g.canvas]) {
+      for (const ev of ['contextmenu', 'selectstart', 'dblclick', 'gesturestart', 'gesturechange']) t.addEventListener(ev, e => e.preventDefault());
+      t.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+      t.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
+    addEventListener('blur', () => this.releaseAll());
+    this.restBase();
+  }
+  // 顯示／隱藏（戰鬥中才顯示；切到選單時全部放開）
+  show(v, watch) {
+    this.active = !!v && this.on; this.watch = !!watch; this.el.hidden = !this.active; this.el.classList.toggle('watch', this.watch);
+    if (!this.active || this.watch) this.releaseAll();
+  }
+  enable() { if (this.on) return; this.on = true; document.body.classList.add('touch'); }
+  releaseAll() {
+    for (const b of Object.values(this.btn)) if (b.id !== null) this.finish(b, true);
+    if (this.st.id !== null) this.stickRelease();
+  }
+  // ---------------- 搖桿 ----------------
+  restBase() { this.base.style.left = ''; this.base.style.top = ''; this.base.classList.remove('live'); this.knob.style.transform = ''; }
+  stickDown(e) {
+    if (this.st.id !== null || !this.active || this.watch) return;
+    e.preventDefault(); this.g.sfx.unlock();
+    this.st.id = e.pointerId; try { this.zone.setPointerCapture(e.pointerId); } catch (_) { /* 有些瀏覽器在指標已離開時會丟錯，忽略 */ }
+    const r = this.zone.getBoundingClientRect(), R = C.TOUCH.STICK_R;
+    this.st.ox = clamp(e.clientX, r.left + R + 8, r.right - R - 8); this.st.oy = clamp(e.clientY, r.top + R + 8, r.bottom - R - 8);
+    this.base.classList.add('live'); this.base.style.left = (this.st.ox - r.left) + 'px'; this.base.style.top = (this.st.oy - r.top) + 'px';
+    this.stickMove(e);
+  }
+  stickMove(e) {
+    const s = this.st; if (e.pointerId !== s.id) return;
+    e.preventDefault();
+    const R = C.TOUCH.STICK_R; let dx = e.clientX - s.ox, dy = e.clientY - s.oy, d = Math.hypot(dx, dy);
+    if (d > R * 1.3) {                     // 手指拉太遠：底座跟著走，不用回中心也能換方向
+      const k = (d - R * 1.3) / d; s.ox += dx * k; s.oy += dy * k; dx = e.clientX - s.ox; dy = e.clientY - s.oy; d = Math.hypot(dx, dy);
+      const r = this.zone.getBoundingClientRect(); this.base.style.left = (s.ox - r.left) + 'px'; this.base.style.top = (s.oy - r.top) + 'px';
+    }
+    const n = Math.min(1, d / R), kx = d > R ? dx / d * R : dx, ky = d > R ? dy / d * R : dy;
+    this.knob.style.transform = `translate(${kx.toFixed(1)}px,${ky.toFixed(1)}px)`;
+    let l = false, r = false, u = false, dn = false;
+    if (n > C.TOUCH.DEAD) {
+      const sec = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) & 7;   // 0 右、1 右下、2 下、3 左下、4 左、5 左上、6 上、7 右上
+      r = sec === 0 || sec === 1 || sec === 7; l = sec >= 3 && sec <= 5; dn = sec >= 1 && sec <= 3; u = sec >= 5 && sec <= 7;
+      if (u && n < C.TOUCH.UP) u = false;
+    }
+    s.n = n; this.setDir(l, r, u, dn);
+  }
+  stickUp(e) { if (e.pointerId !== this.st.id) return; this.stickRelease(); }
+  stickRelease() { this.st.id = null; this.setDir(false, false, false, false); this.restBase(); }
+  setDir(l, r, u, d) {
+    const s = this.st, I = this.in, wasNeutral = !s.l && !s.r && !s.u && !s.d;
+    if (r !== s.r) { I.padSet('right', r); if (r && (wasNeutral || s.d && !s.l)) I.dirTap('right'); }
+    if (l !== s.l) { I.padSet('left', l); if (l && (wasNeutral || s.d && !s.r)) I.dirTap('left'); }
+    if (u !== s.u) I.padSet('up', u);
+    if (d !== s.d) I.padSet('down', d);
+    s.l = l; s.r = r; s.u = u; s.d = d;
+    this.base.dataset.dir = (u ? 'u' : d ? 'd' : '') + (l ? 'l' : r ? 'r' : '');
+  }
+  // ---------------- 四顆戰鬥鍵 ----------------
+  down(b, e) {
+    if (b.id !== null || !this.active || this.watch) return;
+    e.preventDefault(); this.g.sfx.unlock();
+    b.id = e.pointerId; try { b.el.setPointerCapture(e.pointerId); } catch (_) { /* 同上 */ }
+    b.t0 = performance.now(); b.fired = false; b.el.classList.add('down');
+    if (navigator.vibrate && this.g.settings.vibe) { try { navigator.vibrate(8); } catch (_) { /* 不支援震動就算了 */ } }
+    if (b.k === 'def') { this.in.padSet('block', true); b.fired = true; }        // 防：按下就開始彈反判定，不等放開
+  }
+  up(b, e, cancel) { if (e.pointerId !== b.id) return; this.finish(b, cancel); }
+  finish(b, cancel) {
+    const I = this.in, map = TOUCH_BTN[b.k], held = b.fired;
+    b.id = null; b.el.classList.remove('down');
+    if (b.ring) b.ring.style.setProperty('--p', 0);
+    if (b.k === 'def') { I.padSet('block', false); return; }
+    if (held) {
+      if (b.k === 'atk') { if (cancel) I.padPress('abort'); I.padSet('heavy', false); }
+      if (b.k === 'ki') I.padSet('charge', false);
+      return;                                // 術的長按在門檻時已經發動，放開不用再做事
+    }
+    if (cancel) return;                      // 被系統中斷的點按不算數
+    if (b.k === 'skl' && this.ultReady) I.padPress('ult');
+    else I.padPress(map.tap);
+  }
+  // 每幀：長按門檻判定、冷卻遮罩、蓄力圈、資源不足提示
+  frame(f) {
+    if (!this.active) return;
+    const now = performance.now(), I = this.in, T = C.TOUCH;
+    for (const b of Object.values(this.btn)) {
+      if (b.id === null || b.fired) continue;
+      const t = (now - b.t0) / 1000, need = b.k === 'atk' ? T.TAP_T : b.k === 'skl' ? T.SKILL_HOLD : T.KI_HOLD;
+      if (b.ring) b.ring.style.setProperty('--p', clamp(t / need, 0, 1).toFixed(3));
+      if (t >= need) {
+        b.fired = true;
+        if (b.k === 'atk') I.padSet('heavy', true);
+        else if (b.k === 'skl') I.padPress('guard');
+        else if (b.k === 'ki') I.padSet('charge', true);
+      }
+    }
+    if (!f) return;
+    // 攻：蓄力進度（含目前戰勢等級的蓄力上限刻度）
+    const atk = this.btn.atk, charging = f.state === 'chargeHeavy';
+    if (charging) { atk.ring.style.setProperty('--p', f.charge.toFixed(3)); atk.el.style.setProperty('--cap', C.CHARGE.CAP[f.tier]); }
+    atk.el.classList.toggle('charging', charging); atk.el.classList.toggle('maxed', charging && f.chargeMaxed);
+    atk.el.classList.toggle('chase', f.opp.state === 'launched' && f.canChase() && Math.abs(f.opp.x - f.x) > C.ASSIST.CHASE_MIN);
+    // 術：冷卻、解鎖、終極術式就緒
+    const skl = this.btn.skl, lockQ = f.tier < C.KI.UNLOCK.Q;
+    this.ultReady = f.canUse('G');
+    skl.el.classList.toggle('ult', this.ultReady); skl.el.classList.toggle('locked', lockQ);
+    skl.el.classList.toggle('ready', !lockQ && f.canUse('Q'));
+    skl.cd.style.setProperty('--cd', lockQ ? 0 : clamp(f.cd.Q / C.KI.CD.Q, 0, 1).toFixed(3));
+    skl.el.style.setProperty('--cd2', lockQ ? 0 : clamp(f.cd.E / C.KI.CD.E, 0, 1).toFixed(3));
+    // 氣：爆氣冷卻／術力夠不夠
+    const ki = this.btn.ki;
+    ki.cd.style.setProperty('--cd', clamp(f.cd.F / C.KI.CD.F, 0, 1).toFixed(3));
+    ki.el.classList.toggle('ready', f.canBurst()); ki.el.classList.toggle('charging', f.state === 'chargeKi');
+    ki.el.style.setProperty('--ki', (f.ki / 100).toFixed(3));
+    // 防：防禦耐力
+    const def = this.btn.def; def.el.style.setProperty('--gd', (f.guard / C.GUARD.MAX).toFixed(3)); def.el.classList.toggle('broken', f.state === 'guardbreak');
+    // 資源不足／冷卻中／未解鎖：在對應按鈕上跳提示
+    if (f.denySeq !== this.denySeq) {
+      const fresh = this.denySeq !== undefined && f.denySeq > this.denySeq && f.denyT > 0.3; this.denySeq = f.denySeq;
+      if (!fresh) return;
+      const b = f.denyK === 'F' ? ki : skl;
+      b.tip.textContent = f.denyWhy || '還不能用'; b.el.classList.remove('deny'); void b.el.offsetWidth; b.el.classList.add('deny');
+    }
+  }
+}
+
+// =====================================================================
 // 04 物件池：粒子（純視覺：火花、灰塵、碎石、玻璃、能量）與碎片（有碰撞的大／中型殘骸）
 // =====================================================================
 const P = { SPARK: 0, DUST: 1, ROCK: 2, GLASS: 3, GLOW: 4, SMOKE: 5, EMBER: 6, FLOAT: 7 };
+const NO_PARTICLE = { on: false };
 class Particles {
-  constructor(n) { this.a = Array.from({ length: n }, () => ({ on: false })); this.i = 0; this.count = 0; this.sprites = new Map(); }
+  constructor(n) { this.a = Array.from({ length: n }, () => ({ on: false })); this.i = 0; this.count = 0; this.sprites = new Map(); this.keep = 1; }
   spawn(t, x, y, vx, vy, life, size, color, o) {
+    if (this.keep < 1 && Math.random() > this.keep) return NO_PARTICLE;   // 畫質較低時按比例少生一些（純視覺，不影響判定）
     const a = this.a; let p = null;
     for (let k = 0; k < 48; k++) { const q = a[this.i]; this.i = (this.i + 1) % a.length; if (!q.on) { p = q; break; } }
     if (!p) { p = a[this.i]; this.i = (this.i + 1) % a.length; }
@@ -1455,13 +1781,16 @@ class Fighter {
     this.invuln = 0; this.armorT = 0; this.barrierT = 0; this.ultT = 0; this.mark = 0; this.heavyGrav = 0;
     this.cd = { Q: 0, E: 0, F: 0, CHASE: 0, DASH: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
     this.techLock = 0; this.lastSpace = -9; this.guardDelay = 0; this.blockStart = -9; this.combo = 0; this.comboDealt = 0;
-    this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.denyT = 0; this.denyK = ''; this.impactCd = 0; this.skidT = 0;
+    this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.denyT = 0; this.denyK = ''; this.denyWhy = ''; this.denySeq = 0; this.impactCd = 0; this.skidT = 0;
+    this.parryLock = 0; this.takeoffT = -9;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
     this.ko = false; this.ultFired = false; this.lastTier = 0; this.kiSnd = 0;
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
     this.solve(); this.initTails();
   }
   setState(s) { if (this.state !== s) { this.state = s; this.stT = 0; } if (!LOCO.has(s)) this.jumpSq = 0; }
+  // 操作輔助（自動面向、攻擊吸附、攻擊鍵追擊）只給玩家；AI 與 Debug 測試不吃
+  get assist() { return !!(this.c && this.c.human) && this.g.settings.assist !== false; }
   faceOpp() { const o = this.opp; if (o && Math.abs(o.x - this.x) > 6) this.facing = sgn(o.x - this.x); }
   body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
   hurtbox() {
@@ -1482,7 +1811,7 @@ class Fighter {
   update(dt) {
     const g = this.g;
     for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= dt;
-    for (const k of ['invuln', 'armorT', 'barrierT', 'ultT', 'mark', 'flash', 'techLock', 'guardDelay', 'hang', 'heavyGrav', 'denyT', 'impactCd', 'vib']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['invuln', 'armorT', 'barrierT', 'ultT', 'mark', 'flash', 'techLock', 'guardDelay', 'hang', 'heavyGrav', 'denyT', 'impactCd', 'vib', 'parryLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     this.stT += dt;
     if (g.dbg.infHp) this.hp = C.HP;
     if (g.dbg.infKi && (this.idx === 0 || g.dbg.auto)) this.ki = this.kiCap();
@@ -1490,7 +1819,8 @@ class Fighter {
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * (this.combo ? 160 : 1100)) : this.hp;
     if (this.state !== 'block' && this.state !== 'blockstun' && this.guardDelay <= 0) this.guard = Math.min(C.GUARD.MAX, this.guard + C.GUARD.REGEN * dt);
     this.c = g.inputLock ? NULL_CTRL : this.ctrl;
-    const sp = this.c.pressed('space');
+    let sp = this.c.pressed('space');
+    if (!sp && this.state === 'launched' && this.c.pressed('block')) sp = true;     // 被擊飛時按防＝受身（手機不用多一顆鍵）
     this.think(dt, sp);
     this.physics(dt);
     this.animate(dt);
@@ -1522,7 +1852,8 @@ class Fighter {
       case 'block':
         this.guard -= C.GUARD.DRAIN * dt; this.guardDelay = C.GUARD.DELAY; this.faceOpp();
         if (this.guard <= 0) { this.guardBreak(); break; }
-        if (!c.held('block')) this.setState(this.onGround ? 'idle' : 'air');
+        // 點一下防也會維持滿一個彈反判定窗；短按落空會鎖一下彈反，避免亂點就能一直彈
+        if (!c.held('block') && this.g.time - this.blockStart >= C.GUARD.PARRY) { if (this.stT < 0.4) this.parryLock = C.ASSIST.PARRY_LOCK; this.setState(this.onGround ? 'idle' : 'air'); }
         break;
       case 'blockstun':
         this.hitstun -= dt; this.guardDelay = C.GUARD.DELAY;
@@ -1565,7 +1896,8 @@ class Fighter {
     if (c.pressed('skill')) { if (this.canUse('Q')) { this.doSkill(); return true; } this.deny('Q'); }
     if (c.pressed('guard')) { if (this.canUse('E')) { this.doGuardSkill(); return true; } this.deny('E'); }
     if (sp && this.canChase()) { this.doChase(); return true; }
-    if (c.pressed('heavy')) { this.enterChargeHeavy(); return true; }
+    if (this.chaseByAttack() && c.pressed('light')) { this.doChase(); return true; }
+    if (c.pressed('heavy') || c.held('heavy')) { this.enterChargeHeavy(); return true; }
     if (c.pressed('light')) { this.doLight(); return true; }
     if (c.held('block')) { this.enterBlock(); return true; }
     if (this.onGround && c.held('charge')) { this.setState('chargeKi'); this.move = null; return true; }
@@ -1575,12 +1907,12 @@ class Fighter {
   locomotion(dt, dir) {
     const c = this.c, F = C.F, g = this.g;
     if (c.pressed('up')) {
-      if (this.onGround) { if (this.jumpSq <= 0) this.jumpSq = F.JUMP_SQUAT; }
+      if (this.onGround) { if (this.jumpSq <= 0) this.jumpSq = c.touch ? C.TOUCH.JUMP_SQUAT : F.JUMP_SQUAT; }
       else if (this.airJumps > 0) { this.airJumps--; this.vy = -F.AIR_JUMP; g.fx.ring(this.x, this.y, 6, 36, 0.25, '#ffffff', 2, { squash: 0.35 }); }
     }
     if (this.jumpSq > 0) {
       this.jumpSq -= dt;
-      if (this.jumpSq <= 0 && this.onGround) { this.vy = -F.JUMP; this.onGround = false; this.setState('air'); g.dustFX(this.x, this.y, 4, 0.5); }
+      if (this.jumpSq <= 0 && this.onGround) { this.vy = -F.JUMP; this.onGround = false; this.takeoffT = g.time; this.setState('air'); g.dustFX(this.x, this.y, 4, 0.5); }
     }
     const run = this.state === 'run' || (c.held('dash') && dir !== 0);
     const ms = (run ? F.RUN : F.WALK) * this.ch.mods.speed;
@@ -1608,28 +1940,53 @@ class Fighter {
     this.g.dustFX(this.x, this.y, 5, 0.6, -sgn(this.vx)); this.g.sfx.whoosh(0.5); this.spawnAfter(0, true);
     return true;
   }
+  // 方向＋攻決定招式：地面上＝上挑、空中下＝下踩、剛起跳還在上升時推上＝跳躍上挑（手機「推上＋攻」也接得到）
   doLight() {
-    const c = this.c;
-    this.startMove(!this.onGround ? (c.held('down') ? 'stomp' : 'air') : (c.held('up') ? 'upper' : 'jab'));
+    const c = this.c, up = c.held('up');
+    let id = up ? 'upper' : 'jab';
+    if (!this.onGround) id = c.held('down') ? 'stomp' : up && this.vy < 0 && this.g.time - this.takeoffT < C.ASSIST.RISE_UPPER ? 'upper' : 'air';
+    this.startMove(id);
   }
+  // 對手被擊飛、而且離攻擊範圍有段距離：再按一次攻＝高速追擊
+  chaseByAttack() { const o = this.opp; return this.assist && this.canChase() && Math.hypot(o.x - this.x, o.y - this.y) > C.ASSIST.CHASE_MIN; }
   startMove(id, o = {}) {
     const d = this.ch.moves[id]; if (!d) return;
-    const dir = this.c.dirX(); if (dir) this.facing = dir; else this.faceOpp();
-    this.move = { id, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false, clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
+    const dir = this.c.dirX(), opp = this.opp;
+    if (this.assist && opp.state !== 'ko' && Math.abs(opp.x - this.x) < C.ASSIST.FACE) this.faceOpp();   // 自動面向：近距離一律朝敵人出招
+    else if (dir) this.facing = dir; else this.faceOpp();
+    this.move = { id, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false, clashed: false, envDone: false, activeOn: false, from: this.pose.slice(), q: false, mag: null };
     this.state = 'attack'; this.stT = 0; this.trail.length = 0;
+    if (this.assist && d.hit && !d.skill) this.magnet(d);
+  }
+  // 近距離攻擊吸附：敵人在前方一小段距離內，起手時往前補到剛好打得到的位置（不會穿過對手）
+  magnet(d) {
+    const o = this.opp, A = C.ASSIST;
+    if (o.state === 'ko' || o.lying()) return;
+    const dx = (o.x - this.x) * this.facing, dy = o.y - this.y, reach = d.hit.x + d.hit.w * 0.2;
+    if (dx <= 0 || dx > A.MAGNET_X || Math.abs(dy) > A.MAGNET_Y) return;
+    const gap = Math.min(A.MAGNET_MAX, dx - reach);
+    if (gap < 6) return;
+    this.move.mag = this.x + this.facing * gap;
+    if (!this.onGround && Math.abs(dy) < 90) this.vy = clamp(this.vy * 0.4 + dy * 3, -320, 320);
   }
   updateMove(dt, sp) {
-    const m = this.move, d = m.d, c = this.c;
+    const m = this.move; if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }   // 保險：狀態跟招式對不上就回待機，不讓整個遊戲當掉
+    const d = m.d, c = this.c;
     m.t += dt;
     const A = d.st, B = A + d.ac, E = B + d.rc;
-    if (!m.activeOn && m.t >= A) { m.activeOn = true; this.onActive(); }
+    if (m.mag !== null && m.t < A) { const tx = m.mag - this.x; this.vx = Math.abs(tx) < 2 ? 0 : clamp(tx / Math.max(1 / 60, A - m.t), -2000, 2000); }
+    else if (m.mag !== null) { m.mag = null; if (!d.lunge) this.vx *= 0.3; }
+    if (!m.activeOn && m.t >= A) { m.activeOn = true; this.onActive(); if (this.move !== m) return; }   // 起手效果（砸地震波）被彈反／對碰打斷：這招已經結束
     const win = (m.hitAny && m.t >= A) || (m.t >= B && m.t < B + d.rc * 0.75);
+    // 自動銜接連段：招式還沒到可接段的時間點就先按，也會記住，到了就自動接下一段
+    if (!win && d.chain && this.assist && m.t > 0.03 && c.pressed('light')) m.q = true;
     if (win) {
-      if (d.chain && c.pressed('light')) { this.startMove(d.chain); return; }
+      const chase = this.chaseByAttack();
+      if ((d.chain || chase) && (m.q || c.pressed('light'))) { m.q = false; if (chase) this.doChase(); else this.startMove(d.chain); return; }
       if (m.hitAny) {
         if (c.pressed('heavy')) { this.enterChargeHeavy(); return; }
         if (c.pressed('skill') && this.canUse('Q')) { this.doSkill(); return; }
-        if (d.jc && c.pressed('up')) { this.move = null; this.vy = -C.F.JUMP; this.onGround = false; this.setState('air'); return; }
+        if (d.jc && this.onGround && c.pressed('up')) { this.move = null; this.vy = -C.F.JUMP; this.onGround = false; this.takeoffT = this.g.time; this.setState('air'); return; }
         if (sp && this.canChase()) { this.doChase(); return; }
       }
     }
@@ -1654,7 +2011,8 @@ class Fighter {
   }
   // 重攻擊／術式的判定框打到結構（直接打牆、打地板）
   envStrike() {
-    const m = this.move, d = m.d, hb = this.hitbox(); if (!hb) return;
+    const m = this.move; if (!m) return;
+    const d = m.d, hb = this.hitbox(); if (!hb) return;
     const w = this.g.world, cs = C.CELL;
     const c0 = Math.floor(hb.x / cs), c1 = Math.floor((hb.x + hb.w) / cs), r0 = Math.floor(hb.y / cs), r1 = Math.floor((hb.y + hb.h) / cs);
     let hx = 0, hy = 0, n = 0;
@@ -1663,9 +2021,11 @@ class Fighter {
     m.envDone = true; hx /= n; hy /= n;
     this.g.envStrike(this, hx, hy, d, m.charge);
   }
-  enterChargeHeavy() { this.move = null; this.charge = 0; this.chargeMaxed = false; this.setState('chargeHeavy'); this.faceOpp(); }
+  // 觸控是按住超過門檻才進蓄力，門檻那段時間直接算進蓄力量，手感跟鍵盤一致
+  enterChargeHeavy() { this.move = null; this.charge = this.c.touch ? Math.min(C.CHARGE.CAP[this.tier], C.TOUCH.TAP_T / C.CHARGE.TIME) : 0; this.chargeMaxed = false; this.setState('chargeHeavy'); this.faceOpp(); }
   updateCharge(dt) {
     const c = this.c, g = this.g;
+    if (c.pressed('abort')) { this.charge = 0; this.setState(this.onGround ? 'idle' : 'air'); return; }   // 系統中斷觸控：收手，不出招
     const cap = this.ultT > 0 && this.charId === 'A' ? 1 : C.CHARGE.CAP[this.tier];
     this.charge = Math.min(cap, this.charge + dt / C.CHARGE.TIME);
     if (this.charge >= cap - 1e-6 && !this.chargeMaxed && this.charge > 0.2) {
@@ -1674,7 +2034,8 @@ class Fighter {
     }
     this.aura = Math.max(this.aura, this.charge);
     g.chargeFX(this, this.charge, dt, false);
-    const dir = c.dirX(); if (dir) this.facing = dir; else this.faceOpp();
+    const dir = c.dirX();
+    if (this.assist && Math.abs(this.opp.x - this.x) < C.ASSIST.FACE) this.faceOpp(); else if (dir) this.facing = dir; else this.faceOpp();
     if (this.onGround) this.vx = approach(this.vx, 0, 2400 * dt); else this.vy = Math.min(this.vy, 260);
     if (!c.held('heavy') || this.stT > 3.5) {
       const id = c.held('up') ? 'heavyUp' : c.held('down') ? (this.onGround ? 'slam' : 'meteor') : 'heavy';
@@ -1682,7 +2043,7 @@ class Fighter {
       this.startMove(id, { charge: ch });
     }
   }
-  enterBlock() { if (this.state === 'guardbreak') return; this.move = null; this.setState('block'); this.blockStart = this.g.time; this.faceOpp(); }
+  enterBlock() { if (this.state === 'guardbreak') return; this.move = null; this.setState('block'); this.blockStart = this.parryLock > 0 ? -9 : this.g.time; this.faceOpp(); }
   guardBreak() {
     const g = this.g; this.guard = 0; this.move = null; this.setState('guardbreak'); this.vx *= 0.3;
     g.fx.text(this.x, this.y - 110, '破防', 30, '#ffd400', 0.9); g.fx.ring(this.x, this.y - 50, 10, 90, 0.35, '#ffd400', 4); g.sfx.block(1); g.sfx.crack(1); g.hitstop(0.09); g.cam.shake(0.35);
@@ -1727,7 +2088,13 @@ class Fighter {
     if (k === 'G') return this.power >= 100 && this.ki >= C.KI.COST.G && this.onGround !== null;
     return this.ki >= C.KI.COST[k] && this.cd[k] <= 0;
   }
-  deny(k) { this.denyT = 0.6; this.denyK = k; if (this.ctrl.human) this.g.sfx.deny(); }
+  deny(k) {
+    const u = C.KI.UNLOCK[k];
+    this.denyT = 0.6; this.denyK = k; this.denySeq++;
+    this.denyWhy = this.tier < u ? `戰勢 ${C.POWER.TIERS[u]} 解鎖` : k === 'G' ? (this.power < 100 ? '戰勢要滿 100' : '術力要滿 100')
+      : (this.cd[k] || 0) > 0 ? '冷卻中' : k === 'F' && this.ki >= C.KI.COST.F ? '現在不能用' : `術力不足（要 ${C.KI.COST[k]}）`;
+    if (this.ctrl.human) this.g.sfx.deny();
+  }
   doSkill() {
     const g = this.g; this.ki -= C.KI.COST.Q; this.cd.Q = C.KI.CD.Q;
     this.startMove(this.charId === 'A' ? 'collapse' : 'gravity'); g.sfx.power(this.tier);
@@ -1908,6 +2275,7 @@ class Fighter {
     const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
     switch (st) {
       case 'attack': {
+        if (!this.move) return POSE.idle;
         const m = this.move, d = m.d, W = P_[d.pose[0]], A = P_[d.pose[1]];
         if (m.t < d.st) return mix(m.from, W, easeOut(Math.min(1, m.t / d.st)));
         if (m.t < d.st + d.ac) return mix(W, A, easeOut(Math.min(1, (m.t - d.st) / Math.max(0.02, d.ac * 0.45))));
@@ -2459,7 +2827,8 @@ class Camera {
     const g = this.g, [a, b] = g.fighters, asp = g.W / g.H;
     let x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y - a.h, b.y - b.h), y1 = Math.max(a.y, b.y);
     for (const e of g.entities) if (e instanceof BlackStar && e.phase === 0) { y0 = Math.min(y0, e.y - 80); x0 = Math.min(x0, e.x); x1 = Math.max(x1, e.x); }
-    let z = Math.min(asp * C.VIEW_H / (x1 - x0 + C.CAM.PAD_X * 2), C.VIEW_H / (y1 - y0 + C.CAM.PAD_Y * 2));
+    const padY = g.viewH < 720 ? C.CAM.PAD_Y_SHORT : C.CAM.PAD_Y;
+    let z = Math.min(asp * g.viewH / (x1 - x0 + C.CAM.PAD_X * 2), g.viewH / (y1 - y0 + padY * 2));
     z = clamp(z, C.CAM.ZMIN, C.CAM.ZMAX);
     let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - 50;
     if (this.focus && this.focusT > 0) { cx = this.focus.x; cy = this.focus.y - 70; z = 1.35; }
@@ -2478,12 +2847,12 @@ class Camera {
     this.oy = s * (Math.cos(T * 1.9) * 0.6 + Math.sin(T * 2.7) * 0.4 + this.sdy * Math.sin(T * 2.3) * 0.9);
   }
   clampView() {
-    const g = this.g, w = g.world, hw = (g.W / g.H) * C.VIEW_H / this.z / 2, hh = C.VIEW_H / this.z / 2;
+    const g = this.g, w = g.world, hw = (g.W / g.H) * this.g.viewH / this.z / 2, hh = this.g.viewH / this.z / 2;
     this.x = clamp(this.x, hw, Math.max(hw, w.W - hw)); this.y = clamp(this.y, C.CEIL_Y + hh, w.H - hh + 40);
   }
   shake(amount, dx = 0, dy = 0) { if (amount > this.tr * 0.6) { this.sdx = dx; this.sdy = dy; } this.tr = Math.min(1.7, Math.max(this.tr, amount) + amount * 0.15); }
   view() {
-    const g = this.g, scale = (g.H / C.VIEW_H) * this.z * (1 + this.punch * 0.06), hw = g.W / scale / 2, hh = g.H / scale / 2;
+    const g = this.g, scale = (g.H / this.g.viewH) * this.z * (1 + this.punch * 0.06), hw = g.W / scale / 2, hh = g.H / scale / 2;
     const x = this.x + this.ox / scale, y = this.y + this.oy / scale;
     return { scale, cx: x, cy: y, x0: x - hw, x1: x + hw, y0: y - hh, y1: y + hh };
   }
@@ -2494,6 +2863,8 @@ class Camera {
 // =====================================================================
 const FONT = '"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",sans-serif';
 const TIER_COL = ['#a8a4ae', '#ffd400', '#ff8a00', '#ff2236', '#ffffff'];
+const CHARGE_COL = ['#ffffff', '#ffd400', '#ff8a00', '#ff2236'];
+const chargeStage = k => (k >= 0.99 ? 3 : k >= 0.66 ? 2 : k >= 0.34 ? 1 : 0);
 class Renderer {
   constructor(g) {
     this.g = g; this.cv = g.canvas; this.ctx = this.cv.getContext('2d', { alpha: false }); this.dpr = 1;
@@ -2505,10 +2876,15 @@ class Renderer {
     ];
     this.ash = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), s: rnd(1, 2.6), v: rnd(0.01, 0.04), w: rnd(0, 6) }));
   }
+  // 渲染解析度跟著畫質等級走（省電模式甚至低於 1 倍），手機橫向時鏡頭拉近一點讓角色大一點
   resize() {
-    const g = this.g; this.dpr = Math.min(2, window.devicePixelRatio || 1);
-    g.W = Math.max(320, innerWidth); g.H = Math.max(240, innerHeight);
+    const g = this.g, L = g.quality ? g.quality.L : C.QUALITY[3];
+    this.dpr = Math.min(window.devicePixelRatio || 1, L.dpr);
+    g.W = Math.max(320, innerWidth); g.H = Math.max(200, innerHeight);
+    g.viewH = g.H < 520 ? 600 : 720;
     this.cv.width = Math.round(g.W * this.dpr); this.cv.height = Math.round(g.H * this.dpr);
+    const sp = document.querySelector('#safeProbe');
+    if (sp) { const cs = getComputedStyle(sp); g.safe = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 }; }
   }
   makeLayer(o) {
     const cv = document.createElement('canvas'); cv.width = o.w; cv.height = o.h; const x = cv.getContext('2d'), R = seeded(o.seed);
@@ -2553,7 +2929,7 @@ class Renderer {
     if (g.dbg.phys) this.drawPhys(ctx, v);
     if (g.dbg.hit) this.drawHit(ctx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.drawDistort(ctx, v, W, H);
+    if (g.quality.L.fx > 0) this.drawDistort(ctx, v, W, H);
     this.drawSpeed(ctx, v, W, H, false);
     if (g.fx.impact) this.drawImpact(ctx, v, W, H, wt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2574,7 +2950,7 @@ class Renderer {
     ctx.fillStyle = 'rgba(160,60,50,.35)'; ctx.beginPath(); ctx.arc(mx + mr * 0.25, my - mr * 0.1, mr * 0.95, 0, 7); ctx.fill();
     ctx.strokeStyle = '#1a0a0c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(mx - mr, my - mr * 0.2); ctx.lineTo(mx - mr * 0.2, my + mr * 0.1); ctx.lineTo(mx + mr * 0.1, my - mr * 0.3); ctx.lineTo(mx + mr, my + mr * 0.2); ctx.stroke();
     if (pw >= 1 && Math.random() < 0.02) { ctx.strokeStyle = 'rgba(200,150,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); let x = rnd(W), y = 0; ctx.moveTo(x, y); while (y < gy * 0.7) { x += rnd(-30, 30); y += rnd(20, 50); ctx.lineTo(x, y); } ctx.stroke(); }
-    const ls = (H / C.VIEW_H) * (0.8 + 0.2 * v.scale / (H / C.VIEW_H));
+    const ls = (H / this.g.viewH) * (0.8 + 0.2 * v.scale / (H / this.g.viewH));
     for (const L of this.layers) {
       const tw = L.cv.width * ls, th = L.cv.height * ls, base = H / 2 + (g.world.groundY - v.cy) * s * L.py + H * 0.12 * (1 - L.py) + 20;
       let ox = -((v.cx * s * L.p) % tw); if (ox > 0) ox -= tw;
@@ -2582,7 +2958,9 @@ class Renderer {
       ctx.fillStyle = L === this.layers[2] ? '#0c070b' : L === this.layers[1] ? '#170b13' : '#24121c'; if (base < H) ctx.fillRect(0, base - 1, W, H - base + 1);
     }
     ctx.fillStyle = 'rgba(255,180,160,.35)';
-    for (const a of this.ash) {
+    const nAsh = [0, 35, 70][g.quality.L.fx];
+    for (let i = 0; i < nAsh; i++) {
+      const a = this.ash[i];
       a.y += a.v * dt; a.x += Math.sin(g.time * 0.7 + a.w) * 0.004 * dt - v.cx * 0;
       if (a.y > 1) { a.y = 0; a.x = Math.random(); }
       const x = ((a.x * W - v.cx * s * 0.5) % W + W) % W; ctx.fillRect(x, a.y * H, a.s, a.s);
@@ -2595,7 +2973,7 @@ class Renderer {
   drawFighterFull(ctx, f) {
     const g = this.g, T = g.time;
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    if (f.after.length) {
+    if (f.after.length && g.quality.L.fx > 0) {
       ctx.globalCompositeOperation = 'lighter';
       for (const a of f.after) {
         const p = a.p; ctx.globalAlpha = Math.max(0, a.a) * 0.55; ctx.strokeStyle = a.col; ctx.lineWidth = 9;
@@ -2621,6 +2999,7 @@ class Renderer {
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; ctx.drawImage(g.particles.sprite(f.chargeMaxed && Math.sin(T * 30) > 0 ? '#ffffff' : f.ch.color), h.x - r, h.y - r, r * 2, r * 2);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
+    if (f.state === 'chargeHeavy') this.drawChargeGauge(ctx, f, T);
     if (f.armorT > 0) {
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(T * 25); this.drawFighter(ctx, f, '#9aa6ba', true); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
@@ -2631,8 +3010,23 @@ class Renderer {
     }
     if (f.state === 'guardbreak') { ctx.fillStyle = '#ffd400'; ctx.font = `900 16px ${FONT}`; ctx.textAlign = 'center'; for (let i = 0; i < 3; i++) { const a = T * 6 + i * 2.1; ctx.fillText('★', f.J.head.x + Math.cos(a) * 16, f.J.head.y - 16 + Math.sin(a) * 5); } }
   }
+  // 蓄力量表：頭上一圈，亮的是目前蓄力、淡的是這個戰勢等級最多能蓄到哪；三段變色，蓄滿閃白
+  drawChargeGauge(ctx, f, T) {
+    const k = f.charge, cap = f.ultT > 0 && f.charId === 'A' ? 1 : C.CHARGE.CAP[f.tier], x = f.x, y = f.y - f.h - 40, r = 16, a0 = -Math.PI / 2;
+    const st = chargeStage(k), col = f.chargeMaxed && Math.sin(T * 30) > 0 ? '#ffffff' : CHARGE_COL[st];
+    ctx.save(); ctx.lineCap = 'butt';
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 7); ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.arc(x, y, r, a0, a0 + cap * Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r, a0, a0 + Math.max(0.001, k) * Math.PI * 2); ctx.stroke();
+    if (cap < 1) { const a = a0 + cap * Math.PI * 2; ctx.strokeStyle = '#ff2236'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (r - 6), y + Math.sin(a) * (r - 6)); ctx.lineTo(x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6)); ctx.stroke(); }
+    ctx.font = `900 11px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const label = f.chargeMaxed ? (k >= 0.99 ? '極' : '滿') : Math.round(k * 100) + '';
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(label, x, y + 0.5); ctx.fillStyle = col; ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
+  }
   drawAura(ctx, f, a, T) {
-    const c = f.J.neck, h = f.J.hip, x = (c.x + h.x) / 2, y = (c.y + h.y) / 2, col = f.ultT > 0 && f.charId === 'A' ? '#ff3a1a' : f.ch.color;
+    const c = f.J.neck, h = f.J.hip, x = (c.x + h.x) / 2, y = (c.y + h.y) / 2;
+    const col = f.ultT > 0 && f.charId === 'A' ? '#ff3a1a' : f.state === 'chargeHeavy' && f.charge >= 0.34 ? (f.chargeMaxed && Math.sin(T * 30) > 0 ? '#ffffff' : CHARGE_COL[chargeStage(f.charge)]) : f.ch.color;
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, a) * 0.75;
     const r = 52 + a * 40 + Math.sin(T * 18) * 4; ctx.drawImage(this.g.particles.sprite(col), x - r, y - r * 1.25, r * 2, r * 2.5);
     ctx.strokeStyle = col; ctx.lineWidth = 2.2;
@@ -2807,12 +3201,13 @@ class Renderer {
 
   // ---------------- HUD ----------------
   drawHUD(ctx, v, W, H) {
-    const g = this.g, s = clamp(W / 1280, 0.62, 1.2), pw = Math.min(470 * s, W * 0.43);
-    for (let i = 0; i < 2; i++) this.drawPanel(ctx, g.fighters[i], i, s, pw, W);
+    const g = this.g, sf = g.safe, compact = g.pad.active, s = compact ? clamp(Math.min(W / 1280, H / 560), 0.55, 1) : clamp(W / 1280, 0.62, 1.2);
+    const pw = Math.min(470 * s, (W - sf.l - sf.r) * (compact ? 0.4 : 0.43));
+    for (let i = 0; i < 2; i++) this.drawPanel(ctx, g.fighters[i], i, s, pw, W, compact);
     for (let i = 0; i < 2; i++) {
       const f = g.fighters[i], o = f.opp;
       if (o.combo >= 2 && (STUNNED.has(o.state) || o.state === 'ko')) {
-        const x = i ? W - 30 * s : 30 * s, y = 150 * s;
+        const x = i ? W - 30 * s - sf.r : 30 * s + sf.l, y = (compact ? 128 : 150) * s + sf.t;
         ctx.save(); ctx.translate(x, y); ctx.rotate(-0.08); ctx.textAlign = i ? 'right' : 'left'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round';
         ctx.font = `900 italic ${52 * s}px ${FONT}`; ctx.lineWidth = 8 * s; ctx.strokeStyle = '#000'; ctx.strokeText(o.combo + '', 0, 0); ctx.fillStyle = f.ch.color; ctx.fillText(o.combo + '', 0, 0);
         const wN = ctx.measureText(o.combo + '').width; ctx.font = `900 ${22 * s}px ${FONT}`; const hx = i ? -wN - 8 * s : wN + 8 * s; ctx.strokeText('連擊', hx, -4 * s); ctx.fillStyle = '#fff'; ctx.fillText('連擊', hx, -4 * s);
@@ -2827,17 +3222,17 @@ class Renderer {
       ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
       ctx.fillStyle = '#fff'; ctx.font = `700 11px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(Math.round(Math.hypot(f.x - v.cx, f.y - v.cy) / 10) + 'm', cx, cy + 26);
     }
-    if (g.mode === 'fight' && g.playMode === 'practice') { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('練習場：對手不出手（Debug 面板可開 AI）', W / 2, H - 40); }
+    if (g.mode === 'fight' && g.playMode === 'practice') { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('練習場：對手不出手（Debug 面板可開 AI）', W / 2, compact ? 66 + sf.t : H - 40); }
   }
-  drawPanel(ctx, f, i, s, pw, W) {
-    const T = this.g.time, X = (x, w = 0) => (i ? W - x - w : x), top = 14 * s, left = 16 * s;
+  drawPanel(ctx, f, i, s, pw, W, compact) {
+    const g = this.g, T = g.time, X = (x, w = 0) => (i ? W - x - w : x), top = 14 * s + g.safe.t, left = 16 * s + (i ? g.safe.r : g.safe.l);
     const para = (x, y, w, h, k = 8 * s) => { const ax = X(x, w); ctx.beginPath(); if (!i) { ctx.moveTo(ax + k, y); ctx.lineTo(ax + w + k, y); ctx.lineTo(ax + w, y + h); ctx.lineTo(ax, y + h); } else { ctx.moveTo(ax, y); ctx.lineTo(ax + w, y); ctx.lineTo(ax + w - k, y + h); ctx.lineTo(ax - k, y + h); } ctx.closePath(); };
     const bar = (x, y, w, h, frac, c, bg) => {
       para(x, y, w, h); ctx.fillStyle = bg || '#16151b'; ctx.fill();
       if (frac > 0) { para(x, y, w * clamp(frac, 0, 1), h); ctx.fillStyle = c; ctx.fill(); }
       para(x, y, w, h); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
     };
-    para(left - 8 * s, top - 6 * s, pw + 10 * s, 120 * s, 14 * s); ctx.fillStyle = 'rgba(6,6,9,.72)'; ctx.fill();
+    para(left - 8 * s, top - 6 * s, pw + 10 * s, (compact ? 96 : 120) * s, 14 * s); ctx.fillStyle = 'rgba(6,6,9,.72)'; ctx.fill();
     ctx.fillStyle = f.ch.color; para(left - 8 * s, top - 6 * s, pw + 10 * s, 4 * s, 2 * s); ctx.fill();
     // 頭像菱形
     const px = X(left + 26 * s), py = top + 30 * s;
@@ -2868,7 +3263,8 @@ class Renderer {
     bar(bx, ky, kw, 8 * s, f.ki / 100, f.ki >= C.KI.COST.F ? '#4fd6ff' : '#2a8fb0');
     if (cap < 1) { para(bx + kw * cap, ky, kw * (1 - cap), 8 * s, 4 * s); ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fill(); }
     ctx.fillStyle = '#9fe9ff'; ctx.font = `700 ${10 * s}px ${FONT}`; ctx.fillText(`術力 ${Math.floor(f.ki)}/${f.kiCap()}`, X(bx + kw + 14 * s), ky + 8 * s);
-    // 技能格
+    // 技能格（手機版由右下角按鈕顯示冷卻與狀態，這裡省略以免擋畫面）
+    if (compact) return;
     const keys = [['Q', f.ch.skills.Q], ['E', f.ch.skills.E], ['F', '爆氣'], ['G', f.ch.skills.G]], cs = 22 * s;
     keys.forEach(([k, name], j) => {
       const x = bx + j * (cs + 52 * s), y = ky + 13 * s, ax = X(x, cs);
@@ -2905,11 +3301,37 @@ class Renderer {
 // 14 遊戲主迴圈（固定步長）、流程（標題 → 開場 → 戰鬥 → K.O. → 結算）、破壞事件特效、Debug
 // =====================================================================
 const $ = s => document.querySelector(s);
+// 動態畫質：依實際幀率與每幀耗時升降（降得快、升得慢，降級後一段時間內不升回去，避免來回跳）
+class Quality {
+  constructor(g) {
+    this.g = g;
+    const coarse = matchMedia('(pointer: coarse)').matches, cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4, q = g.settings.quality;
+    this.auto = q === undefined || q === 'auto';
+    this.lv = this.auto ? (coarse ? (cores >= 8 && mem >= 6 ? 2 : 1) : cores >= 4 ? 3 : 2) : clamp(+q || 0, 0, C.QUALITY.length - 1);
+    this.t = 0; this.n = 0; this.cost = 0; this.bad = 0; this.good = 0; this.hold = 2; this.noUp = 0; this.fpsAvg = 60; this.costAvg = 0; this.changes = 0;
+  }
+  get L() { return C.QUALITY[this.lv]; }
+  setMode(m) { this.auto = m === 'auto'; if (!this.auto) this.set(+m); this.noUp = 0; this.g.settings.quality = m; this.g.saveSettings(); }
+  set(lv) {
+    lv = clamp(lv, 0, C.QUALITY.length - 1); if (lv === this.lv) return;
+    this.lv = lv; this.bad = this.good = 0; this.changes++; this.g.particles.keep = this.L.part; this.g.renderer.resize();
+  }
+  sample(real, cost) {
+    if (!this.auto || document.hidden || this.g.paused) { this.t = this.n = this.cost = 0; return; }
+    this.t += real; this.n++; this.cost += cost; if (this.hold > 0) this.hold -= real; if (this.noUp > 0) this.noUp -= real;
+    if (this.t < 1) return;
+    const fps = this.n / this.t, c = this.cost / this.n; this.t = this.n = this.cost = 0; this.fpsAvg = fps; this.costAvg = c;
+    if (this.hold > 0) return;
+    if (fps < 50 || c > 14) { this.good = 0; if (++this.bad >= 2 && this.lv > 0) { this.set(this.lv - 1); this.hold = 3; this.noUp = 25; } }
+    else if (fps >= 57 && c < 6) { this.bad = 0; if (++this.good >= 6 && this.noUp <= 0 && this.lv < C.QUALITY.length - 1) { this.set(this.lv + 1); this.hold = 3; } }
+    else { this.bad = 0; this.good = 0; }
+  }
+}
 class Game {
   constructor() {
     this.canvas = $('#game'); this.W = 1280; this.H = 720;
     this.input = new Input(); this.sfx = new Sfx();
-    this.settings = { reduceFlash: false, shake: 1, vol: 0.7 };
+    this.settings = { reduceFlash: false, shake: 1, vol: 0.7, assist: true, vibe: true, quality: 'auto' };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('btl.settings') || '{}')); } catch (e) { /* 無痕模式等情況讀不到設定，用預設值 */ }
     this.sfx.setVol(this.settings.vol);
     this.dbg = { ai: true, aggro: false, auto: false, infHp: false, infKi: false, hit: false, phys: false };
@@ -2919,12 +3341,18 @@ class Game {
     this.fighters = [new Fighter(this, 0, 'A'), new Fighter(this, 1, 'B')];
     this.human = new HumanCtrl(this.input); this.ai = [new AIController(this, this.fighters[0]), new AIController(this, this.fighters[1])];
     this.renderer = new Renderer(this);
+    this.safe = { t: 0, r: 0, b: 0, l: 0 }; this.viewH = 720;
+    this.quality = new Quality(this); this.particles.keep = this.quality.L.part;
+    this.pad = new TouchPad(this);
+    if (matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search)) this.pad.enable();
     this.time = 0; this.step = 0; this.acc = 0; this.hitstopT = 0; this.slowT = 0; this.slowScale = 1; this.lastEnvTier = 0;
     this.mode = 'title'; this.playMode = 'attract'; this.p1Char = 'A'; this.paused = false; this.inputLock = false; this.showHud = false;
     this.flowT = 0; this.fps = 60; this.frames = 0; this.fpsT = 0; this.stepsLast = 0; this.statT = 0; this.matchSeed = 1337;
     this.fxBudgetD = 0; this.fxBudgetP = 0;
     window.BTL = this;
-    this.renderer.resize(); addEventListener('resize', () => this.renderer.resize());
+    const rs = () => this.renderer.resize();
+    rs(); addEventListener('resize', rs); addEventListener('orientationchange', () => setTimeout(rs, 150));
+    if (window.visualViewport) visualViewport.addEventListener('resize', rs);
     this.bindUI();
     this.newMatch('attract');
     this.last = performance.now(); requestAnimationFrame(t => this.frame(t));
@@ -2953,21 +3381,34 @@ class Game {
     $('#title').hidden = true; $('#result').hidden = true; $('#pause').hidden = true; this.paused = false;
     $('#dbg').hidden = false; this.input.capture = true; this.canvas.focus();
     this.newMatch(mode);
-    const h = $('#hint'); h.hidden = false; h.classList.remove('fade'); clearTimeout(this.hintTO); this.hintTO = setTimeout(() => h.classList.add('fade'), 7000);
+    const me = this.fighters[0].ch;
+    $('#sklSub').textContent = `${me.skills.Q}・${me.skills.E}`; document.querySelector('.tb.skl').style.setProperty('--cc', me.color);
+    this.pad.show(true, mode === 'watch');
+    if (this.pad.on) this.tryFullscreen();
+    const h = $('#hint'); h.hidden = false; h.classList.remove('fade'); clearTimeout(this.hintTO); this.hintTO = setTimeout(() => h.classList.add('fade'), this.pad.on ? 9000 : 7000);
+  }
+  // 手機：開打時順手要全螢幕並鎖橫向（瀏覽器不給就算了，不影響遊玩；iPhone Safari 沒有這個功能）
+  tryFullscreen() {
+    const d = document.documentElement;
+    if (document.fullscreenElement || !d.requestFullscreen || document.fullscreenEnabled === false) return;
+    try { d.requestFullscreen({ navigationUI: 'hide' }).then(() => { const o = screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); }).catch(() => {}); } catch (e) { /* 舊瀏覽器 */ }
   }
   toTitle() {
     $('#result').hidden = true; $('#pause').hidden = true; $('#title').hidden = false; $('#dbg').hidden = true; $('#hint').hidden = true;
-    this.paused = false; this.input.capture = false; this.input.clear(); this.newMatch('attract');
+    this.paused = false; this.input.capture = false; this.pad.show(false); this.input.clear(); this.newMatch('attract');
   }
   setPause(p) {
     if (p && !['intro', 'fight', 'ko'].includes(this.mode)) return;
-    this.paused = p; $('#pause').hidden = !p; this.input.clear(); this.input.capture = !p;
-    if (p) { $('#optFlash').checked = this.settings.reduceFlash; $('#optShake').value = Math.round(this.settings.shake * 100); $('#optVol').value = Math.round(this.settings.vol * 100); $('#pResume').focus(); }
-    else this.canvas.focus();
+    this.paused = p; $('#pause').hidden = !p; this.pad.show(!p && ['intro', 'fight', 'ko'].includes(this.mode), this.playMode === 'watch'); this.input.clear(); this.input.capture = !p;
+    if (p) {
+      const st = this.settings; $('#optFlash').checked = st.reduceFlash; $('#optShake').value = Math.round(st.shake * 100); $('#optVol').value = Math.round(st.vol * 100);
+      $('#optAssist').checked = st.assist !== false; $('#optVibe').checked = st.vibe !== false; $('#optQuality').value = this.quality.auto ? 'auto' : String(this.quality.lv);
+      if (!this.pad.on) $('#pResume').focus();
+    } else this.canvas.focus();
   }
   showResult() {
     const [a, b] = this.fighters, w = this.winner, me = a, human = this.playMode !== 'watch';
-    this.mode = 'result'; this.input.capture = false;
+    this.mode = 'result'; this.input.capture = false; this.pad.show(false);
     $('#resTitle').textContent = !human ? `${w.ch.name} 勝` : w === me ? '你贏了' : '你輸了';
     $('#resSub').textContent = `${w.ch.name}（${w.ch.person}）以 ${C.POWER.NAMES[w.tier]} 擊倒對手`;
     const st = f => `${f.ch.name}：造成 ${Math.round(f.stats.dealt)} 傷害・最高擊飛 ${Math.round(f.opp.stats.maxKbTaken || 0)} px/s・對碰 ${f.stats.clashes}・彈反 ${f.stats.parries}・拆掉 ${f.stats.destroyed} 格`;
@@ -2981,23 +3422,30 @@ class Game {
     const real = Math.min(0.1, Math.max(0, (ts - this.last) / 1000)); this.last = ts;
     this.frames++; this.fpsT += real; if (this.fpsT >= 0.5) { this.fps = this.frames / this.fpsT; this.frames = 0; this.fpsT = 0; }
     let n = 0;
-    if (!this.paused) {
+    // 手機直拿：遊戲先停住（畫面上有「請轉橫向」提示），手指狀態全部放開
+    const portrait = this.pad.on && innerHeight > innerWidth && this.mode !== 'title' && this.mode !== 'result';
+    if (portrait && !this.wasPortrait) { this.pad.releaseAll(); this.input.clear(); }
+    this.wasPortrait = portrait;
+    if (!this.paused && !portrait) {
       this.fx.updateReal(real);
       if (this.hitstopT > 0) this.hitstopT -= real;
       else {
         let sc = 1; if (this.slowT > 0) { this.slowT -= real; sc = this.slowScale; } else this.slowScale = 1;
         this.acc += real * sc;
         const t0 = performance.now();
-        while (this.acc >= C.DT && n < C.MAX_STEPS) { this.tick(C.DT); this.acc -= C.DT; n++; if (this.hitstopT > 0) { this.acc = 0; break; } }
+        try { while (this.acc >= C.DT && n < C.MAX_STEPS) { this.tick(C.DT); this.acc -= C.DT; n++; if (this.hitstopT > 0) { this.acc = 0; break; } } }
+        catch (e) { console.error(e); this.acc = 0; }   // 單一步出錯不要讓整個遊戲凍住；錯誤照樣印出來給測試抓
         if (n) this.simMs = lerp(this.simMs || 0, performance.now() - t0, 0.1);
         if (n >= C.MAX_STEPS) this.acc = 0;
       }
       this.cam.update(real); this.flow(real);
     }
     this.stepsLast = n;
+    if (this.pad.active && this.playMode !== 'watch') this.pad.frame(this.fighters[0]);
     const t1 = performance.now();
     try { this.renderer.draw(real); } catch (e) { console.error(e); }
     this.drawMs = lerp(this.drawMs || 0, performance.now() - t1, 0.1);
+    this.quality.sample(real, (this.simMs || 0) + this.drawMs);
     this.statT -= real; if (this.statT <= 0) { this.statT = 0.25; this.updateDbg(); }
     requestAnimationFrame(t => this.frame(t));
   }
@@ -3016,7 +3464,7 @@ class Game {
   }
   tick(dt) {
     this.input.step++; this.step++; this.input.prune(); this.time += dt;
-    this.fxBudgetD = C.FX_BUDGET.DEBRIS; this.fxBudgetP = C.FX_BUDGET.PARTICLES;
+    const QL = this.quality.L; this.fxBudgetD = Math.round(C.FX_BUDGET.DEBRIS * QL.deb); this.fxBudgetP = Math.round(C.FX_BUDGET.PARTICLES * QL.part);
     const [a, b] = this.fighters, watch = this.playMode === 'attract' || this.playMode === 'watch';
     a.ctrl = watch || this.dbg.auto ? this.ai[0] : this.human;
     b.ctrl = watch || this.dbg.ai ? this.ai[1] : NULL_CTRL;
@@ -3046,7 +3494,10 @@ class Game {
     f.aura = 1.2; this.sfx.power(t); this.fx.ring(f.x, f.y - 50, 10, 160, 0.5, TIER_COL[t] === '#ffffff' ? f.ch.color : TIER_COL[t], 6); this.fx.flashScreen(0.12, f.ch.color);
     for (let k = 0; k < 20; k++) { const ang = rnd(Math.PI * 2); this.particles.spawn(P.GLOW, f.x, f.y - 50, Math.cos(ang) * rnd(200, 500), Math.sin(ang) * rnd(200, 500), rnd(0.3, 0.6), rnd(6, 12), f.ch.color, { drag: 3 }); }
     if (this.mode !== 'fight' && this.mode !== 'title') return;
-    const sub = t === 1 ? `${f.ch.name}・解鎖 Q「${f.ch.skills.Q}」E「${f.ch.skills.E}」・地面開始碎裂` : t === 2 ? `${f.ch.name}・攻擊可以打穿牆壁` : t === 3 ? `${f.ch.name}・大規模破壞・建築會倒塌` : `${f.ch.name}・G「${f.ch.skills.G}」可用（術力需滿 100）`;
+    const tp = this.pad.on, sk = f.ch.skills;   // 手機版用按鈕名稱說明，鍵盤版用按鍵
+    const sub = t === 1 ? (tp ? `${f.ch.name}・解鎖「術」：點${sk.Q}、長按${sk.E}・地面開始碎裂` : `${f.ch.name}・解鎖 Q「${sk.Q}」E「${sk.E}」・地面開始碎裂`)
+      : t === 2 ? `${f.ch.name}・攻擊可以打穿牆壁` : t === 3 ? `${f.ch.name}・大規模破壞・建築會倒塌`
+      : tp ? `${f.ch.name}・術力滿 100 時「術」變金色，點一下＝${sk.G}` : `${f.ch.name}・G「${sk.G}」可用（術力需滿 100）`;
     if (this.mode === 'fight') this.fx.showBanner(C.POWER.NAMES[t], sub, f.ch.color, 1.5);
   }
   onKO(att, def) {
@@ -3255,7 +3706,6 @@ class Game {
     document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => g.start(btn.dataset.mode)));
     document.querySelectorAll('.char canvas').forEach(cv => g.renderer.portrait(cv, cv.parentElement.dataset.char));
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => document.querySelectorAll('.char canvas').forEach(cv => g.renderer.portrait(cv, cv.parentElement.dataset.char)));
-    if (matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches) $('#touchNote').hidden = false;
     $('#pResume').onclick = () => g.setPause(false);
     $('#pRestart').onclick = () => { g.setPause(false); g.start(g.playMode === 'attract' ? 'vs' : g.playMode); };
     $('#pTitle').onclick = () => g.toTitle();
@@ -3266,6 +3716,11 @@ class Game {
     $('#optFlash').onchange = e => setFlash(e.target.checked); $('#dFlash').onchange = e => setFlash(e.target.checked);
     $('#optShake').oninput = e => setShake(e.target.value / 100); $('#dShake').oninput = e => setShake(e.target.value / 100);
     $('#optVol').oninput = e => { g.settings.vol = e.target.value / 100; g.sfx.setVol(g.settings.vol); g.saveSettings(); };
+    $('#optAssist').onchange = e => { g.settings.assist = e.target.checked; g.saveSettings(); };
+    $('#optVibe').onchange = e => { g.settings.vibe = e.target.checked; g.saveSettings(); };
+    $('#optQuality').onchange = e => g.quality.setMode(e.target.value);
+    $('#bPause').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); g.setPause(true); });   // 觸控層擋掉了 click，改用 pointerdown
+    $('#pDbg').onclick = () => { const d = $('#dbg'); d.classList.toggle('on'); d.classList.remove('closed'); g.setPause(false); };
     $('#dFlash').checked = g.settings.reduceFlash; $('#dShake').value = Math.round(g.settings.shake * 100);
     $('#dbgTab').onclick = () => { const d = $('#dbg'); d.classList.toggle('closed'); $('#dbgTab').textContent = d.classList.contains('closed') ? 'DEBUG ▸' : 'DEBUG ▾'; g.canvas.focus(); };
     for (const [id, key] of [['dAi', 'ai'], ['dAggro', 'aggro'], ['dAuto', 'auto'], ['dHp', 'infHp'], ['dKi', 'infKi'], ['dHit', 'hit'], ['dPhys', 'phys']]) {
@@ -3276,8 +3731,13 @@ class Game {
     $('#dBuild').onclick = () => { g.debugBuilding(); g.canvas.focus(); };
     $('#dReset').onclick = () => { g.newMatch(g.playMode === 'attract' ? 'vs' : g.playMode); g.canvas.focus(); };
     $('#dSwap').onclick = () => { g.p1Char = g.p1Char === 'A' ? 'B' : 'A'; document.querySelectorAll('.char').forEach(b => { b.classList.toggle('sel', b.dataset.char === g.p1Char); b.setAttribute('aria-checked', b.dataset.char === g.p1Char ? 'true' : 'false'); }); g.newMatch(g.playMode === 'attract' ? 'vs' : g.playMode); g.canvas.focus(); };
-    addEventListener('pointerdown', () => g.sfx.unlock());
-    addEventListener('blur', () => { if (g.mode === 'fight' && !g.paused && g.playMode !== 'watch') g.setPause(true); });
+    // 第一次摸到螢幕就切成觸控介面（筆電觸控螢幕也適用）
+    addEventListener('pointerdown', e => {
+      g.sfx.unlock();
+      if (e.pointerType === 'touch' && !g.pad.on) { g.pad.enable(); if (['intro', 'fight', 'ko'].includes(g.mode) && !g.paused) g.pad.show(true, g.playMode === 'watch'); g.renderer.resize(); }
+    }, true);
+    const autoPause = () => { if (g.mode === 'fight' && !g.paused && g.playMode !== 'watch') g.setPause(true); };
+    addEventListener('blur', autoPause); document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
     this.input.hooks.push(e => {
       g.sfx.unlock();
       const inField = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox' && e.target.type !== 'range';
@@ -3327,7 +3787,8 @@ class Game {
       `結構：打壞 ${this.world.destroyedTotal} 格  倒塌 ${this.world.collapses} 次\n` +
       `P1 ${a.ch.name} ${a.state}  戰勢 ${a.power.toFixed(1)} 術力 ${f(a.ki)}\n` +
       `P2 ${b.ch.name} ${b.state}  戰勢 ${b.power.toFixed(1)} 術力 ${f(b.ki)}\n` +
-      `Hit Stop ${this.hitstopT > 0 ? 'ON' : '-'}  慢動作 ${this.slowT > 0 ? this.slowScale.toFixed(2) : '-'}`;
+      `Hit Stop ${this.hitstopT > 0 ? 'ON' : '-'}  慢動作 ${this.slowT > 0 ? this.slowScale.toFixed(2) : '-'}\n` +
+      `畫質 ${this.quality.L.name}${this.quality.auto ? '（自動）' : ''}  解析度 ${this.renderer.dpr}x  輸入 ${this.input.device === 'touch' ? '觸控' : '鍵盤'}`;
     for (const [id, q] of [['dPow1', a], ['dPow2', b]]) if (document.activeElement !== $('#' + id)) $('#' + id).value = Math.round(q.power);
   }
 }
