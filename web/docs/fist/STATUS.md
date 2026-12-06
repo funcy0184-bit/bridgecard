@@ -5,9 +5,9 @@
 
 ## 📌 版本資訊
 <!-- AUTO:version -->
-- 分支：`feature/fist-duel-proto`
-- 最新 commit：`9400b24`（2026-11-26）拳刃交鋒 STATUS：記錄正式站部署（b992e9d → a8de2fd）與正式站驗收結果
-- 本表產生：2026-11-27（`node web/scripts/fist-status.mjs`；commit 碼是產生當下的 HEAD，本次改動的 commit 會在它之後）
+- 分支：`claude/determined-einstein-n3nn2w`
+- 最新 commit：`f257c61`（2026-12-06）合併 feature/fist-duel-proto（b5c9c26）：拳刃交鋒 engageGap 48 → 72（f
+- 本表產生：2026-12-06（`node web/scripts/fist-status.mjs`；commit 碼是產生當下的 HEAD，本次改動的 commit 會在它之後）
 - 正式站：`feature/web-online-v1` → https://bridgecard.funcy0184.workers.dev/fist/（部署需製作人同意）
 <!-- /AUTO:version -->
 
@@ -21,6 +21,7 @@
 - [已完成] 開牌／勝利加購圖重新接上預載（之前漏掉）
 - [已完成] 修正 KO 時沒有「KO！」大字、還會誤跳「⚡ 加速」橫幅的舊 bug
 - [已完成] 2026-11-27 部署到正式站：`feature/web-online-v1` 從 b992e9d 快轉到 a8de2fd（備份 `backup/web-online-v1-b992e9d`）；v4 規則、訓練場（含 v2.0 實驗開關）、全部美術上線
+- [已完成] 2026-12-06 部署到正式站：`feature/web-online-v1` 從 a8de2fd 快轉（備份 `backup/web-online-v1-a8de2fd`）；拳刃交鋒這次只有 v2 `engageGap` 48 → 72（在 `freeStage` 實驗開關裡，正式模式不變）＋STATUS；同批上線主頁新遊戲《斷界之拳》（/break/）。部署前在合併後版本驗收：fist-engine／fist-v2／fist-tutorial 全部通過、fist-online 50 項（本機 wrangler 後端）通過、e2e fist-training 36／fist-app 64／fist-touch 39 項通過、美術核對全部相符、vitest 255 項＋typecheck 通過
 
 **🛠️ 訓練場（木樁沙盒）**
 - [已完成] 木樁出招控制、四套拳逐拳指定、反擊時機、拼刀預設、一鍵狀態／跳轉、即時調秒數、無限命、複製參數
