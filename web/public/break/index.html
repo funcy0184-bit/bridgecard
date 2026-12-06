@@ -175,7 +175,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
     <button class="tb atk" data-k="atk" type="button" aria-label="攻：點按連擊，長按蓄力重擊"><i class="ring"></i><i class="fill"></i><i class="cd"></i><b>攻</b><small>連擊・蓄力</small><span class="tip"></span></button>
     <button class="tb def" data-k="def" type="button" aria-label="防：點按彈反，長按格擋"><i class="ring"></i><i class="fill"></i><i class="cd"></i><b>防</b><small>彈反・格擋</small><span class="tip"></span></button>
     <button class="tb jump" data-k="jump" type="button" aria-label="跳躍、二段跳"><b>跳</b><small>二段跳</small></button>
-    <button class="tb object" data-k="object" type="button" aria-label="拾取、投擲"><b>物</b><small>拾取・投擲</small></button>
+    <button class="tb" style="right:265px;bottom:110px;width:54px;height:54px" data-k="summon" type="button"><b>建</b><small>召喚</small></button><button class="tb" style="right:265px;bottom:45px;width:54px;height:54px" data-k="dash" type="button"><b>衝</b></button><button class="tb object" data-k="object" type="button" aria-label="拾取、投擲"><b>物</b><small>拾取・投擲</small></button>
   </div>
   <button id="bPause" type="button" aria-label="暫停">II</button>
 </div>
@@ -290,7 +290,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
   </div>
 </div>
 
-<div id="hint" hidden><span class="only-key">A/D 移動 · Space 跳 · J/K 攻擊 · L 防禦 · Shift 追擊 · E 拾取／投擲 · Esc 暫停</span><span class="only-touch">搖桿選方向 · 攻／防／跳／物</span></div>
+<div id="hint" hidden><span class="only-key">A/D 移動 · Space 跳 · J/K 攻擊 · L 防禦 · Shift 追擊 · E 抓取／投擲 · Q 召喚 · Esc 暫停</span><span class="only-touch">搖桿選方向 · 攻／防／跳／物</span></div>
 
 <script>
 'use strict';
@@ -305,12 +305,15 @@ const C = {
   CELL: 16, COLS: 400, ROWS: 110, GROUND: 80, CHUNK: 16, STOREY: 7,
   GRAVITY: 2700, MAX_FALL: 2000, CEIL_Y: -1000, EDGE: 40,
   F: {
-    W: 28, H: 88, CROUCH_H: 58, WALK: 380, RUN: 840, ACCEL: 5600, AIR_ACCEL: 2800, FRICTION: 4600,
+    W: 28, H: 88, CROUCH_H: 58, WALK: 420, RUN: 840, ACCEL: 6800, AIR_ACCEL: 2800, FRICTION: 4600,
     JUMP: 1030, AIR_JUMP: 930, FAST_FALL: 1650, DASH: 1600, DASH_T: 0.16, DASH_CD: 0.18,
     AIR_DASH: 1500, AIR_DASH_T: 0.15, STEP_UP: 18,
     JUMP_SQUAT: 0.025,
   },
   HP: 3000,
+  CITY: { REGEN_WAIT: 15, REGEN_STEP: 0.08, SUMMON_WAIT: 0.35, SUMMON_GAP: 0.65, LIMIT: 3 },
+  IMPACT: { INHERIT: 0.32, LOSS: 0.16, GRAB_RANGE: 64, GRAB_START: 0.083, HOLD: 1, HOLD_GUARD: 1.5 },
+
   CHASE: { COOLDOWN: 0.09, SPEED: 3300, TIME: 0.52, MIN_GAP: 58, REACH: 56, LEAD: 0.064 },
   DEFENSE: { PERFECT: 0.065, COUNTER: 0.010, RETRY: 0.32, MICRO_RANGE: 105, MICRO_T: 0.09, DODGE_T: 0.14 },
   CONTROL: { COYOTE: 0.085, IMPACT_SPEED: 800, IMPACT_DAMAGE: 0.045, IMPACT_MAX: 105 },
@@ -410,7 +413,7 @@ function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >
 // =====================================================================
 const KEYMAP = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
-  ShiftLeft: 'dash', ShiftRight: 'dash', KeyJ: 'light', KeyK: 'heavy', KeyL: 'block', KeyE: 'object', Space: 'jump',
+  ShiftLeft: 'dash', ShiftRight: 'dash', KeyJ: 'light', KeyK: 'heavy', KeyL: 'block', KeyE: 'object', KeyQ: 'summon', Space: 'jump',
 };
 class Input {
   constructor() {
@@ -560,7 +563,7 @@ class Sfx {
 //   每根手指用 pointerId 各自追蹤＋pointer capture；pointercancel／失去捕捉／切出 App 一律當成放開，
 //   不會讓角色卡在移動或蓄力。輸出跟鍵盤一樣的動作名稱，戰鬥邏輯不分裝置。
 // =====================================================================
-const TOUCH_BTN = { atk: 'light', def: 'block', jump: 'jump', object: 'object' };
+const TOUCH_BTN = { atk: 'light', def: 'block', jump: 'jump', object: 'object', summon: 'summon', dash: 'dash' };
 class TouchPad {
   constructor(g) {
     this.g = g; this.in = g.input; this.el = document.querySelector('#pad'); this.on = false; this.active = false;
@@ -714,7 +717,7 @@ class Particles {
       if (!p.on) continue;
       p.life -= dt; if (p.life <= 0) { p.on = false; continue; }
       n++;
-      if (p.t === P.FLOAT && p.own && p.own.aura > 0.2) {
+      if (p.t === P.FLOAT && p.own && p.own.state === 'chargeHeavy' && p.own.charge > 0.2) {
         p.vy += ((p.hy - p.y) * 7 - p.vy * 2.2) * dt; p.vx += (rnd(-40, 40) - p.vx * 2) * dt; if (p.life < 0.4) p.life = 0.4;
       } else if (p.g) p.vy += C.GRAVITY * p.g * dt;
       if (p.drag) { const k = Math.exp(-p.drag * dt); p.vx *= k; p.vy *= k; }
@@ -825,8 +828,8 @@ class DebrisSys {
       if (d.durability <= 0) { this.shatter(d); return false; }
     }
     const effective = d.thrown ? speed * Math.sqrt(d.mass / 2) : speed;
-    const r = this.g.world.impactCells(list, effective, d.tier, { x: d.x, y: d.y, dirX: dx, dirY: dy, debris: true });
-    if (r.destroyed === list.length) { const k = Math.max(0, effective - Math.max(90, r.absorb)) / effective; d.vx *= k; d.vy *= k; return true; }
+    const r = ImpactEvent.terrain(this.g, ImpactEvent.create(d.owner, d.x, d.y, dx, dy, effective, d.tier), list, true);
+    if (r.destroyed === list.length) { const k = Math.max(0, r.remaining) / effective; d.vx *= k; d.vy *= k; return true; }
     return false;
   }
   update(dt) {
@@ -837,6 +840,13 @@ class DebrisSys {
         const f = d.carrier;
         d.x = f.x + f.facing * (19 + d.w * 0.35); d.y = f.y - 57; d.rot = f.facing * 0.17;
         n++; nl++; continue;
+      }
+      const field = g.fighters.find(f => f.state === 'chargeHeavy' && f.charge > 0.25 &&
+        Math.hypot(d.x - f.x, d.y - f.y + 40) < 80 + f.charge * 170);
+      d.chargeLift = Boolean(field && !d.thrown);
+      if (d.chargeLift) {
+        d.sleep = false; d.vy += ((field.y - 45 - field.charge * 55 - d.y) * 12 - d.vy * 4 - C.GRAVITY * d.g) * dt;
+        d.vx += Math.sin(g.time * 9 + d.seed) * 50 * dt;
       }
       if (d.sleep && w.solidAt(d.x, d.y + d.h * 0.4 + 3)) { n++; nl++; continue; }
       d.sleep = false;
@@ -915,7 +925,7 @@ class DebrisSys {
     for (let i = 0; i < 9; i++) g.particles.spawn(P.ROCK, d.x, d.y, d.vx * 0.4 + rnd(-170, 170), d.vy * 0.4 + rnd(-210, 80), 0.5, 4, d.col);
   }
   hitActors(d, sp) {
-    if (sp < 300 || d.hitT > 0) return;
+    if (sp < 300 || d.hitT > 0 || d.chargeLift) return;
     const g = this.g, box = this.box(d, 0.9);
     if (d.thrown) {
       d.energy = this.impactPower(d, sp);
@@ -929,8 +939,13 @@ class DebrisSys {
       }
       for (const f of g.fighters) {
         const h = f.hitbox(), m = f.move;
-        if (f === d.owner || !h || d.strikeId === m.uid || !overlap(box, h)) continue;
+        if (!h || d.strikeId === m.uid || !overlap(box, h)) continue;
         d.strikeId = m.uid;
+        if (f === d.owner) {
+          d.vx = f.facing * Math.min(4200, sp + 650 + m.charge * 1700);
+          d.vy = -Math.sin(m.d.ang * DEG) * Math.abs(d.vx); d.tier = f.tier;
+          g.hitstop(0.06); g.sfx.hit(2); return;
+        }
         const strength = Combat.strength(f, m);
         if (strength >= d.energy * 1.35) { this.shatter(d); g.hitstop(0.022); return; }
         if (strength >= d.energy * 0.68) {
@@ -1134,6 +1149,8 @@ class World {
     this.markDirty(c, r); this.structDirty = true;
   }
   damageIdx(i, dmg, tier, o) {
+    const fresh = this.g.summons?.some(queue => queue.some(block => block.solid && this.g.time - block.born < 0.4 && block.cells.includes(i)));
+    if (fresh && dmg > 0 && this.mat[i]) { this.destroyIdx(i, o); return true; }
     const m = this.mat[i]; if (!m || m === M.BEDROCK || !(dmg > 0)) return false;
     const D = MATS[m], floor = D.hp * TIER_FLOOR[D.cls][tier];
     let h = this.hp[i] - dmg;
@@ -1141,6 +1158,7 @@ class World {
     if (h < floor) h = Math.min(this.hp[i], floor);
     if (h >= this.hp[i]) return false;
     this.hp[i] = h;
+    if (this.g.cityPending?.has(i)) this.g.cityPending.set(i, this.g.time + C.CITY.REGEN_WAIT);
     const q = h / D.hp, st = q > 0.75 ? 0 : q > 0.45 ? 1 : q > 0.2 ? 2 : 3;
     if (st !== this.stage[i]) { this.stage[i] = st; this.markDirty(i % C.COLS, (i / C.COLS) | 0); if (st > 0) this.g.onCellCracked(i, m, st, o); }
     return false;
@@ -1236,7 +1254,9 @@ class World {
     const N = this.N, mat = this.mat, vis = this.vis;
     this.connect();
     let list = null;
-    for (let i = 0; i < N; i++) if (mat[i] && !vis[i]) (list || (list = [])).push(i);
+    const protectedCells = new Set((this.g.summons || []).flatMap(q => q.flatMap(b => b.cells)));
+    const rebuilding = new Set(Array.from(this.g.cityPending?.keys() || [], i => this.bid[i]).filter(Boolean));
+    for (let i = 0; i < N; i++) if (mat[i] && !vis[i] && !protectedCells.has(i) && !rebuilding.has(this.bid[i])) (list || (list = [])).push(i);
     if (list) this.toDebris(list, { tier: Math.max(2, this.g.lastEnvTier || 2), max: 220 });
   }
   // 一整片格子變成會掉落、旋轉的碎片（3×2 一塊）
@@ -1250,7 +1270,9 @@ class World {
       let bh = 1;
       while (bh < 2 && r + bh < C.ROWS) { let ok = true; for (let k = 0; k < bw; k++) if (mark[i + bh * COLS + k] !== 2) { ok = false; break; } if (!ok) break; bh++; }
       for (let rr = 0; rr < bh; rr++) for (let k = 0; k < bw; k++) {
-        const j = i + rr * COLS + k; mark[j] = 0; this.mat[j] = 0; this.hp[j] = 0; this.stage[j] = 0; this.markDirty(c + k, r + rr);
+        const j = i + rr * COLS + k;
+        if (g.cityOriginal?.[j]) g.cityPending.set(j, g.time + C.CITY.REGEN_WAIT);
+        mark[j] = 0; this.mat[j] = 0; this.hp[j] = 0; this.stage[j] = 0; this.markDirty(c + k, r + rr);
         if (this.bid[j]) this.buildings[this.bid[j] - 1].dirty = true;
       }
       const x = (c + bw / 2) * C.CELL, y = (r + bh / 2) * C.CELL;
@@ -1434,7 +1456,7 @@ class Props {
     const g = this.g;
     if (p.t === 'car') {
       if (power < 260) return;
-      p.vx += sgn(vx || 1) * Math.min(1500, power * 0.75); p.vy = Math.min(p.vy, -Math.min(950, 160 + power * 0.4) + Math.max(0, vy) * 0.3);
+      p.vx = clamp(p.vx + sgn(vx || 1) * Math.min(1500, power * 0.75), -C.MAX_KB, C.MAX_KB); p.vy = Math.min(p.vy, -Math.min(950, 160 + power * 0.4) + Math.max(0, vy) * 0.3);
       p.state = 1; p.av = sgn(p.vx) * rnd(3, 9) * Math.min(1, power / 1200); p.owner = owner; p.dent = Math.min(1, p.dent + power * 0.00035);
       g.sfx.metal(); g.sfx.glass();
       for (let k = 0; k < 8; k++) g.particles.spawn(P.GLASS, hx, hy, rnd(-200, 200) + vx * 0.2, rnd(-260, 0), rnd(0.6, 1.3), rnd(2, 4), '#cfe8ff');
@@ -1763,13 +1785,13 @@ const BONES = { thigh: 23, shin: 23, torso: 28, upper: 17, fore: 17, headR: 8.5,
 // 招式：st 起手、ac 有效、rc 收招（秒）；hit 判定框（相對腳底，x 朝面向方向）；kb 擊飛速度；kbg 隨累積傷害成長；
 // ang 擊飛角度（度，正上負下）；hs Hit Stop；env 攻擊命中結構的破壞力；pw 對碰強度；grade 特效等級
 const BASE_MOVES = {
-  jab:     { pose: ['jabW', 'jabA'], st: 0.045, ac: 0.06, rc: 0.065, hit: { x: 36, y: -66, w: 44, h: 22 }, dmg: 34, kb: 240, kbg: 0.15, ang: 10, hs: 0.012, guard: 8, gain: 1.0, ki: 2.5, grade: 0, chain: 'jab2', limb: 'hn', lunge: 120, pw: 1 },
-  jab2:    { pose: ['strW', 'strA'], st: 0.05, ac: 0.06, rc: 0.07, hit: { x: 40, y: -66, w: 48, h: 24 }, dmg: 42, kb: 300, kbg: 0.2, ang: 12, hs: 0.014, guard: 10, gain: 1.2, ki: 3, grade: 0, chain: 'kick', limb: 'hf', lunge: 160, pw: 1.2 },
+  jab:     { pose: ['jabW', 'jabA'], st: 0.07, ac: 0.06, rc: 0.13, hit: { x: 36, y: -66, w: 44, h: 22 }, dmg: 34, kb: 240, kbg: 0.15, ang: 10, hs: 0.045, guard: 8, gain: 1.0, ki: 2.5, grade: 0, chain: 'jab2', limb: 'hn', lunge: 120, pw: 1 },
+  jab2:    { pose: ['strW', 'strA'], st: 0.08, ac: 0.06, rc: 0.15, hit: { x: 40, y: -66, w: 48, h: 24 }, dmg: 42, kb: 300, kbg: 0.2, ang: 12, hs: 0.05, guard: 10, gain: 1.2, ki: 3, grade: 0, chain: 'kick', limb: 'hf', lunge: 160, pw: 1.2 },
   kick:    { pose: ['kickW', 'kickA'], st: 0.11, ac: 0.08, rc: 0.22, hit: { x: 44, y: -50, w: 56, h: 28 }, dmg: 62, kb: 780, kbg: 0.6, ang: 22, hs: 0.07, guard: 16, gain: 2, ki: 4, grade: 1, limb: 'fn', lunge: 200, pw: 1.6 },
   sweep:   { pose: ['kickW', 'kickA'], st: 0.065, ac: 0.07, rc: 0.09, hit: { x: 40, y: -24, w: 54, h: 22 }, dmg: 44, kb: 440, kbg: 0.2, ang: 5, hs: 0.018, guard: 11, gain: 1.1, grade: 0, limb: 'fn', lunge: 110, pw: 1.3 },
-  upper:   { pose: ['uppW', 'uppA'], st: 0.07, ac: 0.08, rc: 0.11, hit: { x: 28, y: -96, w: 44, h: 60 }, dmg: 58, kb: 1050, kbg: 0.5, ang: 84, hs: 0.025, guard: 14, gain: 2, ki: 4, grade: 1, limb: 'hf', lunge: 80, pw: 1.6, jc: true },
-  air:     { pose: ['airW', 'airA'], st: 0.045, ac: 0.1, rc: 0.075, hit: { x: 34, y: -40, w: 52, h: 36 }, dmg: 46, kb: 430, kbg: 0.35, ang: 20, hs: 0.016, guard: 10, gain: 1.2, ki: 3, grade: 0, limb: 'fn', air: true, hang: 0.45, pw: 1.2 },
-  stomp:   { pose: ['stmW', 'stmA'], st: 0.06, ac: 0.1, rc: 0.1, hit: { x: 6, y: -12, w: 60, h: 56 }, dmg: 50, kb: 1450, kbg: 0.45, ang: -78, hs: 0.028, guard: 12, gain: 1.4, ki: 3, grade: 1, limb: 'fn', air: true, airVy: 900, pw: 1.3 },
+  upper:   { pose: ['uppW', 'uppA'], st: 0.1, ac: 0.08, rc: 0.24, hit: { x: 28, y: -96, w: 44, h: 60 }, dmg: 58, kb: 1050, kbg: 0.5, ang: 84, hs: 0.07, guard: 14, gain: 2, ki: 4, grade: 1, limb: 'hf', lunge: 80, pw: 1.6, jc: true },
+  air:     { pose: ['airW', 'airA'], st: 0.07, ac: 0.1, rc: 0.16, hit: { x: 34, y: -40, w: 52, h: 36 }, dmg: 46, kb: 430, kbg: 0.35, ang: 20, hs: 0.05, guard: 10, gain: 1.2, ki: 3, grade: 0, limb: 'fn', air: true, hang: 0.45, pw: 1.2 },
+  stomp:   { pose: ['stmW', 'stmA'], st: 0.08, ac: 0.1, rc: 0.2, hit: { x: 6, y: -12, w: 60, h: 56 }, dmg: 50, kb: 1450, kbg: 0.45, ang: -78, hs: 0.06, guard: 12, gain: 1.4, ki: 3, grade: 1, limb: 'fn', air: true, airVy: 900, pw: 1.3 },
   heavy:   { pose: ['hvW', 'hvA'], st: 0.08, ac: 0.09, rc: 0.3, hit: { x: 46, y: -62, w: 64, h: 38 }, dmg: 110, kb: 980, kbg: 1, ang: 16, hs: 0.1, guard: 32, gain: 3, ki: 5, grade: 2, limb: 'hf', lunge: 420, env: 120, pw: 3, charge: true },
   heavyUp: { pose: ['huW', 'huA'], st: 0.08, ac: 0.1, rc: 0.32, hit: { x: 26, y: -104, w: 52, h: 74 }, dmg: 100, kb: 1040, kbg: 0.9, ang: 86, hs: 0.1, guard: 30, gain: 3, ki: 5, grade: 2, limb: 'hf', lunge: 100, env: 90, pw: 3, charge: true, rise: 560 },
   meteor:  { pose: ['mtW', 'mtA'], st: 0.1, ac: 0.1, rc: 0.3, hit: { x: 30, y: -34, w: 66, h: 60 }, dmg: 105, kb: 1150, kbg: 0.9, ang: -74, hs: 0.11, guard: 30, gain: 3, ki: 5, grade: 2, limb: 'hn', air: true, env: 110, pw: 3, charge: true },
@@ -1798,7 +1820,7 @@ const NULL_CTRL = { held: () => false, pressed: () => false, dirX: () => 0, upda
 const approach = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 const STUNNED = new Set(["hitstun", "launched", "blockstun", "knockdown", "embedded"]);
 const LOCO = new Set(['idle', 'walk', 'run', 'crouch', 'air']);
-const GROUND_FRICTION = { clash: 1650, hitstun: 2600, knockdown: 1500, ko: 1500, attack: 2600, getup: 3000, tech: 1200, parry: 3000, recoil: 1800, steel: 3000, burst: 3000, chargeKi: 3000, chargeHeavy: 2400, block: 3000, ult: 3000 };
+const GROUND_FRICTION = { clash: 1650, hitstun: 2600, knockdown: 1500, ko: 1500, attack: 650, getup: 3000, tech: 1200, parry: 3000, recoil: 1800, steel: 3000, burst: 3000, chargeKi: 3000, chargeHeavy: 2400, block: 3000, ult: 3000 };
 function normAng(a) { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; }
 
 class Fighter {
@@ -1821,6 +1843,7 @@ class Fighter {
     this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.impactCd = 0; this.skidT = 0;
     this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
+    this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false;
     this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
     this.solve(); this.initTails();
@@ -1849,6 +1872,7 @@ class Fighter {
     for (const k of ['invuln', 'flash', 'techLock', 'hang', 'impactCd', 'vib', 'parryLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     this.stT += dt;
     if (g.dbg.infHp) this.hp = C.HP;
+    if (!this.move && !this.launched && this.state !== 'chargeHeavy' && Math.abs(this.x - this.opp.x) > 500) this.power -= dt * 0.4;
     this.power = clamp(this.power, 0, 100);
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * (this.combo ? 160 : 1100)) : this.hp;
     this.c = g.inputLock ? NULL_CTRL : this.ctrl;
@@ -1856,7 +1880,26 @@ class Fighter {
     if (!this.c.held('block')) this.defenseSeen = false;
     const sp = (this.launched || this.state === 'embedded') && this.c.pressed('block');
     if (sp) this.defenseSeen = true;
+    if (this.grabbedBy) {
+      const holder = this.grabbedBy;
+      this.x = holder.x + holder.facing * 36; this.y = holder.y - 16;
+      this.vx = holder.vx; this.vy = holder.vy; this.animate(dt); return;
+    }
+    if (this.grabTarget) {
+      if (g.time >= this.grabUntil) this.releaseGrab();
+      else if (this.c.pressed('object')) this.throwFighter();
+      else if (this.c.pressed('heavy')) this.throwFighter(true);
+      else if (this.c.pressed('dash')) { this.grabDrag = true; this.doDash(this.c.dirX()); }
+    }
+    if (!this.ko && !this.grabbedBy && this.c.pressed('summon')) g.summon(this);
     this.think(dt, sp);
+    if (this.grabTarget && this.grabDrag) {
+      const victim = this.grabTarget;
+      const cells = victim.overlapCells().slice();
+      if (cells.length) ImpactEvent.terrain(g, ImpactEvent.create(this, victim.x, victim.y, this.facing, 0, 1300, this.tier), cells.filter(i => i >= 0));
+      g.decals.skid(victim.x, this.y, 24, this.facing); g.dustFX(victim.x, this.y, 1);
+      if (this.state !== 'dash') this.throwFighter();
+    }
     this.physics(dt);
     this.animate(dt);
   }
@@ -1878,6 +1921,9 @@ class Fighter {
       case 'chase': this.updateChase(); break;
       case 'attack': this.updateMove(dt); break;
       case 'chargeHeavy': this.updateCharge(dt); break;
+      case 'grabStart':
+        if (this.stT >= C.IMPACT.GRAB_START) this.finishGrab();
+        break;
       case 'pickup': case 'throw': this.updateObject(); break;
       case 'block':
         if (!c.held('block') && this.stT > C.DT) this.setState(this.onGround ? 'idle' : 'air');
@@ -1915,6 +1961,29 @@ class Fighter {
           this.vx = this.wallNormal * 230; this.vy = -170; this.setState('air');
         }
         break;
+      case 'clashFreeze': {
+        const defend = c.pressed('block', false);
+        if (defend && c.dirX()) {
+          c.pressed('block'); this.clashMove = null; this.vx = c.dirX() * 900;
+          this.invuln = 0.08; this.dashT = 0.14; this.setState('dodge'); break;
+        }
+        if (c.pressed('jump') || c.pressed('dash')) {
+          this.clashMove = null; this.vy = -1200; this.onGround = false; this.setState('air'); break;
+        }
+        if (this.stT >= 0.35 && this.clashMove) {
+          const opponent = this.opp, move = this.clashMove; this.clashMove = null;
+          this.setState(this.onGround ? 'idle' : 'air');
+          if (opponent.clashMove) {
+            const other = opponent.clashMove; opponent.clashMove = null;
+            const sa = Combat.strength(this, move), sb = Combat.strength(opponent, other);
+            opponent.setState(opponent.onGround ? 'idle' : 'air');
+            this.vx = -this.facing * 420; opponent.vx = -opponent.facing * 420;
+            if (sa > sb * 1.15) Combat.applyHit(this.g, this, opponent, Combat.moveData(this, move, opponent.x, opponent.y - 44));
+            else if (sb > sa * 1.15) Combat.applyHit(this.g, opponent, this, Combat.moveData(opponent, other, this.x, this.y - 44));
+          }
+        }
+        break;
+      }
       case 'clash':
         this.spawnAfter(0.045);
         if (this.stT >= C.CLASH.RUSH_LOCK && !this.actions() && this.stT >= C.CLASH.RUSH_END) this.setState(this.onGround ? 'idle' : 'air');
@@ -1922,7 +1991,7 @@ class Fighter {
       case 'knockdown':
         if (this.stT >= C.KNOCKDOWN_T && !this.ko) { this.setState('getup'); this.invuln = C.GETUP_T + 0.12; }
         break;
-      case 'getup': if (this.stT >= C.GETUP_T) { this.combo = 0; this.setState('idle'); } break;
+      case 'getup': if (this.stT >= C.GETUP_T) { this.grabSafe = this.g.time + 0.5; this.combo = 0; this.setState('idle'); } break;
       case 'tech': if (this.stT >= 0.10) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); } break;
       case 'parry': if (this.stT > 0.05 && this.actions()) break; if (this.stT >= 0.2) this.setState(this.onGround ? 'idle' : 'air'); break;
       case 'recoil': if (this.stT >= 0.17) this.setState(this.onGround ? 'idle' : 'air'); break;
@@ -1968,6 +2037,10 @@ class Fighter {
   }
   locomotion(dt, dir) {
     const c = this.c, F = C.F, g = this.g;
+    const wall = !this.onGround && (g.world.solidAt(this.x + 22, this.y - 40) ? 1 : g.world.solidAt(this.x - 22, this.y - 40) ? -1 : 0);
+    if (wall && c.pressed('jump', false)) {
+      c.pressed('jump'); this.vx = -wall * 660; this.vy = -F.JUMP; this.airJumps = 1;
+    }
     if ((this.onGround || this.coyote > 0 || this.airJumps > 0) && c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) { if (this.jumpSq <= 0) this.jumpSq = F.JUMP_SQUAT; }
       else if (this.airJumps > 0) { this.airJumps--; this.vy = -F.AIR_JUMP; g.fx.ring(this.x, this.y, 6, 36, 0.25, '#ffffff', 2, { squash: 0.35 }); }
@@ -2070,7 +2143,7 @@ class Fighter {
     if (dir) this.facing = dir;
     else this.faceOpp();
     this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false,
-      clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
+      inheritedSpeed: Math.hypot(this.vx, this.vy), clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
     this.state = 'attack'; this.stT = 0; this.trail.length = 0;
   }
   updateMove(dt) {
@@ -2093,7 +2166,7 @@ class Fighter {
     if (!d.charge && !this.c.dirX() && this.facing * (this.opp.x - this.x) > 0 &&
         Math.abs(this.opp.x - this.x) < 105 && Math.abs(this.opp.y - this.y) < 68) {
       this.vx = this.facing * Math.min(560, 8 * Math.abs(this.opp.x - this.x));
-    } else if (d.lunge) { if (this.onGround) this.vx = this.facing * d.lunge * (1 + m.charge * 0.5); else this.vx += this.facing * d.lunge * 0.35; }
+    } else if (d.lunge) { if (this.onGround) this.vx = this.facing * Math.max(this.vx * this.facing, d.lunge * (1 + m.charge * 0.5)); else this.vx += this.facing * d.lunge * 0.35; }
     if (d.rise && this.onGround) { this.vy = -d.rise * (0.7 + 0.5 * m.charge); this.onGround = false; }
     if (!d.charge) this.spawnAfter(0, true);
     if (d.airVy) this.vy = d.airVy;
@@ -2116,6 +2189,11 @@ class Fighter {
   }
   // 觸控是按住超過門檻才進蓄力，門檻那段時間直接算進蓄力量，手感跟鍵盤一致
   beginObject(edge) {
+    const enemy = this.opp;
+    if (!this.carried && !enemy.ko && !enemy.grabbedBy && this.g.time >= enemy.grabSafe &&
+        Math.hypot(enemy.x - this.x, enemy.y - this.y) < C.IMPACT.GRAB_RANGE) {
+      this.move = null; this.setState('grabStart'); this.flash = 0.08; return true;
+    }
     const d = this.carried || this.g.debris.nearest(this);
     if (!d) return false;
     const throwing = this.carried === d, c = this.c;
@@ -2146,6 +2224,36 @@ class Fighter {
       }
     }
   }
+  finishGrab() {
+    const o = this.opp, g = this.g;
+    this.setState(this.onGround ? 'idle' : 'air');
+    if (o.state === 'grabStart') {
+      o.setState(o.onGround ? 'idle' : 'air'); this.vx = -this.facing * 240; o.vx = -o.facing * 240;
+      g.fx.ring((this.x + o.x) / 2, this.y - 45, 4, 65, 0.2, '#fff', 3); return;
+    }
+    if (o.invuln > 0 || o.ko || o.grabbedBy || g.time < o.grabSafe ||
+        Math.hypot(o.x - this.x, o.y - this.y) > C.IMPACT.GRAB_RANGE ||
+        !g.clearLine(this.x, this.y - 44, o.x, o.y - 44)) return;
+    this.grabUntil = g.time + (['block', 'blockstun', 'embedded'].includes(o.state) ? C.IMPACT.HOLD_GUARD : C.IMPACT.HOLD);
+    o.dropObject(); o.releaseGrab(); o.move = null; o.charge = o.aura = 0; o.launched = false;
+    o.grabbedBy = this; this.grabTarget = o; o.setState('held');
+  }
+  releaseGrab() {
+    const o = this.grabTarget;
+    if (!o) return;
+    o.grabbedBy = null; o.grabSafe = this.g.time + 0.5;
+    o.x = this.x; o.y = this.y; o.vx = this.facing * 240; o.vy = -180; o.setState('air'); o.onGround = false;
+    this.grabTarget = null; this.grabDrag = false;
+  }
+  throwFighter(punch = false) {
+    const o = this.grabTarget; if (!o) return;
+    const x = this.c.dirX(), y = Number(this.c.held('down')) - Number(this.c.held('up'));
+    this.releaseGrab();
+    const force = (punch ? 1800 : 1400) + this.power * 13 + Math.hypot(this.vx, this.vy) * 0.3;
+    Combat.applyHit(this.g, this, o, { dmg: punch ? 95 : 65, kb: force, dirX: x || (!y ? this.facing : 0),
+      dirY: y || -0.18, hs: 0.11, grade: 2, tier: this.tier, unblockable: true });
+    o.grabSafe = this.g.time + 0.5; this.power += 3;
+  }
   dropObject() {
     if (this.objectAction) { this.objectAction.d.reserved = null; this.objectAction = null; }
     const d = this.carried;
@@ -2164,7 +2272,7 @@ class Fighter {
     const c = this.c, g = this.g;
     const abort = c.pressed('abort');
     if (abort || this.defend()) {
-      this.charge = 0;
+      this.charge = this.aura = 0;
       if (abort) this.setState(this.onGround ? 'idle' : 'air');
       return;
     }
@@ -2211,7 +2319,7 @@ class Fighter {
   physics(dt) {
     const st = this.state, g = this.g;
     if (st === 'embedded') return;
-    const noGrav = st === 'chase' || ((st === 'dash' || st === 'dodge') && !this.onGround);
+    const noGrav = st === 'clashFreeze' || st === 'chase' || ((st === 'dash' || st === 'dodge') && !this.onGround);
     if (!noGrav) {
       let gs = 1;
       if (this.launched && this.launchT < C.LAUNCH_GRAV_T) gs = C.LAUNCH_GRAV;
@@ -2225,7 +2333,17 @@ class Fighter {
       if (st === 'blockstun') this.vx = approach(this.vx, 0, C.GUARD.SLIDE_FRIC * dt);
       else if (GROUND_FRICTION[st]) this.vx = approach(this.vx, 0, GROUND_FRICTION[st] * dt);
     }
+    const oldFeet = this.y;
     this.collide(dt);
+    if (!this.launched && this.vy >= 0 && !this.onGround) {
+      for (const d of g.debris.a) {
+        if (!d.on || d.kind !== 1 || d.carrier || d.w < 28 || Math.abs(this.x - d.x) > d.w * 0.45) continue;
+        const top = d.y - d.h * 0.35;
+        if (oldFeet <= top + 4 && this.y >= top) {
+          this.y = top; this.vy = d.vy; this.onGround = true; this.airJumps = 1; this.airDash = 1; break;
+        }
+      }
+    }
     const w = g.world;
     if (this.x < C.EDGE) { this.x = C.EDGE; if (this.vx < 0) this.vx = this.launched ? -this.vx * 0.4 : 0; }
     if (this.x > w.W - C.EDGE) { this.x = w.W - C.EDGE; if (this.vx > 0) this.vx = this.launched ? -this.vx * 0.4 : 0; }
@@ -2261,9 +2379,9 @@ class Fighter {
     const sp = Math.abs(this.vx), dir = sgn(this.vx), w = this.g.world;
     if (this.canBreak(sp) && !cells.includes(-1)) {
       const cx = this.x + dir * this.w / 2, cy = this.y - this.h / 2;
-      const r = w.impactCells(cells, sp, this.kbTier, { x: cx, y: cy, dirX: dir, dirY: 0, src: this.kbFrom });
+      const r = ImpactEvent.terrain(this.g, ImpactEvent.create(this.kbFrom, cx, cy, dir, 0, sp, this.kbTier), cells);
       if (r.over > 0) this.g.crashFX(this, cx, cy, sp, dir, 0, r.destroyed);
-      if (!this.overlapCells().length) { this.vx = dir * Math.max(0, sp - r.absorb); return; }
+      if (!this.overlapCells().length) { this.vx = dir * r.remaining; return; }
     }
     if (!this.launched && this.wasGround && this.state !== 'blockstun') {
       let top = 1e9; for (const i of cells) { if (i < 0) { top = -1; break; } top = Math.min(top, (i / C.COLS) | 0); }
@@ -2276,7 +2394,7 @@ class Fighter {
       this.impactDamage(sp, teched);
       if (teched) return;
       const wall = cells.find(i => i >= 0 && w.mat[i] && w.mat[i] !== M.BEDROCK);
-      if (!this.ko && wall !== undefined && sp > 820) {
+      if (!this.ko && wall !== undefined && sp > 820 && sp < 1700) {
         this.wallCell = wall; this.wallNormal = -dir; this.embedTime = 0.19;
         this.vx = this.vy = 0; this.launched = false; this.setState('embedded');
         this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
@@ -2290,9 +2408,9 @@ class Fighter {
     const sp = Math.abs(this.vy), dir = sgn(this.vy), w = this.g.world;
     if (this.canBreak(sp) && !cells.includes(-1)) {
       const cx = this.x, cy = dir > 0 ? this.y : this.y - this.h;
-      const r = w.impactCells(cells, sp, this.kbTier, { x: cx, y: cy, dirX: 0, dirY: dir, src: this.kbFrom });
+      const r = ImpactEvent.terrain(this.g, ImpactEvent.create(this.kbFrom, cx, cy, 0, dir, sp, this.kbTier), cells);
       if (r.over > 0) this.g.crashFX(this, cx, cy, sp, 0, dir, r.destroyed);
-      if (!this.overlapCells().length) { this.vy = dir * Math.max(0, sp - r.absorb); return; }
+      if (!this.overlapCells().length) { this.vy = dir * r.remaining; return; }
     }
     if (dir > 0) {
       let top = 1e9; for (const i of cells) top = Math.min(top, i < 0 ? C.ROWS : (i / C.COLS) | 0);
@@ -2308,6 +2426,7 @@ class Fighter {
   }
   land(sp) {
     if (this.launched) { this.groundImpact(sp); return; }
+    if (this.kbFrom) this.grabSafe = Math.max(this.grabSafe, this.g.time + 0.5);
     this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1;
     if (this.state === 'air') { this.setState('idle'); if (sp > 900) this.g.dustFX(this.x, this.y, 5, 0.5); }
     else if (this.state === 'attack' && this.move?.d.air && sp > 420) this.g.dustFX(this.x, this.y, 6, 0.65);
@@ -2388,17 +2507,25 @@ class Fighter {
       case 'dash': return this.onGround ? P_.dash : P_.chase;
       case 'chase': return P_.chase;
       case 'dodge': return this.microDodge ? P_.micro : this.onGround ? P_.dash : P_.chase;
-      case 'embedded': case 'clash': return P_.recoil;
+      case 'embedded': case 'clashFreeze': case 'clash': return P_.recoil;
       case 'pickup': return P_.crouch;
       case 'throw': return P_.hvW;
       case 'chargeHeavy': {
         const c = this.c, key = c.held('up') ? 'huW' : c.held('down') ? (this.onGround ? 'slW' : 'mtW') : (this.charId === 'A' ? 'clW' : 'hvW');
-        const p = P_[key].slice(), j = this.charge * 4; for (let i = 2; i < 12; i++) p[i] += rnd(-j, j); return p;
+        const p = P_[key].slice(), j = this.charge * 2; p[1] += this.charge * 9; for (let i = 2; i < 12; i++) p[i] += rnd(-j, j); return p;
       }
       case 'block': return P_.block;
       case 'blockstun': { const p = P_.block.slice(); p[2] -= 10; return p; }
+      case 'held': case 'grabStart': return P_.hvW;
       case 'hitstun': return P_.hit;
-      case 'launched': return P_.tumble;
+      case 'launched': {
+        if (this.launchT < 0.075) {
+          const p = P_.hit.slice(); p[0] += clamp(this.vx / 160, -14, 14) * this.facing;
+          p[1] += clamp(this.vy / 220, -8, 8); p[2] -= clamp(this.vx / 130, -20, 20) * this.facing;
+          return p;
+        }
+        return P_.tumble;
+      }
       case 'knockdown': case 'ko': return this.onGround ? P_.down : P_.tumble;
       case 'getup': case 'tech': return P_.tech;
       case 'parry': return P_.parry;
@@ -2481,6 +2608,28 @@ class Fighter {
 // =====================================================================
 // 09 戰鬥判定：命中、對碰（固定流程、不靠連打）、格擋／彈反、霸體、屏障、K.O.
 // =====================================================================
+const ImpactEvent = {
+  create(source, x, y, vx, vy, force, tier, inheritedSpeed = 0, hitstop = 0.05) {
+    const length = Math.hypot(vx, vy) || 1;
+    const direction = { x: vx / length, y: vy / length };
+    return { sourceId: source?.idx ?? null, source, x, y, direction,
+      baseForce: clamp(force, 0, C.MAX_KB), inheritedSpeed,
+      penetration: clamp(tier, 0, 4), hitstopFrames: hitstop * 60,
+      cameraImpulse: { x: direction.x * force / C.MAX_KB, y: direction.y * force / C.MAX_KB } };
+  },
+  terrain(g, event, cells, debris = false) {
+    const e = event;
+    const result = g.world.impactCells(cells, e.baseForce, e.penetration, {
+      debris, x: e.x, y: e.y, fromX: e.x - e.direction.x * 24, fromY: e.y - e.direction.y * 24,
+      dirX: e.direction.x, dirY: e.direction.y, src: e.source, power: e.baseForce * 0.25
+    });
+    g.lastImpactEvent = e;
+    g.props.impactCircle(e.x, e.y, 36 + e.baseForce * 0.025, e.baseForce * 0.6, e.penetration, e.source);
+    result.remaining = Math.max(0, e.baseForce * (1 - C.IMPACT.LOSS) - result.absorb);
+    return result;
+  },
+};
+
 const Combat = {
   step(g, dt) {
     const [a, b] = g.fighters, ha = a.hitbox(), hb = b.hitbox();
@@ -2491,7 +2640,7 @@ const Combat = {
     const hits = [];
     for (const [att, def] of [[a, b], [b, a]]) {
       const box = att.hitbox(), m = att.move, hurt = def.hurtbox();
-      if (!box || m.hitSet.has(def) || def.ko || !overlap(box, hurt)) continue;
+      if (!box || def.grabbedBy === att || m.hitSet.has(def) || def.ko || !overlap(box, hurt)) continue;
       if (!g.clearLine(att.x, box.y + box.h / 2, def.x, box.y + box.h / 2)) continue;
       m.hitSet.add(def);
       const px = (Math.max(box.x, hurt.x) + Math.min(box.x + box.w, hurt.x + hurt.w)) / 2;
@@ -2538,8 +2687,8 @@ const Combat = {
     const d = m.d, ch = m.charge, tier = att.tier, r = d.ang * DEG;
     return {
       dmg: d.dmg * (1 + C.CHARGE.DMG * ch) * C.POWER.DMG[tier],
-      kb: d.kb * (1 + C.CHARGE.KB * ch) * C.POWER.KB[tier], kbg: d.kbg,
-      dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.hs * (1 + ch * 0.6),
+      kb: d.kb * (1 + C.CHARGE.KB * ch) * C.POWER.KB[tier] + m.inheritedSpeed * C.IMPACT.INHERIT, kbg: d.kbg,
+      dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.charge ? 0.085 + ch * 0.17 : d.hs,
       grade: Math.min(4, d.grade + (ch > 0.8 ? 1 : 0) + (tier >= 3 && d.grade >= 2 ? 1 : 0)),
       guard: d.guard * (1 + ch * 1.6), gain: d.gain * (1 + ch), px, py, tier,
       pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch,
@@ -2583,7 +2732,10 @@ const Combat = {
     // 擊飛
     def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0;
     def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
-    def.vx = dx * kb; def.vy = dy * kb;
+    const event = ImpactEvent.create(att, px, py, dx, dy, kb, def.kbTier, h.inheritedSpeed || 0, h.hs || 0.05);
+    g.lastImpactEvent = event;
+    def.grabbedBy?.releaseGrab(); def.releaseGrab(); def.aura = 0;
+    def.vx = event.direction.x * event.baseForce; def.vy = event.direction.y * event.baseForce;
     def.hitstun = Math.min(C.HITSTUN.MAX, C.HITSTUN.BASE + kb * C.HITSTUN.PER_KB);
     if (kb >= C.LAUNCH_KB || def.ko || (!def.onGround && kb > 360)) {
       def.launched = true; def.launchT = 0; def.bounces = 0; def.spin = 0; def.spinV = (dx >= 0 ? 1 : -1) * def.facing * rnd(7, 13) * Math.min(1.4, kb / 1500 + 0.3);
@@ -2636,6 +2788,13 @@ const Combat = {
     }
     if (rush && ratio < C.CLASH.RUSH_RATIO) {
       g.rushClashFX(x, y, a, b);
+      return;
+    }
+    if (sa + sb >= 7) {
+      for (const f of [a, b]) {
+        f.clashMove = f.move; f.move = null; f.vx = f.vy = 0; f.setState('clashFreeze');
+      }
+      g.clashFX(x, y, sa + sb, a, b, true, null);
       return;
     }
     const win = sa > sb ? a : b, lose = win.opp, winnerMove = win.move;
@@ -2748,7 +2907,9 @@ class Camera {
     const padY = g.viewH < 720 ? C.CAM.PAD_Y_SHORT : C.CAM.PAD_Y;
     let z = Math.min(asp * g.viewH / (x1 - x0 + C.CAM.PAD_X * 2), g.viewH / (y1 - y0 + padY * 2));
     z = clamp(z, C.CAM.ZMIN, C.CAM.ZMAX);
-    let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - 50;
+    const flying = a.launched ? a : b.launched ? b : null;
+    let cx = (x0 + x1) / 2 + (flying ? clamp(flying.vx * 0.045, -120, 120) : 0);
+    let cy = (y0 + y1) / 2 - 50 + (flying ? clamp(flying.vy * 0.035, -90, 90) : 0);
     if (this.focus && this.focusT > 0) { cx = this.focus.x; cy = this.focus.y - 70; z = 1.35; }
     return { x: cx, y: cy, z };
   }
@@ -2832,7 +2993,7 @@ class Renderer {
     const wt = () => ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - v.cx * s), dpr * (H / 2 - v.cy * s));
     wt();
     g.props.drawBack(ctx, v);
-    g.renderBudget = g.world.draw(ctx, v, 10);
+    g.renderBudget = g.world.draw(ctx, v, 10); g.drawCity(ctx);
     g.decals.draw(ctx, g.world, v);
     g.props.drawLights(ctx, v, this.lamp);
     g.debris.draw(ctx, v, null);
@@ -3165,14 +3326,7 @@ class Renderer {
     para(bx, hy, bw * f.hp / C.HP, 18 * s); ctx.fillStyle = low && Math.sin(T * 10) > 0 ? '#ff4040' : f.ch.color; ctx.fill();
     para(bx, hy, bw * f.hp / C.HP, 5 * s); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fill();
     para(bx, hy, bw, 18 * s); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-    // 戰勢
-    const ty = hy + 23 * s, t = f.tier, tw = bw * 0.78;
-    bar(bx + 2 * s, ty, tw, 12 * s, f.power / 100, t >= 4 ? `hsl(${(T * 200) % 360},90%,65%)` : TIER_COL[t]);
-    ctx.fillStyle = '#000'; for (let k = 1; k < 4; k++) { const sx = X(bx + 2 * s + tw * k / 4, 2 * s); ctx.fillRect(sx + (i ? -1 : 1) * 4 * s, ty, 2 * s, 12 * s); }
-    ctx.font = `900 ${11 * s}px ${FONT}`; ctx.textAlign = i ? 'right' : 'left'; ctx.fillStyle = TIER_COL[t];
-    ctx.fillText(`戰勢 ${Math.floor(f.power)}  ${C.POWER.NAMES[t]}`, X(bx + tw + 14 * s), ty + 10 * s);
-    ctx.textAlign = i ? 'right' : 'left';
-    ctx.font = `700 ${10 * s}px ${FONT}`; ctx.fillStyle = '#e8e2d6';
+    const ty = hy + 23 * s, tw = bw * 0.78;
     if (f.state === 'chargeHeavy') {
       bar(bx, ty + 16 * s, tw, 6 * s, f.charge / C.CHARGE.CAP[f.tier], '#ffe275');
     }
@@ -3268,10 +3422,80 @@ class Game {
     this.last = performance.now(); requestAnimationFrame(t => this.frame(t));
   }
 
+  summon(f) {
+    if (this.time < this.summonNext[f.idx]) return;
+    const y = Number(f.c.held('down')) - Number(f.c.held('up')), cs = C.CELL;
+    const width = y ? 8 : 3, height = y ? 2 : 9;
+    const cx = Math.floor((f.x + (y > 0 ? 0 : f.facing * 118)) / cs) - Math.floor(width / 2);
+    const cy = Math.floor(f.y / cs) - (y < 0 ? 13 : y > 0 ? 3 : height);
+    const cells = [];
+    for (let r = cy; r < cy + height; r++) for (let c = cx; c < cx + width; c++) {
+      if (!this.world.inside(c,r)) return;
+      const i = r * C.COLS + c;
+      if (this.world.mat[i] || this.cellOccupied(i, y > 0 ? f : null)) return;
+      cells.push(i);
+    }
+    this.summonNext[f.idx] = this.time + C.CITY.SUMMON_GAP;
+    const queue = this.summons[f.idx];
+    if (queue.length >= C.CITY.LIMIT) {
+      const old = queue.shift();
+      for (const i of old.cells) if (this.world.mat[i]) this.world.destroyIdx(i, { src: f, power: 250 });
+      for (const i of old.cells.filter((_, k) => k === 0 || k === 5)) this.debris.interactable({ x: (i % C.COLS + 0.5) * cs, y: (Math.floor(i / C.COLS) + 0.5) * cs, w: 28, h: 22, mat: M.CONCRETE, vy: -100 });
+    }
+    queue.push({ cells, ready: this.time + C.CITY.SUMMON_WAIT, solid: false });
+    if (y > 0) { f.vy = -850; f.onGround = false; f.setState('air'); }
+  }
+  cellOccupied(i, ignore = null) {
+    const box = { x: i % C.COLS * C.CELL, y: Math.floor(i / C.COLS) * C.CELL, w: C.CELL, h: C.CELL };
+    return this.fighters.some(f => f !== ignore && overlap(box, f.body())) ||
+      this.debris.a.some(d => d.on && d.kind === 1 && overlap(box, this.debris.box(d)));
+  }
+  updateCity(dt) {
+    if (!this.cityPending) return;
+    for (const queue of this.summons) for (const block of queue) {
+      if (block.solid || this.time < block.ready || block.cells.some(i => this.cellOccupied(i))) continue;
+      for (const i of block.cells) this.world.place(i % C.COLS, Math.floor(i / C.COLS), M.CONCRETE);
+      block.solid = true; block.born = this.time;
+    }
+    this.cityClock -= dt;
+    if (this.cityClock > 0) return;
+    this.cityClock = C.CITY.REGEN_STEP;
+    let budget = 32;
+    for (const [i, ready] of [...this.cityPending].sort((a, b) => b[0] - a[0])) {
+      if (this.time < ready || this.cellOccupied(i)) continue;
+      this.world.place(i % C.COLS, Math.floor(i / C.COLS), this.cityOriginal[i]);
+      this.cityPending.delete(i);
+      const building = this.world.buildings[this.world.bid[i] - 1];
+      if (building && !Array.from(this.cityPending.keys()).some(j => this.world.bid[j] === building.id)) {
+        building.collapsedFrom = 1e9; building.dirty = true; this.world.structDirty = true;
+      }
+      if (--budget <= 0) break;
+    }
+  }
+  drawCity(ctx) {
+    ctx.strokeStyle = 'rgba(160,218,233,.35)'; ctx.lineWidth = 1;
+    for (const [i, ready] of this.cityPending || []) {
+      if (ready - this.time > 2) continue;
+      ctx.strokeRect(i % C.COLS * C.CELL, Math.floor(i / C.COLS) * C.CELL, C.CELL, C.CELL);
+    }
+    for (const queue of this.summons || []) for (const block of queue) if (!block.solid) {
+      for (const i of block.cells) ctx.strokeRect(i % C.COLS * C.CELL, Math.floor(i / C.COLS) * C.CELL, C.CELL, C.CELL);
+    }
+  }
+
   // ---------------- 流程 ----------------
   newMatch(mode) {
     this.playMode = mode; this.matchSeed = 1337;
     this.world.generate(this.matchSeed); this.props.generate(this.world);
+    if (new URLSearchParams(location.search).has('lab')) {
+      this.world.mat.fill(0); this.world.hp.fill(0); this.world.bid.fill(0); this.world.back.fill(0); this.world.buildings = [];
+      for (let c = 0; c < C.COLS; c++) this.world.place(c, C.GROUND, M.BEDROCK);
+      for (const c of [204, 216, 228]) for (let r = C.GROUND - 14; r < C.GROUND; r++)
+        for (let k = 0; k < 2; k++) this.world.place(c + k, r, M.CONCRETE);
+      this.world.dirty.fill(1);
+    }
+    this.cityOriginal = this.world.mat.slice(); this.cityPending = new Map(); this.summons = [[], []];
+    this.summonNext = [0, 0]; this.cityClock = 0;
     for (const p of this.particles.a) p.on = false; for (const d of this.debris.a) d.on = false; this.debris.items.clear();
     this.decals.list.length = 0; this.fx.reset(); this.lastClash = null; this.lastRushClash = -Infinity; this.collapsedOnce = false; this.maxKbSeen = 0; this.objectHits.length = 0;
     const [a, b] = this.fighters, other = this.p1Char === 'A' ? 'B' : 'A';
@@ -3387,6 +3611,7 @@ class Game {
     }
   }
   tick(dt) {
+    this.updateCity(dt);
     this.input.stamp = this.combatStamp; this.input.step++; this.step++; this.input.prune(); this.time += dt;
     const QL = this.quality.L; this.fxBudgetD = Math.round(C.FX_BUDGET.DEBRIS * QL.deb); this.fxBudgetP = Math.round(C.FX_BUDGET.PARTICLES * QL.part);
     const [a, b] = this.fighters, watch = this.playMode === 'attract' || this.playMode === 'watch';
@@ -3422,6 +3647,7 @@ class Game {
     return true;
   }
   separate() {
+    if (this.fighters.some(f => f.grabbedBy)) return;
     const [a, b] = this.fighters, w = this.world;
     for (const f of this.fighters) if (f.launched || f.state === 'ko' || f.state === 'chase' || f.state === 'knockdown') return;
     const dx = b.x - a.x, ov = C.F.W + 8 - Math.abs(dx);
@@ -3452,6 +3678,9 @@ class Game {
     return this.fighters.some(f => overlap(box, f.body()));
   }
   onCellDestroyed(c, r, m, o) {
+    const index = r * C.COLS + c;
+    if (this.cityOriginal?.[index]) this.cityPending.set(index, this.time + C.CITY.REGEN_WAIT);
+
     const i = r * C.COLS + c;
     const x = (c + 0.5) * C.CELL, y = (r + 0.5) * C.CELL;
     if (o.src && o.src.stats) o.src.stats.destroyed++;
@@ -3558,6 +3787,18 @@ class Game {
     }
   }
   chargeFX(f, level, dt) {
+    f.chargePulse = (f.chargePulse || 0) - dt;
+    if (f.chargePulse <= 0) {
+      f.chargePulse = 0.2;
+      const pressure = level * level * (0.2 + f.power / 100), radius = 50 + pressure * 180;
+      const tier = f.tier >= 3 && level > 0.75 ? 3 : f.tier >= 1 && level > 0.5 ? 1 : 0;
+      this.world.damageCircle(f.x, f.y + 8, radius, pressure * 15, tier, { src: f, fromX: f.x, fromY: f.y, power: pressure * 180 });
+      this.fx.distort(f.x, f.y - 45, radius * 0.5, 0.2);
+      this.cam.shake(pressure * 0.12, 0, 1);
+      this.sfx.rumble(pressure * 0.3, 0.25);
+      const o = f.opp, distance = Math.hypot(o.x - f.x, o.y - f.y);
+      if (distance < radius && Math.abs(o.vx) < C.F.RUN && !o.launched) o.vx += sgn(o.x - f.x) * pressure * 18;
+    }
     f.chargeSoundT -= dt; if (f.chargeSoundT <= 0) { f.chargeSoundT = 0.1; this.sfx.charge(Math.min(1, level)); }
     const cx = f.x, cy = f.y - 50;
     if (Math.random() < dt * (18 + level * 40)) { const a = rnd(Math.PI * 2), r = rnd(55, 95); this.particles.spawn(P.GLOW, cx + Math.cos(a) * r, cy + Math.sin(a) * r, -Math.cos(a) * r * 4, -Math.sin(a) * r * 4, 0.24, rnd(4, 8), f.ch.color); }
@@ -3573,9 +3814,10 @@ class Game {
   }
   hitFX(att, def, px, py, grade, kb, dx, dy, counter, h) {
     const p = clamp(kb / 3200, 0, 1), col = att ? att.ch.color : '#ffffff', tier = h.tier || 0;
+    if (grade >= 2) this.sfx.rumble(clamp(kb / 3200, 0.2, 1), 0.24);
     if (h.impact > 0) this.sfx.rumble(h.impact, 0.10 + h.impact * 0.14);
     this.sfx.hit(Math.min(4, grade + (counter ? 1 : 0) + (kb > 2500 ? 1 : 0)));
-    this.hitstop((h.hs || 0.06) * (counter ? 1.35 : 1) + p * 0.04);
+    this.hitstop((h.hs || 0.06) + (h.charge ? 0 : p * 0.02));
     this.cam.shake(0.16 + grade * 0.16 + p * 0.45, dx, dy); this.cam.punch = Math.max(this.cam.punch, grade * 0.35 + p);
     const nS = 6 + grade * 7;
     for (let k = 0; k < nS; k++) { const a = Math.atan2(dy, dx) + rnd(-0.7, 0.7), s = rnd(300, 900 + grade * 300); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * s, Math.sin(a) * s, rnd(0.08, 0.22 + grade * 0.04), 1.5 + grade * 0.5, k % 3 ? '#ffffff' : col); }
@@ -3665,7 +3907,7 @@ class Game {
     $('#optShake').oninput = e => setShake(e.target.value / 100); $('#dShake').oninput = e => setShake(e.target.value / 100);
     $('#optVol').oninput = e => { g.settings.vol = e.target.value / 100; g.sfx.setVol(g.settings.vol); g.saveSettings(); };
     const labels = { left: '左移', right: '右移', up: '向上', down: '向下', jump: '跳躍', light: '快攻',
-      heavy: '重擊', block: '防禦', dash: '高速移動', object: '拾取／投擲' };
+      heavy: '重擊', block: '防禦', dash: '高速移動', object: '抓取／投擲', summon: '召喚建築' };
     const action = $('#bindAction'), status = $('#bindStatus');
     for (const [value, label] of Object.entries(labels)) action.add(new Option(label, value));
     const showKeys = () => { status.textContent = Object.keys(g.input.bindings).filter(k => g.input.bindings[k] === action.value).join(' / '); };

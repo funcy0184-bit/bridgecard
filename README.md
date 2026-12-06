@@ -155,4 +155,4 @@ docs/SPEC.md              第一版開發規格
 
 ## 斷界之拳
 
-`web/public/break/` 是《斷界之拳 BREAK THE LAW》的瀏覽器版本。V4.0 Fun First 的啟動、操作與驗證方式見 [斷界之拳開發說明](web/docs/break/README.md)。
+`web/public/break/` 是《斷界之拳 BREAK THE LAW》的瀏覽器版本。V4.3 Impact & Living Destruction 的啟動、操作與驗證方式見 [斷界之拳開發說明](web/docs/break/README.md)。
