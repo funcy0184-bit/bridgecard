@@ -1,0 +1,31 @@
+{
+  "version": "V4.3-IMPACT-FIRST",
+  "impact": {
+    "baseForce": 3000,
+    "hitstopFrames": 8,
+    "cameraShake": 1.0,
+    "wallKineticDecay": 0.30,
+    "wallBreakThreshold": 900
+  },
+  "mobility": {
+    "moveSpeedMultiplier": 1.4,
+    "momentumInheritance": 0.45,
+    "inputBufferMs": 135
+  },
+  "chargeAndGrab": {
+    "maxChargeMultiplier": 2.6,
+    "carryDurationSec": 1.2,
+    "carryExtendedDurationSec": 1.5,
+    "wallEmbedMaxSec": 0.75,
+    "grabStartupFrames": 5,
+    "grabImmunitySec": 0.5
+  },
+  "worldAndSummon": {
+    "regenDelaySec": 12,
+    "maxSummonedWallsPerPlayer": 3,
+    "freshWallFragileSec": 0.4
+  },
+  "clash": {
+    "freezeDurationSec": 0.35
+  }
+}
