@@ -42,32 +42,31 @@
 
 ---
 
-## 2. 檔案切分與權限
+## 2. 檔案切分與權限（A1 已完成）
 
-```
-web/public/break/
-  index.html                 ← 只剩 HTML/CSS 與 <script src> 清單（拆完後）
-  config/v43-tuning.json     ← 共用；Track A 管 impact／mobility／chargeAndGrab／clash，Track B 管 worldAndSummon
-  src/core/contracts.js      ← 共用合約（兩邊都要同意才改）
-  src/core/event-bus.js      ← Track A
-  src/core/tuning.js         ← Track A（讀 JSON、驗證、凍結）
-  src/core/clash-manager.js  ← Track A
-  src/input/input.js         ← Track A（鍵盤、觸控、135 ms 緩衝佇列）
-  src/input/touch.js         ← Track A（現有 TouchPad）
-  src/character/state-machine.js ← Track A（TryChangeState、OnEnter/OnExit）
-  src/character/states/*.js  ← Track A（每個主狀態一個物件）
-  src/character/fighter.js   ← Track A（移動馬達、碰撞、姿勢）
-  src/character/ai.js        ← Track A
-  src/combat/hit.js          ← Track A（攻擊判定、取消窗口、ImpactEvent 派發）
-  src/combat/grab.js         ← Track A（抓投、攜帶、拖行、投擲、防卡死）
-  src/combat/momentum.js     ← Track A（隱藏戰勢）
-  src/world/…、src/fx/…、src/camera/…、src/render/… ← Track B
-  src/game.js                ← 主迴圈：Track A 只改「雙時鐘」那幾行，其餘 Track B
-```
+`index.html` 只剩 HTML／CSS，最後依序載入 15 支一般 `<script>`（共用同一個全域，**順序不能亂換**）。每支檔案的內容都是從原本那支 `<script>` 原封不動切出來的，只在開頭加 `'use strict'`、拿掉外層的 `(() => { … })()` 包裝；接回去跟原本逐字相同。
 
-拆檔原則：先「原封不動搬家」（每段程式碼剪到對應檔案，內容一個字不改），跑既有 `break-smoke.mjs` 確認結果跟搬家前完全一樣，再開始改行為。一般 `<script>` 的頂層 `const`／`class` 會共用全域，所以搬家不用改任何引用。
+| 載入順序 | 檔案 | 原區段 | 擁有者 |
+|---|---|---|---|
+| 1 | `src/core/config.js` | 00 設定 `C` | 共用（Track A 改戰鬥數值、Track B 改場景數值） |
+| 2 | `src/core/util.js` | 01 工具 | 共用 |
+| 3 | `src/input/input.js` | 02 鍵盤輸入 | **Track A** |
+| 4 | `src/fx/sfx.js` | 03 音效 | Track B |
+| 5 | `src/input/touch.js` | 02b 觸控 | **Track A** |
+| 6 | `src/world/pools.js` | 04 粒子、碎片（含可拾取殘骸物理） | Track B |
+| 7 | `src/world/world.js` | 05 城市、建築、召喚物 | Track B |
+| 8 | `src/fx/fx.js` | 06 裂痕與特效 | Track B |
+| 9 | `src/character/chars.js` | 07 姿勢、招式表 | **Track A** |
+| 10 | `src/character/fighter.js` | 08 鬥士 | **Track A** |
+| 11 | `src/combat/combat.js` | 09 ImpactEvent、命中、對碰 | **Track A** |
+| 12 | `src/character/ai.js` | 11 AI | **Track A** |
+| 13 | `src/camera/camera.js` | 12 鏡頭 | Track B |
+| 14 | `src/render/renderer.js` | 13 繪製、HUD | Track B |
+| 15 | `src/game.js` | 14 主迴圈、流程、Debug | 共用（Track A 只改雙時鐘與 ClashManager 呼叫） |
 
----
+之後 Track A 新增的模組（`src/core/contracts.js`、`event-bus.js`、`tuning.js`、`clash-manager.js`、`src/character/state-machine.js`、`src/combat/grab.js`…）會插在適當的載入位置。`config/v43-tuning.json` 共用：Track A 管 `impact`／`mobility`／`chargeAndGrab`／`clash`，Track B 管 `worldAndSummon`。
+
+驗收：拆完後 `break-smoke.mjs` 79 項斷言全過、三面牆灰盒、桌面滑鼠、手機多指檢查都通過；vitest 266 項通過；頁面載入零錯誤。
 
 ## 3. 模組設計
 
@@ -160,8 +159,8 @@ web/public/break/
 
 ---
 
-## 6. 需要製作人決定的事
+## 6. 製作人已決定（2026-12-06）
 
-1. **拆檔跟 Track B 怎麼協調**：現在整個遊戲是一支檔案，兩個 Agent 同時改一定衝突。建議由 Track A 先做 A1（純搬家，不改內容），推上去之後 Track B 從那個版本繼續；Track B 也要告訴我它在哪個分支工作，我才能定期合併。
-2. **`hitstopFrames: 8` 的意思**：我解讀成「中階蓄力／俯衝下砸」的基準，其他層依規格表推算。如果它是所有命中的統一值，普通拳會停得比規格的 2～3 幀長很多。
-3. **受擊硬直要不要完全回到第一版**：第一版的硬直上限 1.5 秒，V4.0 為了長連段壓到 0.46 秒。完全恢復會讓重擊的「受力感」回來，但連段節奏會變。我的建議是先恢復，交給實測。
+1. **拆檔**：Track A 先拆（純搬家、內容不改），Track B 從拆完的版本繼續。拆檔把整支檔案依原本順序切成 `src/` 底下的檔案，Track B 的區段也一起搬到 `src/world`、`src/fx`、`src/camera`、`src/render`（只搬位置，內容一個字不改），之後由 Track B 自己決定內部怎麼再分。
+2. **`hitstopFrames: 8`**：中階蓄力／俯衝下砸的基準；普通拳約 2.5、重擊約 6、滿蓄約 14 幀，依規格表比例跟著這個數字一起縮放。
+3. **受擊硬直**：完全恢復第一版（基礎 0.14 秒、每單位擊退 +0.00034、上限 1.5 秒），交給實測。

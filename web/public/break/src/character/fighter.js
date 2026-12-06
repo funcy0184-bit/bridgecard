@@ -1,0 +1,793 @@
+'use strict';
+// 從 index.html 原封不動搬出（A1 拆檔）；跟其他 src/ 檔案共用同一個全域，載入順序見 index.html
+// =====================================================================
+// 08 鬥士：狀態機、移動、掃掠碰撞（高速不穿牆）、撞擊破壞、受身、追擊、術式、骨架姿勢
+// =====================================================================
+const NULL_CTRL = { held: () => false, pressed: () => false, dirX: () => 0, update() {} };
+const approach = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
+const STUNNED = new Set(["hitstun", "launched", "blockstun", "knockdown", "embedded"]);
+const LOCO = new Set(['idle', 'walk', 'run', 'crouch', 'air']);
+const GROUND_FRICTION = { clash: 1650, hitstun: 2600, knockdown: 1500, ko: 1500, attack: 650, getup: 3000, tech: 1200, parry: 3000, recoil: 1800, steel: 3000, burst: 3000, chargeKi: 3000, chargeHeavy: 2400, block: 3000, ult: 3000 };
+function normAng(a) { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; }
+
+class Fighter {
+  constructor(g, idx, charId) { this.g = g; this.idx = idx; this.J = {}; this.after = []; this.trail = []; this._cells = []; this.ext = { x: 0, y: 0 }; this.ctrl = NULL_CTRL; this.setChar(charId); }
+  setChar(id) { this.ch = CHARS[id]; this.charId = id; }
+  get tier() { return tierOf(this.power); }
+  get opp() { return this.g.fighters[1 - this.idx]; }
+  get name() { return this.ch.name; }
+
+  reset(x, facing) {
+    const w = this.g.world;
+    this.x = x; this.y = w.surfaceY(x, w.groundY - 200); this.vx = 0; this.vy = 0; this.facing = facing; this.onGround = true; this.wasGround = true;
+    this.w = C.F.W; this.h = C.F.H;
+    this.hp = C.HP; this.hpGhost = C.HP; this.power = 0;
+    this.state = 'idle'; this.stT = 0; this.move = null; this.charge = 0;
+    this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0;
+    this.invuln = 0; this.lastImpact = -Infinity;
+    this.cd = { DASH: 0, CHASE: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
+    this.techLock = 0; this.techInputTime = -9; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
+    this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.impactCd = 0; this.skidT = 0;
+    this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
+    this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
+    this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false;
+    this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
+    this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
+    this.solve(); this.initTails();
+  }
+  setState(s) { if (this.state !== s) { this.state = s; this.stT = 0; } if (!LOCO.has(s)) this.jumpSq = 0; }
+  faceOpp() { const o = this.opp; if (o && Math.abs(o.x - this.x) > 6) this.facing = sgn(o.x - this.x); }
+  body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
+  hurtbox() {
+    if (this.lying()) return { x: this.x - 44, y: this.y - 26, w: 88, h: 26 };
+    const h = this.state === 'crouch' ? C.F.CROUCH_H : C.F.H;
+    return { x: this.x - this.w / 2 - 4, y: this.y - h, w: this.w + 8, h };
+  }
+  lying() { return (this.state === 'knockdown' || this.state === 'ko') && this.onGround; }
+  hitbox() {
+    const m = this.move;
+    if (!m || this.state !== 'attack' || !m.d.hit || !m.activeOn || m.t >= m.d.st + m.d.ac) return null;
+    const h = m.d.hit, s = 1 + (m.charge || 0) * 0.35;
+    const w = h.w * s, hh = h.h * s, cx = this.x + h.x * this.facing, cy = this.y + h.y;
+    return { x: cx - w / 2, y: cy - hh / 2, w, h: hh };
+  }
+
+  // ---------------- 每一步 ----------------
+  update(dt) {
+    const g = this.g;
+    for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= dt;
+    for (const k of ['invuln', 'flash', 'techLock', 'hang', 'impactCd', 'vib', 'parryLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    this.stT += dt;
+    if (g.dbg.infHp) this.hp = C.HP;
+    if (!this.move && !this.launched && this.state !== 'chargeHeavy' && Math.abs(this.x - this.opp.x) > 500) this.power -= dt * 0.4;
+    this.power = clamp(this.power, 0, 100);
+    this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * (this.combo ? 160 : 1100)) : this.hp;
+    this.c = g.inputLock ? NULL_CTRL : this.ctrl;
+    this.coyote = this.onGround ? C.CONTROL.COYOTE : Math.max(0, this.coyote - dt);
+    if (!this.c.held('block')) this.defenseSeen = false;
+    const sp = (this.launched || this.state === 'embedded') && this.c.pressed('block');
+    if (sp) this.defenseSeen = true;
+    if (this.grabbedBy) {
+      const holder = this.grabbedBy;
+      this.x = holder.x + holder.facing * 36; this.y = holder.y - 16;
+      this.vx = holder.vx; this.vy = holder.vy; this.animate(dt); return;
+    }
+    if (this.grabTarget) {
+      if (g.time >= this.grabUntil) this.releaseGrab();
+      else if (this.c.pressed('object')) this.throwFighter();
+      else if (this.c.pressed('heavy')) this.throwFighter(true);
+      else if (this.c.pressed('dash')) { this.grabDrag = true; this.doDash(this.c.dirX()); }
+    }
+    if (!this.ko && !this.grabbedBy && this.c.pressed('summon')) g.summon(this);
+    this.think(dt, sp);
+    if (this.grabTarget && this.grabDrag) {
+      const victim = this.grabTarget;
+      const cells = victim.overlapCells().slice();
+      if (cells.length) ImpactEvent.terrain(g, ImpactEvent.create(this, victim.x, victim.y, this.facing, 0, 1300, this.tier), cells.filter(i => i >= 0));
+      g.decals.skid(victim.x, this.y, 24, this.facing); g.dustFX(victim.x, this.y, 1);
+      if (this.state !== 'dash') this.throwFighter();
+    }
+    this.physics(dt);
+    this.animate(dt);
+  }
+  think(dt, sp) {
+    const c = this.c, dir = c.dirX(), F = C.F;
+
+    switch (this.state) {
+      case 'idle': case 'walk': case 'run': case 'crouch': case 'air':
+        if (!this.actions()) this.locomotion(dt, dir); break;
+      case 'dash': case 'dodge':
+        this.dashT -= dt; this.spawnAfter(0.025);
+        if (this.state === 'dash') {
+          if (dir) this.vx = approach(this.vx, dir * F.DASH / (1 + (this.carried?.mass || 0) * 0.065), F.ACCEL * dt);
+          if (this.stT >= 0.035 && this.actions()) break;
+        }
+        if (this.state === 'dodge' && this.invuln <= 0 && this.actions()) break;
+        if (this.dashT <= 0) { this.setState(this.onGround ? 'idle' : 'air'); this.vx *= 0.6; }
+        break;
+      case 'chase': this.updateChase(); break;
+      case 'attack': this.updateMove(dt); break;
+      case 'chargeHeavy': this.updateCharge(dt); break;
+      case 'grabStart':
+        if (this.stT >= C.IMPACT.GRAB_START) this.finishGrab();
+        break;
+      case 'pickup': case 'throw': this.updateObject(); break;
+      case 'block':
+        if (!c.held('block') && this.stT > C.DT) this.setState(this.onGround ? 'idle' : 'air');
+        break;
+      case 'blockstun':
+        this.hitstun -= dt;
+        if (this.onGround && Math.abs(this.vx) > 160) this.skidFX(dt);
+        if (this.hitstun <= 0) { this.setState(c.held('block') ? 'block' : this.onGround ? 'idle' : 'air'); this.blockStart = -Infinity; }
+        break;
+      case 'hitstun':
+        if (this.combo >= 3 && this.defend()) { this.combo = 0; break; }
+        this.hitstun -= dt;
+        if (this.hitstun <= 0) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); }
+        break;
+      case 'launched': {
+        this.hitstun -= dt; this.launchT += dt; this.spin += this.spinV * dt;
+        if (sp && this.techLock <= 0) { this.techInputTime = this.g.time; this.techLock = C.TECH_LOCK; }
+        if ((this.hitstun <= 0 || (this.combo >= 3 || this.bounces > 0) && sp) && !this.ko) {
+          if (sp) {
+            const ahead = C.TECH_WINDOW;
+            const nearSurface = this.vy > 0 && this.g.world.solidAt(this.x, this.y + this.vy * ahead) ||
+              this.g.world.solidAt(this.x + this.vx * ahead, this.y - 44);
+            if (!nearSurface) this.airRecover(false);
+          }
+          else if (Math.hypot(this.vx, this.vy) < 480) this.airRecover(true);
+        }
+        this.spawnAfter(0.035);
+        break;
+      }
+      case 'embedded':
+        if (sp) {
+          this.techInputTime = this.g.time; this.tryTech('wall');
+          this.vx = this.wallNormal * 260;
+        } else if (this.stT >= this.embedTime || !this.g.world.mat[this.wallCell]) {
+          this.vx = this.wallNormal * 230; this.vy = -170; this.setState('air');
+        }
+        break;
+      case 'clashFreeze': {
+        const defend = c.pressed('block', false);
+        if (defend && c.dirX()) {
+          c.pressed('block'); this.clashMove = null; this.vx = c.dirX() * 900;
+          this.invuln = 0.08; this.dashT = 0.14; this.setState('dodge'); break;
+        }
+        if (c.pressed('jump') || c.pressed('dash')) {
+          this.clashMove = null; this.vy = -1200; this.onGround = false; this.setState('air'); break;
+        }
+        if (this.stT >= 0.35 && this.clashMove) {
+          const opponent = this.opp, move = this.clashMove; this.clashMove = null;
+          this.setState(this.onGround ? 'idle' : 'air');
+          if (opponent.clashMove) {
+            const other = opponent.clashMove; opponent.clashMove = null;
+            const sa = Combat.strength(this, move), sb = Combat.strength(opponent, other);
+            opponent.setState(opponent.onGround ? 'idle' : 'air');
+            this.vx = -this.facing * 420; opponent.vx = -opponent.facing * 420;
+            if (sa > sb * 1.15) Combat.applyHit(this.g, this, opponent, Combat.moveData(this, move, opponent.x, opponent.y - 44));
+            else if (sb > sa * 1.15) Combat.applyHit(this.g, opponent, this, Combat.moveData(opponent, other, this.x, this.y - 44));
+          }
+        }
+        break;
+      }
+      case 'clash':
+        this.spawnAfter(0.045);
+        if (this.stT >= C.CLASH.RUSH_LOCK && !this.actions() && this.stT >= C.CLASH.RUSH_END) this.setState(this.onGround ? 'idle' : 'air');
+        break;
+      case 'knockdown':
+        if (this.stT >= C.KNOCKDOWN_T && !this.ko) { this.setState('getup'); this.invuln = C.GETUP_T + 0.12; }
+        break;
+      case 'getup': if (this.stT >= C.GETUP_T) { this.grabSafe = this.g.time + 0.5; this.combo = 0; this.setState('idle'); } break;
+      case 'tech': if (this.stT >= 0.10) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); } break;
+      case 'parry': if (this.stT > 0.05 && this.actions()) break; if (this.stT >= 0.2) this.setState(this.onGround ? 'idle' : 'air'); break;
+      case 'recoil': if (this.stT >= 0.17) this.setState(this.onGround ? 'idle' : 'air'); break;
+      case 'ko': break;
+    }
+  }
+  defend() {
+    const c = this.c, edge = c.pressed('block', false);
+    if (!edge && (c.human || !c.held('block') || this.defenseSeen)) return false;
+    this.defenseSeen = true;
+    const x = edge?.x ?? c.dirX(), y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
+    if (edge && (x || y)) {
+      const micro = y > 0 && Math.hypot(this.x - this.opp.x, this.y - this.opp.y) < C.DEFENSE.MICRO_RANGE;
+      if (this.cd.DASH > 0 || (!this.onGround && this.airDash <= 0)) return false;
+      c.pressed('block'); this.dropObject(); this.move = null;
+      if (!this.onGround) this.airDash--;
+      const norm = Math.hypot(x, y);
+      this.vx = micro ? (x || -this.facing) * 290 : x * 720 / norm || (this.onGround && y > 0 ? -this.facing * 490 : 0);
+      if (!this.onGround || y < 0 && !micro) { this.vy = micro ? -60 : y * 660 / norm; if (this.vy < 0) this.onGround = false; }
+      this.microDodge = micro; this.setState('dodge'); this.dashT = micro ? C.DEFENSE.MICRO_T : C.DEFENSE.DODGE_T;
+      this.invuln = micro ? 0.048 : 0.082; this.cd.DASH = C.F.DASH_CD;
+      this.spawnAfter(0, true); this.g.sfx.whoosh(0.4);
+      return true;
+    }
+    this.dropObject();
+    if (c.human && !x) this.faceOpp();
+    if (edge) c.pressed('block');
+    this.enterBlock(edge);
+    return true;
+  }
+  actions() {
+    const c = this.c;
+    if (this.defend()) return true;
+    const objectEdge = c.pressed('object');
+    if (objectEdge && this.beginObject(objectEdge)) return true;
+    const dash = c.pressed('dash', false);
+    if (dash && (this.tryChase(dash.x, true) || this.cd.DASH <= 0 && this.doDash(dash.x ?? c.dirX(), dash.y))) {
+      c.pressed('dash'); return true;
+    }
+    if (this.carried) return false;
+    if ((c.pressed('heavy') || c.held('heavy')) && this.enterChargeHeavy()) return true;
+    return this.tryLight();
+  }
+  locomotion(dt, dir) {
+    const c = this.c, F = C.F, g = this.g;
+    const wall = !this.onGround && (g.world.solidAt(this.x + 22, this.y - 40) ? 1 : g.world.solidAt(this.x - 22, this.y - 40) ? -1 : 0);
+    if (wall && c.pressed('jump', false)) {
+      c.pressed('jump'); this.vx = -wall * 660; this.vy = -F.JUMP; this.airJumps = 1;
+    }
+    if ((this.onGround || this.coyote > 0 || this.airJumps > 0) && c.pressed('jump')) {
+      if (this.onGround || this.coyote > 0) { if (this.jumpSq <= 0) this.jumpSq = F.JUMP_SQUAT; }
+      else if (this.airJumps > 0) { this.airJumps--; this.vy = -F.AIR_JUMP; g.fx.ring(this.x, this.y, 6, 36, 0.25, '#ffffff', 2, { squash: 0.35 }); }
+    }
+    if (this.jumpSq > 0) {
+      this.jumpSq -= dt;
+      if (this.jumpSq <= 0 && (this.onGround || this.coyote > 0)) { this.coyote = 0; this.vy = -F.JUMP; this.onGround = false; this.setState('air'); g.dustFX(this.x, this.y, 4, 0.5); }
+    }
+    const run = (this.state === 'run' || c.held('dash')) && dir && !c.held('down');
+    const ms = (run ? F.RUN : F.WALK) / (1 + (this.carried?.mass || 0) * 0.065);
+    if (this.onGround) {
+      if (c.held('down')) { this.setState('crouch'); this.vx = approach(this.vx, 0, F.FRICTION * dt); }
+      else if (dir) { this.vx = approach(this.vx, dir * ms, F.ACCEL * dt); this.setState(run && c.held('dash') ? 'run' : 'walk'); }
+      else { this.vx = approach(this.vx, 0, F.FRICTION * dt); this.setState('idle'); }
+    } else {
+      if (dir) { if (Math.abs(this.vx) <= ms || sgn(this.vx) !== dir) this.vx = approach(this.vx, dir * ms, F.AIR_ACCEL * dt); }
+      else this.vx = approach(this.vx, 0, 500 * dt);
+      if (c.held('down') && this.vy > -200 && this.hang <= 0) this.vy = Math.max(this.vy, F.FAST_FALL);
+      this.setState('air');
+    }
+    if (dir) this.facing = dir;
+  }
+  doDash(dir, vertical) {
+    const c = this.c, F = C.F;
+    if (!this.onGround && this.airDash <= 0) return false;
+    if (dir) this.facing = dir;
+    const carryScale = 1 / (1 + (this.carried?.mass || 0) * 0.065);
+    if (this.onGround) { this.vx = (dir || this.facing) * F.DASH * carryScale; }
+    else {
+      if (this.airDash <= 0) return false; this.airDash--;
+      let dx = dir, dy = vertical ?? (Number(c.held('down')) - Number(c.held('up'))); if (!dx && !dy) dx = this.facing;
+      const n = Math.hypot(dx, dy); this.vx = dx / n * F.AIR_DASH * carryScale; this.vy = dy / n * F.AIR_DASH * carryScale;
+    }
+    this.setState('dash'); this.dashT = this.onGround ? F.DASH_T : F.AIR_DASH_T; this.invuln = 0; this.cd.DASH = F.DASH_CD; this.move = null;
+    this.g.dustFX(this.x, this.y, 5, 0.6, -sgn(this.vx)); this.g.sfx.whoosh(0.5); this.spawnAfter(0, true);
+    return true;
+  }
+  canChase(dir = this.c.dirX(), anticipate = false) {
+    const o = this.opp, dx = o.x - this.x, dy = o.y - this.y;
+    return o.launched && !o.ko && o.kbFrom === this && !this.carried &&
+      this.cd.CHASE <= 0 &&
+      (!dir || Math.abs(dx) < 36 || dir === sgn(dx)) &&
+      (anticipate || Math.hypot(dx, dy) > C.CHASE.MIN_GAP) &&
+      this.g.clearLine(this.x, this.y - 38, o.x, o.y - 38);
+  }
+  tryChase(dir, anticipate = false) {
+    if (!this.canChase(dir, anticipate)) return false;
+    this.chaseAttack = !anticipate;
+    this.cd.CHASE = C.CHASE.COOLDOWN; this.move = null;
+    this.setState('chase');
+    this.g.sfx.whoosh(0.9); this.g.fx.speed(this.x, this.y - 46, 0.24, 2);
+    this.updateChase(anticipate);
+    return true;
+  }
+  updateChase(anticipate = false) {
+    const o = this.opp, c = this.c, cfg = C.CHASE;
+    const dx = o.x - this.x, dy = o.y - this.y, dir = c.dirX();
+    const close = Math.abs(dx) < cfg.REACH && Math.abs(dy) < 48 && !anticipate;
+    const away = dir && Math.abs(dx) >= 36 && dir !== sgn(dx);
+    if (close || away || this.stT >= cfg.TIME || !o.launched || o.ko ||
+        !this.g.clearLine(this.x, this.y - 38, o.x, o.y - 38)) {
+      this.vx *= close ? 0.32 : 0.22;
+      this.vy *= 0.32;
+      this.setState(this.onGround ? 'idle' : 'air');
+      if (close && !away && o.launched && !o.ko) {
+        this.hang = this.onGround ? 0 : 0.17;
+        this.g.fx.ring(this.x, this.y - 42, 8, 62, 0.22, this.ch.color2, 2);
+        if ((c.pressed('heavy') || c.held('heavy')) && this.enterChargeHeavy()) return;
+        if (!this.tryLight(false) && this.chaseAttack) this.doLight();
+      }
+      return;
+    }
+    this.facing = Math.abs(dx) > 5 ? sgn(dx) : this.facing;
+    const steerY = Number(c.held('down')) - Number(c.held('up'));
+    const tx = dx + o.vx * cfg.LEAD, ty = dy + o.vy * cfg.LEAD + steerY * 25;
+    const distance = Math.hypot(tx, ty) || 1;
+    const speed = Math.min(cfg.SPEED, distance / (C.DT * 2));
+    this.vx = tx / distance * speed;
+    this.vy = ty / distance * speed;
+    if (this.onGround && this.vy < -80) this.onGround = false;
+    this.spawnAfter(0.024);
+  }
+  tryLight(allowChase = true) {
+    const input = this.c.pressed('light');
+    if (allowChase && (input || this.c.held('light')) && this.tryChase(input?.x)) return true;
+    return (input || this.c.held('light')) ? this.doLight(input) : false;
+  }
+  doLight(edge) {
+    if (this.carried) return false;
+    const c = this.c, dir = edge?.x ?? c.dirX();
+    const y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
+    const id = y < 0 ? 'upper' : y > 0 ? (this.onGround ? 'sweep' : 'stomp')
+      : this.onGround ? (dir ? 'jab2' : 'jab') : 'air';
+    this.startMove(id, { dir });
+    return true;
+  }
+  startMove(id, o = {}) {
+    const d = this.ch.moves[id]; if (!d) return;
+    const dir = o.dir ?? this.c.dirX();
+    if (dir) this.facing = dir;
+    else this.faceOpp();
+    this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false,
+      inheritedSpeed: Math.hypot(this.vx, this.vy), clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
+    this.state = 'attack'; this.stT = 0; this.trail.length = 0;
+  }
+  updateMove(dt) {
+    const m = this.move; if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }   // 保險：狀態跟招式對不上就回待機，不讓整個遊戲當掉
+    const d = m.d, c = this.c;
+    if (!this.onGround && c.dirX()) this.vx = approach(this.vx, c.dirX() * C.F.WALK, C.F.AIR_ACCEL * dt * 0.23);
+    m.t += dt;
+    const A = d.st, B = A + d.ac, E = B + d.rc;
+    if (!m.activeOn && m.t >= A) { m.activeOn = true; this.onActive(); if (this.move !== m) return; }
+    // Contact opens the next input immediately. Light misses can cancel after the active frames.
+    if ((m.hitAny || (!d.charge && m.t >= B)) && this.actions()) return;
+    if (m.activeOn && m.t < B) {
+      const hand = this.J[d.limb] || this.J.hn; if (hand) { this.trail.push({ x: hand.x, y: hand.y, t: this.g.time }); if (this.trail.length > 10) this.trail.shift(); }
+
+    }
+    if (m.t >= E) { this.move = null; this.setState(this.onGround ? 'idle' : 'air'); }
+  }
+  onActive() {
+    const m = this.move, d = m.d, g = this.g;
+    if (!d.charge && !this.c.dirX() && this.facing * (this.opp.x - this.x) > 0 &&
+        Math.abs(this.opp.x - this.x) < 105 && Math.abs(this.opp.y - this.y) < 68) {
+      this.vx = this.facing * Math.min(560, 8 * Math.abs(this.opp.x - this.x));
+    } else if (d.lunge) { if (this.onGround) this.vx = this.facing * Math.max(this.vx * this.facing, d.lunge * (1 + m.charge * 0.5)); else this.vx += this.facing * d.lunge * 0.35; }
+    if (d.rise && this.onGround) { this.vy = -d.rise * (0.7 + 0.5 * m.charge); this.onGround = false; }
+    if (!d.charge) this.spawnAfter(0, true);
+    if (d.airVy) this.vy = d.airVy;
+    if (d.hang) this.hang = d.hang;
+    if (d.id === 'meteor') this.vy = Math.max(this.vy, 260);
+    g.sfx.whoosh(d.charge ? 0.55 + m.charge * 0.45 : 0.28);
+    if (m.charge > 0.3) { const hb = this.hitbox(); if (hb) g.fx.ring(hb.x + hb.w / 2, hb.y + hb.h / 2, 8, 60 + m.charge * 80, 0.25, this.ch.color, 3 + m.charge * 3); }
+  }
+  // 重攻擊／術式的判定框打到結構（直接打牆、打地板）
+  envStrike() {
+    const m = this.move; if (!m) return;
+    const d = m.d, hb = this.hitbox(); if (!hb) return;
+    const w = this.g.world, cs = C.CELL;
+    const c0 = Math.floor(hb.x / cs), c1 = Math.floor((hb.x + hb.w) / cs), r0 = Math.floor(hb.y / cs), r1 = Math.floor((hb.y + hb.h) / cs);
+    let hx = 0, hy = 0, n = 0;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (w.inside(c, r) && w.mat[r * C.COLS + c]) { hx += (c + 0.5) * cs; hy += (r + 0.5) * cs; n++; }
+    if (n < 2) return;
+    m.envDone = true; hx /= n; hy /= n;
+    this.g.envStrike(this, hx, hy, d, m.charge);
+  }
+  // 觸控是按住超過門檻才進蓄力，門檻那段時間直接算進蓄力量，手感跟鍵盤一致
+  beginObject(edge) {
+    const enemy = this.opp;
+    if (!this.carried && !enemy.ko && !enemy.grabbedBy && this.g.time >= enemy.grabSafe &&
+        Math.hypot(enemy.x - this.x, enemy.y - this.y) < C.IMPACT.GRAB_RANGE) {
+      this.move = null; this.setState('grabStart'); this.flash = 0.08; return true;
+    }
+    const d = this.carried || this.g.debris.nearest(this);
+    if (!d) return false;
+    const throwing = this.carried === d, c = this.c;
+    const x = edge?.x ?? c.dirX(), y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
+    this.move = null;
+    this.objectAction = { d, x: x || (!y ? this.facing : 0), y };
+    if (!throwing) d.reserved = this;
+    this.setState(throwing ? 'throw' : 'pickup');
+    return true;
+  }
+  updateObject() {
+    const action = this.objectAction, d = action.d, throwing = this.state === 'throw';
+    this.vx *= 0.85;
+    if (this.stT < 0.035 + d.mass * 0.004) return;
+    this.objectAction = null; this.setState(this.onGround ? 'idle' : 'air');
+    if (throwing) {
+      const n = Math.hypot(action.x, action.y);
+      const speed = clamp((990 + this.power * 7) / (1 + d.mass * 0.035), 590, 1590);
+      d.carrier = null; this.carried = null; d.owner = this; d.tier = this.tier;
+      d.vx = action.x / n * speed; d.vy = action.y / n * speed;
+      d.thrown = true; d.hitT = 0; d.vr = 6 + d.mass * 0.4;
+      this.vx -= action.x / n * Math.min(145, 22 + d.mass * 8);
+      this.g.sfx.whoosh(clamp(0.45 + d.mass * 0.05, 0.5, 1));
+    } else {
+      d.reserved = null;
+      if (d.on && this.g.debris.nearest(this) === d) {
+        d.carrier = this; d.sleep = false; d.vx = d.vy = 0; this.carried = d;
+      }
+    }
+  }
+  finishGrab() {
+    const o = this.opp, g = this.g;
+    this.setState(this.onGround ? 'idle' : 'air');
+    if (o.state === 'grabStart') {
+      o.setState(o.onGround ? 'idle' : 'air'); this.vx = -this.facing * 240; o.vx = -o.facing * 240;
+      g.fx.ring((this.x + o.x) / 2, this.y - 45, 4, 65, 0.2, '#fff', 3); return;
+    }
+    if (o.invuln > 0 || o.ko || o.grabbedBy || g.time < o.grabSafe ||
+        Math.hypot(o.x - this.x, o.y - this.y) > C.IMPACT.GRAB_RANGE ||
+        !g.clearLine(this.x, this.y - 44, o.x, o.y - 44)) return;
+    this.grabUntil = g.time + (['block', 'blockstun', 'embedded'].includes(o.state) ? C.IMPACT.HOLD_GUARD : C.IMPACT.HOLD);
+    o.dropObject(); o.releaseGrab(); o.move = null; o.charge = o.aura = 0; o.launched = false;
+    o.grabbedBy = this; this.grabTarget = o; o.setState('held');
+  }
+  releaseGrab() {
+    const o = this.grabTarget;
+    if (!o) return;
+    o.grabbedBy = null; o.grabSafe = this.g.time + 0.5;
+    o.x = this.x; o.y = this.y; o.vx = this.facing * 240; o.vy = -180; o.setState('air'); o.onGround = false;
+    this.grabTarget = null; this.grabDrag = false;
+  }
+  throwFighter(punch = false) {
+    const o = this.grabTarget; if (!o) return;
+    const x = this.c.dirX(), y = Number(this.c.held('down')) - Number(this.c.held('up'));
+    this.releaseGrab();
+    const force = (punch ? 1800 : 1400) + this.power * 13 + Math.hypot(this.vx, this.vy) * 0.3;
+    Combat.applyHit(this.g, this, o, { dmg: punch ? 95 : 65, kb: force, dirX: x || (!y ? this.facing : 0),
+      dirY: y || -0.18, hs: 0.11, grade: 2, tier: this.tier, unblockable: true });
+    o.grabSafe = this.g.time + 0.5; this.power += 3;
+  }
+  dropObject() {
+    if (this.objectAction) { this.objectAction.d.reserved = null; this.objectAction = null; }
+    const d = this.carried;
+    if (!d) return;
+    d.carrier = null; d.owner = null; d.thrown = false;
+    if (this.g.debris.cells(d).length) { d.x = this.x; d.y = this.y - 46; }
+    d.vx = this.vx * 0.3; d.vy = -70;
+    this.carried = null;
+  }
+  enterChargeHeavy() {
+    this.move = null; this.charge = 0; this.chargeTime = this.c.touch ? C.TOUCH.TAP_T : 0;
+    this.setState('chargeHeavy');
+    return true;
+  }
+  updateCharge(dt) {
+    const c = this.c, g = this.g;
+    const abort = c.pressed('abort');
+    if (abort || this.defend()) {
+      this.charge = this.aura = 0;
+      if (abort) this.setState(this.onGround ? 'idle' : 'air');
+      return;
+    }
+    this.chargeTime += dt;
+    const cap = C.CHARGE.CAP[this.tier];
+    this.charge = cap * this.chargeTime / (C.CHARGE.TIME + this.chargeTime);
+    this.aura = Math.max(this.aura, this.charge);
+    g.chargeFX(this, this.charge, dt);
+    const dir = c.dirX();
+    if (dir) this.facing = dir;
+    this.vx = approach(this.vx, dir * 72, 2400 * dt);
+    if (!c.held('heavy')) {
+      const id = c.held('up') ? 'heavyUp' : c.held('down') ? (this.onGround ? 'slam' : 'meteor') : 'heavy';
+      const charge = this.charge; this.charge = 0;
+      this.startMove(id, { charge });
+    }
+  }
+  enterBlock(edge) {
+    this.move = null; this.setState('block');
+    this.guardStamp = edge?.stamp ?? this.g.combatStamp;
+    this.blockStart = edge && this.parryLock <= 0 ? (edge.stamp ?? this.g.combatStamp) : -Infinity;
+    if (edge && this.parryLock <= 0) this.parryLock = C.DEFENSE.RETRY;
+  }
+  airRecover(natural) {
+    this.launched = false; this.combo = 0; this.setState('air');
+    if (!natural) {
+      this.vx *= 0.35; this.vy = Math.min(this.vy * 0.3, -280); this.invuln = 0.2;
+      this.g.fx.ring(this.x, this.y - 44, 8, 60, 0.25, '#ffffff', 3); this.g.fx.text(this.x, this.y - 112, '受身', 18, '#fff', 0.45, { rot: 0 }); this.g.sfx.ui();
+    }
+  }
+  takeDebris(d, sp) {
+    const energy = d.pickable ? this.g.debris.impactPower(d, sp) : sp * Math.sqrt(d.w * d.h) / 15000;
+    const body = this.hurtbox();
+    const impact = d.thrown ? clamp(Math.sqrt(energy) / 3, 0, 1) : 0;
+    this.g.objectHits.push({ att: d.owner || null, def: this, h: {
+      dmg: clamp(energy * 36, 7, 235), kb: clamp(Math.sqrt(energy) * (d.thrown ? 560 : 400), 160, 2350),
+      kbg: 0.25, dirX: d.vx, dirY: d.vy - 85, hs: 0.032 + impact * 0.07, grade: d.thrown ? 1 + Math.floor(impact * 2) : energy > 3 ? 2 : 0,
+      guard: clamp(5 + energy * 8, 5, 78), gain: 0.6, tier: d.tier, px: clamp(d.x, body.x, body.x + body.w),
+      py: clamp(d.y, body.y, body.y + body.h), debris: true, impact,
+    } });
+  }
+
+  // ---------------- 物理：掃掠碰撞 ----------------
+  physics(dt) {
+    const st = this.state, g = this.g;
+    if (st === 'embedded') return;
+    const noGrav = st === 'clashFreeze' || st === 'chase' || ((st === 'dash' || st === 'dodge') && !this.onGround);
+    if (!noGrav) {
+      let gs = 1;
+      if (this.launched && this.launchT < C.LAUNCH_GRAV_T) gs = C.LAUNCH_GRAV;
+      if (this.hang > 0) gs *= 0.25;
+      if (st === 'chargeHeavy' && !this.onGround) gs *= 0.3;
+      this.vy = Math.min(this.vy + C.GRAVITY * gs * dt, C.MAX_FALL * (this.launched ? 1.9 : 1));
+    }
+    this.vx += this.ext.x * dt; this.vy += this.ext.y * dt; this.ext.x = 0; this.ext.y = 0;
+    if (this.launched) { const k = Math.exp(-C.LAUNCH_DRAG * dt); this.vx *= k; if (this.vy < 0) this.vy *= k; }
+    if (this.onGround) {
+      if (st === 'blockstun') this.vx = approach(this.vx, 0, C.GUARD.SLIDE_FRIC * dt);
+      else if (GROUND_FRICTION[st]) this.vx = approach(this.vx, 0, GROUND_FRICTION[st] * dt);
+    }
+    const oldFeet = this.y;
+    this.collide(dt);
+    if (!this.launched && this.vy >= 0 && !this.onGround) {
+      for (const d of g.debris.a) {
+        if (!d.on || d.kind !== 1 || d.carrier || d.w < 28 || Math.abs(this.x - d.x) > d.w * 0.45) continue;
+        const top = d.y - d.h * 0.35;
+        if (oldFeet <= top + 4 && this.y >= top) {
+          this.y = top; this.vy = d.vy; this.onGround = true; this.airJumps = 1; this.airDash = 1; break;
+        }
+      }
+    }
+    const w = g.world;
+    if (this.x < C.EDGE) { this.x = C.EDGE; if (this.vx < 0) this.vx = this.launched ? -this.vx * 0.4 : 0; }
+    if (this.x > w.W - C.EDGE) { this.x = w.W - C.EDGE; if (this.vx > 0) this.vx = this.launched ? -this.vx * 0.4 : 0; }
+    if (this.y < C.CEIL_Y) { this.y = C.CEIL_Y; if (this.vy < 0) this.vy *= -0.3; }
+    if (this.y > w.H - 40) { this.y = w.surfaceY(this.x, 0); this.vy = 0; }
+    const sp = Math.hypot(this.vx, this.vy);
+    if ((this.launched || st === 'blockstun') && sp > C.DESTRUCT.PROP_SPEED) g.props.impactRect(this.body(), this.vx, this.vy, sp, this.kbTier, this.kbFrom);
+    if (this.launched && sp > this.stats.maxKb) this.stats.maxKb = sp;
+  }
+  canBreak(sp) { return (this.launched || this.state === 'blockstun' || this.state === 'ko') && sp > 280; }
+  overlapCells() {
+    const w = this.g.world, cs = C.CELL, out = this._cells; out.length = 0;
+    const c0 = Math.floor((this.x - this.w / 2) / cs), c1 = Math.floor((this.x + this.w / 2 - 0.001) / cs);
+    const r0 = Math.floor((this.y - this.h) / cs), r1 = Math.floor((this.y - 0.001) / cs);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (w.solidCell(c, r)) out.push(w.inside(c, r) ? r * C.COLS + c : -1);
+    return out;
+  }
+  collide(dt) {
+    const sp = Math.hypot(this.vx, this.vy), n = Math.max(1, Math.ceil(sp * dt / 6)), sdt = dt / n;
+    this.wasGround = this.onGround; this.onGround = false;
+    for (let i = 0; i < n; i++) {
+      if (this.vx) { const ox = this.x; this.x += this.vx * sdt; const cells = this.overlapCells(); if (cells.length) this.hitX(cells, ox); }
+      if (this.vy) { const oy = this.y; this.y += this.vy * sdt; const cells = this.overlapCells(); if (cells.length) this.hitY(cells, oy); }
+    }
+    if (!this.onGround && this.state !== 'embedded' && this.vy >= 0) {
+      const w = this.g.world, y = this.y + 1;
+      if (w.solidAt(this.x - this.w / 2 + 2, y) || w.solidAt(this.x + this.w / 2 - 2, y) || w.solidAt(this.x, y)) {
+        if (this.launched) { if (this.vy < 60) this.land(this.vy); } else this.onGround = true;
+      }
+    }
+  }
+  hitX(cells, ox) {
+    const sp = Math.abs(this.vx), dir = sgn(this.vx), w = this.g.world;
+    if (this.canBreak(sp) && !cells.includes(-1)) {
+      const cx = this.x + dir * this.w / 2, cy = this.y - this.h / 2;
+      const r = ImpactEvent.terrain(this.g, ImpactEvent.create(this.kbFrom, cx, cy, dir, 0, sp, this.kbTier), cells);
+      if (r.over > 0) this.g.crashFX(this, cx, cy, sp, dir, 0, r.destroyed);
+      if (!this.overlapCells().length) { this.vx = dir * r.remaining; return; }
+    }
+    if (!this.launched && this.wasGround && this.state !== 'blockstun') {
+      let top = 1e9; for (const i of cells) { if (i < 0) { top = -1; break; } top = Math.min(top, (i / C.COLS) | 0); }
+      const ny = top * C.CELL, rise = this.y - ny;
+      if (top > 0 && rise > 0 && rise <= C.F.STEP_UP) { const oy = this.y; this.y = ny; if (!this.overlapCells().length) return; this.y = oy; }
+    }
+    this.x = ox;
+    if (this.launched && sp > C.DESTRUCT.SPLAT) {
+      const teched = this.tryTech('wall');
+      this.impactDamage(sp, teched);
+      if (teched) return;
+      const wall = cells.find(i => i >= 0 && w.mat[i] && w.mat[i] !== M.BEDROCK);
+      if (!this.ko && wall !== undefined && sp > 820 && sp < 1700) {
+        this.wallCell = wall; this.wallNormal = -dir; this.embedTime = 0.19;
+        this.vx = this.vy = 0; this.launched = false; this.setState('embedded');
+        this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
+        return;
+      }
+      this.vx = -this.vx * C.DESTRUCT.BOUNCE; this.spinV *= -0.7;
+      this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
+    } else this.vx = 0;
+  }
+  hitY(cells, oy) {
+    const sp = Math.abs(this.vy), dir = sgn(this.vy), w = this.g.world;
+    if (this.canBreak(sp) && !cells.includes(-1)) {
+      const cx = this.x, cy = dir > 0 ? this.y : this.y - this.h;
+      const r = ImpactEvent.terrain(this.g, ImpactEvent.create(this.kbFrom, cx, cy, 0, dir, sp, this.kbTier), cells);
+      if (r.over > 0) this.g.crashFX(this, cx, cy, sp, 0, dir, r.destroyed);
+      if (!this.overlapCells().length) { this.vy = dir * r.remaining; return; }
+    }
+    if (dir > 0) {
+      let top = 1e9; for (const i of cells) top = Math.min(top, i < 0 ? C.ROWS : (i / C.COLS) | 0);
+      this.y = top * C.CELL;
+      this.land(sp);
+    } else {
+      let bot = -1; for (const i of cells) bot = Math.max(bot, i < 0 ? -1 : (i / C.COLS) | 0);
+      this.y = bot >= 0 ? (bot + 1) * C.CELL + this.h + 0.01 : oy;
+      if (this.launched && sp > C.DESTRUCT.SPLAT) {
+        if (!this.tryTech('ceil')) { this.vy = sp * 0.3; this.g.splatFX(this, this.x, this.y - this.h, sp, 0, -1); }
+      } else this.vy = 0;
+    }
+  }
+  land(sp) {
+    if (this.launched) { this.groundImpact(sp); return; }
+    if (this.kbFrom) this.grabSafe = Math.max(this.grabSafe, this.g.time + 0.5);
+    this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1;
+    if (this.state === 'air') { this.setState('idle'); if (sp > 900) this.g.dustFX(this.x, this.y, 5, 0.5); }
+    else if (this.state === 'attack' && this.move?.d.air && sp > 420) this.g.dustFX(this.x, this.y, 6, 0.65);
+  }
+  groundImpact(sp) {
+    const g = this.g, hs = Math.abs(this.vx);
+    const teched = this.tryTech('ground');
+    this.impactDamage(sp, teched);
+    if (teched) return;
+    if (sp < 520 && hs > C.DESTRUCT.SKIM) {          // 幾乎水平地被打飛：貼地彈跳滑行，不會直接停下
+      this.vy = -Math.min(280, 90 + hs * 0.06); this.vx *= 0.9; this.onGround = false; g.skimFX(this); return;
+    }
+    g.groundHitFX(this, sp);
+    if (sp > C.DESTRUCT.BOUNCE_VY && this.bounces < 2) {
+      this.vy = -sp * C.DESTRUCT.GROUND_BOUNCE; this.bounces++; this.vx *= 0.7; this.spinV *= -0.8; this.onGround = false;
+    } else {
+      this.vy = 0; this.onGround = true; this.launched = false; this.vx *= 0.45; this.spin = 0;
+      this.setState(this.ko ? 'ko' : 'knockdown');
+    }
+  }
+  impactDamage(speed, teched) {
+    const cfg = C.CONTROL;
+    if (this.ko || speed <= cfg.IMPACT_SPEED || this.g.time - this.lastImpact < 0.16) return;
+    this.lastImpact = this.g.time;
+    const damage = clamp((speed - cfg.IMPACT_SPEED) * cfg.IMPACT_DAMAGE, 0, cfg.IMPACT_MAX) * (teched ? 0.25 : 1);
+    this.hp = Math.max(teched ? 1 : 0, this.hp - damage);
+    if (this.hp === 0) { this.ko = true; this.g.onKO(this.kbFrom, this); }
+  }
+  tryTech(kind) {
+    const g = this.g;
+    if (this.ko || g.time - this.techInputTime > C.TECH_WINDOW) return false;
+    this.techInputTime = -9; this.launched = false; this.hitstun = 0; this.combo = 0; this.invuln = C.TECH_INV; this.spin = 0;
+    if (kind === 'ground') { this.vy = 0; this.onGround = true; this.vx = sgn(this.vx || this.facing) * 260; this.setState('tech'); }
+    else if (kind === 'wall') { this.vx = -sgn(this.vx) * 260; this.vy = -460; this.setState('air'); }
+    else { this.vy = 140; this.vx *= 0.3; this.setState('air'); }
+    g.fx.ring(this.x, this.y - 44, 8, 70, 0.3, '#ffffff', 3); g.fx.text(this.x, this.y - 118, '受身!', 22, '#ffffff', 0.6, { rot: 0 });
+    g.sfx.block(0.4); g.hitstop(0.035); g.dustFX(this.x, this.y, 6, 0.6);
+    return true;
+  }
+  skidFX(dt) {
+    const g = this.g; this.skidT -= dt;
+    if (this.skidT <= 0) { this.skidT = 0.05; const d = sgn(this.vx); g.decals.skid(this.x - d * 6, this.y, Math.abs(this.vx) * 0.05, d); g.particles.spawn(P.DUST, this.x - d * 10, this.y - 4, -d * rnd(20, 80), rnd(-60, -10), rnd(0.4, 0.8), 6, '#6b655f', { s2: 20 }); g.particles.spawn(P.SPARK, this.x, this.y - 2, -d * rnd(100, 300), rnd(-150, -40), 0.15, 1.5, '#ffd9a0'); }
+  }
+
+  // ---------------- 動畫：程序骨架 ----------------
+  targetPose() {
+    const st = this.state, t = this.stT, P_ = POSE;
+    if (this.carried && (LOCO.has(st) || st === 'dash')) {
+      const carry = P_.hvW.slice();
+      carry[6] = 108; carry[7] = 112; carry[8] = -74; carry[9] = -78;
+      if (st === 'walk' || st === 'run') {
+        const step = Math.sin(this.walkPh) * 28; carry[0] = step; carry[2] = -step;
+      }
+      return carry;
+    }
+    const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    switch (st) {
+      case 'attack': {
+        if (!this.move) return POSE.idle;
+        const m = this.move, d = m.d, W = P_[d.pose[0]], A = P_[d.pose[1]];
+        if (m.t < d.st) return mix(m.from, W, easeOut(Math.min(1, m.t / d.st)));
+        if (m.t < d.st + d.ac) return mix(W, A, easeOut(Math.min(1, (m.t - d.st) / Math.max(0.02, d.ac * 0.45))));
+        return mix(A, P_.idle, easeInOut(Math.min(1, (m.t - d.st - d.ac) / d.rc)));
+      }
+      case 'idle': { const p = P_.idle.slice(), b = Math.sin(this.g.time * 3.2 + this.idx); p[2] += b * 2; p[4] += b * 3; p[6] -= b * 3; return p; }
+      case 'walk': case 'run': {
+        const run = st === 'run', p = (run ? P_.dash : P_.idle).slice(), ph = this.walkPh;
+        const A = run ? 46 : 28, s = Math.sin(ph), s2 = Math.sin(ph + Math.PI);
+        p[2] = run ? 24 : 10;
+        p[10] = 12 + A * s; p[11] = p[10] - 14 - (run ? 48 : 26) * Math.max(0, Math.sin(ph + 1.8));
+        p[8] = 12 + A * s2; p[9] = p[8] - 14 - (run ? 48 : 26) * Math.max(0, Math.sin(ph + 1.8 + Math.PI));
+        if (run) { p[6] = 30 - 55 * s; p[7] = p[6] + 85; p[4] = 30 + 55 * s; p[5] = p[4] + 85; }
+        else { p[4] = 25 + 6 * s; p[5] = 150; p[6] = 55 - 6 * s; p[7] = 118; }
+        return p;
+      }
+      case 'crouch': return P_.crouch;
+      case 'air': return this.vy < 0 ? P_.jump : mix(P_.jump, P_.fall, clamp(this.vy / 700, 0, 1));
+      case 'dash': return this.onGround ? P_.dash : P_.chase;
+      case 'chase': return P_.chase;
+      case 'dodge': return this.microDodge ? P_.micro : this.onGround ? P_.dash : P_.chase;
+      case 'embedded': case 'clashFreeze': case 'clash': return P_.recoil;
+      case 'pickup': return P_.crouch;
+      case 'throw': return P_.hvW;
+      case 'chargeHeavy': {
+        const c = this.c, key = c.held('up') ? 'huW' : c.held('down') ? (this.onGround ? 'slW' : 'mtW') : (this.charId === 'A' ? 'clW' : 'hvW');
+        const p = P_[key].slice(), j = this.charge * 2; p[1] += this.charge * 9; for (let i = 2; i < 12; i++) p[i] += rnd(-j, j); return p;
+      }
+      case 'block': return P_.block;
+      case 'blockstun': { const p = P_.block.slice(); p[2] -= 10; return p; }
+      case 'held': case 'grabStart': return P_.hvW;
+      case 'hitstun': return P_.hit;
+      case 'launched': {
+        if (this.launchT < 0.075) {
+          const p = P_.hit.slice(); p[0] += clamp(this.vx / 160, -14, 14) * this.facing;
+          p[1] += clamp(this.vy / 220, -8, 8); p[2] -= clamp(this.vx / 130, -20, 20) * this.facing;
+          return p;
+        }
+        return P_.tumble;
+      }
+      case 'knockdown': case 'ko': return this.onGround ? P_.down : P_.tumble;
+      case 'getup': case 'tech': return P_.tech;
+      case 'parry': return P_.parry;
+      case 'recoil': return P_.recoil;
+    }
+    return P_.idle;
+  }
+  animate(dt) {
+    if (this.state === 'walk' || this.state === 'run') this.walkPh += dt * Math.abs(this.vx) / (this.state === 'run' ? 70 : 42) * sgn(this.vx * this.facing);
+    const tp = this.targetPose(), k = 1 - Math.exp(-dt * (this.state === 'attack' ? 70 : this.state === 'chargeHeavy' ? 30 : 16));
+    for (let i = 0; i < 12; i++) this.pose[i] += (tp[i] - this.pose[i]) * k;
+    if (this.launched || (this.state === 'ko' && !this.onGround)) this.rot = this.spin;
+    else { const tr = this.lying() ? -Math.PI / 2 * this.facing : 0; this.rot = normAng(this.rot); this.rot += normAng(tr - this.rot) * (1 - Math.exp(-dt * 14)); }
+    this.solve(); this.updateTails();
+    if (!this.charging()) this.aura = Math.max(0, this.aura - dt * 2.2);
+    const sp = Math.hypot(this.vx, this.vy);
+    if (sp > 1150) this.spawnAfter(0.03);
+    for (const a of this.after) a.a -= dt * 2.8;
+    while (this.after.length && this.after[0].a <= 0) this.after.shift();
+    if (this.trail.length && this.g.time - this.trail[0].t > 0.09) this.trail.shift();
+  }
+  charging() { return this.state === 'chargeHeavy'; }
+  spawnAfter(interval, force) {
+    this.afterT -= C.DT;
+    if (!force && this.afterT > 0) return; this.afterT = interval;
+    const J = this.J, arr = new Float32Array(24); let i = 0;
+    for (const k of ['hip', 'kf', 'ff', 'kn', 'fn', 'neck', 'sh', 'head', 'ef', 'hf', 'en', 'hn']) { arr[i++] = J[k].x; arr[i++] = J[k].y; }
+    this.after.push({ p: arr, a: 0.5, col: this.launched ? '#ffffff' : this.ch.color });
+    if (this.after.length > 12) this.after.shift();
+  }
+  solve() {
+    const p = this.pose, fc = this.facing, J = this.J, B = BONES;
+    const hip = { x: this.x + p[0] * fc, y: this.y - B.hip + p[1] }, L = p[2] * DEG;
+    const pt = (o, a, len) => ({ x: o.x + Math.sin(a * DEG) * len * fc, y: o.y + Math.cos(a * DEG) * len });
+    J.hip = hip; J.kf = pt(hip, p[8], B.thigh); J.ff = pt(J.kf, p[9], B.shin); J.kn = pt(hip, p[10], B.thigh); J.fn = pt(J.kn, p[11], B.shin);
+    J.neck = { x: hip.x + Math.sin(L) * B.torso * fc, y: hip.y - Math.cos(L) * B.torso };
+    J.sh = { x: J.neck.x - Math.sin(L) * 3 * fc, y: J.neck.y + Math.cos(L) * 3 };
+    const ha = L + p[3] * DEG; J.head = { x: J.neck.x + Math.sin(ha) * 11 * fc, y: J.neck.y - Math.cos(ha) * 11 };
+    J.ef = pt(J.sh, p[4], B.upper); J.hf = pt(J.ef, p[5], B.fore); J.en = pt(J.sh, p[6], B.upper); J.hn = pt(J.en, p[7], B.fore);
+    const keys = ['hip', 'kf', 'ff', 'kn', 'fn', 'neck', 'sh', 'head', 'ef', 'hf', 'en', 'hn'];
+    if (Math.abs(this.rot) > 0.001) {
+      const cx = hip.x, cy = hip.y - 10, c = Math.cos(this.rot), s = Math.sin(this.rot);
+      for (const k of keys) { const q = J[k], dx = q.x - cx, dy = q.y - cy; q.x = cx + dx * c - dy * s; q.y = cy + dx * s + dy * c; }
+    }
+    let dy = 0;
+    if (this.lying() || (this.state === 'getup' && this.onGround)) { let my = -1e9; for (const k of keys) my = Math.max(my, J[k].y + (k === 'head' ? B.headR : 3)); dy = this.y - my; }
+    else if (this.onGround && !this.launched && Math.abs(this.rot) < 0.05) dy = clamp(this.y - Math.max(J.ff.y, J.fn.y), -30, 30);
+    if (dy) for (const k of keys) J[k].y += dy;
+  }
+  initTails() {
+    const J = this.J, mk = (n, seg, w0, w1, col, anchor) => ({ pts: Array.from({ length: n }, (_, i) => ({ x: J.head.x, y: J.head.y + i * seg, px: J.head.x, py: J.head.y + i * seg })), seg, w0, w1, col, anchor });
+    this.tails = this.charId === 'A'
+      ? [mk(6, 7, 3.6, 1.2, '#d0141f', 'head'), mk(5, 7, 3, 1, '#a30f18', 'head2')]
+      : [mk(5, 8, 8, 2.5, '#d8d4e6', 'hair'), mk(5, 10, 12, 6, '#2e1356', 'hipB'), mk(4, 10, 10, 5, '#3d1a6e', 'hipF')];
+  }
+  updateTails() {
+    const J = this.J, fc = this.facing;
+    for (const t of this.tails) {
+      let ax, ay;
+      if (t.anchor === 'head') { ax = J.head.x - fc * 6; ay = J.head.y - 3; }
+      else if (t.anchor === 'head2') { ax = J.head.x - fc * 7; ay = J.head.y; }
+      else if (t.anchor === 'hair') { ax = J.head.x - fc * 5; ay = J.head.y - 4; }
+      else if (t.anchor === 'hipB') { ax = J.hip.x - fc * 6; ay = J.hip.y - 2; }
+      else { ax = J.hip.x + fc * 4; ay = J.hip.y - 1; }
+      const p0 = t.pts[0];
+      if (Math.hypot(p0.x - ax, p0.y - ay) > 200) for (const q of t.pts) { q.x = q.px = ax; q.y = q.py = ay; }
+      p0.x = ax; p0.y = ay; p0.px = ax; p0.py = ay;
+      for (let i = 1; i < t.pts.length; i++) {
+        const q = t.pts[i], vx = (q.x - q.px) * 0.86, vy = (q.y - q.py) * 0.86;
+        q.px = q.x; q.py = q.y; q.x += vx - fc * 0.05; q.y += vy + 0.32;
+      }
+      for (let it = 0; it < 3; it++) for (let i = 1; i < t.pts.length; i++) {
+        const a = t.pts[i - 1], b = t.pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, k = (d - t.seg) / d;
+        b.x -= dx * k; b.y -= dy * k;
+      }
+    }
+  }
+}
