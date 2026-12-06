@@ -1175,7 +1175,21 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
   color: #10121B; background: #F4D58C; box-shadow: 0 1px 2px rgba(0,0,0,.35); transform: rotate(-5deg); }
 .cv-game:active { transform: translateY(1px) scale(.99); }
 @media (hover: hover) and (pointer: fine) { .cv-game:hover { transform: translateY(-2px); } }
-@media (max-width: 360px) { .cv-mode .mcard { display: none; } .cv-mode { padding-left: 10px; } }
+/* 兩款動作遊戲並排（拳刃交鋒＋斷界之拳）：跟上面兩個牌局玩法一樣兩欄，不多佔高度 */
+.cv-games { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 6px; margin: 12px 0 18px; flex: none; position: relative; z-index: 2; }
+.cv-games .cv-game { margin: 0; min-width: 0; gap: 8px; padding: 8px 8px 8px 10px; }
+.cv-games .cv-game b { letter-spacing: .08em; }
+.cv-games .cv-game small { letter-spacing: .02em; }
+.cv-games .cv-game .chev { font-size: 18px; }
+/* 斷界之拳：遊戲本身的紅黑警示色 */
+.cv-game.break { background: radial-gradient(130% 160% at 18% 0%, #4A0C16 0%, #2A070D 40%, #13070A 75%, #0B0B0E 100%);
+  box-shadow: inset 0 0 0 1px #FF2236, inset 0 0 0 3px #13070A, inset 0 0 0 3.6px rgba(255,34,54,.45), 0 3px 10px rgba(40,5,10,.4); }
+.cv-game.break .gcard { color: #FFFFFF; background: linear-gradient(160deg, #B3121B, #3A0A10); box-shadow: inset 0 0 0 1px #FF5A66, 0 1px 2px rgba(0,0,0,.5); }
+.cv-game.break b { color: #FFF1F1; }
+.cv-game.break small { color: #D2A9AE; }
+.cv-game.break .chev { color: #FF4757; }
+.cv-game.break .newtag { color: #FFFFFF; background: #E0162B; }
+@media (max-width: 360px) { .cv-mode .mcard, .cv-games .gcard { display: none; } .cv-mode { padding-left: 10px; } }
 
 /* 梭了啦！這局賭什麼？：新玩法的選單（酒紅、暗金） */
 #shuo { gap: 12px; overflow-y: auto; text-align: center; color: var(--shuo-cream);
