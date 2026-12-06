@@ -136,8 +136,6 @@ input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
 .tb.atk.chase small{display:none}
 .tb.atk.chase b::after{content:"追";display:inline-block;margin-left:.15em;color:#ffd400;font-size:.65em}
 .tb.def{--d:70px;right:calc(108px * var(--k));bottom:0;--bc:#d7dde8}
-.tb.def .fill{--f:var(--gd,1);--fc:rgba(215,221,232,.16)}
-.tb.def.broken{--bc:#ffd400;animation:tbShake .3s infinite}
 .tb.jump{--d:70px;right:calc(92px * var(--k));bottom:calc(98px * var(--k));--bc:#b07cff}
 .tb.object{--d:64px;right:calc(6px * var(--k));bottom:calc(118px * var(--k));--bc:#4fd6ff}
 #bPause{all:unset;position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateX(-50%);pointer-events:auto;touch-action:manipulation;width:38px;height:38px;border-radius:50%;
@@ -270,7 +268,6 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
     <label>AI 對 AI（P1 也交給 AI） <input type="checkbox" id="dAuto"></label>
     <h4>資源</h4>
     <label>無限生命 <input type="checkbox" id="dHp"></label>
-    <label>無限耐力 <input type="checkbox" id="dStamina"></label>
     <label>P1 戰勢 <input type="range" id="dPow1" min="0" max="100" step="1"></label>
     <label>P2 戰勢 <input type="range" id="dPow2" min="0" max="100" step="1"></label>
     <h4>測試</h4>
@@ -304,37 +301,36 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
 const C = {
   VIEW_H: 720,                 // 鏡頭縮放 1 時，畫面垂直看得到的世界高度
   DT: 1 / 120, MAX_STEPS: 14,  // 固定時間步長物理
-  BUFFER: 14,                  // 按鍵緩衝（步數）：Hit Stop／慢動作期間按的鍵不會掉
+  BUFFER: 24,                  // 按鍵緩衝（步數）：Hit Stop／慢動作期間按的鍵不會掉
   CELL: 16, COLS: 400, ROWS: 110, GROUND: 80, CHUNK: 16, STOREY: 7,
   GRAVITY: 2700, MAX_FALL: 2000, CEIL_Y: -1000, EDGE: 40,
   F: {
-    W: 28, H: 88, CROUCH_H: 58, WALK: 300, RUN: 640, ACCEL: 5600, AIR_ACCEL: 2800, FRICTION: 4600,
-    JUMP: 1030, AIR_JUMP: 930, FAST_FALL: 1650, DASH: 1350, DASH_T: 0.16, DASH_CD: 0.34,
-    AIR_DASH: 1150, AIR_DASH_T: 0.15, STEP_UP: 18,
-    JUMP_SQUAT: 0.05,
+    W: 28, H: 88, CROUCH_H: 58, WALK: 380, RUN: 840, ACCEL: 5600, AIR_ACCEL: 2800, FRICTION: 4600,
+    JUMP: 1030, AIR_JUMP: 930, FAST_FALL: 1650, DASH: 1600, DASH_T: 0.16, DASH_CD: 0.18,
+    AIR_DASH: 1500, AIR_DASH_T: 0.15, STEP_UP: 18,
+    JUMP_SQUAT: 0.025,
   },
   HP: 3000,
-  STAMINA: { MAX: 100, REGEN: 24, DELAY: 0.65, LIGHT: 5, HEAVY: 14, CHARGE_RATE: 3, CANCEL: 5, DASH: 8, RUN_RATE: 4, DODGE: 15, MICRO: 9, TECH: 8 },
-  CHASE: { COST: 8, COOLDOWN: 0.48, SPEED: 2500, TIME: 0.42, MIN_GAP: 99, REACH: 56, LEAD: 0.064 },
-  DEFENSE: { PERFECT: 0.065, COUNTER: 0.010, RETRY: 0.32, MICRO_RANGE: 105, MICRO_T: 0.14, DODGE_T: 0.25 },
-  CONTROL: { COYOTE: 0.085, RESIST_RESET: 0.9, RESIST_PER_HIT: 0.24, MIN_STUN: 0.26, IMPACT_SPEED: 800, IMPACT_DAMAGE: 0.045, IMPACT_MAX: 105 },
+  CHASE: { COOLDOWN: 0.09, SPEED: 3300, TIME: 0.52, MIN_GAP: 58, REACH: 56, LEAD: 0.064 },
+  DEFENSE: { PERFECT: 0.065, COUNTER: 0.010, RETRY: 0.32, MICRO_RANGE: 105, MICRO_T: 0.09, DODGE_T: 0.14 },
+  CONTROL: { COYOTE: 0.085, IMPACT_SPEED: 800, IMPACT_DAMAGE: 0.045, IMPACT_MAX: 105 },
   PICKUP: { MAX: 24, RANGE: 85, BASE_MASS: 2.5, MAX_MASS: 18 },
-  HITSTUN: { BASE: 0.14, PER_KB: 0.00034, MAX: 1.5 },
+  HITSTUN: { BASE: 0.09, PER_KB: 0.00016, MAX: 0.46 },
   LAUNCH_KB: 700,              // 擊飛速度超過這個值就進入「擊飛」狀態（會撞壞東西）
   MAX_KB: 5200,
   LOW_HP_KB: 0.85,             // 累積傷害越多飛越遠：滿傷時 +85%（乘上招式的 kbg）
   LAUNCH_DRAG: 0.75, LAUNCH_GRAV: 0.5, LAUNCH_GRAV_T: 0.35,
   TECH_WINDOW: 0.12, TECH_LOCK: 0.4, TECH_INV: 0.35,
-  KNOCKDOWN_T: 0.6, GETUP_T: 0.28,
-  CHARGE: { TIME: 1.3, KB: 1.55, DMG: 1.15, ENV: 2.0, CAP: [0.42, 0.58, 0.74, 0.88, 1], COUNTER: 1.25 },
+  KNOCKDOWN_T: 0.24, GETUP_T: 0.12,
+  CHARGE: { TIME: 0.85, KB: 2.6, DMG: 1.15, ENV: 2.0, CAP: [0.88, 0.91, 0.94, 0.97, 1], COUNTER: 1.25 },
   POWER: {
     TIERS: [0, 25, 50, 75, 100],
     NAMES: ['肉體格鬥', '力量提升', '超限解放', '天災級', '法則解放'],
     KB: [1, 1.13, 1.28, 1.48, 1.75], DMG: [1, 1.05, 1.1, 1.18, 1.28],
     RATE: 1.6, DEALT: 1, TAKEN: 0.45, PARRY: 3, CLASH: 1.1, BLOCKED: 0.35,
   },
-  GUARD: { DRAIN: 7, BREAK_T: 0.85, CHIP: 0.14, PUSH: 0.55, SLIDE_FRIC: 1900 },
-  CLASH: { RUSH_RATIO: 1.5, EVEN_RATIO: 1.15, BREAK_WIDTH: 0.55, RUSH_LOCK: 0.042, RUSH_END: 0.09, RUSH_PUSH: 42, EXHAUST_PUSH: 340 },
+  GUARD: { CHIP: 0.14, PUSH: 0.55, SLIDE_FRIC: 1900 },
+  CLASH: { RUSH_RATIO: 1.5, EVEN_RATIO: 1.15, BREAK_WIDTH: 0.55, RUSH_LOCK: 0.017, RUSH_END: 0.05, RUSH_PUSH: 14 },
   DESTRUCT: {
     K: 0.2,                               // 撞擊傷害 = (速度 - 材質韌性) × K × 戰勢倍率
     TIER: [0.6, 1, 1.5, 2.3, 3.4],        // 戰勢等級對結構傷害的倍率
@@ -346,7 +342,7 @@ const C = {
     DEBRIS: 0.55,                         // 碎片撞擊的破壞力倍率（而且打不壞地面層）
     SKIM: 900,                            // 水平速度高於這個值碰到地面會彈跳滑行
   },
-  CAM: { ZMIN: 0.4, ZMAX: 1.12, PAD_X: 440, PAD_Y: 380, PAD_Y_SHORT: 230, FOLLOW: 7, ZOUT: 6, ZIN: 2.2, SHAKE: 34 },   // PAD_Y_SHORT：手機橫向這種矮螢幕，上下留白少一點，角色才不會太小
+  CAM: { ZMIN: 0.4, ZMAX: 1.12, PAD_X: 440, PAD_Y: 380, PAD_Y_SHORT: 230, FOLLOW: 10, ZOUT: 9, ZIN: 2.2, SHAKE: 34 },   // PAD_Y_SHORT：手機橫向這種矮螢幕，上下留白少一點，角色才不會太小
   POOL: { PARTICLES: 2800, DEBRIS: 520, DECALS: 140 },
   FX_BUDGET: { DEBRIS: 26, PARTICLES: 260 },   // 每一步最多生成多少碎片／粒子，避免大爆炸卡頓
   // 手機觸控（以 CSS 像素計；時間單位秒）
@@ -482,9 +478,9 @@ class HumanCtrl {
   constructor(input) { this.in = input; this.human = true; }
   get touch() { return this.in.device === 'touch'; }
   held(a) { return this.in.has(a); }
-  pressed(a) {
+  pressed(a, consume = true) {
     const q = this.in.q, lim = this.in.step - C.BUFFER;
-    for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim && (a === 'abort' || q[i].stamp <= this.in.stamp)) return q.splice(i, 1)[0];
+    for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim && (a === 'abort' || q[i].stamp <= this.in.stamp)) return consume ? q.splice(i, 1)[0] : q[i];
     return false;
   }
   dirX() { return (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0); }
@@ -677,10 +673,6 @@ class TouchPad {
     if (charging) { atk.ring.style.setProperty('--p', f.charge.toFixed(3)); atk.el.style.setProperty('--cap', C.CHARGE.CAP[f.tier]); }
     atk.el.classList.toggle('charging', charging);
     atk.el.classList.toggle('chase', !charging && f.canChase());
-    const def = this.btn.def;
-    def.el.style.setProperty('--gd', (f.stamina / C.STAMINA.MAX).toFixed(3));
-    def.el.classList.toggle('broken', f.state === 'guardbreak');
-
   }
 }
 
@@ -1771,13 +1763,13 @@ const BONES = { thigh: 23, shin: 23, torso: 28, upper: 17, fore: 17, headR: 8.5,
 // 招式：st 起手、ac 有效、rc 收招（秒）；hit 判定框（相對腳底，x 朝面向方向）；kb 擊飛速度；kbg 隨累積傷害成長；
 // ang 擊飛角度（度，正上負下）；hs Hit Stop；env 攻擊命中結構的破壞力；pw 對碰強度；grade 特效等級
 const BASE_MOVES = {
-  jab:     { pose: ['jabW', 'jabA'], st: 0.07, ac: 0.06, rc: 0.13, hit: { x: 36, y: -66, w: 44, h: 22 }, dmg: 34, kb: 240, kbg: 0.15, ang: 10, hs: 0.045, guard: 8, gain: 1.0, ki: 2.5, grade: 0, chain: 'jab2', limb: 'hn', lunge: 120, pw: 1 },
-  jab2:    { pose: ['strW', 'strA'], st: 0.08, ac: 0.06, rc: 0.15, hit: { x: 40, y: -66, w: 48, h: 24 }, dmg: 42, kb: 300, kbg: 0.2, ang: 12, hs: 0.05, guard: 10, gain: 1.2, ki: 3, grade: 0, chain: 'kick', limb: 'hf', lunge: 160, pw: 1.2 },
+  jab:     { pose: ['jabW', 'jabA'], st: 0.045, ac: 0.06, rc: 0.065, hit: { x: 36, y: -66, w: 44, h: 22 }, dmg: 34, kb: 240, kbg: 0.15, ang: 10, hs: 0.012, guard: 8, gain: 1.0, ki: 2.5, grade: 0, chain: 'jab2', limb: 'hn', lunge: 120, pw: 1 },
+  jab2:    { pose: ['strW', 'strA'], st: 0.05, ac: 0.06, rc: 0.07, hit: { x: 40, y: -66, w: 48, h: 24 }, dmg: 42, kb: 300, kbg: 0.2, ang: 12, hs: 0.014, guard: 10, gain: 1.2, ki: 3, grade: 0, chain: 'kick', limb: 'hf', lunge: 160, pw: 1.2 },
   kick:    { pose: ['kickW', 'kickA'], st: 0.11, ac: 0.08, rc: 0.22, hit: { x: 44, y: -50, w: 56, h: 28 }, dmg: 62, kb: 780, kbg: 0.6, ang: 22, hs: 0.07, guard: 16, gain: 2, ki: 4, grade: 1, limb: 'fn', lunge: 200, pw: 1.6 },
-  sweep:   { pose: ['kickW', 'kickA'], st: 0.10, ac: 0.07, rc: 0.19, hit: { x: 40, y: -24, w: 54, h: 22 }, dmg: 44, kb: 440, kbg: 0.2, ang: 5, hs: 0.034, guard: 11, gain: 1.1, grade: 0, limb: 'fn', lunge: 110, pw: 1.3 },
-  upper:   { pose: ['uppW', 'uppA'], st: 0.1, ac: 0.08, rc: 0.24, hit: { x: 28, y: -96, w: 44, h: 60 }, dmg: 58, kb: 840, kbg: 0.5, ang: 84, hs: 0.07, guard: 14, gain: 2, ki: 4, grade: 1, limb: 'hf', lunge: 80, pw: 1.6, jc: true },
-  air:     { pose: ['airW', 'airA'], st: 0.07, ac: 0.1, rc: 0.16, hit: { x: 34, y: -40, w: 52, h: 36 }, dmg: 46, kb: 430, kbg: 0.35, ang: 20, hs: 0.05, guard: 10, gain: 1.2, ki: 3, grade: 0, limb: 'fn', air: true, hang: 0.45, pw: 1.2 },
-  stomp:   { pose: ['stmW', 'stmA'], st: 0.08, ac: 0.1, rc: 0.2, hit: { x: 6, y: -12, w: 60, h: 56 }, dmg: 50, kb: 900, kbg: 0.45, ang: -78, hs: 0.06, guard: 12, gain: 1.4, ki: 3, grade: 1, limb: 'fn', air: true, airVy: 900, pw: 1.3 },
+  sweep:   { pose: ['kickW', 'kickA'], st: 0.065, ac: 0.07, rc: 0.09, hit: { x: 40, y: -24, w: 54, h: 22 }, dmg: 44, kb: 440, kbg: 0.2, ang: 5, hs: 0.018, guard: 11, gain: 1.1, grade: 0, limb: 'fn', lunge: 110, pw: 1.3 },
+  upper:   { pose: ['uppW', 'uppA'], st: 0.07, ac: 0.08, rc: 0.11, hit: { x: 28, y: -96, w: 44, h: 60 }, dmg: 58, kb: 1050, kbg: 0.5, ang: 84, hs: 0.025, guard: 14, gain: 2, ki: 4, grade: 1, limb: 'hf', lunge: 80, pw: 1.6, jc: true },
+  air:     { pose: ['airW', 'airA'], st: 0.045, ac: 0.1, rc: 0.075, hit: { x: 34, y: -40, w: 52, h: 36 }, dmg: 46, kb: 430, kbg: 0.35, ang: 20, hs: 0.016, guard: 10, gain: 1.2, ki: 3, grade: 0, limb: 'fn', air: true, hang: 0.45, pw: 1.2 },
+  stomp:   { pose: ['stmW', 'stmA'], st: 0.06, ac: 0.1, rc: 0.1, hit: { x: 6, y: -12, w: 60, h: 56 }, dmg: 50, kb: 1450, kbg: 0.45, ang: -78, hs: 0.028, guard: 12, gain: 1.4, ki: 3, grade: 1, limb: 'fn', air: true, airVy: 900, pw: 1.3 },
   heavy:   { pose: ['hvW', 'hvA'], st: 0.08, ac: 0.09, rc: 0.3, hit: { x: 46, y: -62, w: 64, h: 38 }, dmg: 110, kb: 980, kbg: 1, ang: 16, hs: 0.1, guard: 32, gain: 3, ki: 5, grade: 2, limb: 'hf', lunge: 420, env: 120, pw: 3, charge: true },
   heavyUp: { pose: ['huW', 'huA'], st: 0.08, ac: 0.1, rc: 0.32, hit: { x: 26, y: -104, w: 52, h: 74 }, dmg: 100, kb: 1040, kbg: 0.9, ang: 86, hs: 0.1, guard: 30, gain: 3, ki: 5, grade: 2, limb: 'hf', lunge: 100, env: 90, pw: 3, charge: true, rise: 560 },
   meteor:  { pose: ['mtW', 'mtA'], st: 0.1, ac: 0.1, rc: 0.3, hit: { x: 30, y: -34, w: 66, h: 60 }, dmg: 105, kb: 1150, kbg: 0.9, ang: -74, hs: 0.11, guard: 30, gain: 3, ki: 5, grade: 2, limb: 'hn', air: true, env: 110, pw: 3, charge: true },
@@ -1804,9 +1796,9 @@ for (const ch of Object.values(CHARS)) {
 // =====================================================================
 const NULL_CTRL = { held: () => false, pressed: () => false, dirX: () => 0, update() {} };
 const approach = (v, t, d) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
-const STUNNED = new Set(["hitstun", "launched", "blockstun", "knockdown", "guardbreak", "embedded"]);
+const STUNNED = new Set(["hitstun", "launched", "blockstun", "knockdown", "embedded"]);
 const LOCO = new Set(['idle', 'walk', 'run', 'crouch', 'air']);
-const GROUND_FRICTION = { clash: 1650, hitstun: 2600, knockdown: 1500, ko: 1500, attack: 2600, getup: 3000, tech: 1200, guardbreak: 3000, parry: 3000, recoil: 1800, steel: 3000, burst: 3000, chargeKi: 3000, chargeHeavy: 2400, block: 3000, ult: 3000 };
+const GROUND_FRICTION = { clash: 1650, hitstun: 2600, knockdown: 1500, ko: 1500, attack: 2600, getup: 3000, tech: 1200, parry: 3000, recoil: 1800, steel: 3000, burst: 3000, chargeKi: 3000, chargeHeavy: 2400, block: 3000, ult: 3000 };
 function normAng(a) { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; }
 
 class Fighter {
@@ -1820,14 +1812,14 @@ class Fighter {
     const w = this.g.world;
     this.x = x; this.y = w.surfaceY(x, w.groundY - 200); this.vx = 0; this.vy = 0; this.facing = facing; this.onGround = true; this.wasGround = true;
     this.w = C.F.W; this.h = C.F.H;
-    this.hp = C.HP; this.hpGhost = C.HP; this.power = 0; this.stamina = C.STAMINA.MAX;
+    this.hp = C.HP; this.hpGhost = C.HP; this.power = 0;
     this.state = 'idle'; this.stT = 0; this.move = null; this.charge = 0;
     this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0;
     this.invuln = 0; this.lastImpact = -Infinity;
     this.cd = { DASH: 0, CHASE: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
-    this.techLock = 0; this.techInputTime = -9; this.staminaDelay = 0; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
+    this.techLock = 0; this.techInputTime = -9; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
     this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.impactCd = 0; this.skidT = 0;
-    this.parryLock = 0; this.coyote = 0; this.control = 0; this.lastControl = -9; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
+    this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
     this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
@@ -1854,15 +1846,12 @@ class Fighter {
   update(dt) {
     const g = this.g;
     for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= dt;
-    for (const k of ['invuln', 'flash', 'techLock', 'staminaDelay', 'hang', 'impactCd', 'vib', 'parryLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['invuln', 'flash', 'techLock', 'hang', 'impactCd', 'vib', 'parryLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     this.stT += dt;
     if (g.dbg.infHp) this.hp = C.HP;
-    if (g.dbg.infStamina) this.stamina = C.STAMINA.MAX;
     this.power = clamp(this.power, 0, 100);
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * (this.combo ? 160 : 1100)) : this.hp;
-    if (this.state !== 'block' && this.state !== 'blockstun' && this.staminaDelay <= 0) this.stamina = Math.min(C.STAMINA.MAX, this.stamina + C.STAMINA.REGEN * dt);
     this.c = g.inputLock ? NULL_CTRL : this.ctrl;
-    if (g.time - this.lastControl > C.CONTROL.RESIST_RESET) this.control = Math.max(0, this.control - dt * 2);
     this.coyote = this.onGround ? C.CONTROL.COYOTE : Math.max(0, this.coyote - dt);
     if (!this.c.held('block')) this.defenseSeen = false;
     const sp = (this.launched || this.state === 'embedded') && this.c.pressed('block');
@@ -1881,8 +1870,9 @@ class Fighter {
         this.dashT -= dt; this.spawnAfter(0.025);
         if (this.state === 'dash') {
           if (dir) this.vx = approach(this.vx, dir * F.DASH / (1 + (this.carried?.mass || 0) * 0.065), F.ACCEL * dt);
-          if (this.stT >= 0.035 && this.tryLight()) break;
+          if (this.stT >= 0.035 && this.actions()) break;
         }
+        if (this.state === 'dodge' && this.invuln <= 0 && this.actions()) break;
         if (this.dashT <= 0) { this.setState(this.onGround ? 'idle' : 'air'); this.vx *= 0.6; }
         break;
       case 'chase': this.updateChase(); break;
@@ -1890,32 +1880,36 @@ class Fighter {
       case 'chargeHeavy': this.updateCharge(dt); break;
       case 'pickup': case 'throw': this.updateObject(); break;
       case 'block':
-        this.staminaDelay = C.STAMINA.DELAY;
         if (!c.held('block') && this.stT > C.DT) this.setState(this.onGround ? 'idle' : 'air');
-        else if (!this.spend(C.GUARD.DRAIN * dt)) this.guardBreak();
         break;
       case 'blockstun':
-        this.hitstun -= dt; this.staminaDelay = C.STAMINA.DELAY;
+        this.hitstun -= dt;
         if (this.onGround && Math.abs(this.vx) > 160) this.skidFX(dt);
         if (this.hitstun <= 0) { this.setState(c.held('block') ? 'block' : this.onGround ? 'idle' : 'air'); this.blockStart = -Infinity; }
         break;
       case 'hitstun':
+        if (this.combo >= 3 && this.defend()) { this.combo = 0; break; }
         this.hitstun -= dt;
         if (this.hitstun <= 0) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); }
         break;
       case 'launched': {
         this.hitstun -= dt; this.launchT += dt; this.spin += this.spinV * dt;
         if (sp && this.techLock <= 0) { this.techInputTime = this.g.time; this.techLock = C.TECH_LOCK; }
-        if (this.hitstun <= 0 && !this.ko) {
-          if (sp && this.spend(C.STAMINA.TECH)) this.airRecover(false);
+        if ((this.hitstun <= 0 || (this.combo >= 3 || this.bounces > 0) && sp) && !this.ko) {
+          if (sp) {
+            const ahead = C.TECH_WINDOW;
+            const nearSurface = this.vy > 0 && this.g.world.solidAt(this.x, this.y + this.vy * ahead) ||
+              this.g.world.solidAt(this.x + this.vx * ahead, this.y - 44);
+            if (!nearSurface) this.airRecover(false);
+          }
           else if (Math.hypot(this.vx, this.vy) < 480) this.airRecover(true);
         }
         this.spawnAfter(0.035);
         break;
       }
       case 'embedded':
-        if (sp && this.spend(C.STAMINA.TECH)) {
-          this.techInputTime = this.g.time; this.tryTech('wall', true);
+        if (sp) {
+          this.techInputTime = this.g.time; this.tryTech('wall');
           this.vx = this.wallNormal * 260;
         } else if (this.stT >= this.embedTime || !this.g.world.mat[this.wallCell]) {
           this.vx = this.wallNormal * 230; this.vy = -170; this.setState('air');
@@ -1926,50 +1920,36 @@ class Fighter {
         if (this.stT >= C.CLASH.RUSH_LOCK && !this.actions() && this.stT >= C.CLASH.RUSH_END) this.setState(this.onGround ? 'idle' : 'air');
         break;
       case 'knockdown':
-        if (this.stT >= C.KNOCKDOWN_T * Math.max(0.35, 1 - this.control) && !this.ko) { this.setState('getup'); this.invuln = C.GETUP_T + 0.12; }
+        if (this.stT >= C.KNOCKDOWN_T && !this.ko) { this.setState('getup'); this.invuln = C.GETUP_T + 0.12; }
         break;
       case 'getup': if (this.stT >= C.GETUP_T) { this.combo = 0; this.setState('idle'); } break;
-      case 'tech': if (this.stT >= 0.22) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); } break;
-      case 'guardbreak': if (this.stT >= C.GUARD.BREAK_T) { this.setState(this.onGround ? 'idle' : 'air'); } break;
+      case 'tech': if (this.stT >= 0.10) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); } break;
       case 'parry': if (this.stT > 0.05 && this.actions()) break; if (this.stT >= 0.2) this.setState(this.onGround ? 'idle' : 'air'); break;
-      case 'recoil': if (this.stT >= 0.42) this.setState(this.onGround ? 'idle' : 'air'); break;
+      case 'recoil': if (this.stT >= 0.17) this.setState(this.onGround ? 'idle' : 'air'); break;
       case 'ko': break;
     }
   }
-  spend(cost) {
-    if (this.g.dbg.infStamina) return true;
-    if (this.stamina + 1e-8 < cost) return false;
-    this.stamina = Math.max(0, this.stamina - cost);
-    this.staminaDelay = C.STAMINA.DELAY;
-    return true;
-  }
-  controlScale() {
-    this.lastControl = this.g.time;
-    const scale = Math.max(C.CONTROL.MIN_STUN, 1 - this.control);
-    this.control = Math.min(1, this.control + C.CONTROL.RESIST_PER_HIT);
-    return scale;
-  }
   defend() {
-    const c = this.c, edge = c.pressed('block');
+    const c = this.c, edge = c.pressed('block', false);
     if (!edge && (c.human || !c.held('block') || this.defenseSeen)) return false;
     this.defenseSeen = true;
     const x = edge?.x ?? c.dirX(), y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
     if (edge && (x || y)) {
       const micro = y > 0 && Math.hypot(this.x - this.opp.x, this.y - this.opp.y) < C.DEFENSE.MICRO_RANGE;
-      if (this.cd.DASH > 0 || (!this.onGround && this.airDash <= 0) || !this.spend(micro ? C.STAMINA.MICRO : C.STAMINA.DODGE)) return false;
-      this.dropObject(); this.move = null;
+      if (this.cd.DASH > 0 || (!this.onGround && this.airDash <= 0)) return false;
+      c.pressed('block'); this.dropObject(); this.move = null;
       if (!this.onGround) this.airDash--;
       const norm = Math.hypot(x, y);
-      this.vx = micro ? (x || -this.facing) * 290 : x * 990 / norm || (this.onGround && y > 0 ? -this.facing * 490 : 0);
+      this.vx = micro ? (x || -this.facing) * 290 : x * 720 / norm || (this.onGround && y > 0 ? -this.facing * 490 : 0);
       if (!this.onGround || y < 0 && !micro) { this.vy = micro ? -60 : y * 660 / norm; if (this.vy < 0) this.onGround = false; }
       this.microDodge = micro; this.setState('dodge'); this.dashT = micro ? C.DEFENSE.MICRO_T : C.DEFENSE.DODGE_T;
       this.invuln = micro ? 0.048 : 0.082; this.cd.DASH = C.F.DASH_CD;
       this.spawnAfter(0, true); this.g.sfx.whoosh(0.4);
       return true;
     }
-    if (this.stamina <= 0) return false;
     this.dropObject();
     if (c.human && !x) this.faceOpp();
+    if (edge) c.pressed('block');
     this.enterBlock(edge);
     return true;
   }
@@ -1978,8 +1958,10 @@ class Fighter {
     if (this.defend()) return true;
     const objectEdge = c.pressed('object');
     if (objectEdge && this.beginObject(objectEdge)) return true;
-    const dash = c.pressed('dash');
-    if (dash && (this.tryChase(dash.x) || this.cd.DASH <= 0 && this.doDash(dash.x ?? c.dirX(), dash.y))) return true;
+    const dash = c.pressed('dash', false);
+    if (dash && (this.tryChase(dash.x, true) || this.cd.DASH <= 0 && this.doDash(dash.x ?? c.dirX(), dash.y))) {
+      c.pressed('dash'); return true;
+    }
     if (this.carried) return false;
     if ((c.pressed('heavy') || c.held('heavy')) && this.enterChargeHeavy()) return true;
     return this.tryLight();
@@ -1994,7 +1976,7 @@ class Fighter {
       this.jumpSq -= dt;
       if (this.jumpSq <= 0 && (this.onGround || this.coyote > 0)) { this.coyote = 0; this.vy = -F.JUMP; this.onGround = false; this.setState('air'); g.dustFX(this.x, this.y, 4, 0.5); }
     }
-    const run = (this.state === 'run' || c.held('dash')) && dir && !c.held('down') && this.spend(C.STAMINA.RUN_RATE * dt);
+    const run = (this.state === 'run' || c.held('dash')) && dir && !c.held('down');
     const ms = (run ? F.RUN : F.WALK) / (1 + (this.carried?.mass || 0) * 0.065);
     if (this.onGround) {
       if (c.held('down')) { this.setState('crouch'); this.vx = approach(this.vx, 0, F.FRICTION * dt); }
@@ -2010,7 +1992,7 @@ class Fighter {
   }
   doDash(dir, vertical) {
     const c = this.c, F = C.F;
-    if ((!this.onGround && this.airDash <= 0) || !this.spend(C.STAMINA.DASH)) return false;
+    if (!this.onGround && this.airDash <= 0) return false;
     if (dir) this.facing = dir;
     const carryScale = 1 / (1 + (this.carried?.mass || 0) * 0.065);
     if (this.onGround) { this.vx = (dir || this.facing) * F.DASH * carryScale; }
@@ -2023,54 +2005,58 @@ class Fighter {
     this.g.dustFX(this.x, this.y, 5, 0.6, -sgn(this.vx)); this.g.sfx.whoosh(0.5); this.spawnAfter(0, true);
     return true;
   }
-  canChase(dir = this.c.dirX()) {
+  canChase(dir = this.c.dirX(), anticipate = false) {
     const o = this.opp, dx = o.x - this.x, dy = o.y - this.y;
     return o.launched && !o.ko && o.kbFrom === this && !this.carried &&
-      this.cd.CHASE <= 0 && this.stamina >= C.CHASE.COST &&
+      this.cd.CHASE <= 0 &&
       (!dir || Math.abs(dx) < 36 || dir === sgn(dx)) &&
-      Math.hypot(dx, dy) > C.CHASE.MIN_GAP &&
+      (anticipate || Math.hypot(dx, dy) > C.CHASE.MIN_GAP) &&
       this.g.clearLine(this.x, this.y - 38, o.x, o.y - 38);
   }
-  tryChase(dir) {
-    if (!this.canChase(dir) || !this.spend(C.CHASE.COST)) return false;
+  tryChase(dir, anticipate = false) {
+    if (!this.canChase(dir, anticipate)) return false;
+    this.chaseAttack = !anticipate;
     this.cd.CHASE = C.CHASE.COOLDOWN; this.move = null;
     this.setState('chase');
     this.g.sfx.whoosh(0.9); this.g.fx.speed(this.x, this.y - 46, 0.24, 2);
-    this.updateChase();
+    this.updateChase(anticipate);
     return true;
   }
-  updateChase() {
+  updateChase(anticipate = false) {
     const o = this.opp, c = this.c, cfg = C.CHASE;
     const dx = o.x - this.x, dy = o.y - this.y, dir = c.dirX();
-    const close = Math.abs(dx) < cfg.REACH && Math.abs(dy) < 48;
+    const close = Math.abs(dx) < cfg.REACH && Math.abs(dy) < 48 && !anticipate;
     const away = dir && Math.abs(dx) >= 36 && dir !== sgn(dx);
     if (close || away || this.stT >= cfg.TIME || !o.launched || o.ko ||
         !this.g.clearLine(this.x, this.y - 38, o.x, o.y - 38)) {
       this.vx *= close ? 0.32 : 0.22;
       this.vy *= 0.32;
       this.setState(this.onGround ? 'idle' : 'air');
-      if (close) {
+      if (close && !away && o.launched && !o.ko) {
         this.hang = this.onGround ? 0 : 0.17;
         this.g.fx.ring(this.x, this.y - 42, 8, 62, 0.22, this.ch.color2, 2);
-        this.tryLight(false);
+        if ((c.pressed('heavy') || c.held('heavy')) && this.enterChargeHeavy()) return;
+        if (!this.tryLight(false) && this.chaseAttack) this.doLight();
       }
       return;
     }
     this.facing = Math.abs(dx) > 5 ? sgn(dx) : this.facing;
-    const tx = dx + o.vx * cfg.LEAD, ty = dy + o.vy * cfg.LEAD;
+    const steerY = Number(c.held('down')) - Number(c.held('up'));
+    const tx = dx + o.vx * cfg.LEAD, ty = dy + o.vy * cfg.LEAD + steerY * 25;
     const distance = Math.hypot(tx, ty) || 1;
-    this.vx = tx / distance * cfg.SPEED;
-    this.vy = ty / distance * cfg.SPEED;
+    const speed = Math.min(cfg.SPEED, distance / (C.DT * 2));
+    this.vx = tx / distance * speed;
+    this.vy = ty / distance * speed;
     if (this.onGround && this.vy < -80) this.onGround = false;
     this.spawnAfter(0.024);
   }
   tryLight(allowChase = true) {
     const input = this.c.pressed('light');
-    if (allowChase && input && this.tryChase(input.x)) return true;
+    if (allowChase && (input || this.c.held('light')) && this.tryChase(input?.x)) return true;
     return (input || this.c.held('light')) ? this.doLight(input) : false;
   }
   doLight(edge) {
-    if (this.carried || !this.spend(C.STAMINA.LIGHT)) return false;
+    if (this.carried) return false;
     const c = this.c, dir = edge?.x ?? c.dirX();
     const y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
     const id = y < 0 ? 'upper' : y > 0 ? (this.onGround ? 'sweep' : 'stomp')
@@ -2082,7 +2068,7 @@ class Fighter {
     const d = this.ch.moves[id]; if (!d) return;
     const dir = o.dir ?? this.c.dirX();
     if (dir) this.facing = dir;
-    else if (!this.c.human) this.faceOpp();
+    else this.faceOpp();
     this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false,
       clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
     this.state = 'attack'; this.stT = 0; this.trail.length = 0;
@@ -2094,15 +2080,8 @@ class Fighter {
     m.t += dt;
     const A = d.st, B = A + d.ac, E = B + d.rc;
     if (!m.activeOn && m.t >= A) { m.activeOn = true; this.onActive(); if (this.move !== m) return; }
-    if (m.hitAny && m.t >= B) {
-      const dash = this.canChase() && c.pressed('dash');
-      if (dash && this.tryChase(dash.x)) return;
-      if (!d.charge && this.tryLight()) return;
-      if (d.charge && this.canChase()) {
-        const follow = c.pressed('light');
-        if (follow && this.tryChase(follow.x)) return;
-      }
-    }
+    // Contact opens the next input immediately. Light misses can cancel after the active frames.
+    if ((m.hitAny || (!d.charge && m.t >= B)) && this.actions()) return;
     if (m.activeOn && m.t < B) {
       const hand = this.J[d.limb] || this.J.hn; if (hand) { this.trail.push({ x: hand.x, y: hand.y, t: this.g.time }); if (this.trail.length > 10) this.trail.shift(); }
 
@@ -2111,8 +2090,12 @@ class Fighter {
   }
   onActive() {
     const m = this.move, d = m.d, g = this.g;
-    if (d.lunge) { if (this.onGround) this.vx = this.facing * d.lunge * (1 + m.charge * 0.5); else this.vx += this.facing * d.lunge * 0.35; }
+    if (!d.charge && !this.c.dirX() && this.facing * (this.opp.x - this.x) > 0 &&
+        Math.abs(this.opp.x - this.x) < 105 && Math.abs(this.opp.y - this.y) < 68) {
+      this.vx = this.facing * Math.min(560, 8 * Math.abs(this.opp.x - this.x));
+    } else if (d.lunge) { if (this.onGround) this.vx = this.facing * d.lunge * (1 + m.charge * 0.5); else this.vx += this.facing * d.lunge * 0.35; }
     if (d.rise && this.onGround) { this.vy = -d.rise * (0.7 + 0.5 * m.charge); this.onGround = false; }
+    if (!d.charge) this.spawnAfter(0, true);
     if (d.airVy) this.vy = d.airVy;
     if (d.hang) this.hang = d.hang;
     if (d.id === 'meteor') this.vy = Math.max(this.vy, 260);
@@ -2134,9 +2117,10 @@ class Fighter {
   // 觸控是按住超過門檻才進蓄力，門檻那段時間直接算進蓄力量，手感跟鍵盤一致
   beginObject(edge) {
     const d = this.carried || this.g.debris.nearest(this);
-    if (!d || !this.spend(this.carried ? 4 + d.mass * 0.85 : 2 + d.mass * 0.6)) return false;
+    if (!d) return false;
     const throwing = this.carried === d, c = this.c;
     const x = edge?.x ?? c.dirX(), y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
+    this.move = null;
     this.objectAction = { d, x: x || (!y ? this.facing : 0), y };
     if (!throwing) d.reserved = this;
     this.setState(throwing ? 'throw' : 'pickup');
@@ -2145,7 +2129,7 @@ class Fighter {
   updateObject() {
     const action = this.objectAction, d = action.d, throwing = this.state === 'throw';
     this.vx *= 0.85;
-    if (this.stT < 0.085 + d.mass * 0.014) return;
+    if (this.stT < 0.035 + d.mass * 0.004) return;
     this.objectAction = null; this.setState(this.onGround ? 'idle' : 'air');
     if (throwing) {
       const n = Math.hypot(action.x, action.y);
@@ -2172,7 +2156,6 @@ class Fighter {
     this.carried = null;
   }
   enterChargeHeavy() {
-    if (!this.spend(C.STAMINA.HEAVY)) return false;
     this.move = null; this.charge = 0; this.chargeTime = this.c.touch ? C.TOUCH.TAP_T : 0;
     this.setState('chargeHeavy');
     return true;
@@ -2180,8 +2163,10 @@ class Fighter {
   updateCharge(dt) {
     const c = this.c, g = this.g;
     const abort = c.pressed('abort');
-    if (abort || (c.pressed('block') && this.spend(C.STAMINA.CANCEL))) {
-      this.charge = 0; this.setState(this.onGround ? 'idle' : 'air'); return;
+    if (abort || this.defend()) {
+      this.charge = 0;
+      if (abort) this.setState(this.onGround ? 'idle' : 'air');
+      return;
     }
     this.chargeTime += dt;
     const cap = C.CHARGE.CAP[this.tier];
@@ -2191,7 +2176,7 @@ class Fighter {
     const dir = c.dirX();
     if (dir) this.facing = dir;
     this.vx = approach(this.vx, dir * 72, 2400 * dt);
-    if (!c.held('heavy') || !this.spend(C.STAMINA.CHARGE_RATE * dt)) {
+    if (!c.held('heavy')) {
       const id = c.held('up') ? 'heavyUp' : c.held('down') ? (this.onGround ? 'slam' : 'meteor') : 'heavy';
       const charge = this.charge; this.charge = 0;
       this.startMove(id, { charge });
@@ -2202,10 +2187,6 @@ class Fighter {
     this.guardStamp = edge?.stamp ?? this.g.combatStamp;
     this.blockStart = edge && this.parryLock <= 0 ? (edge.stamp ?? this.g.combatStamp) : -Infinity;
     if (edge && this.parryLock <= 0) this.parryLock = C.DEFENSE.RETRY;
-  }
-  guardBreak() {
-    const g = this.g; this.stamina = 0; this.move = null; this.setState('guardbreak'); this.vx *= 0.3;
-    g.fx.text(this.x, this.y - 110, '破防', 30, '#ffd400', 0.9); g.fx.ring(this.x, this.y - 50, 10, 90, 0.35, '#ffd400', 4); g.sfx.block(1); g.sfx.crack(1); g.hitstop(0.09); g.cam.shake(0.35);
   }
   airRecover(natural) {
     this.launched = false; this.combo = 0; this.setState('air');
@@ -2295,8 +2276,8 @@ class Fighter {
       this.impactDamage(sp, teched);
       if (teched) return;
       const wall = cells.find(i => i >= 0 && w.mat[i] && w.mat[i] !== M.BEDROCK);
-      if (!this.ko && wall !== undefined && sp > 820 && this.control < 0.78) {
-        this.wallCell = wall; this.wallNormal = -dir; this.embedTime = 0.48 * this.controlScale();
+      if (!this.ko && wall !== undefined && sp > 820) {
+        this.wallCell = wall; this.wallNormal = -dir; this.embedTime = 0.19;
         this.vx = this.vy = 0; this.launched = false; this.setState('embedded');
         this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
         return;
@@ -2355,9 +2336,9 @@ class Fighter {
     this.hp = Math.max(teched ? 1 : 0, this.hp - damage);
     if (this.hp === 0) { this.ko = true; this.g.onKO(this.kbFrom, this); }
   }
-  tryTech(kind, prepaid = false) {
+  tryTech(kind) {
     const g = this.g;
-    if (this.ko || g.time - this.techInputTime > C.TECH_WINDOW || (!prepaid && !this.spend(C.STAMINA.TECH))) return false;
+    if (this.ko || g.time - this.techInputTime > C.TECH_WINDOW) return false;
     this.techInputTime = -9; this.launched = false; this.hitstun = 0; this.combo = 0; this.invuln = C.TECH_INV; this.spin = 0;
     if (kind === 'ground') { this.vy = 0; this.onGround = true; this.vx = sgn(this.vx || this.facing) * 260; this.setState('tech'); }
     else if (kind === 'wall') { this.vx = -sgn(this.vx) * 260; this.vy = -460; this.setState('air'); }
@@ -2420,7 +2401,6 @@ class Fighter {
       case 'launched': return P_.tumble;
       case 'knockdown': case 'ko': return this.onGround ? P_.down : P_.tumble;
       case 'getup': case 'tech': return P_.tech;
-      case 'guardbreak': { const p = P_.daze.slice(); p[2] += Math.sin(t * 9) * 8; return p; }
       case 'parry': return P_.parry;
       case 'recoil': return P_.recoil;
     }
@@ -2566,7 +2546,7 @@ const Combat = {
     };
   },
   strength(f, m) {
-    return m.d.pw * (1 + m.charge * 1.6) * C.POWER.KB[f.tier] * (0.94 + 0.06 * f.stamina / C.STAMINA.MAX);
+    return m.d.pw * (1 + m.charge * 1.6) * C.POWER.KB[f.tier];
   },
   applyHit(g, att, def, h) {
     if (def.invuln > 0 || (def.state === 'ko' && !def.launched)) return 'none';
@@ -2580,7 +2560,7 @@ const Combat = {
       const delay = ((h.contactStamp ?? g.combatStamp) - def.blockStart) / 1000;
       def.lastGuardDelta = delay;
       const perfect = delay >= 0 && delay <= C.DEFENSE.PERFECT;
-      if (att && h.melee && perfect && delay <= C.DEFENSE.COUNTER && def.spend(3)) {
+      if (att && h.melee && perfect && delay <= C.DEFENSE.COUNTER) {
         this.parry(g, att, def, h, px, py);
         return 'parry';
       }
@@ -2602,9 +2582,9 @@ const Combat = {
     if (def.hp <= 0 && !def.ko) { def.ko = true; kb = Math.max(kb, 1500); }
     // 擊飛
     def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0;
-    def.kbTier = tier; def.kbFrom = att;
+    def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
     def.vx = dx * kb; def.vy = dy * kb;
-    def.hitstun = Math.min(C.HITSTUN.MAX, C.HITSTUN.BASE + kb * C.HITSTUN.PER_KB) * def.controlScale();
+    def.hitstun = Math.min(C.HITSTUN.MAX, C.HITSTUN.BASE + kb * C.HITSTUN.PER_KB);
     if (kb >= C.LAUNCH_KB || def.ko || (!def.onGround && kb > 360)) {
       def.launched = true; def.launchT = 0; def.bounces = 0; def.spin = 0; def.spinV = (dx >= 0 ? 1 : -1) * def.facing * rnd(7, 13) * Math.min(1.4, kb / 1500 + 0.3);
       if (dy < 0 || def.ko) def.onGround = false;
@@ -2621,18 +2601,16 @@ const Combat = {
   },
   block(g, att, def, h, px, py, dx, perfect) {
     const kb = Math.min(h.kb, C.MAX_KB), chip = h.dmg * C.GUARD.CHIP;
-    const paid = def.spend((h.guard || 10) * (perfect ? 0.45 : 1));
     def.hp = Math.max(1, def.hp - chip);
     def.blockStart = -Infinity;
     def.lastDefense = perfect ? '精準格擋' : '格擋';
     def.kbTier = h.tier || 0; def.kbFrom = att;
-    if (perfect && paid) g.fx.text(px, py - 28, '精準格擋', 20, '#d4efff', 0.45);
+    if (perfect) g.fx.text(px, py - 28, '精準格擋', 20, '#d4efff', 0.45);
     def.vx = sgn(dx || -def.facing) * Math.max(160, kb * C.GUARD.PUSH); if (!def.onGround) def.vy = Math.min(def.vy, -120);
-    def.hitstun = Math.min(0.5, 0.1 + kb * 0.00011) * (perfect ? 0.55 : 1) * def.controlScale(); def.setState('blockstun'); def.stT = 0;
+    def.hitstun = Math.min(0.23, 0.05 + kb * 0.00007) * (perfect ? 0.55 : 1); def.setState('blockstun'); def.stT = 0;
     if (att && !h.debris) { att.vx -= att.facing * Math.min(380, kb * 0.18); att.power += (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED; }
     def.power += (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED;
     g.blockFX(def, px, py, kb, h);
-    if (!paid) def.guardBreak();
   },
   parry(g, att, def, h, px, py) {
     def.setState('parry'); def.stT = 0; def.vx = 0; def.blockStart = -Infinity; def.lastDefense = '極限反制'; def.stats.parries++;
@@ -2649,12 +2627,11 @@ const Combat = {
     const ratio = Math.max(sa, sb) / Math.min(sa, sb);
     const dir = sgn(b.x - a.x);
     for (const [f, away] of [[a, -dir], [b, dir]]) {
-      f.power += C.POWER.CLASH; f.stats.clashes++; f.staminaDelay = C.STAMINA.DELAY;
+      f.power += C.POWER.CLASH; f.stats.clashes++;
       f.move.hitSet.add(f.opp);
       f.move.clashed = true;
       if (rush && ratio < C.CLASH.RUSH_RATIO) {
-        const exhausted = a.stamina < C.STAMINA.LIGHT && b.stamina < C.STAMINA.LIGHT;
-        f.move = null; f.setState('clash'); f.vx = away * (exhausted ? C.CLASH.EXHAUST_PUSH : C.CLASH.RUSH_PUSH);
+        f.move = null; f.setState('clash'); f.vx = away * C.CLASH.RUSH_PUSH;
       }
     }
     if (rush && ratio < C.CLASH.RUSH_RATIO) {
@@ -2687,7 +2664,7 @@ const Combat = {
 class AIController {
   constructor(g, f) { this.g = g; this.f = f; this.hold = new Set(); this.q = []; this.snaps = []; this.seq = []; this.think = 0.3; this.human = false; }
   held(a) { return this.hold.has(a); }
-  pressed(a) { const q = this.q, lim = this.g.step - C.BUFFER; for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim) return q.splice(i, 1)[0]; return false; }
+  pressed(a, consume = true) { const q = this.q, lim = this.g.step - C.BUFFER; for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim) return consume ? q.splice(i, 1)[0] : q[i]; return false; }
   dirX() { return (this.hold.has('right') ? 1 : 0) - (this.hold.has('left') ? 1 : 0); }
   press(a) { this.q.push({ a, s: this.g.step, stamp: this.g.combatStamp, x: this.dirX(), y: Number(this.held('down')) - Number(this.held('up')) }); if (this.q.length > 16) this.q.shift(); }
   setDir(d) { this.hold.delete('left'); this.hold.delete('right'); if (d > 0) this.hold.add('right'); else if (d < 0) this.hold.add('left'); }
@@ -2738,7 +2715,6 @@ class AIController {
       return;
     }
     if (f.carried) { this.setDir(dir); this.press('object'); return; }
-    if (f.stamina < 14) { this.setDir(-dir); return; }
     if (!this.aggro && o.startup && gap < 135) {
       if (Math.random() < 0.3) this.setDir(-dir);
       if (!hadBlock || this.dirX()) this.press('block');
@@ -2755,7 +2731,7 @@ class AIController {
       return;
     }
     if (o.y - f.y < -30) this.hold.add('up');
-    if (!this.aggro && Math.random() < 0.2 && f.stamina > 33) {
+    if (!this.aggro && Math.random() < 0.2) {
       this.hold.add('heavy'); this.after(rnd(0.25, 0.85), () => this.hold.delete('heavy'));
     } else this.hold.add('light');
   }
@@ -2950,7 +2926,6 @@ class Renderer {
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
     if (f.state === 'chargeHeavy') this.drawChargeGauge(ctx, f, T);
-    if (f.state === 'guardbreak') { ctx.fillStyle = '#ffd400'; ctx.font = `900 16px ${FONT}`; ctx.textAlign = 'center'; for (let i = 0; i < 3; i++) { const a = T * 6 + i * 2.1; ctx.fillText('★', f.J.head.x + Math.cos(a) * 16, f.J.head.y - 16 + Math.sin(a) * 5); } }
   }
   // 蓄力量表：頭上一圈，亮的是目前蓄力、淡的是這個戰勢等級最多能蓄到哪；三段變色，蓄滿閃白
   drawChargeGauge(ctx, f, T) {
@@ -3190,17 +3165,14 @@ class Renderer {
     para(bx, hy, bw * f.hp / C.HP, 18 * s); ctx.fillStyle = low && Math.sin(T * 10) > 0 ? '#ff4040' : f.ch.color; ctx.fill();
     para(bx, hy, bw * f.hp / C.HP, 5 * s); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fill();
     para(bx, hy, bw, 18 * s); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-    // 防禦耐力
-    bar(bx + 4 * s, hy + 21 * s, bw * 0.55, 5 * s, f.stamina / C.STAMINA.MAX, f.state === 'guardbreak' ? (Math.sin(T * 20) > 0 ? '#ffd400' : '#000') : f.stamina < 30 ? '#ffb000' : '#e8e2d6');
     // 戰勢
-    const ty = hy + 31 * s, t = f.tier, tw = bw * 0.78;
+    const ty = hy + 23 * s, t = f.tier, tw = bw * 0.78;
     bar(bx + 2 * s, ty, tw, 12 * s, f.power / 100, t >= 4 ? `hsl(${(T * 200) % 360},90%,65%)` : TIER_COL[t]);
     ctx.fillStyle = '#000'; for (let k = 1; k < 4; k++) { const sx = X(bx + 2 * s + tw * k / 4, 2 * s); ctx.fillRect(sx + (i ? -1 : 1) * 4 * s, ty, 2 * s, 12 * s); }
     ctx.font = `900 ${11 * s}px ${FONT}`; ctx.textAlign = i ? 'right' : 'left'; ctx.fillStyle = TIER_COL[t];
     ctx.fillText(`戰勢 ${Math.floor(f.power)}  ${C.POWER.NAMES[t]}`, X(bx + tw + 14 * s), ty + 10 * s);
     ctx.textAlign = i ? 'right' : 'left';
     ctx.font = `700 ${10 * s}px ${FONT}`; ctx.fillStyle = '#e8e2d6';
-    ctx.fillText(`耐力 ${Math.floor(f.stamina)}/100`, X(bx + 4 * s + bw * 0.58), hy + 26 * s);
     if (f.state === 'chargeHeavy') {
       bar(bx, ty + 16 * s, tw, 6 * s, f.charge / C.CHARGE.CAP[f.tier], '#ffe275');
     }
@@ -3272,7 +3244,7 @@ class Game {
       Object.assign(this.input.bindings, this.settings.bindings);
     }
     this.sfx.setVol(this.settings.vol);
-    this.dbg = { ai: true, aggro: false, auto: false, infHp: false, infStamina: false, hit: false, phys: false };
+    this.dbg = { ai: true, aggro: false, auto: false, infHp: false, hit: false, phys: false };
     this.world = new World(this); this.props = new Props(this);
     this.particles = new Particles(C.POOL.PARTICLES); this.debris = new DebrisSys(this, C.POOL.DEBRIS); this.decals = new Decals(C.POOL.DECALS);
     this.fx = new FX(this); this.cam = new Camera(this); this.objectHits = [];
@@ -3369,12 +3341,13 @@ class Game {
     this.wasPortrait = portrait;
     if (!this.paused && !portrait) {
       this.fx.updateReal(real);
-      if (this.hitstopT > 0) this.hitstopT -= real;
-      else {
+      const frozen = Math.min(real, this.hitstopT);
+      this.hitstopT -= frozen;
+      if (real > frozen) {
         let sc = this.dbg.slow ? 0.35 : 1;
         if (this.slowT > 0) { this.slowT -= real; sc = Math.min(sc, this.slowScale); }
         else this.slowScale = 1;
-        this.acc += real * sc;
+        this.acc += (real - frozen) * sc;
         const t0 = performance.now();
         try {
           while (this.acc >= C.DT && n < C.MAX_STEPS) {
@@ -3562,7 +3535,7 @@ class Game {
     }
   }
   envStrike(f, hx, hy, d, charge) {
-    const tier = f.tier, coll = d.id === 'collapse', power = d.env * (1 + C.CHARGE.ENV * charge) * C.DESTRUCT.TIER[tier];
+    const tier = Math.max(f.tier, Math.floor(charge * 4)), coll = d.id === 'collapse', power = d.env * (1 + C.CHARGE.ENV * charge) * C.DESTRUCT.TIER[tier];
     const rad = 16 + charge * 26 + tier * 9 + (coll ? 24 : 0);
     const n = this.world.damageCircle(hx, hy, rad, power, tier, { fromX: f.x - f.facing * 30, fromY: f.y - 50, dirX: f.facing, mark: d.mark, src: f, power });
     this.props.impactCircle(hx, hy, rad + 24, power * 3, tier, f); this.lastEnvTier = tier;
@@ -3573,7 +3546,7 @@ class Game {
     for (let k = 0; k < 8; k++) this.particles.spawn(P.SPARK, hx, hy, -f.facing * rnd(100, 500), rnd(-300, 200), rnd(0.1, 0.3), 2, '#ffe2a0');
   }
   quake(f, charge) {
-    const tier = f.tier, x = f.x + f.facing * 30, y = f.y, R = 150 + charge * 160 + tier * 30, o = f.opp;
+    const tier = Math.max(f.tier, Math.floor(charge * 4)), x = f.x + f.facing * 30, y = f.y, R = 150 + charge * 160 + tier * 30, o = f.opp;
     this.decals.groundCrack(x, y, clamp(0.3 + charge * 0.5 + tier * 0.1, 0, 1), tier >= 2 ? f.ch.color : null);
     if (tier >= 1) this.world.damageCircle(x, y + 10, 22 + charge * 30 + tier * 10, (120 + charge * 220) * C.DESTRUCT.TIER[tier], tier, { fromX: x, fromY: y - 40, dirY: -1, src: f });
     this.fx.ring(x, y, 10, R, 0.4, '#ffffff', 5, { squash: 0.18 }); this.fx.ring(x, y, 10, R * 0.7, 0.35, f.ch.color, 4, { squash: 0.18 });
@@ -3616,7 +3589,7 @@ class Game {
     if (counter) this.fx.text(px, py - 74, 'COUNTER', 20, '#ffd400', 0.6, { rot: -0.08 });
     if (tier >= 1 && grade >= 1) for (let k = 0; k < grade + tier - 1; k++) { const a = rnd(Math.PI * 2), r = rnd(40, 100 + tier * 30); this.fx.bolt(px, py, px + Math.cos(a) * r, py + Math.sin(a) * r, 0.12, col, 1.6); }
     if (h.mark) { this.decals.radial(px, py, 80, { space: true }); this.fx.text(px, py - 100, '崩解', 40, col, 0.8, { rot: -0.1 }); }
-    if (kb > 2400 && !def.ko) this.slowmo(0.4, 0.22);
+    if (kb > 2400 && !def.ko) this.slowmo(0.72, 0.10);
     if (def.launched && kb > 1400) this.fx.speed(def.x, def.y - 44, 0.25, 2);
   }
   blockFX(def, px, py, kb, h) {
@@ -3627,7 +3600,7 @@ class Game {
     if (kb > 800) this.fx.text(px, py - 50, '擋', 28, '#bfe3ff', 0.45);
   }
   parryFX(def, att, px, py) {
-    this.sfx.parry(); this.hitstop(0.13); this.slowmo(0.35, 0.28); this.cam.shake(0.3);
+    this.sfx.parry(); this.hitstop(0.055); this.slowmo(0.7, 0.10); this.cam.shake(0.3);
     this.fx.ring(px, py, 8, 120, 0.3, '#ffffff', 5); this.fx.ring(px, py, 8, 80, 0.25, '#7ff3ff', 4); this.fx.flashScreen(0.14, '#e8fbff');
     this.fx.text(px, py - 70, '彈反！', 36, '#7ff3ff', 0.8, { rot: -0.06 });
     for (let k = 0; k < 16; k++) { const a = rnd(Math.PI * 2); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * rnd(300, 800), Math.sin(a) * rnd(300, 800), rnd(0.15, 0.3), 2, '#ffffff'); }
@@ -3635,7 +3608,7 @@ class Game {
   rushClashFX(x, y, a, b) {
     const first = this.time - this.lastRushClash > 0.42;
     this.lastRushClash = this.time;
-    this.hitstop(first ? 0.052 : 0.03);
+    this.hitstop(first ? 0.018 : 0.008);
     this.sfx.clash(first ? 0.9 : 0.62);
     this.sfx.metal();
     this.cam.shake(first ? 0.32 : 0.19);
@@ -3655,8 +3628,8 @@ class Game {
   }
   clashFX(x, y, s, a, b, big, win) {
     const t = Math.max(a.tier, b.tier);
-    this.hitstop(big ? 0.24 : 0.16); this.fx.impactFrame(x, y, big ? 0.15 : 0.09); this.fx.flashScreen(big ? 0.3 : 0.18, '#ffffff'); this.sfx.clash(s / 3);
-    this.cam.shake(big ? 1.1 : 0.6); this.cam.punch = 1.4; this.slowmo(0.35, big ? 0.45 : 0.28);
+    this.hitstop(big ? 0.085 : 0.045); this.fx.impactFrame(x, y, big ? 0.15 : 0.09); this.fx.flashScreen(big ? 0.3 : 0.18, '#ffffff'); this.sfx.clash(s / 3);
+    this.cam.shake(big ? 1.1 : 0.6); this.cam.punch = 1.4; this.slowmo(0.7, big ? 0.12 : 0.06);
     this.fx.ring(x, y, 10, big ? 300 : 160, 0.4, '#ffffff', 6); this.fx.ring(x, y, 10, big ? 220 : 120, 0.35, a.ch.color, 5, { fan: 1.3, ang: Math.PI }); this.fx.ring(x, y, 10, big ? 220 : 120, 0.35, b.ch.color, 5, { fan: 1.3, ang: 0 });
     for (let k = 0; k < 4; k++) { this.fx.bolt(x, y, x + rnd(-160, 160), y + rnd(-120, 120), 0.2, a.ch.color, 2); this.fx.bolt(x, y, x + rnd(-160, 160), y + rnd(-120, 120), 0.2, b.ch.color, 2); }
     for (let k = 0; k < 40; k++) { const ang = rnd(Math.PI * 2), sp = rnd(300, 1200); this.particles.spawn(P.SPARK, x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, rnd(0.1, 0.35), 2, k % 2 ? a.ch.color : b.ch.color); }
@@ -3716,7 +3689,7 @@ class Game {
     $('#pDbg').onclick = () => { const d = $('#dbg'); d.classList.toggle('on'); d.classList.remove('closed'); g.setPause(false); };
     $('#dFlash').checked = g.settings.reduceFlash; $('#dShake').value = Math.round(g.settings.shake * 100);
     $('#dbgTab').onclick = () => { const d = $('#dbg'); d.classList.toggle('closed'); $('#dbgTab').textContent = d.classList.contains('closed') ? 'DEBUG ▸' : 'DEBUG ▾'; g.canvas.focus(); };
-    for (const [id, key] of [['dAi', 'ai'], ['dAggro', 'aggro'], ['dAuto', 'auto'], ['dHp', 'infHp'], ['dStamina', 'infStamina'], ['dHit', 'hit'], ['dPhys', 'phys']]) {
+    for (const [id, key] of [['dAi', 'ai'], ['dAggro', 'aggro'], ['dAuto', 'auto'], ['dHp', 'infHp'], ['dHit', 'hit'], ['dPhys', 'phys']]) {
       $('#' + id).checked = g.dbg[key]; $('#' + id).onchange = e => { g.dbg[key] = e.target.checked; g.canvas.focus(); };
     }
     $('#dPow1').oninput = e => { g.fighters[0].power = +e.target.value; }; $('#dPow2').oninput = e => { g.fighters[1].power = +e.target.value; };
@@ -3797,8 +3770,8 @@ class Game {
       `結構：打壞 ${this.world.destroyedTotal} 格  倒塌 ${this.world.collapses} 次\n` +
       this.fighters.map(q => {
         const m = q.move, phase = !m ? '-' : m.t < m.d.st ? 'Startup' : m.t < m.d.st + m.d.ac ? 'Active' : 'Recovery';
-        return `P${q.idx + 1} ${q.state} ${phase} · 耐力 ${f(q.stamina)} · 戰勢 ${q.power.toFixed(1)} · 蓄力 ${(q.chargeTime || 0).toFixed(2)}s / ${q.charge.toFixed(2)}\n` +
-          `對碰 ${q.stats.clashes} · ${q.lastDefense || '防禦'} ${Number.isFinite(q.lastGuardDelta) ? f(q.lastGuardDelta * 1000) : '-'}ms · 無敵 ${f(q.invuln * 1000)}ms · 抗性 ${q.control.toFixed(2)} · 硬直 ${f(Math.max(0, q.hitstun) * 1000)}ms`;
+        return `P${q.idx + 1} ${q.state} ${phase} · 戰勢 ${q.power.toFixed(1)} · 蓄力 ${(q.chargeTime || 0).toFixed(2)}s / ${q.charge.toFixed(2)}\n` +
+          `對碰 ${q.stats.clashes} · ${q.lastDefense || '防禦'} ${Number.isFinite(q.lastGuardDelta) ? f(q.lastGuardDelta * 1000) : '-'}ms · 無敵 ${f(q.invuln * 1000)}ms · 硬直 ${f(Math.max(0, q.hitstun) * 1000)}ms`;
       }).join('\n') + '\n' +
       `對碰力量 ${(this.lastClash || []).map(n => n.toFixed(2)).join(' / ')} · 可拾取 ${[...this.debris.items].filter(d => d.on).length}\n` +
       this.debris.a.filter(d => d.on && (d.thrown || d.carrier)).map(d => `物件 ${d.mass.toFixed(1)} 質量 · 耐久 ${d.durability.toFixed(1)} · ${f(Math.hypot(d.vx, d.vy))}px/s · 衝擊 ${d.energy.toFixed(2)}\n`).join('') +
