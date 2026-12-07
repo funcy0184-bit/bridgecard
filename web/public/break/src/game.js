@@ -49,6 +49,8 @@ class Game {
     }
     this.sfx.setVol(this.settings.vol);
     this.dbg = { ai: true, aggro: false, auto: false, infHp: false, hit: false, phys: false };
+    this.bus = new EventBus();   // V4.3：Track A 派發、Track B 訂閱（事件名稱與欄位見 src/core/contracts.js）
+    this.tune = TUNE;            // V4.3：config/v43-tuning.json（開機時已讀好、已凍結）
     this.world = new World(this); this.props = new Props(this);
     this.particles = new Particles(C.POOL.PARTICLES); this.debris = new DebrisSys(this, C.POOL.DEBRIS); this.decals = new Decals(C.POOL.DECALS);
     this.fx = new FX(this); this.cam = new Camera(this); this.objectHits = [];
@@ -673,4 +675,5 @@ class Game {
   }
 }
 
-new Game();
+// V4.3：先讀 config/v43-tuning.json 再開遊戲；讀不到就在畫面上顯示原因
+Tuning.boot(() => new Game());

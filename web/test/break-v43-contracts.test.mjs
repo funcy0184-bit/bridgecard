@@ -1,5 +1,6 @@
 // 斷界之拳 V4.3：共用合約（src/core/contracts.js）與調校檔（config/v43-tuning.json）的單元測試
 // 只驗合約本身：事件名稱、必要欄位、建構函式、驗證器、狀態優先權表、調校檔鍵值齊全
+// 合約第 2 版：欄位名稱對齊 Track B 的 src/world/CONTRACT.md（battleMomentum／chargeLevel 為 0～1）
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -11,46 +12,67 @@ const V43C = sandbox.V43C;
 const tuning = JSON.parse(readFileSync(new URL("../public/break/config/v43-tuning.json", import.meta.url), "utf8"));
 
 describe("事件合約", () => {
-  it("六個事件都有欄位定義", () => {
-    expect(Object.keys(V43C.EVENTS).sort()).toEqual(Object.keys(V43C.PAYLOAD_FIELDS).sort());
+  it("Track A 發的 7 種＋Track B 發的 10 種事件都有欄位定義與來源", () => {
+    expect(Object.keys(V43C.EVENTS)).toHaveLength(7);
+    expect(Object.keys(V43C.SCENE_EVENTS)).toHaveLength(10);
+    expect(Object.keys(V43C.ALL_EVENTS).sort()).toEqual(Object.keys(V43C.PAYLOAD_FIELDS).sort());
+    for (const k of Object.keys(V43C.EVENTS)) expect(V43C.EVENT_ORIGIN[k]).toBe("A");
+    for (const k of Object.keys(V43C.SCENE_EVENTS)) expect(V43C.EVENT_ORIGIN[k]).toBe("B");
   });
 
   it("IMPACT_EVENT 建出來的內容通過驗證，方向會被正規化", () => {
-    const e = V43C.make.impact({ sourceId: 0, targetId: 1, direction: { x: 3, y: -4 }, baseForce: 1800, inheritedSpeed: 400, penetration: 2, hitstopFrames: 8, cameraImpulse: { x: 0.4, y: -0.2 }, battleMomentum: 40 });
+    const e = V43C.make.impact({ eventId: "A-1", sourceId: 0, entityId: 1, position: { x: 10, y: 20 }, direction: { x: 3, y: -4 }, baseForce: 1800, inheritedSpeed: 400, penetration: 2, hitstopFrames: 8, cameraImpulse: { x: 0.4, y: -0.2 }, battleMomentum: 0.4 });
     expect(V43C.validate("IMPACT_EVENT", e)).toEqual([]);
     expect(e.direction.x).toBeCloseTo(0.6); expect(e.direction.y).toBeCloseTo(-0.8);
     expect(Object.isFrozen(e)).toBe(true);
+    // Track A 送出的一律附上選填欄位
+    for (const k of V43C.OPTIONAL_FIELDS.IMPACT_EVENT) expect(k in e).toBe(true);
+    // Track B 自己的 mock／測試只送四個必要欄位也合格
+    expect(V43C.validate("IMPACT_EVENT", { sourceId: "p1", position: { x: 1, y: 2 }, direction: { x: 1, y: 0 }, baseForce: 900 })).toEqual([]);
+    // 方向是零向量時不會變成 NaN
+    expect(V43C.make.impact({ sourceId: 0, position: { x: 0, y: 0 }, direction: { x: 0, y: 0 }, baseForce: 1 }).direction).toEqual({ x: 1, y: 0 });
   });
 
   it("缺欄位、型別錯、超出範圍都會被抓到", () => {
-    expect(V43C.validate("IMPACT_EVENT", { sourceId: 0 }).length).toBeGreaterThan(5);
-    const bad = V43C.make.chargeTick({ actorId: 0, chargeLevel: 1.4, position: { x: 0, y: 0 } });
+    expect(V43C.validate("IMPACT_EVENT", { sourceId: 0 })).toEqual(["IMPACT_EVENT 缺欄位 position", "IMPACT_EVENT 缺欄位 direction", "IMPACT_EVENT 缺欄位 baseForce"]);
+    const bad = V43C.make.chargeTick({ sourceId: 0, chargeLevel: 1.4, position: { x: 0, y: 0 } });
     expect(V43C.validate("CHARGE_TICK", bad)).toEqual(["CHARGE_TICK.chargeLevel 超出範圍（1.4）"]);
+    // 戰勢在事件裡是 0～1：還用 0～100 送就會被抓
+    expect(V43C.validate("CHARGE_TICK", V43C.make.chargeTick({ sourceId: 0, chargeLevel: 0.5, battleMomentum: 40, position: { x: 0, y: 0 } }))).toEqual(["CHARGE_TICK.battleMomentum 超出範圍（40）"]);
+    expect(V43C.validate("IMPACT_EVENT", { sourceId: 0, position: { x: 0, y: 0 }, direction: { x: 1, y: 0 }, baseForce: 1, battleMomentum: 40 })).toEqual(["IMPACT_EVENT.battleMomentum 超出範圍（40）"]);
     expect(V43C.validate("NOPE", {})).toEqual(["未知事件 NOPE"]);
   });
 
-  it("SUMMON_REQUEST 只接受三種類型與 ±1 朝向", () => {
-    const ok = V43C.make.summonRequest({ actorId: 1, type: V43C.SUMMON_TYPES.PLATFORM_AIR, origin: { x: 10, y: 20 }, facing: -1 });
+  it("SUMMON_REQUEST 只接受三種類型", () => {
+    const ok = V43C.make.summonRequest({ sourceId: 1, kind: V43C.SUMMON_TYPES.PLATFORM_AIR, requestId: "A-summon-1" });
     expect(V43C.validate("SUMMON_REQUEST", ok)).toEqual([]);
-    expect(V43C.validate("SUMMON_REQUEST", { ...ok, type: "TOWER" })).toHaveLength(1);
-    expect(V43C.validate("SUMMON_REQUEST", { ...ok, facing: 0 })).toHaveLength(1);
+    expect(V43C.validate("SUMMON_REQUEST", { ...ok, kind: "TOWER" })).toEqual(["SUMMON_REQUEST.kind 不合法（TOWER）"]);
+    expect(V43C.validate("SUMMON_REQUEST", { sourceId: 1 })).toEqual(["SUMMON_REQUEST 缺欄位 kind"]);
   });
 
   it("其他事件的建構結果都合格", () => {
-    expect(V43C.validate("CHARGE_BROKEN", V43C.make.chargeBroken({ actorId: 0, position: { x: 1, y: 2 } }))).toEqual([]);
-    expect(V43C.validate("GRAB_DRAG_SCRAPE", V43C.make.grabDragScrape({ actorId: 0, victimId: 1, contactPoint: { x: 5, y: 6 }, normal: { x: -2, y: 0 }, speed: 900 }))).toEqual([]);
-    expect(V43C.validate("CLASH_SHOCKWAVE", V43C.make.clashShockwave({ center: { x: 0, y: 0 }, totalForce: 4200 }))).toEqual([]);
+    expect(V43C.validate("CHARGE_BROKEN", V43C.make.chargeBroken({ sourceId: 0, position: { x: 1, y: 2 } }))).toEqual([]);
+    expect(V43C.validate("CHARGE_BROKEN", V43C.make.chargeBroken({ sourceId: 0 }))).toEqual([]);
+    const scrape = V43C.make.grabDragScrape({ sourceId: 0, entityId: 1, position: { x: 5, y: 6 }, direction: { x: -2, y: 0 }, dt: 1 / 120, speed: 900 });
+    expect(V43C.validate("GRAB_DRAG_SCRAPE", scrape)).toEqual([]);
+    expect(scrape.direction).toEqual({ x: -1, y: 0 });
+    expect(V43C.validate("CLASH_SHOCKWAVE", V43C.make.clashShockwave({ position: { x: 0, y: 0 }, totalForce: 4200 }))).toEqual([]);
+    expect(V43C.validate("DEBRIS_STRIKE", V43C.make.debrisStrike({ sourceId: 0, debrisId: 7, direction: { x: 0, y: -3 }, baseForce: 800 }))).toEqual([]);
   });
 });
 
 describe("ResolveWallCollision 回傳值", () => {
-  it("三種結果各自要附的欄位", () => {
-    expect(V43C.validateWall(V43C.wall.penetrate(640))).toEqual([]);
-    expect(V43C.validateWall(V43C.wall.bounce())).toEqual([]);
-    expect(V43C.validateWall(V43C.wall.embed("b-12"))).toEqual([]);
-    expect(V43C.validateWall({ result: "PENETRATE" })).toHaveLength(1);
-    expect(V43C.validateWall({ result: "EMBED" })).toHaveLength(1);
-    expect(V43C.validateWall({ result: "MELT" })).toHaveLength(1);
+  it("五種結果各自要附的欄位（格式同 Track B 的 Destruction.ResolveWallCollision）", () => {
+    expect(V43C.validateWall(V43C.wall.clear(900, { x: 300, y: 0 }))).toEqual([]);
+    expect(V43C.validateWall(V43C.wall.stop())).toEqual([]);
+    expect(V43C.validateWall(V43C.wall.penetrate(12, 640, { x: 400, y: 0 }))).toEqual([]);
+    expect(V43C.validateWall(V43C.wall.bounce(12, 640, { x: -200, y: 0 }))).toEqual([]);
+    expect(V43C.validateWall(V43C.wall.embed(12, 3, 0.75))).toEqual([]);
+    expect(V43C.validateWall({ kind: "PENETRATE", kineticEnergy: 1, velocity: { x: 0, y: 0 } })).toEqual(["PENETRATE 要附 hostBlockId"]);
+    expect(V43C.validateWall({ kind: "EMBED", hostBlockId: 1, kineticEnergy: 0, velocity: { x: 0, y: 0 } })).toEqual(["EMBED 要附 maxDuration（秒）", "EMBED 要附 revision"]);
+    expect(V43C.validateWall({ kind: "STOP" })).toHaveLength(2);
+    expect(V43C.validateWall({ kind: "MELT" })).toHaveLength(1);
+    expect(V43C.validateWall({ result: "BOUNCE" })).toHaveLength(1);   // 第 1 版的欄位名稱已經不收
   });
 });
 

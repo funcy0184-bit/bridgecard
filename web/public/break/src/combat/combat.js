@@ -18,10 +18,24 @@ const ImpactEvent = {
       debris, x: e.x, y: e.y, fromX: e.x - e.direction.x * 24, fromY: e.y - e.direction.y * 24,
       dirX: e.direction.x, dirY: e.direction.y, src: e.source, power: e.baseForce * 0.25
     });
-    g.lastImpactEvent = e;
+    g.lastImpactEvent = e; this.emit(g, e, null);
     g.props.impactCircle(e.x, e.y, 36 + e.baseForce * 0.025, e.baseForce * 0.6, e.penetration, e.source);
     result.remaining = Math.max(0, e.baseForce * (1 - C.IMPACT.LOSS) - result.absorb);
     return result;
+  },
+  // V4.3：把內部的撞擊資料轉成合約格式送上 EventBus（Track B 的破壞／鏡頭／粒子都從這裡接）
+  //   entityId：打到人＝對方編號；打到地形／殘骸＝不附。一次撞擊只送一次，eventId 讓 Track B 去重
+  //   battleMomentum：內部 0～100，合約是 0～1
+  seq: 0,
+  emit(g, e, entityId = null) {
+    if (!g.bus) return;
+    g.bus.emit(V43C.EVENTS.IMPACT_EVENT, V43C.make.impact({
+      eventId: 'A-impact-' + ++this.seq, sourceId: e.sourceId, entityId, position: { x: e.x, y: e.y },
+      direction: e.direction, baseForce: e.baseForce,
+      inheritedSpeed: Math.max(0, e.inheritedSpeed || 0), penetration: e.penetration,
+      hitstopFrames: clamp(e.hitstopFrames, 0, 60), cameraImpulse: e.cameraImpulse,
+      battleMomentum: g.momentum ? clamp(g.momentum.value / 100, 0, 1) : 0,
+    }));
   },
 };
 
@@ -86,7 +100,7 @@ const Combat = {
       dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.charge ? 0.085 + ch * 0.17 : d.hs,
       grade: Math.min(4, d.grade + (ch > 0.8 ? 1 : 0) + (tier >= 3 && d.grade >= 2 ? 1 : 0)),
       guard: d.guard * (1 + ch * 1.6), gain: d.gain * (1 + ch), px, py, tier,
-      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch,
+      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT,
     };
   },
   strength(f, m) {
@@ -128,7 +142,7 @@ const Combat = {
     def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0;
     def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
     const event = ImpactEvent.create(att, px, py, dx, dy, kb, def.kbTier, h.inheritedSpeed || 0, h.hs || 0.05);
-    g.lastImpactEvent = event;
+    g.lastImpactEvent = event; ImpactEvent.emit(g, event, def.idx);
     def.grabbedBy?.releaseGrab(); def.releaseGrab(); def.aura = 0;
     def.vx = event.direction.x * event.baseForce; def.vy = event.direction.y * event.baseForce;
     def.hitstun = Math.min(C.HITSTUN.MAX, C.HITSTUN.BASE + kb * C.HITSTUN.PER_KB);

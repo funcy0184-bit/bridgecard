@@ -11,7 +11,7 @@ const GROUND_FRICTION = { clash: 1650, hitstun: 2600, knockdown: 1500, ko: 1500,
 function normAng(a) { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; }
 
 class Fighter {
-  constructor(g, idx, charId) { this.g = g; this.idx = idx; this.J = {}; this.after = []; this.trail = []; this._cells = []; this.ext = { x: 0, y: 0 }; this.ctrl = NULL_CTRL; this.setChar(charId); }
+  constructor(g, idx, charId) { this.g = g; this.idx = idx; this.J = {}; this.after = []; this.trail = []; this._cells = []; this.ext = { x: 0, y: 0 }; this.ctrl = NULL_CTRL; this.c = NULL_CTRL; this.setChar(charId); }  // this.c 先給空控制器：第一次 update 之前被呼叫 startMove 也不會讀到 undefined
   setChar(id) { this.ch = CHARS[id]; this.charId = id; }
   get tier() { return tierOf(this.power); }
   get opp() { return this.g.fighters[1 - this.idx]; }
