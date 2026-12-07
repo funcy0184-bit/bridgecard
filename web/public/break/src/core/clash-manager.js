@@ -176,8 +176,9 @@ class ClashManager {
     win.f.vx = 0;
     const hit = Combat.moveData(win.f, win.move, lose.f.x, lose.f.y - 44);
     hit.kb *= P.finisherKbScale; hit.tier = Math.max(hit.tier ?? win.f.tier ?? 0, P.finisherMinTier);
-    hit.finisher = true; hit.unblockable = true; hit.heavy = true;
-    const kind = V44.FINISHER_KIND.CLASH_DECISIVE;
+    hit.finisher = true; hit.unblockable = true; hit.heavy = true; hit.clashDecisive = true;
+    // V4.4 臨界擊潰：輸的人已經在臨界 → 這一擊就是臨界終結（CRITICAL_CLASH，會 KO；src/combat/critical.js）
+    const kind = typeof Critical !== 'undefined' && Critical.isCritical(lose.f) ? V44.FINISHER_KIND.CRITICAL_CLASH : V44.FINISHER_KIND.CLASH_DECISIVE;
     const result = Combat.applyHit(g, win.f, lose.f, hit);
     const n = Math.hypot(hit.dirX, hit.dirY) || 1, frames = TUNE.impact.hitstopFrames.finisherMax;
     const e = V44.make.finisherTrigger({ eventId: `A-finisher-${c.id}`, sourceId: win.f.idx, targetId: lose.f.idx, kind,

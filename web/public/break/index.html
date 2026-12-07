@@ -212,6 +212,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
         <tr><td>防</td><td>按住格擋；方向＋防閃避；近身下＋防微閃避；撞擊前按防受身。</td></tr>
         <tr><td>跳／物</td><td>跳躍及二段跳／拾取近處物件，或沿搖桿方向投擲。</td></tr>
         <tr><td>拼拳中</td><td>長按攻＝剛拳、點攻＝破勢、防＝化勁：剛拳贏破勢、破勢贏化勁、化勁贏剛拳。</td></tr>
+        <tr><td>臨界</td><td>對戰中打到「臨界」後，只有蓄滿的重擊、攜帶中下＋物灌籃、拼拳決勝能擊倒；3 秒後下一局。練習場打不倒。</td></tr>
       </table>
       <table class="only-key">
         <tr><td>A／D、Space</td><td>移動、跳躍及二段跳。</td></tr>
@@ -219,6 +220,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
         <tr><td>L</td><td>格擋；方向＋L 閃避；近身 S＋L 微閃避；撞擊前按 L 受身。</td></tr>
         <tr><td>Shift、E</td><td>高速移動；拾取物件或依方向投擲。</td></tr>
         <tr><td>拼拳中 K／J／L</td><td>剛拳／破勢／化勁：K 贏 J、J 贏 L、L 贏 K，先拉開兩回合即決勝。</td></tr>
+        <tr><td>臨界</td><td>對戰中打到「臨界」後，只有蓄滿的 K、攜帶中 S＋E 灌籃、拼拳決勝能擊倒；3 秒後下一局。練習場打不倒。</td></tr>
         <tr><td>Esc、`</td><td>暫停與設定、Debug 面板。</td></tr>
       </table>
     </details>
@@ -268,6 +270,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
     <label>AI 開關 <input type="checkbox" id="dAi" checked></label>
     <label>敵人主動攻擊測試 <input type="checkbox" id="dAggro"></label>
     <label>AI 對 AI（P1 也交給 AI） <input type="checkbox" id="dAuto"></label>
+    <label>比賽規則 <select id="dMatch"><option value="CRITICAL">臨界擊潰</option><option value="SANDBOX">無限沙盒</option></select></label>
     <label>AI 模式 <select id="dAiMode"><option value="BRAWLER">熱血對轟</option><option value="PHANTOM">立體鬼魅</option><option value="DUMMY">木樁沙盒</option></select></label>
     <h4>資源</h4>
     <label>無限生命 <input type="checkbox" id="dHp"></label>
@@ -319,6 +322,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
 <script src="src/combat/cancel.js"></script>
 <script src="src/combat/up-attack.js"></script>
 <script src="src/combat/combat.js"></script>
+<script src="src/combat/critical.js"></script>
 <script src="src/combat/shockwave.js"></script>
 <script src="src/core/clash-manager.js"></script>
 <script src="src/ai/ai-modes.js"></script>

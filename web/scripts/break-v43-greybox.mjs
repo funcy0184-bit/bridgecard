@@ -153,11 +153,13 @@ await fresh();
 await page.evaluate(GRAB_KIT);
 const cleanup = await page.evaluate(() => {
   const g = BTL, [a, b] = g.fighters, out = {};
-  const hit = (att, def, dmg = 10) => Combat.applyHit(g, att, def, { dmg, kb: 600, dirX: -1, dirY: 0, hs: 0.05, grade: 1, tier: 0, melee: true });
+  const hit = (att, def, dmg = 10, o = {}) => Combat.applyHit(g, att, def, { dmg, kb: 600, dirX: -1, dirY: 0, hs: 0.05, grade: 1, tier: 0, melee: true, ...o });
   // 1 持有者被打：Carry exit 解綁
   out.holderHit = { bound: GK.bind() }; hit(b, a); Object.assign(out.holderHit, GK.clean()); GK.steps(30); out.holderHit.after = GK.clean();
-  // 2 持有者被打到 KO
-  out.holderKO = { bound: GK.bind() }; a.hp = 1; hit(b, a, 50); Object.assign(out.holderKO, GK.clean(), { ko: a.ko });
+  // 2 持有者被打到 KO（V4.4 C7：hp 歸零只會進臨界，KO 要靠臨界終結——這裡用臨界擊潰規則、臨界中吃滿蓄）
+  g.matchMode = V44.MATCH_MODE.CRITICAL;
+  out.holderKO = { bound: GK.bind() }; a.hp = 0; hit(b, a, 50, { chargeMove: true, level: 1 }); Object.assign(out.holderKO, GK.clean(), { ko: a.ko });
+  GB.arena();   // KO 之後 3 秒會自動開下一局（重設角色）：重開練習場，後面的情境（含攜帶計時）不受影響
   // 3 被抓者被強制改狀態（重新開局／測試直接指定）：Grabbed exit → 持有者自己離開攜帶
   out.victimForced = { bound: GK.bind() }; b.setState('idle', 'force'); Object.assign(out.victimForced, GK.clean());
   // 4 持有者那邊的引用壞掉（模擬程式錯誤）：被抓者的心跳下一步自己脫離
@@ -1120,6 +1122,114 @@ const GD = A6.guard;
 check(GD.guarding && GD.acts[0] === 'guardGrab' && GD.pairs.includes('CarryOpponent/Grabbed') && GD.pairs.includes('CarryDashDrag/Grabbed') && GD.clean.holder && GD.clean.victim && !GD.clean.ghost,
   '鬼魅：玩家防禦 → E 抓人破防、攜帶中 Shift 拖行（刷牆），最後雙方引用乾淨', GD);
 
+// ===================== V4.4 C7：臨界擊潰／無限沙盒 =====================
+// 練習場＝無限沙盒（永遠不倒）；臨界擊潰：hp 打到 0 進臨界，只有吃滿蓄／灌籃／拼拳決勝會終結，3 秒後直接下一局、記勝場
+const CRIT_KIT = () => {
+  const g = BTL, [a, b] = g.fighters;
+  window.CR = {
+    step() { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); },
+    steps(n) { for (let i = 0; i < n; i++) this.step(); },
+    place(ax = 3000, bx = 3040) { GB.place(ax, bx); GB.run(g.input.bufferMs + 10); a.facing = 1; b.facing = -1; b.invuln = 0; },
+    rule(m) { const s = document.querySelector('#dMatch'); s.value = m; s.dispatchEvent(new Event('change')); },
+    fins: [], imps: [],
+    listen() { g.bus.on('FINISHER_TRIGGER', e => this.fins.push(e)); g.bus.on('IMPACT_EVENT', e => this.imps.push(e)); },
+    // 真的按住 K 蓄到「滿蓄」（蓄力等級 ≥ HEAVY 衝擊波門檻 0.8；曲線只會逼近上限，0.8 要按 3.4 秒）再放開，推進到打中或 0.6 秒
+    fullCharge() {
+      const FULL = TUNE.chargeAndShockwave.shockwaveHeavyThreshold;
+      g.input.setSource('KeyK', 'heavy', true, GB.ts);
+      for (let i = 0; i < 600 && !(a.state === 'chargeHeavy' && a.charge / C.CHARGE.CAP[a.tier] >= FULL); i++) this.step();
+      const level = a.charge / C.CHARGE.CAP[a.tier];
+      g.input.setSource('KeyK', 'heavy', false, GB.ts);
+      const hp = b.hp; let hs = 0;
+      for (let i = 0; i < 72 && !(a.move && a.move.hitAny) && b.hp === hp && !b.ko; i++) { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); hs = g.hitstopT; }
+      return { level: Math.round(level * 1000) / 1000, hitstopFrames: Math.round(hs * 60) };
+    },
+  };
+};
+await fresh();
+await page.evaluate(CRIT_KIT);
+const crit7 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = { full: TUNE.chargeAndShockwave.shockwaveHeavyThreshold };
+  CR.listen();
+  const sel = document.querySelector('#dMatch');
+  out.rule = { options: [...sel.options].map(o => o.value), practice: g.matchMode, select: sel.value };
+  // 1 無限沙盒：hp 1 吃滿蓄 → hp 0、damageLevel 1，不倒、沒有終結；撞牆傷害也打不倒
+  CR.place(); b.hp = 1; const s1 = CR.fullCharge();
+  out.sandbox = { ...s1, hp: b.hp, dl: b.damageLevel, ko: b.ko, mode: g.mode, fins: CR.fins.length, crit: Critical.isCritical(b) };
+  b.hp = 5; b.lastImpact = -Infinity; b.impactDamage(5000, false); out.sandbox.wall = { hp: b.hp, ko: b.ko };
+  CR.steps(120);
+  // 2 切成臨界擊潰：hp 打到 0 進臨界（提示一次、不倒），之後的輕拳、撞牆都打不倒
+  CR.rule('CRITICAL'); out.rule.after = g.matchMode;
+  CR.place(); b.hp = 60; const banner0 = g.fx.banner;
+  Combat.applyHit(g, a, b, { dmg: 80, kb: 300, dirX: 1, dirY: 0, hs: 0.05, grade: 1, tier: 0, melee: true });
+  out.enter = { hp: b.hp, dl: b.damageLevel, crit: Critical.isCritical(b), ko: b.ko, banner: g.fx.banner !== banner0 && g.fx.banner && g.fx.banner.big };
+  for (let i = 0; i < 6; i++) { CR.place(); b.hp = 0; a.startMove('jab'); for (let k = 0; k < 40 && !(a.move && a.move.hitAny); k++) CR.step(); }
+  b.lastImpact = -Infinity; b.impactDamage(5000, false);
+  out.enter.after = { ko: b.ko, crit: Critical.isCritical(b), mode: g.mode, fins: CR.fins.length };
+  // 3 臨界中滿蓄被擋下（對手按住 L）：不算「吃到」
+  CR.place(); b.hp = 0; g.dbg.action = 'block'; CR.steps(20);
+  const blocked = CR.fullCharge();
+  out.blocked = { ...blocked, defense: b.lastDefense, ko: b.ko, fins: CR.fins.length, crit: Critical.isCritical(b) };
+  g.dbg.action = ''; g.ai[1].reset(); CR.steps(60);
+  // 4 臨界中吃滿蓄（真的按住 K）：CRITICAL_CHARGE 終結、20 幀、穿透 ≥ 4、KO
+  CR.place(); b.hp = 0; const f0 = CR.fins.length, i0 = CR.imps.length;
+  const full = CR.fullCharge(), imp = CR.imps.slice(i0).find(e => e.entityId === 1 && e.sourceId === 0);
+  out.charge = { ...full, fins: CR.fins.slice(f0).map(e => ({ kind: e.kind, src: e.sourceId, tgt: e.targetId, frames: e.hitstopFrames })), ko: b.ko, mode: g.mode, winner: g.winner && g.winner.idx,
+    impHitstop: imp && imp.hitstopFrames, pen: imp && imp.penetration, speed: Math.round(Math.hypot(b.vx, b.vy)) };
+  // 5 終結後 3 秒（真實時間）直接下一局：贏的記一勝、hp 回滿、雙方歸位、先 intro 再開打
+  const t0 = GB.ts; let ko29 = null;
+  while (g.mode === 'ko' && GB.ts - t0 < 5000) { GB.frame(); if (ko29 === null && GB.ts - t0 >= 2900) ko29 = g.mode; }
+  out.next = { ms: Math.round(GB.ts - t0), stillKoAt29: ko29, mode: g.mode, wins: [...g.wins], round: g.round, hp: [a.hp, b.hp], dl: [a.damageLevel, b.damageLevel], ko: [a.ko, b.ko],
+    x: [Math.round(a.x), Math.round(b.x)], lock: g.inputLock, banner: g.fx.banner && g.fx.banner.big };
+  GB.run(1400); out.next.fight = g.mode;
+  return out;
+});
+// 6 灌籃終結、拼拳決勝終結（新頁面）
+await fresh();
+await page.evaluate(GRAB_KIT);
+await page.evaluate(CRIT_KIT);
+Object.assign(crit7, await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, M = g.clashManager, I = g.input, out = {};
+  CR.listen(); CR.rule('CRITICAL');
+  // 灌籃：攜帶中 S＋E
+  GK.bind(); b.hp = 0; const f0 = CR.fins.length;
+  I.setSource('KeyS', 'down', true, GB.ts); a.throwFighter(); I.setSource('KeyS', 'down', false, GB.ts);
+  out.dunk = { fins: CR.fins.slice(f0).map(e => e.kind), ko: b.ko, mode: g.mode, winner: g.winner && g.winner.idx };
+  // 等下一局開打，再來一場拼拳：B 在臨界，A 連贏兩回合（J 贏 COUNTER、K 贏 SPEED）→ CRITICAL_CLASH，事件只送一次
+  const t0 = GB.ts; while (g.mode !== 'fight' && GB.ts - t0 < 8000) GB.frame();
+  out.dunk.nextWins = [...g.wins];
+  GB.arena(); CR.rule('CRITICAL');
+  GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
+  a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
+  for (let i = 0; i < 40 && !M.active; i++) CR.step();
+  out.clash = { started: !!M.active }; b.hp = 0; const f1 = CR.fins.length;
+  const until = t => { const id = M.active && M.active.id, r = M.active && M.active.round; while (M.active && M.active.id === id && M.active.round === r && M.active.t < t - 1e-9) CR.step(); };
+  GB.tap('KeyJ', 'light'); CR.step(); M.record(b, 'COUNTER'); until(TUNE.clashRps.feintAllowWindowSec + 1 / 120);
+  GB.tap('KeyK', 'heavy'); M.record(b, 'SPEED');
+  for (let i = 0; i < 60 && M.active; i++) CR.step();
+  Object.assign(out.clash, { fins: CR.fins.slice(f1).map(e => e.kind), lastKind: M.last && M.last.kind, ko: b.ko, mode: g.mode });
+  return out;
+}));
+const R7 = crit7;
+check(R7.rule.options.join() === 'CRITICAL,SANDBOX' && R7.rule.practice === 'SANDBOX' && R7.rule.select === 'SANDBOX' && R7.rule.after === 'CRITICAL',
+  'Debug「比賽規則」：練習場預設無限沙盒，可即時切成臨界擊潰', R7.rule);
+check(R7.sandbox.level >= R7.full && R7.sandbox.hp === 0 && R7.sandbox.dl === 1 && !R7.sandbox.ko && !R7.sandbox.crit && R7.sandbox.mode === 'fight' && R7.sandbox.fins === 0 && R7.sandbox.wall.hp === 0 && !R7.sandbox.wall.ko,
+  '無限沙盒：hp 1 吃滿蓄也不倒（damageLevel 1、沒有終結），撞牆也打不倒', R7.sandbox);
+check(R7.enter.hp === 0 && R7.enter.dl === 1 && R7.enter.crit && !R7.enter.ko && R7.enter.banner === '臨界！' && !R7.enter.after.ko && R7.enter.after.crit && R7.enter.after.mode === 'fight' && R7.enter.after.fins === 0,
+  '臨界擊潰：hp 打到 0 進臨界（提示、不倒），之後輕拳、撞牆都打不倒', R7.enter);
+check(R7.blocked.level >= R7.full && R7.blocked.defense && R7.blocked.defense.includes('格擋') && !R7.blocked.ko && R7.blocked.fins === 0 && R7.blocked.crit,
+  '臨界中滿蓄被 L 擋下：不算吃到，不會終結', R7.blocked);
+const RC = R7.charge;
+check(RC.level >= R7.full && RC.fins.length === 1 && RC.fins[0].kind === 'CRITICAL_CHARGE' && RC.fins[0].src === 0 && RC.fins[0].tgt === 1 && RC.fins[0].frames === 20 && RC.hitstopFrames === 20 && RC.impHitstop === 20 && RC.pen >= 4 && RC.ko && RC.mode === 'ko' && RC.winner === 0,
+  '臨界中吃滿蓄（真的按住 K）：CRITICAL_CHARGE 終結一次、實際頓幀 20 幀、穿透 ≥ 4、KO', RC);
+const RN = R7.next;
+check(Math.abs(RN.ms - 3000) <= 10 && RN.stillKoAt29 === 'ko' && RN.mode === 'intro' && RN.wins.join() === '1,0' && RN.round === 2 && RN.hp.every(h => h === 3000) && RN.dl.every(d => d === 0) && RN.ko.every(k => !k) && RN.x.join() === '2880,3200' && RN.lock && RN.banner === '第 2 戰' && RN.fight === 'fight',
+  '終結後 3 秒直接下一局：勝場 1－0、hp 回滿（damageLevel 0）、雙方歸位，intro 後開打', RN);
+check(R7.dunk.fins.join() === 'CRITICAL_DUNK' && R7.dunk.ko && R7.dunk.mode === 'ko' && R7.dunk.winner === 0 && R7.dunk.nextWins.join() === '1,0',
+  '臨界中被灌籃（攜帶中 S＋E）：CRITICAL_DUNK 終結、KO、下一局記勝', R7.dunk);
+check(R7.clash.started && R7.clash.fins.join() === 'CRITICAL_CLASH' && R7.clash.lastKind === 'CRITICAL_CLASH' && R7.clash.ko && R7.clash.mode === 'ko',
+  '臨界中輸掉拼拳決勝：CRITICAL_CLASH 終結（事件只送一次）、KO', R7.clash);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, ai6, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, ai6, crit7, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

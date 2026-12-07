@@ -142,6 +142,9 @@ class Game {
   // ---------------- 流程 ----------------
   newMatch(mode) {
     this.playMode = mode; this.matchSeed = 1337;
+    // V4.4 比賽規則（src/combat/critical.js）：練習場＝無限沙盒、其他＝臨界擊潰；Debug 面板可即時切換。勝場／局數每場重算
+    this.matchMode = mode === 'practice' ? V44.MATCH_MODE.SANDBOX : V44.MATCH_MODE.CRITICAL; this.wins = [0, 0]; this.round = 1;
+    const dm = $('#dMatch'); if (dm) dm.value = this.matchMode;
     this.world.generate(this.matchSeed); this.props.generate(this.world);
     if (new URLSearchParams(location.search).has('lab')) {
       this.world.mat.fill(0); this.world.hp.fill(0); this.world.bid.fill(0); this.world.back.fill(0); this.world.buildings = [];
@@ -208,6 +211,21 @@ class Game {
     $('#resStats').textContent = `${st(a)}\n${st(b)}\n整條街：打壞 ${this.world.destroyedTotal} 格結構、倒塌 ${this.world.collapses} 次`;
     $('#result').hidden = false; $('#rAgain').focus();
   }
+  // V4.4 臨界擊潰：終結後雙方歸位、hp 回滿（damageLevel 歸零）、贏的記一勝，直接開下一局
+  //   地形不重新生成（城市照原本的速度自己長回來）；戰勢、拼拳、衝擊波、AI 都重來
+  nextRound() {
+    const [a, b] = this.fighters, w = this.winner;
+    if (w) this.wins[w.idx]++;
+    this.round++;
+    for (const f of this.fighters) f.dropObject();
+    a.reset(180 * 16, 1); b.reset(200 * 16, -1);
+    this.clashManager.reset(); this.shockwaves.reset(); this.lastClash = null; this.lastRushClash = -Infinity;
+    for (const ai of this.ai) ai.reset(); this.input.clear();
+    this.hitstopT = 0; this.slowT = 0; this.acc = 0; this.winner = null;
+    this.cam.focus = null; this.cam.focusT = 0; this.cam.snap();
+    this.mode = 'intro'; this.flowT = 0; this.inputLock = true;
+    this.fx.showBanner(`第 ${this.round} 戰`, `${a.ch.name} ${this.wins[0]} － ${this.wins[1]} ${b.ch.name}`, '#ff2236', 1.15);
+  }
   saveSettings() { try { localStorage.setItem('btl.settings', JSON.stringify(this.settings)); } catch (e) { /* 存不了就算了 */ } }
 
   // ---------------- 主迴圈 ----------------
@@ -268,10 +286,9 @@ class Game {
     }
     if (this.mode === 'ko') {
       const lo = this.fighters.find(f => f.ko);
-      if (this.flowT > 2.6 && (!lo || (lo.onGround && !lo.launched) || this.flowT > 6)) {
-        if (this.playMode === 'attract' || this.playMode === 'watch') { if (this.flowT > 3.4) this.playMode === 'attract' ? this.newMatch('attract') : this.newMatch('watch'); }
-        else this.showResult();
-      }
+      if (this.playMode === 'attract') {   // 標題畫面背景：照舊換一場新的
+        if (this.flowT > 3.4 && (!lo || (lo.onGround && !lo.launched) || this.flowT > 6)) this.newMatch('attract');
+      } else if (this.flowT >= Critical.P().nextRoundSec) this.nextRound();   // V4.4 臨界擊潰：終結後 3 秒直接下一局（不進結算畫面）
     }
   }
   tick(dt) {
@@ -603,6 +620,7 @@ class Game {
     for (const [id, key] of [['dAi', 'ai'], ['dAggro', 'aggro'], ['dAuto', 'auto'], ['dHp', 'infHp'], ['dHit', 'hit'], ['dPhys', 'phys']]) {
       $('#' + id).checked = g.dbg[key]; $('#' + id).onchange = e => { g.dbg[key] = e.target.checked; g.canvas.focus(); };
     }
+    $('#dMatch').value = g.matchMode || V44.MATCH_MODE.CRITICAL; $('#dMatch').onchange = e => { g.matchMode = e.target.value; g.canvas.focus(); };   // V4.4 比賽規則即時切換
     $('#dAiMode').value = g.dbg.aiMode; $('#dAiMode').onchange = e => { g.dbg.aiMode = e.target.value; for (const ai of g.ai) ai.reset(); g.canvas.focus(); };   // V4.4 AI 模式即時切換
     $('#dPow1').oninput = e => { g.fighters[0].power = +e.target.value; }; $('#dPow2').oninput = e => { g.fighters[1].power = +e.target.value; };
     $('#dClash').onclick = () => { g.debugClash(); g.canvas.focus(); };

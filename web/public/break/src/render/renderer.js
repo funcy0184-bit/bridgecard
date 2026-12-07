@@ -366,11 +366,6 @@ class Renderer {
   drawPanel(ctx, f, i, s, pw, W, compact) {
     const g = this.g, T = g.time, X = (x, w = 0) => (i ? W - x - w : x), top = 14 * s + g.safe.t, left = 16 * s + (i ? g.safe.r : g.safe.l);
     const para = (x, y, w, h, k = 8 * s) => { const ax = X(x, w); ctx.beginPath(); if (!i) { ctx.moveTo(ax + k, y); ctx.lineTo(ax + w + k, y); ctx.lineTo(ax + w, y + h); ctx.lineTo(ax, y + h); } else { ctx.moveTo(ax, y); ctx.lineTo(ax + w, y); ctx.lineTo(ax + w - k, y + h); ctx.lineTo(ax - k, y + h); } ctx.closePath(); };
-    const bar = (x, y, w, h, frac, c, bg) => {
-      para(x, y, w, h); ctx.fillStyle = bg || '#16151b'; ctx.fill();
-      if (frac > 0) { para(x, y, w * clamp(frac, 0, 1), h); ctx.fillStyle = c; ctx.fill(); }
-      para(x, y, w, h); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-    };
     para(left - 8 * s, top - 6 * s, pw + 10 * s, (compact ? 78 : 88) * s, 14 * s); ctx.fillStyle = 'rgba(6,6,9,.72)'; ctx.fill();
     ctx.fillStyle = f.ch.color; para(left - 8 * s, top - 6 * s, pw + 10 * s, 4 * s, 2 * s); ctx.fill();
     // 頭像菱形
@@ -382,16 +377,15 @@ class Renderer {
     const who = f.ctrl.human ? 'P1' : 'CPU';
     ctx.fillText(`${f.ch.name}  ${f.ch.person}`, X(bx + 6 * s), top + 12 * s);
     ctx.font = `700 ${10 * s}px ${FONT}`; ctx.fillStyle = f.ch.color; ctx.textAlign = i ? 'left' : 'right'; ctx.fillText(who, X(bx + bw), top + 12 * s);
-    // 生命
-    const hy = top + 18 * s, low = f.hp < C.HP * 0.3;
-    bar(bx, hy, bw, 18 * s, 0, null, '#16151b');
-    if (f.hpGhost > f.hp) { para(bx, hy, bw * f.hpGhost / C.HP, 18 * s); ctx.fillStyle = '#f2ece0'; ctx.fill(); }
-    para(bx, hy, bw * f.hp / C.HP, 18 * s); ctx.fillStyle = low && Math.sin(T * 10) > 0 ? '#ff4040' : f.ch.color; ctx.fill();
-    para(bx, hy, bw * f.hp / C.HP, 5 * s); ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fill();
-    para(bx, hy, bw, 18 * s); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
-    const ty = hy + 23 * s, tw = bw * 0.78;
-    if (f.state === 'chargeHeavy') {
-      bar(bx, ty + 16 * s, tw, 6 * s, f.charge / C.CHARGE.CAP[f.tier], '#ffe275');
+    // V4.4：不畫血條、集氣條（規格紅線）。受創改用 damageLevel 給視覺端畫戰損（src/combat/critical.js）；
+    //   這裡只留勝場（臨界擊潰）／「無限沙盒」字樣，進臨界時閃「臨界」——GPT 畫戰損之前的佔位
+    const hy = top + 34 * s, sandbox = Critical.mode(g) === V44.MATCH_MODE.SANDBOX;
+    ctx.textAlign = i ? 'right' : 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.font = `900 ${15 * s}px ${FONT}`; ctx.fillStyle = sandbox ? 'rgba(255,255,255,.55)' : '#fff';
+    ctx.fillText(sandbox ? '無限沙盒' : `${(g.wins || [0, 0])[i]} 勝`, X(bx + 6 * s), hy);
+    if (Critical.isCritical(f) && Math.sin(T * 10) > -0.3) {
+      ctx.font = `900 ${17 * s}px ${FONT}`; ctx.fillStyle = '#ff2236'; ctx.lineJoin = 'round'; ctx.lineWidth = 3 * s; ctx.strokeStyle = '#000';
+      const tx = X(bx + 64 * s); ctx.strokeText('臨界', tx, hy); ctx.fillText('臨界', tx, hy);
     }
   }
 

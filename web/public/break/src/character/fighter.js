@@ -404,6 +404,8 @@ class Fighter {
     this.setState(throwing ? 'throw' : 'pickup');
     return true;
   }
+  // V4.4 戰損等級 0～1（不畫血條，交給視覺端；src/combat/critical.js）
+  get damageLevel() { return Critical.damageLevel(this); }
   // 丟殘骸的出手速度（越重越慢、戰勢越高越快）；AI 估算拋物線也用這個（src/ai/ai-modes.js）
   throwSpeed(d) { return clamp((990 + this.power * 7) / (1 + d.mass * 0.035), 590, 1590); }
   updateObject() {
@@ -671,8 +673,7 @@ class Fighter {
     if (this.ko || speed <= cfg.IMPACT_SPEED || this.g.time - this.lastImpact < 0.16) return;
     this.lastImpact = this.g.time;
     const damage = clamp((speed - cfg.IMPACT_SPEED) * cfg.IMPACT_DAMAGE, 0, cfg.IMPACT_MAX) * (teched ? 0.25 : 1);
-    this.hp = Math.max(teched ? 1 : 0, this.hp - damage);
-    if (this.hp === 0) { this.ko = true; this.g.onKO(this.kbFrom, this); }
+    Critical.damage(this, damage, teched ? 1 : 0);   // V4.4：撞牆打到 0＝進臨界（或沙盒沒事），不會直接倒（src/combat/critical.js）
   }
   tryTech(kind) {
     const g = this.g;

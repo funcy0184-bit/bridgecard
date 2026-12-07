@@ -91,6 +91,8 @@ V4.3 的仲裁／攜帶／拖行／四條鐵律保留。新增：方向＋E 八�
 ### 4.8 臨界擊潰／無限沙盒（C7）
 - **製作人決定**：「對戰」＝臨界擊潰，終結後 3 秒雙方歸位、damageLevel 歸零，直接開下一局，畫面角落記勝場；「練習場」＝無限沙盒（永遠不倒）
 - `damageLevel` 0～1 輸出給視覺端（沿用內部受創累積，不畫血條）；到 1 進臨界，臨界中吃滿蓄（≥ 0.8）、灌籃、拼拳決勝 → 終結貫穿（`FINISHER_TRIGGER`），其他攻擊不會打倒
+- 「吃」＝打中：被擋下不算。滿蓄跟 C3 的 HEAVY 衝擊波同一個門檻（`chargeAndShockwave.shockwaveHeavyThreshold`），近身或衝擊波打中都算
+- 終結種類：滿蓄 `CRITICAL_CHARGE`、灌籃 `CRITICAL_DUNK`、拼拳決勝 `CRITICAL_CLASH`（對手沒在臨界時照舊是 `CLASH_DECISIVE`，不會 KO）
 
 ## 5. 施工順序
 
@@ -103,8 +105,34 @@ V4.3 的仲裁／攜帶／拖行／四條鐵律保留。新增：方向＋E 八�
 | C4 | E 抓投擴充 | 灰盒（八方向、灌籃、高拋、超時爆氣、橋接） | ✅ vitest 446、灰盒 126、smoke 79、Track B 14 |
 | C5 | RPS 拼拳 | 單元（克制表、假動作、拉鋸、三回合）＋灰盒（同步進出、決勝終結） | ✅ vitest 449、灰盒 131、smoke 79、Track B 14 |
 | C6 | AI 三模式 | 單元（傾向、優先順序、偏離、假動作統計）＋灰盒（模式切換、真拼拳、丟石頭、下砸、立牆、破防抓人） | ✅ vitest 462、灰盒 141、smoke 79、Track B 14 |
-| C7 | 臨界擊潰／無限沙盒、拿掉血條集氣條 | 灰盒（臨界不倒、終結、3 秒下一局） | |
-| C8 | 收尾：RenderState 全欄位、全套測試、文件 | smoke、灰盒、vitest、Track B | |
+| C7 | 臨界擊潰／無限沙盒、拿掉血條集氣條 | 單元（damageLevel、進臨界、三種終結、沙盒）＋灰盒（臨界不倒、擋下不算、終結、3 秒下一局、勝場） | ✅ vitest 475、灰盒 149、smoke 79、Track B 14 |
+| C8 | 收尾：RenderState 全欄位、渲染插槽接線、全套測試、文件 | smoke、灰盒、vitest、Track B | |
+
+### C7 做了什麼
+
+- 新檔 `src/combat/critical.js`（全域 `Critical`，`index.html` 在 `combat.js` 後面載入），規則見 4.8。「臨界」不另外存旗標，由「hp ≤ 0、還沒倒、規則是臨界擊潰」推出來，切換規則不會留下對不上的狀態。
+- 比賽規則 `g.matchMode`：`newMatch` 時練習場＝`SANDBOX`、其他（對戰／觀戰／標題背景）＝`CRITICAL`；Debug 面板新增「比賽規則」下拉，可以即時切換。
+- 扣血一律走 `Critical.damage`：
+  - 命中（`Combat.applyHit`）、撞牆（`Fighter.impactDamage`）打到 0 都不會直接倒。臨界擊潰下進臨界，頭上冒「臨界」並顯示橫幅「臨界！」（佔位，之後 GPT 依 `damageLevel` 畫戰損）；無限沙盒 hp 停在 0。
+  - 擋招削血原本是 `max(1, hp − 削血)`，臨界的人（hp 0）擋一下會被補回 1、臨界就沒了。改成保底不超過當下的血量：擋招不會削進臨界，也不會回血。灰盒「滿蓄被擋下」抓到的。
+- 終結：`Combat.applyHit` 在「沒被擋下」之後問 `Critical.finisher`：
+  - 是終結就套貫穿：擊退 × `finisherKbScale 1.8`、穿透至少 `finisherMinTier 4`、`finisher` 旗標＝20 幀，然後 KO。穿透等級跟著更新到這次的 `IMPACT_EVENT.penetration`。
+  - 滿蓄、灌籃的 `FINISHER_TRIGGER` 由 `Critical.trigger` 送；拼拳決勝照舊由 `ClashManager` 送，只是輸的人在臨界時 kind 換成 `CRITICAL_CLASH`。一次終結只有一個事件。
+  - 命中資料多帶 `level`（招式蓄力等級），近身跟衝擊波都看得到。
+- 下一局：KO 後（真實時間）`nextRoundSec` 3 秒 → `g.nextRound()`。
+  - 贏的記一勝，雙方歸位（同開場位置）、hp 回滿（`damageLevel` 0）、戰勢歸零；拼拳、衝擊波、AI、輸入清掉，手上的殘骸放下。
+  - 地形不重生（城市照原本的速度長回來），然後跑開場 intro（1.25 秒）再開打。
+  - 不再進結算畫面；標題畫面背景照舊換一場新的。
+- 畫面（renderer 只動這塊）：拿掉血條和面板上的集氣條（連沒用到的 `bar` 小工具）。空出來的位置放勝場（臨界擊潰）或「無限沙盒」字樣，進臨界時閃「臨界」。頭上的蓄力圈不是「條」，先留著（待製作人決定）。
+- `Fighter.damageLevel`（getter）給 C8 的 `CharacterRenderState` 用；渲染插槽接線跟 `renderState()` 一起移到 C8。
+- 數值：`trackA.critical`（`finisherKbScale 1.8`、`finisherMinTier 4`、`nextRoundSec 3`）。
+- 改到的既有測試（規格明確改掉的行為）：灰盒「持有者 KO 時一併放手」原本把血設 1 再打一下就 KO。現在 hp 歸零只會進臨界，改成臨界擊潰規則下 hp 0、吃滿蓄終結 KO（斷言不變），KO 完重開練習場，免得 3 秒後自動下一局打斷後面的攜帶計時。
+- 說明：README、遊戲內操作說明各加一行「臨界」。
+- 驗證：vitest 475；灰盒 149（連 3 次全過）；Track B 14；smoke 79，跑 3 次失敗 1 次，掛的是 C5 就記下的偶發題「Real right mouse press starts charge」（真滑鼠事件跟畫面迴圈搶時序），另外 2 次全過。C8 收尾時處理。
+- **待製作人實測**：
+  - 滿蓄要按住 K 約 3.4 秒（蓄力曲線只會逼近上限，0.8 要 4 × 0.85 秒；C3 已列）。臨界終結靠它的話，實戰中很難按滿，灌籃和拼拳決勝會是主要的終結手段。
+  - 頭上的蓄力圈（帶數字）要不要也拿掉。
+  - 3 秒下一局之後還有 1.25 秒開場 intro，總共約 4.3 秒才能再動，要不要縮短。
 
 ### C6 做了什麼
 

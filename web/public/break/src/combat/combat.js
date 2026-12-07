@@ -105,7 +105,7 @@ const Combat = {
       dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.hs, chargeMove: !!d.charge, dive: DIVE_MOVES.has(d.id),
       grade: Math.min(4, d.grade + (ch > 0.8 ? 1 : 0) + (tier >= 3 && d.grade >= 2 ? 1 : 0)),
       guard: d.guard * (1 + ch * 1.6), gain: d.gain * (1 + ch), px, py, tier,
-      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT_EVENT,
+      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, level: m.level ?? 0, inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT_EVENT,   // level：蓄力等級 0～1（臨界終結看滿蓄）
     };
   },
   strength(f, m) {
@@ -117,7 +117,7 @@ const Combat = {
     if (!def.sm.canInterrupt(V44.TIER.STUN)) return 'none';
     h = Grab.homeRun(att, def, h) || h;   // V4.4：被自己高拋的對手吃到 K 蓄力招＝全壘打（grab.js）
     const n = Math.hypot(h.dirX, h.dirY) || 1, dx = h.dirX / n, dy = h.dirY / n;
-    const tier = h.tier !== undefined ? h.tier : att ? att.tier : 0;
+    let tier = h.tier !== undefined ? h.tier : att ? att.tier : 0;
     const px = h.px !== undefined ? h.px : def.x, py = h.py !== undefined ? h.py : def.y - 44;
     const from = h.debris || h.shockwave ? px : att?.x;   // 殘骸、衝擊波：看從哪一邊撞上來
     const frontal = from === undefined || Math.abs(from - def.x) < 6 || sgn(from - def.x) === def.facing;
@@ -133,6 +133,9 @@ const Combat = {
       this.block(g, att, def, h, px, py, dx, perfect);
       return 'block';
     }
+    // V4.4 臨界擊潰（src/combat/critical.js）：臨界中吃到滿蓄／灌籃／拼拳決勝 → 終結貫穿；擋下來的不算，所以放在防禦判定之後
+    const fin = Critical.finisher(g, att, def, h);
+    if (fin) { h = fin.h; tier = h.tier; }   // 終結貫穿的穿透等級要算進這次的撞擊（IMPACT_EVENT.penetration）
     let dmg = h.dmg, kb = h.kb;
     const wasCharging = def.state === 'chargeHeavy';   // 蓄力中被打 → ChargeBroken（沒有霸體）
     const counter = h.counter ?? (def.state === 'chargeHeavy');
@@ -140,13 +143,13 @@ const Combat = {
     dmg *= Math.max(0.42, 1 - def.combo * 0.065);
     kb *= 1 + C.LOW_HP_KB * (h.kbg || 0) * (1 - def.hp / C.HP);
     kb = Math.min(kb, C.MAX_KB);
-    def.hp = Math.max(0, def.hp - dmg); def.combo++; def.flash = 0.1;
+    Critical.damage(def, dmg); def.combo++; def.flash = 0.1;   // hp 打到 0＝臨界（臨界擊潰）或沒事（無限沙盒），不會直接倒
     if (att) {
       Momentum.gain(att, (h.gain || 1) * C.POWER.RATE * C.POWER.DEALT * (counter ? 1.3 : 1));
       att.stats.dealt += dmg; att.comboDealt = def.combo;
     }
     Momentum.gain(def, (h.gain || 1) * C.POWER.RATE * C.POWER.TAKEN);
-    if (def.hp <= 0 && !def.ko) { def.ko = true; kb = Math.max(kb, 1500); }
+    if (fin && !def.ko) { def.ko = true; kb = Math.max(kb, 1500); }   // 只有臨界終結會打倒
     // 擊飛
     def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0; UpAttack.interrupted(def);
     def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
@@ -155,6 +158,7 @@ const Combat = {
     g.hitstop(hitstop);
     const event = ImpactEvent.create(att, px, py, dx, dy, kb, def.kbTier, h.inheritedSpeed || 0, hitstop);
     g.lastImpactEvent = event; ImpactEvent.emit(g, event, def.idx);
+    if (fin && !h.clashDecisive) Critical.trigger(g, att, def, fin.kind, event);   // 拼拳決勝的 FINISHER_TRIGGER 由 ClashManager 送
     def.grabbedBy?.releaseGrab(); def.releaseGrab(); def.aura = 0;
     def.vx = event.direction.x * event.baseForce; def.vy = event.direction.y * event.baseForce;
     def.hitstun = Math.min(C.HITSTUN.MAX, C.HITSTUN.BASE + kb * C.HITSTUN.PER_KB);
@@ -175,7 +179,7 @@ const Combat = {
   },
   block(g, att, def, h, px, py, dx, perfect) {
     const kb = Math.min(h.kb, C.MAX_KB), chip = h.dmg * C.GUARD.CHIP;
-    def.hp = Math.max(1, def.hp - chip);
+    Critical.damage(def, chip, Math.min(def.hp, 1));   // 擋招削血不會削進臨界；已經在臨界（hp 0）也不會因為擋了一下回到 1
     def.blockStart = -Infinity;
     def.lastDefense = perfect ? '精準格擋' : '格擋';
     def.kbTier = h.tier || 0; def.kbFrom = att;
