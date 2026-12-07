@@ -11,7 +11,9 @@ const GROUND_FRICTION = { clash: 1650, hitstun: 2600, knockdown: 1500, ko: 1500,
 function normAng(a) { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; }
 
 class Fighter {
-  constructor(g, idx, charId) { this.g = g; this.idx = idx; this.J = {}; this.after = []; this.trail = []; this._cells = []; this.ext = { x: 0, y: 0 }; this.ctrl = NULL_CTRL; this.c = NULL_CTRL; this.setChar(charId); }  // this.c 先給空控制器：第一次 update 之前被呼叫 startMove 也不會讀到 undefined
+  constructor(g, idx, charId) { this.g = g; this.idx = idx; this.J = {}; this.after = []; this.trail = []; this._cells = []; this.ext = { x: 0, y: 0 }; this.ctrl = NULL_CTRL; this.c = NULL_CTRL;
+    this._st = 'idle'; this.sm = new StateMachine({ initial: 'Idle', hooks: FIGHTER_STATE_HOOKS, owner: this });   // V4.3 雙層狀態機
+    this.setChar(charId); }  // this.c 先給空控制器：第一次 update 之前被呼叫 startMove 也不會讀到 undefined
   setChar(id) { this.ch = CHARS[id]; this.charId = id; }
   get tier() { return tierOf(this.power); }
   get opp() { return this.g.fighters[1 - this.idx]; }
@@ -22,7 +24,7 @@ class Fighter {
     this.x = x; this.y = w.surfaceY(x, w.groundY - 200); this.vx = 0; this.vy = 0; this.facing = facing; this.onGround = true; this.wasGround = true;
     this.w = C.F.W; this.h = C.F.H;
     this.hp = C.HP; this.hpGhost = C.HP; this.power = 0;
-    this.state = 'idle'; this.stT = 0; this.move = null; this.charge = 0;
+    this._st = 'idle'; this.sm.reset('Idle'); this.stT = 0; this.move = null; this.charge = 0;
     this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0;
     this.invuln = 0; this.lastImpact = -Infinity;
     this.cd = { DASH: 0, CHASE: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
@@ -35,7 +37,26 @@ class Fighter {
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
     this.solve(); this.initTails();
   }
-  setState(s) { if (this.state !== s) { this.state = s; this.stT = 0; } if (!LOCO.has(s)) this.jumpSq = 0; }
+  // V4.3：狀態只有這一個入口，一律交給雙層狀態機裁決（state-machine.js）
+  //   why：'self'＝自己結束／自己的動作（預設）、'external'＝被打／被抓／拼拳、'force'＝重新開局或測試直接指定
+  //   被擋下時回傳 false，舊的字串狀態也不會變
+  get state() { return this._st; }
+  set state(s) { this.setState(s, 'force'); }
+  setState(s, why = 'self') {
+    const next = primaryOf(s, this);
+    const ok = this.sm.TryChangeState(next, V43C.STATE_TIER[next], {
+      reason: why, legacy: s, reenter: why === 'external' && s === this._st,
+      apply: () => { if (this._st !== s) { this._st = s; this.stT = 0; } },
+    });
+    if (ok && !LOCO.has(s)) this.jumpSq = 0;
+    return ok;
+  }
+  // 主狀態跟著角色當下情況走（空中上升→下降、開始／結束攜帶）；切換中不動，避免用到舊資料
+  syncState() {
+    if (this.sm.busy) return;
+    const p = primaryOf(this._st, this);
+    if (p !== this.sm.state) this.sm.TryChangeState(p, V43C.STATE_TIER[p], { reason: 'self', legacy: this._st });
+  }
   faceOpp() { const o = this.opp; if (o && Math.abs(o.x - this.x) > 6) this.facing = sgn(o.x - this.x); }
   body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
   hurtbox() {
@@ -57,7 +78,7 @@ class Fighter {
     const g = this.g;
     for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= dt;
     for (const k of ['invuln', 'flash', 'techLock', 'hang', 'impactCd', 'vib', 'parryLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
-    this.stT += dt;
+    this.stT += dt; this.sm.update(dt);
     if (g.dbg.infHp) this.hp = C.HP;
     if (!this.move && !this.launched && this.state !== 'chargeHeavy' && Math.abs(this.x - this.opp.x) > 500) this.power -= dt * 0.4;
     this.power = clamp(this.power, 0, 100);
@@ -70,7 +91,7 @@ class Fighter {
     if (this.grabbedBy) {
       const holder = this.grabbedBy;
       this.x = holder.x + holder.facing * 36; this.y = holder.y - 16;
-      this.vx = holder.vx; this.vy = holder.vy; this.animate(dt); return;
+      this.vx = holder.vx; this.vy = holder.vy; this.animate(dt); this.syncState(); return;
     }
     if (this.grabTarget) {
       if (g.time >= this.grabUntil) this.releaseGrab();
@@ -89,6 +110,7 @@ class Fighter {
     }
     this.physics(dt);
     this.animate(dt);
+    this.syncState();
   }
   think(dt, sp) {
     const c = this.c, dir = c.dirX(), F = C.F;
@@ -163,7 +185,7 @@ class Fighter {
           if (opponent.clashMove) {
             const other = opponent.clashMove; opponent.clashMove = null;
             const sa = Combat.strength(this, move), sb = Combat.strength(opponent, other);
-            opponent.setState(opponent.onGround ? 'idle' : 'air');
+            opponent.setState(opponent.onGround ? 'idle' : 'air');   // 雙方的拼拳凍結同一刻結束（ClashFreeze 自己的計時到了）
             this.vx = -this.facing * 420; opponent.vx = -opponent.facing * 420;
             if (sa > sb * 1.15) Combat.applyHit(this.g, this, opponent, Combat.moveData(this, move, opponent.x, opponent.y - 44));
             else if (sb > sa * 1.15) Combat.applyHit(this.g, opponent, this, Combat.moveData(opponent, other, this.x, this.y - 44));
@@ -331,7 +353,7 @@ class Fighter {
     else this.faceOpp();
     this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false,
       inheritedSpeed: Math.hypot(this.vx, this.vy), clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
-    this.state = 'attack'; this.stT = 0; this.trail.length = 0;
+    this.setState('attack'); this.stT = 0; this.trail.length = 0;
   }
   updateMove(dt) {
     const m = this.move; if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }   // 保險：狀態跟招式對不上就回待機，不讓整個遊戲當掉
@@ -415,7 +437,8 @@ class Fighter {
     const o = this.opp, g = this.g;
     this.setState(this.onGround ? 'idle' : 'air');
     if (o.state === 'grabStart') {
-      o.setState(o.onGround ? 'idle' : 'air'); this.vx = -this.facing * 240; o.vx = -o.facing * 240;
+      // 同一刻互抓：雙方 ClashRecoil（規格）
+      this.setState('recoil'); o.setState('recoil', 'external'); this.vx = -this.facing * 240; o.vx = -o.facing * 240;
       g.fx.ring((this.x + o.x) / 2, this.y - 45, 4, 65, 0.2, '#fff', 3); return;
     }
     if (o.invuln > 0 || o.ko || o.grabbedBy || g.time < o.grabSafe ||
@@ -423,14 +446,17 @@ class Fighter {
         !g.clearLine(this.x, this.y - 44, o.x, o.y - 44)) return;
     this.grabUntil = g.time + (['block', 'blockstun', 'embedded'].includes(o.state) ? C.IMPACT.HOLD_GUARD : C.IMPACT.HOLD);
     o.dropObject(); o.releaseGrab(); o.move = null; o.charge = o.aura = 0; o.launched = false;
-    o.grabbedBy = this; this.grabTarget = o; o.setState('held');
+    o.grabbedBy = this; this.grabTarget = o;
+    if (!o.setState('held', 'external')) { o.grabbedBy = null; this.grabTarget = null; return; }   // 被狀態機擋下就不成立
+    this.syncState();
   }
   releaseGrab() {
     const o = this.grabTarget;
     if (!o) return;
     o.grabbedBy = null; o.grabSafe = this.g.time + 0.5;
-    o.x = this.x; o.y = this.y; o.vx = this.facing * 240; o.vy = -180; o.setState('air'); o.onGround = false;
+    o.x = this.x; o.y = this.y; o.vx = this.facing * 240; o.vy = -180; o.setState('air'); o.onGround = false;   // 被放開＝Grabbed 自己結束
     this.grabTarget = null; this.grabDrag = false;
+    this.syncState();
   }
   throwFighter(punch = false) {
     const o = this.grabTarget; if (!o) return;

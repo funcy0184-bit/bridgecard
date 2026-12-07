@@ -108,6 +108,8 @@ const Combat = {
   },
   applyHit(g, att, def, h) {
     if (def.invuln > 0 || (def.state === 'ko' && !def.launched)) return 'none';
+    // V4.3：Tier 0（被抓、嵌牆、拼拳凍結、K.O.）擋下一般命中；先問狀態機，才不會扣了血卻切不了狀態
+    if (!def.sm.canInterrupt(V43C.TIER.STUN)) return 'none';
     const n = Math.hypot(h.dirX, h.dirY) || 1, dx = h.dirX / n, dy = h.dirY / n;
     const tier = h.tier !== undefined ? h.tier : att ? att.tier : 0;
     const px = h.px !== undefined ? h.px : def.x, py = h.py !== undefined ? h.py : def.y - 44;
@@ -149,10 +151,10 @@ const Combat = {
     if (kb >= C.LAUNCH_KB || def.ko || (!def.onGround && kb > 360)) {
       def.launched = true; def.launchT = 0; def.bounces = 0; def.spin = 0; def.spinV = (dx >= 0 ? 1 : -1) * def.facing * rnd(7, 13) * Math.min(1.4, kb / 1500 + 0.3);
       if (dy < 0 || def.ko) def.onGround = false;
-      def.setState('launched'); def.stT = 0;
+      def.setState('launched', 'external'); def.stT = 0;
     } else {
       if (def.onGround && dy > -0.35) def.vy = 0;
-      def.launched = false; def.setState('hitstun'); def.stT = 0;
+      def.launched = false; def.setState('hitstun', 'external'); def.stT = 0;
     }
     if (att && Math.abs(def.x - att.x) > 4) def.facing = sgn(att.x - def.x);
     def.stats.maxKbTaken = Math.max(def.stats.maxKbTaken || 0, kb);
@@ -168,7 +170,7 @@ const Combat = {
     def.kbTier = h.tier || 0; def.kbFrom = att;
     if (perfect) g.fx.text(px, py - 28, '精準格擋', 20, '#d4efff', 0.45);
     def.vx = sgn(dx || -def.facing) * Math.max(160, kb * C.GUARD.PUSH); if (!def.onGround) def.vy = Math.min(def.vy, -120);
-    def.hitstun = Math.min(0.23, 0.05 + kb * 0.00007) * (perfect ? 0.55 : 1); def.setState('blockstun'); def.stT = 0;
+    def.hitstun = Math.min(0.23, 0.05 + kb * 0.00007) * (perfect ? 0.55 : 1); def.setState('blockstun', 'external'); def.stT = 0;
     if (att && !h.debris) { att.vx -= att.facing * Math.min(380, kb * 0.18); att.power += (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED; }
     def.power += (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED;
     g.blockFX(def, px, py, kb, h);
@@ -176,7 +178,7 @@ const Combat = {
   parry(g, att, def, h, px, py) {
     def.setState('parry'); def.stT = 0; def.vx = 0; def.blockStart = -Infinity; def.lastDefense = '極限反制'; def.stats.parries++;
     def.power += C.POWER.PARRY;
-    att.move = null; att.charge = 0; att.setState('recoil'); att.vx = -att.facing * 420; if (!att.onGround) att.vy = -200;
+    att.move = null; att.charge = 0; att.setState('recoil', 'external'); att.vx = -att.facing * 420; if (!att.onGround) att.vy = -200;
     g.parryFX(def, att, px, py);
   },
   clash(g, a, b, ha, hb) {
@@ -192,7 +194,7 @@ const Combat = {
       f.move.hitSet.add(f.opp);
       f.move.clashed = true;
       if (rush && ratio < C.CLASH.RUSH_RATIO) {
-        f.move = null; f.setState('clash'); f.vx = away * C.CLASH.RUSH_PUSH;
+        f.move = null; f.setState('clash', 'external'); f.vx = away * C.CLASH.RUSH_PUSH;
       }
     }
     if (rush && ratio < C.CLASH.RUSH_RATIO) {
@@ -201,14 +203,14 @@ const Combat = {
     }
     if (sa + sb >= 7) {
       for (const f of [a, b]) {
-        f.clashMove = f.move; f.move = null; f.vx = f.vy = 0; f.setState('clashFreeze');
+        f.clashMove = f.move; f.move = null; f.vx = f.vy = 0; f.setState('clashFreeze', 'external');
       }
       g.clashFX(x, y, sa + sb, a, b, true, null);
       return;
     }
     const win = sa > sb ? a : b, lose = win.opp, winnerMove = win.move;
     for (const [f, power, other, away] of [[a, sa, sb, -dir], [b, sb, sa, dir]]) {
-      f.move = null; f.setState('recoil');
+      f.move = null; f.setState('recoil', 'external');
       f.vx = away * (230 + 550 * clamp(other / power - 1, 0, 0.5));
       if (!f.onGround) f.vy = -155;
     }

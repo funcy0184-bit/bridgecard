@@ -635,7 +635,7 @@ class Game {
     for (const [f, s] of [[a, -1], [b, 1]]) {
       f.dropObject();
       Object.assign(f, { x: cx + s * halfGap, vx: 0, vy: 0, launched: false, hitstun: 0, invuln: 0, combo: 0, onGround: true, facing: -s, c: NULL_CTRL, move: null });
-      f.y = w.surfaceY(f.x, w.groundY - 300); f.setState('idle');
+      f.y = w.surfaceY(f.x, w.groundY - 300); f.setState('idle', 'force');
     }
     for (const ai of this.ai) ai.reset();
     const charge = move === 'jab' ? 0 : 0.55;
@@ -648,7 +648,7 @@ class Game {
     const walls = [155.5 * 16, 224.5 * 16], wx = Math.abs(f.x - walls[0]) < Math.abs(f.x - walls[1]) ? walls[0] : walls[1], dir = wx < f.x ? -1 : 1;
     f.x = wx - dir * 150; f.y = w.surfaceY(f.x, w.groundY - 200); f.ko = false; if (f.hp <= 0) f.hp = 1;
     Object.assign(f, { vx: dir * 3400, vy: -140, launched: true, launchT: 1, hitstun: 1.2, kbTier: 3, kbFrom: att, onGround: false, spinV: dir * 12, bounces: 0, move: null, invuln: 0, mark: C.DESTRUCT.MARK_T });
-    f.setState('launched');
+    f.setState('launched', 'force');
     this.fx.text(f.x, f.y - 150, '建築破壞測試（天災級撞擊）', 22, '#ffd400', 1.2, { rot: 0 }); this.cam.shake(0.4, dir, 0); this.sfx.hit(3);
   }
   updateDbg() {

@@ -92,6 +92,9 @@
 | clashFreeze | ClashFreeze | clash／recoil | ClashRecoil |
 | tech | LaunchFly 的出口（受身） | ko | KO（擴充的 Tier 0 終止狀態） |
 
+- 實作（A3）：`src/character/state-machine.js`。`Fighter.setState(s, why)` 是唯一入口（`why`：`self`／`external`／`force`），`state` 改成存取子，直接指定也會走同一個入口（當成 `force`）；空中上升／下降、開始／結束攜帶這類「情況變了主狀態跟著變」由 `syncState()` 每步補上。攻擊判定扣血前先問 `sm.canInterrupt(Tier 1)`，避免扣了血卻切不了狀態。
+- 跟現有行為的差異：嵌牆（WallEmbedded，Tier 0）中一般攻擊不再命中——規格把嵌牆列為全域鎖定，牆邊連段變成「抓起來」的機會（E 抓嵌牆敵人攜帶時間 1.5 秒）；同一刻互抓改成雙方 ClashRecoil。
+
 ### 3.2 正交子系統（不進主狀態）
 
 - **雙時鐘**：主迴圈每步都跑。頓幀中 `actionDeltaTime = 0`（動作、判定、抓握倒數、物理都停），`unscaledDeltaTime` 照走（輸入緩衝、UI）。現在的做法是頓幀時整個模擬不跑，要改成「照跑，但動作時鐘給 0」。
@@ -136,9 +139,9 @@
 | 步驟 | 內容 | 行為改變 | 驗收 |
 |---|---|---|---|
 | A0 | 合約、調校檔、合約單元測試 | 無 | ✅ 已完成 |
-| A1 | 拆檔：Track A 的區段搬到 `src/…`，內容不改 | 無 | `break-smoke.mjs` 結果跟搬家前一致 |
-| A2 | EventBus、讀調校檔、把現有 `ImpactEvent` 改成派發 `IMPACT_EVENT` | 無（Track B 還沒訂閱時保留現有直接呼叫） | 單元測試＋ smoke |
-| A3 | 狀態機閘門：27 個字串狀態對應到 V4.3 主狀態，`TryChangeState` 接管所有切換 | 只修「低層級打斷高層級」的漏洞 | 狀態機單元測試＋ smoke |
+| A1 | 拆檔：Track A 的區段搬到 `src/…`，內容不改 | 無 | ✅ 已完成（1a494be）：smoke 79 項與搬家前一致 |
+| A2 | EventBus、讀調校檔、把現有 `ImpactEvent` 改成派發 `IMPACT_EVENT` | 無（Track B 還沒訂閱時保留現有直接呼叫） | ✅ 已完成（23d6ea2）：EventBus 9 項、合約 12 項、對接 Track B 7 項、smoke |
+| A3 | 狀態機閘門：27 個字串狀態對應到 V4.3 主狀態，`TryChangeState` 接管所有切換 | 嵌牆／被抓／拼拳凍結中不再吃一般命中；同時互抓改為雙方 ClashRecoil | ✅ 已完成：狀態機 17 項、AI 對戰 60 秒灰盒（主狀態與舊狀態零不一致、零單邊抓握引用）、smoke |
 | A4 | 雙時鐘＋ 135 ms 緩衝、恢復第一版受擊硬直與頓幀分層 | 手感改變（回到第一版重量） | 緩衝消費灰盒測試 |
 | A5 | 抓投重寫（仲裁、攜帶、拖行、投擲、四條防卡死） | 是 | 抓握強制清理、嵌牆宿主銷毀脫離灰盒測試 |
 | A6 | ClashManager | 是 | 雙邊同步進出灰盒測試 |
