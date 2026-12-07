@@ -29,7 +29,7 @@ class Fighter {
     this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0;
     this.invuln = 0; this.lastImpact = -Infinity;
     this.cd = { DASH: 0, CHASE: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
-    this.techLock = 0; this.techInputTime = -9; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
+    this.techLock = 0; this.techInputTime = -9; this.chargeCue = 0; this.chargeCueAt = -9; this.wallAt = -9; this.wallNormal = 0; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
     this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.impactCd = 0; this.skidT = 0;
     this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
@@ -152,7 +152,7 @@ class Fighter {
         this.hitstun -= dt; this.launchT += dt; this.spin += this.spinV * dt;
         if (sp && this.techLock <= 0) { this.techInputTime = this.g.time; this.techLock = C.TECH_LOCK; }
         if ((this.hitstun <= 0 || (this.combo >= 3 || this.bounces > 0) && sp) && !this.ko) {
-          if (sp) {
+          if (sp && Ricochet.techAllowed(this, Math.hypot(this.vx, this.vy))) {
             const ahead = C.TECH_WINDOW;
             const nearSurface = this.vy > 0 && this.g.world.solidAt(this.x, this.y + this.vy * ahead) ||
               this.g.world.solidAt(this.x + this.vx * ahead, this.y - 44);
@@ -386,7 +386,7 @@ class Fighter {
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (w.inside(c, r) && w.mat[r * C.COLS + c]) { hx += (c + 0.5) * cs; hy += (r + 0.5) * cs; n++; }
     if (n < 2) return;
     m.envDone = true; hx /= n; hy /= n;
-    this.g.envStrike(this, hx, hy, d, m.charge);
+    this.g.envStrike(this, hx, hy, d, m.charge, m.level ?? 0);
   }
   // 觸控是按住超過門檻才進蓄力，門檻那段時間直接算進蓄力量，手感跟鍵盤一致
   beginObject(edge) {
@@ -489,11 +489,13 @@ class Fighter {
       return;
     }
     this.chargeTime += dt;
-    // V4.4 定稿 2-5：蓄力等級照調校檔折線（0.7 秒 0.5、1.4 秒 0.8、1.9 秒 1.0 滿蓄，Weight.chargeLevel），蓄力值＝等級 × 戰勢階上限；
+    // 物理參數表：蓄力進度 u＝t／2.4 秒（連續），蓄力值＝u × 戰勢階上限；越過 25／50／75／100% 記在 chargeCue／chargeCueAt（給作畫、音效接拳頭閃光＋低頻頓點）
     // 短按（< chargeHoldThresholdSec）＝普通重擊，長按才算蓄力
     const holding = this.chargeTime >= TUNE.chargeAndShockwave.chargeHoldThresholdSec, cap = C.CHARGE.CAP[this.tier];
-    this.charge = cap * Weight.chargeLevel(this.chargeTime);
+    const u0 = Weight.chargeLevel(this.chargeTime - dt), u = Weight.chargeLevel(this.chargeTime);
+    this.charge = cap * u;
     if (holding) {
+      for (const cue of Weight.cuesCrossed(u0, u)) { this.chargeCue = cue; this.chargeCueAt = g.time; }
       // 蓄力場（挖地、特效）照舊曲線的速度：製作人決定「蓄力變快、挖地照舊」
       const field = cap * Weight.fieldLevel(this.chargeTime);
       this.aura = Math.max(this.aura, field);
@@ -551,6 +553,7 @@ class Fighter {
       if (this.wallSlide && st === 'air') this.vy = Math.min(this.vy, Mobility.P().wallSlideMaxFall);   // V4.4 滑牆：重力之後再壓下落速度
     }
     this.vx += this.ext.x * dt; this.vy += this.ext.y * dt; this.ext.x = 0; this.ext.y = 0;
+    Ricochet.capSpeed(this);   // 物理參數表：絕對速度上限 2640 px/s（追擊衝刺除外）
     if (this.launched) { const k = Math.exp(-C.LAUNCH_DRAG * dt); this.vx *= k; if (this.vy < 0) this.vy *= k; }
     if (this.onGround) {
       if (st === 'blockstun') this.vx = approach(this.vx, 0, C.GUARD.SLIDE_FRIC * dt);
@@ -612,18 +615,21 @@ class Fighter {
       if (top > 0 && rise > 0 && rise <= C.F.STEP_UP) { const oy = this.y; this.y = ny; if (!this.overlapCells().length) return; this.y = oy; }
     }
     this.x = ox;
-    if (this.launched && sp > C.DESTRUCT.SPLAT) {
-      const teched = this.tryTech('wall');
+    // 物理參數表 Ricochet（ricochet.js）：被打飛撞牆先彈（水泥 0.65／鋼骨 0.78，每次再 × 0.78，鎖 792 px/s，補向上初速）；
+    // 彈射鏈打到第 embedAfterBounces 次以後才會嵌牆；彈不動（太慢或彈滿）＝貼牆掉下來
+    if (this.launched && sp >= Ricochet.P().minBounceSpeed) {
+      const teched = this.tryTech('wall', sp);
       this.impactDamage(sp, teched);
       if (teched) return;
       const wall = cells.find(i => i >= 0 && w.mat[i] && w.mat[i] !== M.BEDROCK);
-      if (!this.ko && wall !== undefined && sp > 820 && sp < 1700) {
+      if (!this.ko && wall !== undefined && sp > 820 && sp < 1700 && Ricochet.canEmbed(this)) {
         Grab.embed(this, { hostBlockId: `cell:${wall}`, cell: wall, normal: -dir });   // 記住宿主格子，最多 wallEmbedMaxSec
         this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
         return;
       }
-      this.vx = -this.vx * C.DESTRUCT.BOUNCE; this.spinV *= -0.7;
-      this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
+      const mat = wall !== undefined ? w.mat[wall] : 0;
+      if (!Ricochet.wall(this, sp, dir, mat)) { this.vx = 0; this.wallAt = this.g.time; this.wallNormal = -dir; }
+      if (sp > C.DESTRUCT.SPLAT) this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
     } else this.vx = 0;
   }
   hitY(cells, oy) {
@@ -642,7 +648,7 @@ class Fighter {
       let bot = -1; for (const i of cells) bot = Math.max(bot, i < 0 ? -1 : (i / C.COLS) | 0);
       this.y = bot >= 0 ? (bot + 1) * C.CELL + this.h + 0.01 : oy;
       if (this.launched && sp > C.DESTRUCT.SPLAT) {
-        if (!this.tryTech('ceil')) { this.vy = sp * 0.3; this.g.splatFX(this, this.x, this.y - this.h, sp, 0, -1); }
+        if (!this.tryTech('ceil', sp)) { this.vy = sp * 0.3; this.g.splatFX(this, this.x, this.y - this.h, sp, 0, -1); }
       } else this.vy = 0;
     }
   }
@@ -662,19 +668,17 @@ class Fighter {
   }
   groundImpact(sp) {
     const g = this.g, hs = Math.abs(this.vx);
-    const teched = this.tryTech('ground');
+    const teched = this.tryTech('ground', sp);
     this.impactDamage(sp, teched);
     if (teched) return;
+    // 物理參數表 Ricochet：撞地 × 0.72（再 × 每次衰減 0.78），鎖 792 px/s；彈不起來才走原本的貼地滑行／倒地
+    if (Ricochet.ground(this, sp)) { this.vx *= 0.85; g.groundHitFX(this, sp); return; }
     if (sp < 520 && hs > C.DESTRUCT.SKIM) {          // 幾乎水平地被打飛：貼地彈跳滑行，不會直接停下
       this.vy = -Math.min(280, 90 + hs * 0.06); this.vx *= 0.9; this.onGround = false; g.skimFX(this); return;
     }
     g.groundHitFX(this, sp);
-    if (sp > C.DESTRUCT.BOUNCE_VY && this.bounces < 2) {
-      this.vy = -sp * C.DESTRUCT.GROUND_BOUNCE; this.bounces++; this.vx *= 0.7; this.spinV *= -0.8; this.onGround = false;
-    } else {
-      this.vy = 0; this.onGround = true; this.launched = false; this.vx *= 0.45; this.spin = 0;
-      this.setState(this.ko ? 'ko' : 'knockdown');
-    }
+    this.vy = 0; this.onGround = true; this.launched = false; this.vx *= 0.45; this.spin = 0;
+    this.setState(this.ko ? 'ko' : 'knockdown');
   }
   impactDamage(speed, teched) {
     const cfg = C.CONTROL;
@@ -683,9 +687,10 @@ class Fighter {
     const damage = clamp((speed - cfg.IMPACT_SPEED) * cfg.IMPACT_DAMAGE, 0, cfg.IMPACT_MAX) * (teched ? 0.25 : 1);
     Critical.damage(this, damage, teched ? 1 : 0);   // V4.4：撞牆打到 0＝進臨界（或沙盒沒事），不會直接倒（src/combat/critical.js）
   }
-  tryTech(kind) {
+  tryTech(kind, sp = 0) {
     const g = this.g;
     if (this.ko || g.time - this.techInputTime > C.TECH_WINDOW) return false;
+    if (!Ricochet.techAllowed(this, sp)) return false;   // 物理參數表：撞擊速度 ≥ 572 而且還沒彈 2 次＝還不能受身
     this.techInputTime = -9; this.launched = false; this.hitstun = 0; this.combo = 0; this.invuln = C.TECH_INV; this.spin = 0;
     if (kind === 'ground') { this.vy = 0; this.onGround = true; this.vx = sgn(this.vx || this.facing) * 260; this.setState('tech'); }
     else if (kind === 'wall') { this.vx = -sgn(this.vx) * 260; this.vy = -460; this.setState('air'); }

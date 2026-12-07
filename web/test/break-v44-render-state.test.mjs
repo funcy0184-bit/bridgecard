@@ -115,9 +115,9 @@ describe("21 個欄位：每種情境都過合約驗證", () => {
 });
 
 describe("頓幀層與抖動", () => {
-  it("沒有給層：照頓幀幀數換算 3／8／12／16／20 → LIGHT／HEAVY／CHARGE_MID／CHARGE_FULL／FINISHER", () => {
-    expect([HF.light, HF.heavy, HF.chargeMid, tuning.trackA.hitstop.highFrames, HF.finisherMax].map(n => RS.tierOfSec(n / 60))).toEqual(["LIGHT", "HEAVY", "CHARGE_MID", "CHARGE_FULL", "FINISHER"]);
-    expect(RS.tierOfSec(5 / 60)).toBe("HEAVY");
+  it("沒有給層：照頓幀幀數換算 3／5／10／14／20 → LIGHT／HEAVY／CHARGE_MID／CHARGE_FULL／FINISHER（物理參數表）", () => {
+    expect([HF.light, HF.heavy, HF.chargeMid, tuning.trackA.hitstop.chargeMaxFrames, HF.finisherMax].map(n => RS.tierOfSec(n / 60))).toEqual(["LIGHT", "HEAVY", "CHARGE_MID", "CHARGE_FULL", "FINISHER"]);
+    expect(RS.tierOfSec(4.5 / 60)).toBe("HEAVY");
   });
   it("頓幀中：被打的人全量抖動、另一方 × hitstopJitterOtherScale；頓幀結束＝NONE、0", () => {
     const g = world({ hitstopT: 0.05, hitstopSec: 0.133, hitstopTier: "HEAVY", hitstopTarget: 1 });

@@ -7,7 +7,7 @@
     "wallBreakThreshold": 900,
     "hitstopFrames": {
       "light": 3,
-      "heavy": 6,
+      "heavy": 5,
       "chargeMid": 10,
       "finisherMax": 20
     }
@@ -49,7 +49,7 @@
   },
   "trackA": {
     "hitstun": { "baseSec": 0.14, "perKnockbackSec": 0.00034, "maxSec": 1.5 },
-    "hitstop": { "midChargeLevel": 0.5, "highChargeLevel": 0.8, "highFrames": 14, "fullChargeLevel": 0.99, "fullChargeFrames": 20, "counterMultiplier": 1.35, "maxFrames": 14 },
+    "hitstop": { "chargeMaxFrames": 14, "diveFrames": 10, "dunkFrames": 14, "clashFrames": 11, "wallImpactMinFrames": 2, "wallImpactMaxFrames": 5, "impactFrameLevel": 0.75, "counterMultiplier": 1.35, "maxFrames": 14 },
     "parry": { "hitstopSec": 0.13, "slowmoScale": 0.35, "slowmoSec": 0.28, "windowSec": 0.08 },
     "movementV1": { "walk": 300, "run": 640, "dash": 1350, "airDash": 1150, "accel": 5600 },
     "jumpSquatSec": 0.05,
@@ -61,9 +61,13 @@
       "phantomDiveRangePx": 60, "phantomWallGapPx": 70, "phantomScrapeScanPx": 400 },
     "critical": { "finisherKbScale": 1.8, "finisherMinTier": 4, "nextRoundSec": 3 },
     "render": { "holdRampSec": 0.25, "hitstopJitterPx": { "LIGHT": 1.5, "HEAVY": 3, "CHARGE_MID": 4.5, "CHARGE_FULL": 6, "FINISHER": 9 }, "hitstopJitterOtherScale": 0.5,
-      "stretchMax": 0.18, "stretchSpeed": 2000, "landSquashMax": 0.22, "landSquashSpeed": 1600, "landSquashSec": 0.12 },
+      "stretchMax": 0.45, "stretchSpeed": 1760, "landSquashMax": 0.22, "landSquashSpeed": 1600, "landSquashSec": 0.12,
+      "wallSquashX": 0.55, "wallSquashY": 1.4, "wallSquashSec": 0.09 },
     "clash": { "recoilPushVx": 420, "roundKnockVx": 520, "roundAdvanceVx": 400, "roundSlideDecel": 2400, "finisherKbScale": 1.8, "finisherMinTier": 4 },
-    "charge": { "chargeTimeSec": 0.85, "curveSec": [0.7, 1.4, 1.9], "curveLevel": [0.5, 0.8, 1.0] },
+    "charge": { "chargeTimeSec": 0.85, "maxChargeTimeSec": 2.4, "knockbackMaxMultiplier": 2.8, "knockbackExponent": 1.65, "structureDmgMaxMultiplier": 4.5, "structureDmgExponent": 2.2, "cueLevels": [0.25, 0.5, 0.75, 1.0] },
+    "ricochet": { "pxScale": 0.88, "restitutionConcrete": 0.65, "restitutionSteel": 0.78, "restitutionGround": 0.72, "decayPerBounce": 0.78, "maxBounces": 3,
+      "wallLiftVy": -229, "maxBounceSpeed": 792, "minBounceSpeed": 334, "maxGlobalSpeed": 2640, "techUnlockSpeed": 572, "techUnlockBounces": 2,
+      "knockbackAirDragPerFrame": 0.008, "spinDegPerSpeed": 0.966, "wallImpactSpeedMin": 440, "wallImpactSpeedMax": 1628, "embedAfterBounces": 2 },
     "dive": { "refFallPx": 480, "maxBonus": 0.8 },
     "cancel": { "whiffChainFraction": 0.75, "throwRecoverySec": 0.12 },
     "mobility": { "jumpCutScale": 0.45, "airAccel": 5600, "airBrake": 11200, "airDrag": 500, "dashCancelMinSec": 0.035, "dodgeDirGraceFrames": 3, "wallSlideMaxFall": 260, "wallJumpVx": 660, "wallJumpLockSec": 0.14, "wallProbePx": 22 },

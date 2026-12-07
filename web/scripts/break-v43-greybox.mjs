@@ -126,8 +126,8 @@ check(weight.HITSTUN.BASE === 0.14 && weight.HITSTUN.PER_KB === 0.00034 && weigh
 check(weight.buffer.ms === 135 && weight.buffer.aiSteps === 16, '玩家緩衝 135 ms、AI 佇列換算 16 步', weight.buffer);
 const fr = weight.frames;
 const near = (v, t) => Math.abs(v - t) <= 0.5;
-// V4.4 定稿 2-6 改了頓幀分層（3／6／10／14／20，極限滿蓄跟終結一樣 20），斷言跟著定稿改
-check(fr.jab >= 3 && fr.jab < 6 && near(fr.heavy, 6) && near(fr.heavyMid, 10) && near(fr.heavyHigh, 14) && near(fr.heavyFull, 20) && Math.round(weight.max * 60) === 20, 'V4.4 頓幀五層：普通拳 3 起、短按 K 6、中階蓄力 10、高階 14、極限滿蓄 20（上限 20）', { ...fr, max: weight.max * 60 });
+// 物理參數表改了頓幀（輕 3、重 5、蓄力隨進度 5→14、終結 20），斷言跟著參數表改
+check(fr.jab >= 3 && fr.jab < 5 && near(fr.heavy, 5) && near(fr.heavyMid, 9.5) && near(fr.heavyHigh, 12.2) && near(fr.heavyFull, 14) && Math.round(weight.max * 60) === 20, '頓幀（物理參數表）：普通拳 3 起、短按 K 5、蓄力 5→14（50% 9.5、80% 12.2、滿蓄 14）、上限 20 留給終結', { ...fr, max: weight.max * 60 });
 check(Math.abs(weight.event - fr.heavyFull) < 0.2, 'IMPACT_EVENT.hitstopFrames 跟實際停的幀數一致', { event: weight.event, applied: fr.heavyFull });
 
 // ---------------- A5 抓投防卡死 ----------------
@@ -243,7 +243,8 @@ const embed = await page.evaluate(() => {
     GB.place(2400, 3000);
     const col = Math.floor((b.x + 32) / C.CELL), row = Math.floor((b.y - 1) / C.CELL);
     for (let c = col; c < col + 2; c++) for (let r = row - 6; r <= row; r++) g.world.place(c, r, 1);
-    Object.assign(b, { vx: 1020, vy: 0, onGround: false, launched: true, launchT: 0, hitstun: 0.5, state: 'launched' });
+    // 物理參數表：彈射鏈第一下一定先彈，嵌牆發生在鏈的後段 → 直接從「已經彈了 embedAfterBounces 次」開始
+    Object.assign(b, { vx: 1020, vy: 0, onGround: false, launched: true, launchT: 0, hitstun: 0.5, state: 'launched', bounces: TUNE.trackA.ricochet.embedAfterBounces });
     for (let i = 0; i < 30 && b.state !== 'embedded'; i++) GK.step();
     return { embedded: b.sm.state === 'WallEmbedded', host: b.embedHost && b.embedHost.id, cell: b.wallCell, embedTime: b.embedTime };
   };
@@ -471,16 +472,16 @@ const charge = await page.evaluate(() => {
   out.tap = { move: a.move && a.move.id, charge: a.move && a.move.charge, ticks: ticks.length };
   MV.place(3000, 3600); a.power = 40; ticks.length = 0;
   const p0 = g.bus.problems.length;
-  MV.held('KeyK', 'heavy', true); MV.steps(60); out.holdSm = a.sm.state; const lvl = a.charge, lastHeld = g.step;
+  MV.held('KeyK', 'heavy', true); MV.steps(60); out.holdSm = a.sm.state; const lvl = a.charge, lastHeld = g.step, heldSec = a.chargeTime, cap = C.CHARGE.CAP[a.tier];
   MV.held('KeyK', 'heavy', false); MV.step();
-  out.hold = { move: a.move && a.move.id, charge: a.move && a.move.charge, lvl, ticks: ticks.length, tapSteps: Math.ceil(TUNE.chargeAndShockwave.chargeHoldThresholdSec * 120),
+  out.hold = { move: a.move && a.move.id, charge: a.move && a.move.charge, lvl, expect: cap * Weight.chargeLevel(heldSec), oneStep: cap * C.DT / TUNE.trackA.charge.maxChargeTimeSec, ticks: ticks.length, tapSteps: Math.ceil(TUNE.chargeAndShockwave.chargeHoldThresholdSec * 120),
     everyStep: ticks.every((e, i) => i === 0 || e.step === ticks[i - 1].step + 1), lastOnRelease: ticks.at(-1) && ticks.at(-1).step === lastHeld + 1, lastTick: ticks.at(-1) && ticks.at(-1).step, lastHeld,
     rising: ticks.every((e, i) => i === 0 || e.chargeLevel >= ticks[i - 1].chargeLevel), momentum: ticks.at(-1) && ticks.at(-1).battleMomentum, problems: g.bus.problems.slice(p0) };
   off();
   return out;
 });
 check(charge.tap.move === 'heavy' && charge.tap.charge === 0 && charge.tap.ticks === 0, 'K 短按（< 0.15 秒）＝普通重擊、蓄力 0、不送 CHARGE_TICK', charge.tap);
-check(charge.holdSm === 'ChargeHold' && charge.hold.move === 'heavy' && charge.hold.charge > 0.2 && charge.hold.everyStep && charge.hold.lastOnRelease && charge.hold.ticks >= 60 - charge.hold.tapSteps - 3 && charge.hold.ticks <= 60 - charge.hold.tapSteps + 1 && charge.hold.rising, 'K 長按：ChargeHold 每步送 CHARGE_TICK（不漏步、蓄力只增不減，放開那一步送最後一次），放開帶蓄力出招', charge.hold);
+check(charge.holdSm === 'ChargeHold' && charge.hold.move === 'heavy' && charge.hold.charge > 0 && Math.abs(charge.hold.charge - charge.hold.expect) <= charge.hold.oneStep + 1e-9 && charge.hold.everyStep && charge.hold.lastOnRelease && charge.hold.ticks >= 60 - charge.hold.tapSteps - 3 && charge.hold.ticks <= 60 - charge.hold.tapSteps + 1 && charge.hold.rising, 'K 長按：ChargeHold 每步送 CHARGE_TICK（不漏步、蓄力只增不減，放開那一步送最後一次），放開帶蓄力出招（蓄力＝上限 × 按住秒數／2.4，物理參數表）', charge.hold);
 check(Math.abs(charge.hold.momentum - 0.4) < 0.005 && charge.hold.problems.length === 0, 'CHARGE_TICK.battleMomentum＝出手者戰勢 ÷ 100，欄位符合合約', charge.hold);
 
 // 蓄力中被打 → ChargeBroken＋CHARGE_BROKEN（沒有霸體）；被抓 → Grabbed＋CHARGE_BROKEN
@@ -770,7 +771,8 @@ wave.aim = await waveScene(() => {
   const hold = (code, action, on) => I.setSource(code, action, on, GB.ts);
   g.bus.on('SHOCKWAVE_SPAWN', e => ev.push(e));
   GB.place(3000, 4400); a.power = 0;
-  hold('KeyK', 'heavy', true); for (let i = 0; i < 120; i++) GB.frame();
+  // 蓄到進度 0.6（MEDIUM 區間）：時間照調校檔的滿蓄秒數算
+  hold('KeyK', 'heavy', true); const n06 = Math.ceil(TUNE.trackA.charge.maxChargeTimeSec * 0.6 / C.DT); for (let i = 0; i < n06; i++) GB.frame();
   const charge = a.charge;
   hold('KeyW', 'up', true); hold('KeyD', 'right', true); GB.frame();
   hold('KeyK', 'heavy', false); for (let i = 0; i < 40 && !ev.length; i++) GB.frame();
@@ -820,9 +822,9 @@ wave.medWall = await wallShot(0.6);
 wave.heavyWall = await wallShot(0.85);
 
 const WH = wave.hold, WT = wave.holdTop, nearT = (v, x, tol = 0.02) => v !== null && Math.abs(v - x) <= tol;
-// V4.4 定稿 2-5 換了蓄力曲線（原本 0.85／3.4 秒、永遠蓄不滿），斷言跟著定稿改
-check(WH.tier === 0 && WT.tier >= 3 && nearT(WH.mid, 0.7) && nearT(WT.mid, 0.7) && nearT(WH.heavy, 1.4) && nearT(WT.heavy, 1.4) && nearT(WH.full, 1.9) && nearT(WT.full, 1.9),
-  '蓄力等級（蓄了上限的幾成）：戰勢 0 跟高戰勢一樣，0.7 秒到 0.5（MEDIUM）、1.4 秒到 0.8（HEAVY）、1.9 秒滿蓄 1.0', { base: WH, top: WT });
+// 物理參數表換了蓄力曲線（進度 u＝t／2.4 秒），斷言跟著參數表改
+check(WH.tier === 0 && WT.tier >= 3 && nearT(WH.mid, 1.2) && nearT(WT.mid, 1.2) && nearT(WH.heavy, 1.92) && nearT(WT.heavy, 1.92) && nearT(WH.full, 2.4) && nearT(WT.full, 2.4),
+  '蓄力進度：戰勢 0 跟高戰勢一樣，1.2 秒到 0.5（MEDIUM）、1.92 秒到 0.8（HEAVY）、2.4 秒滿蓄 1.0', { base: WH, top: WT });
 check(WH.end === WH.cap && WH.at3 === WH.cap && WT.end === WT.cap, '滿蓄後停在上限（蓄力值＝上限，等級 1.0）', { base: WH, top: WT });
 check(WH.n === 1 && WH.tierOut === 'HEAVY' && WH.dir.x === 1 && WH.dir.y === 0 && WH.chargeLevel >= 0.8 && WH.problems === 0 && WT.n === 1 && WT.tierOut === 'HEAVY',
   '放開 K（等級 ≥ 0.8）發一次 SHOCKWAVE_SPAWN：HEAVY、沒按方向＝面向、欄位符合合約', { base: WH, top: WT });
@@ -1249,6 +1251,37 @@ const regrab = await page.evaluate(() => {
 });
 check(regrab.immunityLeft <= 0 && regrab.immunityLater <= 0 && regrab.after.target && regrab.after.b === 'Grabbed',
   '回歸：被打過、已經站穩的對手，抓取免疫不會每步重設，真的按 E 抓得到', regrab);
+
+// ===================== 物理參數表：彈射 Ricochet（px × 0.88） =====================
+await fresh();
+const ric = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {}, R = TUNE.trackA.ricochet;
+  const wall = x => { const col = Math.floor(x / C.CELL), row = Math.floor((b.y - 1) / C.CELL); for (let c = col; c < col + 2; c++) for (let r = row - 10; r <= row; r++) g.world.place(c, r, 1); return col * C.CELL; };
+  // 1 真的出短按 K 把木樁打進牆：第一下一定彈回（不嵌牆），速度 ≤ 反彈上限、補向上初速、撞牆壓扁
+  GB.place(2400, 2440); a.facing = 1; b.facing = -1; const wx = wall(2560);
+  a.startMove('heavy'); let hitV = 0, back = null;
+  for (let i = 0; i < 300 && !back; i++) { GB.frame(); if (b.launched) hitV = Math.max(hitV, b.vx); if (b.wallAt > 0 && g.time - b.wallAt < 0.02) back = { vx: b.vx, vy: b.vy, bounces: b.bounces, sm: b.sm.state, sq: b.renderState().squashX }; }
+  out.wall = { hitV: Math.round(hitV), back, wx };
+  // 2 高速下砸撞地（1450 × 0.88＝1276）：反彈鎖在 792
+  GB.arena(); GB.place(2400, 3000); Object.assign(b, { y: b.y - 200, vx: 0, vy: 1276, onGround: false, launched: true, launchT: 1, hitstun: 1, state: 'launched', bounces: 0 });
+  let gb = null; for (let i = 0; i < 120 && !gb; i++) { const vy = b.vy; GB.frame(); if (vy > 0 && b.vy < 0) gb = { vy: Math.round(b.vy), bounces: b.bounces }; }
+  out.ground = gb;
+  // 3 受身鎖：高速撞牆（≥ 572、還沒彈 2 次）按 L 也受不了身；慢速可以
+  const techAt = (vx, bounces) => {
+    GB.arena(); GB.place(2400, 2440); const w2 = wall(2560);
+    Object.assign(b, { x: w2 - 60, vx, vy: 0, onGround: false, launched: true, launchT: 1, hitstun: 1, state: 'launched', bounces, invuln: 0 });
+    let r = null; for (let i = 0; i < 60 && !r; i++) { b.techInputTime = g.time; GB.frame(); if (b.wallAt > 0 && g.time - b.wallAt < 0.02 || !b.launched) r = { launched: b.launched, state: b.state, invuln: b.invuln > 0 }; }
+    return r;
+  };
+  out.techFast = techAt(1000, 0); out.techSlow = techAt(450, 0); out.techAfter2 = techAt(1000, 2);
+  out.R = { maxBounce: R.maxBounceSpeed, lift: R.wallLiftVy, wallSq: TUNE.trackA.render.wallSquashX };
+  return out;
+});
+check(ric.wall.back && ric.wall.back.vx < 0 && ric.wall.back.bounces === 1 && ric.wall.back.sm !== 'WallEmbedded' && -ric.wall.back.vx <= ric.R.maxBounce && ric.wall.back.vy <= ric.R.lift + 1 && ric.wall.back.sq < 1,
+  '彈射：短按 K 把人打進牆＝第一下彈回（不嵌牆），速度 ≤ 792、補向上初速、撞牆瞬間壓扁', ric.wall);
+check(ric.ground && ric.ground.vy === -ric.R.maxBounce && ric.ground.bounces === 1, '彈射：1276 px/s 下砸撞地彈起，反彈鎖在 792', ric.ground);
+check(ric.techFast && ric.techFast.launched && ric.techSlow && !ric.techSlow.launched && ric.techSlow.invuln && ric.techAfter2 && !ric.techAfter2.launched,
+  '受身鎖：1000 px/s 撞牆按 L 受不了身；450 px/s 可以；已經彈 2 次也可以', { fast: ric.techFast, slow: ric.techSlow, after2: ric.techAfter2 });
 
 // ===================== V4.4 定稿 D1：彈反 80 ms、L 優先序、抓取前搖可被 J 打斷 =====================
 await fresh();

@@ -15,13 +15,14 @@
 //     跑步＝步伐循環相位；起跳＝離頂點多近；下落＝落速 ÷ 最大落速；其他一直維持的狀態（待機、架盾、滑牆…）＝進狀態後 holdRampSec 內從 0 走到 1
 //   hitstopTier：game.hitstop 記下這次頓幀是哪一層（命中由 Weight.hitstopTier 判；沒給的照秒數換算），沒在頓幀＝NONE
 //   hitstopJitter：頓幀中的抖動振幅（px，畫面自己決定方向／亂數）；被打的人全量、另一方 × hitstopJitterOtherScale
-//   squashX／squashY：起跳、下落照垂直速度拉長（最多 stretchMax）；落地 landSquashSec 內照落地速度壓扁（最多 landSquashMax）；面積守恆（X＝1／Y）
+//   squashX／squashY：起跳、下落照垂直速度拉長（最多 stretchMax，參數表 1.45／0.68 在 1760 px/s 以上）；落地 landSquashSec 內照落地速度壓扁（最多 landSquashMax）；面積守恆（X＝1／Y）
+//   撞牆 wallSquashSec（90 ms）內：X wallSquashX 0.55、Y wallSquashY 1.40，線性彈回（參數表原值，不守恆）
 //   aimAngle：世界座標角度（atan2，Y 向下）：出招用招式記下的方向，平常用正在按的方向，沒按＝面向
 // 數值：trackA.render
 // 載入：一般 <script>（全域多出 RenderState）；執行時需要 V44、TUNE、C、Momentum、Grab
 // =====================================================================
 const RenderState = {
-  KEYS: ['holdRampSec', 'hitstopJitterOtherScale', 'stretchMax', 'stretchSpeed', 'landSquashMax', 'landSquashSpeed', 'landSquashSec'],
+  KEYS: ['holdRampSec', 'hitstopJitterOtherScale', 'stretchMax', 'stretchSpeed', 'landSquashMax', 'landSquashSpeed', 'landSquashSec', 'wallSquashX', 'wallSquashY', 'wallSquashSec'],
   JITTER_TIERS: ['LIGHT', 'HEAVY', 'CHARGE_MID', 'CHARGE_FULL', 'FINISHER'],
   validate(t) {
     const p = t && t.trackA && t.trackA.render, bad = [];
@@ -30,6 +31,7 @@ const RenderState = {
     for (const k of RenderState.JITTER_TIERS) if (!p || !p.hitstopJitterPx || !ok(p.hitstopJitterPx[k])) bad.push(`缺數值 trackA.render.hitstopJitterPx.${k}`);
     if (p && ok(p.holdRampSec) && p.holdRampSec <= 0) bad.push('trackA.render.holdRampSec 要 > 0');
     if (p && ok(p.landSquashSec) && p.landSquashSec <= 0) bad.push('trackA.render.landSquashSec 要 > 0');
+    if (p && ok(p.wallSquashSec) && p.wallSquashSec <= 0) bad.push('trackA.render.wallSquashSec 要 > 0');
     for (const k of ['stretchMax', 'landSquashMax']) if (p && ok(p[k]) && (p[k] < 0 || p[k] >= 1)) bad.push(`trackA.render.${k} 要在 0～1 之間（不含 1）`);
     for (const k of ['stretchSpeed', 'landSquashSpeed']) if (p && ok(p[k]) && p[k] <= 0) bad.push(`trackA.render.${k} 要 > 0`);
     return bad;
@@ -127,6 +129,12 @@ const RenderState = {
   },
   AIRBORNE: new Set(['JUMP_RISE', 'JUMP_FALL', 'DOUBLE_JUMP']),
   squash(f, anim, P = RenderState.P()) {
+    // 物理參數表：撞牆瞬間沿法線壓扁（X 0.55、Y 1.40），wallSquashSec（90 ms）內線性彈回
+    const sinceWall = f.g.time - (f.wallAt ?? -Infinity);
+    if (sinceWall >= 0 && sinceWall < P.wallSquashSec) {
+      const k = 1 - sinceWall / P.wallSquashSec;
+      return { squashX: 1 + (P.wallSquashX - 1) * k, squashY: 1 + (P.wallSquashY - 1) * k };
+    }
     const since = f.g.time - (f.landAt ?? -Infinity);
     let y = 1;
     if (f.onGround && since >= 0 && since < P.landSquashSec) y = 1 - P.landSquashMax * clamp((f.landSp || 0) / P.landSquashSpeed, 0, 1) * (1 - since / P.landSquashSec);

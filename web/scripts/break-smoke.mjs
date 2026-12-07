@@ -153,8 +153,13 @@ try {
     until(() => b.bounces > 0, 60, 'Stomp produces a ground bounce');
     key('ShiftLeft'); steps(1); key('ShiftLeft', false);
     ok(a.state === 'chase', 'Follow the ground rebound with Shift');
-    g.dbg.action = 'block'; g.ai[1].press('block');
-    until(() => !b.launched && b.invuln > 0, 65, 'Defender uses L to recover during the follow-up');
+    // 物理參數表：擊飛速度 ≥ techUnlockSpeed（572）而且還沒彈 2 次＝還不能受身；第一下按太早要被擋，之後連按直到解鎖
+    g.dbg.action = 'block';
+    const R = TUNE.trackA.ricochet, sp0 = Math.hypot(b.vx, b.vy), locked = sp0 >= R.techUnlockSpeed && b.bounces < R.techUnlockBounces;
+    g.ai[1].press('block'); steps(1);
+    ok(!locked || b.launched, 'L pressed above the tech unlock speed does not recover [speed ' + Math.round(sp0) + ', bounces ' + b.bounces + ']');
+    let tries = 0;
+    until(() => { if (b.launched && ++tries % 4 === 0) g.ai[1].press('block'); return !b.launched && b.invuln > 0; }, 65, 'Defender uses L to recover once the knockback slows down');
     g.dbg.action = ''; g.ai[1].reset();
     until(() => a.onGround && b.onGround, 150, 'Both fighters land');
     const toward = b.x > a.x ? 'KeyD' : 'KeyA';
@@ -264,7 +269,8 @@ try {
     reset(90);
     const wall = Math.floor((b.x + 32) / 16), row = Math.floor((b.y - 1) / 16);
     for (let r = row - 5; r <= row; r++) g.world.place(wall, r, 1);
-    Object.assign(b, { vx: 1020, vy: 0, onGround: false, launched: true, launchT: 0, hitstun: 0.5, state: 'launched' });
+    // 物理參數表：彈射鏈第一下一定先彈，嵌牆發生在鏈的後段 → 直接從「已經彈了 embedAfterBounces 次」開始
+    Object.assign(b, { vx: 1020, vy: 0, onGround: false, launched: true, launchT: 0, hitstun: 0.5, state: 'launched', bounces: TUNE.trackA.ricochet.embedAfterBounces });
     steps(7);
     ok(b.state === 'embedded', 'Mid-energy impact embeds a fighter at a wall');
     g.dbg.action = 'block'; g.ai[1].press('block'); steps(1);
@@ -277,10 +283,16 @@ try {
     g.world.collapseBuilding(building, building.st.length - 2);
     steps(420);
     ok(g.world.mat.includes(8), 'Destroyed structures leave persistent solid rubble');
+    // 物理參數表：撞地速度 ≥ 572 而且還沒彈 2 次＝不能受身（會彈起來）；慢下來才受得了身
     reset();
     b.y -= 34; b.vy = 900; b.onGround = false; b.launched = true; b.state = 'launched'; b.hitstun = 0.3;
     g.dbg.action = 'block'; g.ai[1].press('block'); steps(8);
-    ok(b.state === 'tech', 'L timing produces grounded tech');
+    ok(b.state !== 'tech' && b.bounces === 1, 'L at a 900 px/s ground impact is locked out and the body bounces');
+    g.dbg.action = '';
+    reset();
+    b.y -= 20; b.vy = 500; b.onGround = false; b.launched = true; b.state = 'launched'; b.hitstun = 0.3;
+    g.dbg.action = 'block'; g.ai[1].press('block'); steps(8);
+    ok(b.state === 'tech', 'L timing produces grounded tech below the unlock speed');
     g.dbg.action = '';
     reset(45);
     g.dbg.action = 'block'; g.ai[1].hold.add('block');

@@ -32,7 +32,7 @@ class Quality {
 }
 class Game {
   constructor() {
-    Weight.apply(C, TUNE);   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
+    Weight.apply(C, TUNE); Ricochet.apply(C, TUNE);   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
     this.canvas = $('#game'); this.W = 1280; this.H = 720;
     this.input = new Input(); this.sfx = new Sfx();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.input.clear(); });
@@ -455,8 +455,9 @@ class Game {
       for (let k = 0; k < 8 + p * 22; k++) this.particles.spawn(P.ROCK, x + rnd(-30, 30), y - 4, rnd(-400, 400), -rnd(200, 600 + p * 700), rnd(0.6, 1.4), rnd(2, 6), '#5f5a55');
     }
   }
-  envStrike(f, hx, hy, d, charge) {
-    const tier = Math.max(f.tier, Math.floor(charge * 4)), coll = d.id === 'collapse', power = d.env * (1 + C.CHARGE.ENV * charge) * C.DESTRUCT.TIER[tier];
+  envStrike(f, hx, hy, d, charge, level = 0) {
+    // 物理參數表：結構破壞倍率 M_dmg(u)＝1＋3.5·u^2.2（前期克制、滿蓄 4.5×），u＝蓄力進度
+    const tier = Math.max(f.tier, Math.floor(charge * 4)), coll = d.id === 'collapse', power = d.env * Weight.structMult(level) * C.DESTRUCT.TIER[tier];
     const rad = 16 + charge * 26 + tier * 9 + (coll ? 24 : 0);
     const n = this.world.damageCircle(hx, hy, rad, power, tier, { fromX: f.x - f.facing * 30, fromY: f.y - 50, dirX: f.facing, mark: d.mark, src: f, power });
     this.props.impactCircle(hx, hy, rad + 24, power * 3, tier, f); this.lastEnvTier = tier;

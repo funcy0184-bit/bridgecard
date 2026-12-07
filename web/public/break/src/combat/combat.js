@@ -99,9 +99,10 @@ const Combat = {
     // 俯衝重砸（空中 S＋J／K）：從這次騰空的最高點算墜落高度，最多加 trackA.dive.maxBonus 倍擊退（角度本來就幾乎垂直）
     const D = TUNE.trackA.dive, fall = DIVE_MOVES.has(d.id) ? Math.max(0, att.y - (m.fallFrom ?? att.y)) : 0;
     const dive = 1 + clamp(fall / D.refFallPx, 0, 1) * D.maxBonus;
+    // 物理參數表：蓄力擊飛倍率 M_kb(u)＝1＋1.8·u^1.65（u＝蓄力進度 level，2.4 秒滿蓄），取代舊的 1＋maxChargeMultiplier·蓄力值
     return {
       dmg: d.dmg * (1 + C.CHARGE.DMG * ch) * C.POWER.DMG[tier],
-      kb: d.kb * (1 + C.CHARGE.KB * ch) * C.POWER.KB[tier] * dive + m.inheritedSpeed * C.IMPACT.INHERIT, kbg: d.kbg, fallHeight: fall,
+      kb: d.kb * Weight.kbMult(m.level ?? 0) * C.POWER.KB[tier] * dive + m.inheritedSpeed * C.IMPACT.INHERIT, kbg: d.kbg, fallHeight: fall,
       dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.hs, chargeMove: !!d.charge, dive: DIVE_MOVES.has(d.id),
       grade: Math.min(4, d.grade + (ch > 0.8 ? 1 : 0) + (tier >= 3 && d.grade >= 2 ? 1 : 0)),
       guard: d.guard * (1 + ch * 1.6), gain: d.gain * (1 + ch), px, py, tier,
@@ -163,7 +164,7 @@ const Combat = {
     def.vx = event.direction.x * event.baseForce; def.vy = event.direction.y * event.baseForce;
     def.hitstun = Math.min(C.HITSTUN.MAX, C.HITSTUN.BASE + kb * C.HITSTUN.PER_KB);
     if (kb >= C.LAUNCH_KB || def.ko || (!def.onGround && kb > 360)) {
-      def.launched = true; def.launchT = 0; def.bounces = 0; def.spin = 0; def.spinV = (dx >= 0 ? 1 : -1) * def.facing * rnd(7, 13) * Math.min(1.4, kb / 1500 + 0.3);
+      def.launched = true; def.launchT = 0; def.bounces = 0; def.spin = 0; def.spinV = (dx >= 0 ? 1 : -1) * def.facing * Ricochet.spinRate(kb);   // 物理參數表：布娃娃每 px/s 轉 0.966 度（1056 px/s ≈ 每秒 2.8 圈）
       if (dy < 0 || def.ko) def.onGround = false;
       def.chargeBroken = false; def.setState('launched', 'external'); def.stT = 0;
     } else {
