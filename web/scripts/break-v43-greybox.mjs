@@ -124,10 +124,11 @@ const weight = await page.evaluate(() => {
 check(weight.F.walk === 420 && weight.F.run === 896 && Math.round(weight.F.dash) === 1890 && Math.round(weight.F.airDash) === 1610 && Math.round(weight.F.accel) === 7840 && weight.F.squat === 0.05, '移動＝第一版 × 1.4、起跳預備 0.05 秒', weight.F);
 check(weight.HITSTUN.BASE === 0.14 && weight.HITSTUN.PER_KB === 0.00034 && weight.HITSTUN.MAX === 1.5, '受擊硬直恢復第一版曲線', weight.HITSTUN);
 check(weight.buffer.ms === 135 && weight.buffer.aiSteps === 16, '玩家緩衝 135 ms、AI 佇列換算 16 步', weight.buffer);
-const fr = weight.frames;
+const fr = weight.frames, TUNE_OD_HS = 16;
 const near = (v, t) => Math.abs(v - t) <= 0.5;
-// 物理參數表改了頓幀（輕 3、重 5、蓄力隨進度 5→14、終結 20），斷言跟著參數表改
-check(fr.jab >= 3 && fr.jab < 5 && near(fr.heavy, 5) && near(fr.heavyMid, 9.5) && near(fr.heavyHigh, 12.2) && near(fr.heavyFull, 14) && Math.round(weight.max * 60) === 20, '頓幀（物理參數表）：普通拳 3 起、短按 K 5、蓄力 5→14（50% 9.5、80% 12.2、滿蓄 14）、上限 20 留給終結', { ...fr, max: weight.max * 60 });
+// 物理參數表改了頓幀（輕 3、重 5、蓄力隨進度 5→14、終結 20），斷言跟著參數表改；
+// 手感精修：滿蓄（u ≥ 0.98）＝TRUE OVERDRIVE 命中 16 幀（製作人指令覆蓋舊表的 14）
+check(fr.jab >= 3 && fr.jab < 5 && near(fr.heavy, 5) && near(fr.heavyMid, 9.5) && near(fr.heavyHigh, 12.2) && near(fr.heavyFull, TUNE_OD_HS) && Math.round(weight.max * 60) === 20, '頓幀（物理參數表＋手感精修）：普通拳 3 起、短按 K 5、蓄力 5→14（50% 9.5、80% 12.2）、滿蓄 TRUE OVERDRIVE 16、上限 20 留給終結', { ...fr, max: weight.max * 60 });
 check(Math.abs(weight.event - fr.heavyFull) < 0.2, 'IMPACT_EVENT.hitstopFrames 跟實際停的幀數一致', { event: weight.event, applied: fr.heavyFull });
 
 // ---------------- A5 抓投防卡死 ----------------
@@ -342,7 +343,7 @@ const clash = await page.evaluate(() => {
   out.cool = { ready: M.ready(), froze, left: Math.round((M.cooldownUntil - g.time) * 100) / 100 };
   // 7 懸殊（滿蓄力 vs 不蓄力，動能比 ≥ evenRatio）：不凍結，強的直接打穿（不是終結）
   GB.arena(); g.dbg.ai = true; GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
-  a.startMove('heavy', { charge: TUNE.trackA.charge.maxChargeTimeSec, level: 1 }); b.startMove('heavy', { charge: 0.9, level: 0 });
+  a.startMove('heavy', { charge: TUNE.trackA.charge.maxChargeTimeSec * 0.95, level: 0.95 }); b.startMove('heavy', { charge: 0.9, level: 0 });   // 0.95＝沒到 TRUE OVERDRIVE（0.98 會被絕對優先直接打穿），測一般懸殊打穿
   const fin1 = fins.length; let frozeL = false, hpB2 = b.hp;
   for (let i = 0; i < 40 && !(M.last && M.last.kind === 'PUNCH_THROUGH'); i++) { CK.step(); if (M.active) frozeL = true; }
   out.lop = { last: M.last && { kind: M.last.kind, ratio: M.last.ratio, winner: M.last.winner, finisher: M.last.finisher, tier: M.last.tier }, frozeL, bHit: b.hp < hpB2, fins: fins.length - fin1, a: a.sm.state, b: b.sm.state };
@@ -474,7 +475,7 @@ const charge = await page.evaluate(() => {
   return out;
 });
 check(charge.tap.move === 'heavy' && charge.tap.charge === 0 && charge.tap.ticks === 0, 'K 短按（< 0.15 秒）＝普通重擊、蓄力 0、不送 CHARGE_TICK', charge.tap);
-check(charge.holdSm === 'ChargeHold' && charge.hold.move === 'heavy' && charge.hold.charge > 0 && Math.abs(charge.hold.charge - charge.hold.expect) <= charge.hold.oneStep + 1e-9 && charge.hold.everyStep && charge.hold.lastOnRelease && charge.hold.ticks >= 60 - charge.hold.tapSteps - 3 && charge.hold.ticks <= 60 - charge.hold.tapSteps + 1 && charge.hold.rising, 'K 長按：ChargeHold 每步送 CHARGE_TICK（不漏步、蓄力只增不減，放開那一步送最後一次），放開帶蓄力出招（蓄力＝上限 × 按住秒數／2.4，物理參數表）', charge.hold);
+check(charge.holdSm === 'ChargeHold' && charge.hold.move === 'heavy' && charge.hold.charge > 0 && Math.abs(charge.hold.charge - charge.hold.expect) <= charge.hold.oneStep + 1e-9 && charge.hold.everyStep && charge.hold.lastOnRelease && charge.hold.ticks >= 60 - charge.hold.tapSteps - 3 && charge.hold.ticks <= 60 - charge.hold.tapSteps + 1 && charge.hold.rising, 'K 長按：ChargeHold 每步送 CHARGE_TICK（不漏步、蓄力只增不減，放開那一步送最後一次），放開帶蓄力出招（蓄力＝上限 × 按住秒數／maxChargeTimeSec 2.0，手感精修）', charge.hold);
 check(Math.abs(charge.hold.momentum - 0.4) < 0.005 && charge.hold.problems.length === 0, 'CHARGE_TICK.battleMomentum＝出手者戰勢 ÷ 100，欄位符合合約', charge.hold);
 
 // 蓄力中被打 → ChargeBroken＋CHARGE_BROKEN（沒有霸體）；被抓 → Grabbed＋CHARGE_BROKEN
@@ -816,9 +817,9 @@ wave.medWall = await wallShot(0.6);
 wave.heavyWall = await wallShot(0.85);
 
 const WH = wave.hold, WT = wave.holdTop, nearT = (v, x, tol = 0.02) => v !== null && Math.abs(v - x) <= tol;
-// 物理參數表換了蓄力曲線（進度 u＝t／2.4 秒），斷言跟著參數表改
-check(WH.tier === 0 && WT.tier >= 3 && nearT(WH.mid, 1.2) && nearT(WT.mid, 1.2) && nearT(WH.heavy, 1.92) && nearT(WT.heavy, 1.92) && nearT(WH.full, 2.4) && nearT(WT.full, 2.4),
-  '蓄力進度：戰勢 0 跟高戰勢一樣，1.2 秒到 0.5（MEDIUM）、1.92 秒到 0.8（HEAVY）、2.4 秒滿蓄 1.0', { base: WH, top: WT });
+// 物理參數表換了蓄力曲線（進度 u＝t／maxChargeTimeSec）；製作人手感精修把滿蓄從 2.4 改成 2.0 秒，斷言跟著改（新指令覆蓋舊表）
+check(WH.tier === 0 && WT.tier >= 3 && nearT(WH.mid, 1.0) && nearT(WT.mid, 1.0) && nearT(WH.heavy, 1.6) && nearT(WT.heavy, 1.6) && nearT(WH.full, 2.0) && nearT(WT.full, 2.0),
+  '蓄力進度：戰勢 0 跟高戰勢一樣，1.0 秒到 0.5（MEDIUM）、1.6 秒到 0.8（HEAVY）、2.0 秒滿蓄 1.0', { base: WH, top: WT });
 check(WH.end === WH.cap && WH.at3 === WH.cap && WT.end === WT.cap, '滿蓄後停在上限（蓄力值＝上限，等級 1.0）', { base: WH, top: WT });
 check(WH.n === 1 && WH.tierOut === 'HEAVY' && WH.dir.x === 1 && WH.dir.y === 0 && WH.chargeLevel >= 0.8 && WH.problems === 0 && WT.n === 1 && WT.tierOut === 'HEAVY',
   '放開 K（等級 ≥ 0.8）發一次 SHOCKWAVE_SPAWN：HEAVY、沒按方向＝面向、欄位符合合約', { base: WH, top: WT });
@@ -1503,6 +1504,66 @@ check(RJ.mass >= rally.R.debrisMinMass && RJ.rallied && RJ.rallied.owner === 0 &
 check(!rally.rockNone.rallied && rally.rockNone.aHit && !rally.rockNone.bHit, '沒按：照常被殘骸砸到', rally.rockNone);
 check(rally.rockCrit.rallied && rally.rockCrit.bKo && rally.rockCrit.fins.join() === 'CRITICAL_CLASH', '臨界中漏接反抽：反抽爆裂＝終結第 3 類 CRITICAL_CLASH、KO', rally.rockCrit);
 
+// ===================== 手感精修 O1：被動落石無傷、震動白名單、TRUE OVERDRIVE =====================
+await fresh();
+const o1 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {};
+  const step = () => { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); };
+  // 1 建築掉下來的碎塊（沒人丟）砸在頭上：不扣血、不硬直、不被擊退
+  GB.arena(); GB.place(3000, 3600); a.facing = 1;
+  for (const o of g.debris.items) o.on = false; g.debris.items.clear();
+  const hp0 = a.hp, d = g.debris.interactable({ x: a.x, y: a.y - 140, w: 40, h: 36, vy: 1400, mat: 2 });
+  const small = g.debris.spawn({ x: a.x + 4, y: a.y - 120, w: 10, h: 10, vy: 1500, mat: 2 });
+  let hurt = false, maxVx = 0;
+  for (let i = 0; i < 40; i++) { step(); if (a.state === 'hitstun' || a.launched) hurt = true; maxVx = Math.max(maxVx, Math.abs(a.vx)); }
+  out.passive = { spawned: !!d && !!small, thrown: d && d.thrown, hp: a.hp === hp0, hurt, maxVx: Math.round(maxVx) };
+  // 2 震動白名單：輕拳打中＝0 震；撞牆慢速＝0
+  GB.arena(); GB.place(3000, 3060); a.facing = 1; b.facing = -1; g.cam.tr = 0;
+  GB.tap('KeyJ', 'light'); let trMax = 0, hitJ = false; const hpB = b.hp;
+  for (let i = 0; i < 40; i++) { step(); trMax = Math.max(trMax, g.cam.tr); if (b.hp < hpB) hitJ = true; }
+  out.light = { hitJ, trMax };
+  g.cam.tr = 0; g.cam.shake(0.8, 1, 0); const noKind = g.cam.tr; g.cam.shake(0.8, 1, 0, 'charge'); const charge = g.cam.tr;
+  out.shake = { noKind, charge, scale: JUICE_CONFIG.shakeScale };
+  // 3 TRUE OVERDRIVE：滿蓄放出去，前方走廊（高 180）到畫面邊界的建築全清
+  const T = g.world.buildings.find(x => x.style === 'tower'), CELL = C.CELL;
+  GB.arena(); GB.place(T.c0 * CELL - 220, (T.c1 + 1) * CELL + 500); a.facing = 1; g.cam.snap();   // 對手在大樓另一邊＝A 面向大樓
+  const OD = TUNE.trackA.overdrive, v = g.cam.view(), ax = a.x, ay = a.y;
+  const inCor = () => { let n = 0; const y1 = ay, y0 = ay - OD.corridorHeightPx + 30;
+    for (let x = ax + 60; x <= Math.min(v.x1, (T.c1 + 1) * CELL); x += CELL) for (let y = y0; y < y1 - 10; y += CELL) { const c = Math.floor(x / CELL), r = Math.floor(y / CELL), i = r * C.COLS + c; if (g.world.bid[i] && g.world.mat[i]) n++; }
+    return n; };
+  const before = inCor();
+  const stops = []; const hs = g.hitstop.bind(g); g.hitstop = (s, t, i) => { stops.push(Math.round(s * 60)); return hs(s, t, i); };
+  a.startMove('heavy', { charge: TUNE.trackA.charge.maxChargeTimeSec, level: 1 });
+  let od = false, zp = 0;
+  for (let i = 0; i < 30; i++) { GB.frame(); if (a.move && a.move.overdrive) od = true; zp = Math.max(zp, g.cam.zpT > 0 ? g.cam.zp : 0); }
+  g.hitstop = hs;
+  for (let i = 0; i < 30; i++) GB.frame();
+  out.od = { before, after: inCor(), od, zp, stops };
+  // 3b 沒滿蓄（0.9）＝不觸發
+  GB.arena(); GB.place(T.c0 * CELL - 220, (T.c1 + 1) * CELL + 500); a.facing = 1;
+  a.startMove('heavy', { charge: 1.8, level: 0.9 }); let od9 = false;
+  for (let i = 0; i < 30; i++) { GB.frame(); if (a.move && a.move.overdrive) od9 = true; }
+  out.od9 = od9;
+  // 4 絕對拼拳優先：滿蓄 vs 未滿蓄重擊＝直接打穿，不凍結、不進拼拳
+  GB.arena(); GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
+  const M = g.clashManager; M.cooldownUntil = 0; M.last = null;
+  a.startMove('heavy', { charge: TUNE.trackA.charge.maxChargeTimeSec, level: 1 }); b.startMove('heavy', { charge: 1.8, level: 0.95 });
+  let froze = false, bKeep = null; const hpB4 = b.hp;
+  const pt = M.punchThrough.bind(M); M.punchThrough = (...args) => { const r = pt(...args); bKeep = args[1].odKeep; return r; };   // 打穿那一刻（同一步 B 自己的波可能被反抽回來再打一下，那一下是普通命中）
+  for (let i = 0; i < 60 && !(M.last && M.last.kind === 'OVERDRIVE'); i++) { step(); if (M.active) froze = true; }
+  M.punchThrough = pt;
+  out.clash = { last: M.last && { kind: M.last.kind, winner: M.last.winner }, froze, bHit: b.hp < hpB4, bLaunched: b.launched, bKeep };
+  return out;
+});
+check(o1.passive.spawned && !o1.passive.thrown && o1.passive.hp && !o1.passive.hurt && o1.passive.maxVx < 50, '被動落石（建築碎塊、小碎石）砸到頭：不扣血、不硬直、不擊退', o1.passive);
+check(o1.light.hitJ && o1.light.trMax === 0, '輕拳打中：鏡頭 0 震動', o1.light);
+check(o1.shake.noKind === 0 && Math.abs(o1.shake.charge - 0.8 * o1.shake.scale * 1.15) < 1e-6, '震動白名單：沒標種類＝0；蓄力類 × 0.65', o1.shake);
+check(o1.od.od && o1.od.before > 20 && o1.od.after <= o1.od.before * 0.1 && Math.abs(o1.od.zp - 0.82) < 1e-9 && o1.od.stops[0] === 16,
+  'TRUE OVERDRIVE：滿蓄放出去，前方走廊建築全清、頓 16 幀、鏡頭拉遠 0.82×', o1.od);
+check(o1.od9 === false, '蓄 0.9 不觸發 TRUE OVERDRIVE', o1.od9);
+check(o1.clash.last && o1.clash.last.kind === 'OVERDRIVE' && o1.clash.last.winner === 0 && !o1.clash.froze && o1.clash.bHit && o1.clash.bLaunched && o1.clash.bKeep === 1,
+  '絕對拼拳優先：滿蓄對未滿蓄重擊＝直接打穿擊飛（不凍結），被打的人穿牆速度保留 1.0', o1.clash);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

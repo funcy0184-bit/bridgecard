@@ -534,7 +534,7 @@ class Props {
           }
         } else p.y = ny;
         const sp = Math.hypot(p.vx, p.vy);
-        if (sp > 420) for (const f of g.fighters) if (f !== p.owner && f.invuln <= 0 && f.state !== 'ko' && overlap(this.box(p), f.hurtbox()) && !(p.hitF === f)) { p.hitF = f; f.takeDebris({ x: p.x, y: p.y - 20, vx: p.vx, vy: p.vy, w: 100, h: 40, tier: 2, kind: 1 }, sp); }
+        if (sp > 420) for (const f of g.fighters) if (f !== p.owner && f.invuln <= 0 && f.state !== 'ko' && overlap(this.box(p), f.hurtbox()) && !(p.hitF === f)) { p.hitF = f; f.takeDebris({ x: p.x, y: p.y - 20, vx: p.vx, vy: p.vy, w: 100, h: 40, tier: 2, kind: 1, prop: true }, sp); }
         if (p.y > w.H) p.state = 2;
       }
       if (p.dent > 0.45 && Math.random() < dt * 3) g.particles.spawn(P.SMOKE, p.x + rnd(-30, 30), p.y - p.h, rnd(-10, 10), rnd(-60, -30), rnd(1.5, 2.5), 10, '#2a2a2e', { s2: 36 });

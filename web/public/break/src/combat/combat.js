@@ -107,7 +107,7 @@ const Combat = {
       dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.hs, chargeMove: !!d.charge, dive: DIVE_MOVES.has(d.id),
       grade: Math.min(4, d.grade + (ch > 0.8 ? 1 : 0) + (tier >= 3 && d.grade >= 2 ? 1 : 0)),
       guard: d.guard * (1 + ch * 1.6), gain: d.gain * (1 + ch), px, py, tier,
-      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, level: m.level ?? 0, inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT_EVENT,   // level：蓄力等級 0～1（臨界終結看滿蓄）
+      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, level: m.level ?? 0, overdrive: typeof Overdrive !== 'undefined' && Overdrive.is(m), inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT_EVENT,   // level：蓄力等級 0～1（臨界終結看滿蓄）
     };
   },
   strength(f, m) {
@@ -154,7 +154,7 @@ const Combat = {
     if (fin && !def.ko) { def.ko = true; kb = Math.max(kb, 1500); }   // 只有臨界終結會打倒
     // 擊飛
     def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0; UpAttack.interrupted(def);
-    def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
+    def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att; def.odKeep = h.overdrive ? TUNE.trackA.overdrive.victimSpeedKeep : 0;   // TRUE OVERDRIVE 打飛：穿牆不減速
     // V4.3 分層頓幀（src/combat/weight.js）：實際停的時間跟 IMPACT_EVENT.hitstopFrames 一致
     const hitstop = Weight.hitstopSec(h, counter, kb);
     g.hitstop(hitstop, Weight.hitstopTier(h), def.idx);   // 頓幀層給畫面（CharacterRenderState.hitstopTier）
@@ -204,6 +204,15 @@ const Combat = {
     const y = (Math.max(ha.y, hb.y) + Math.min(ha.y + ha.h, hb.y + hb.h)) / 2;
     const sa = this.strength(a, a.move), sb = this.strength(b, b.move);
     g.lastClash = [sa, sb];
+    // 手感精修：TRUE OVERDRIVE 絕對拼拳優先——只有一方滿蓄＝直接打穿，不互彈、不進拼拳、不看冷卻
+    const od = typeof Overdrive !== 'undefined' && Overdrive.winner(a, b);
+    if (od && g.clashManager) {
+      for (const f of [a, b]) { f.move.hitSet.add(f.opp); f.move.clashed = true; f.stats.clashes++; }
+      const res = g.clashManager.punchThrough(od, od.opp, od.move, { x, y }, 'overdrive');
+      g.clashManager.last = { id: ++g.clashManager.seq, kind: 'OVERDRIVE', ratio: Math.max(sa, sb) / Math.max(1e-9, Math.min(sa, sb)), winner: od.idx, ...res };
+      g.clashFX(x, y, sa + sb, a, b, true, od);
+      return;
+    }
     const rush = !a.move.d.charge && !b.move.d.charge;
     const ratio = Math.max(sa, sb) / Math.min(sa, sb);
     const dir = sgn(b.x - a.x);

@@ -81,12 +81,13 @@ describe("頓幀（物理參數表：輕 3、重 5、蓄力 5→14、終結 20�
   });
 });
 
-describe("蓄力連續曲線（物理參數表：2.4 秒滿蓄、擊飛 1＋1.8·u^1.65、破壞 1＋3.5·u^2.2）", () => {
-  it("進度 u＝t／2.4，封頂 1", () => {
+describe("蓄力連續曲線（手感精修：2.0 秒滿蓄（原物理參數表 2.4）、擊飛 1＋1.8·u^1.65、破壞 1＋3.5·u^2.2）", () => {
+  it("進度 u＝t／2.0，封頂 1", () => {
+    expect(tuning.trackA.charge.maxChargeTimeSec).toBe(2.0);
     expect(Weight.chargeLevel(0)).toBe(0);
-    expect(Weight.chargeLevel(0.6)).toBeCloseTo(0.25, 9);
-    expect(Weight.chargeLevel(1.2)).toBeCloseTo(0.5, 9);
-    expect(Weight.chargeLevel(2.4)).toBe(1);
+    expect(Weight.chargeLevel(0.5)).toBeCloseTo(0.25, 9);
+    expect(Weight.chargeLevel(1.0)).toBeCloseTo(0.5, 9);
+    expect(Weight.chargeLevel(2.0)).toBe(1);
     expect(Weight.chargeLevel(5)).toBe(1);
   });
   it("對照表：0／25／50／75／100% → 擊飛 1.00／1.18／1.57／2.12／2.80、破壞 1.00／1.17／1.76／2.86／4.50", () => {

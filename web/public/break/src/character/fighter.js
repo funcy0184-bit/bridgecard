@@ -26,7 +26,7 @@ class Fighter {
     this.w = C.F.W; this.h = C.F.H;
     this.hp = C.HP; this.hpGhost = C.HP; this.power = 0;
     this._st = 'idle'; this.sm.reset('Idle'); this.stT = 0; this.move = null; this.charge = 0;
-    this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0;
+    this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0; this.odKeep = 0;
     this.invuln = 0; this.lastImpact = -Infinity;
     this.cd = { DASH: 0, CHASE: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
     this.techLock = 0; this.techInputTime = -9; this.chargeCue = 0; this.chargeCueAt = -9; this.wallAt = -9; this.wallNormal = 0; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
@@ -377,6 +377,7 @@ class Fighter {
     if (d.id === 'meteor') this.vy = Math.max(this.vy, 260);
     g.sfx.whoosh(d.charge ? 0.55 + m.charge * 0.45 : 0.28);
     if (m.charge > 0.3) { const hb = this.hitbox(); if (hb) g.fx.ring(hb.x + hb.w / 2, hb.y + hb.h / 2, 8, 60 + m.charge * 80, 0.25, this.ch.color, 3 + m.charge * 3); }
+    if (d.charge && typeof Overdrive !== 'undefined') Overdrive.release(g, this, m);   // 手感精修：滿蓄（u ≥ 0.98）＝TRUE OVERDRIVE 前方全清（overdrive.js）
     if (d.charge && g.shockwaves) g.shockwaves.spawn(this, m);   // V4.4 C3：蓄到 0.5／0.8 另外發出 MEDIUM／HEAVY 衝擊波（src/combat/shockwave.js）
   }
   // 重攻擊／術式的判定框打到結構（直接打牆、打地板）
@@ -531,6 +532,8 @@ class Fighter {
     }
   }
   takeDebris(d, sp) {
+    // 手感精修：只有玩家按 E 丟出來的東西（含反抽回去的）和被人打飛的道具會傷人；建築失去支撐掉下來、破壞噴出的碎石＝無傷、不斷招
+    if (!d.thrown && !d.prop) return;
     const energy = d.pickable ? this.g.debris.impactPower(d, sp) : sp * Math.sqrt(d.w * d.h) / 15000;
     const body = this.hurtbox();
     const impact = d.thrown ? clamp(Math.sqrt(energy) / 3, 0, 1) : 0;
@@ -612,7 +615,7 @@ class Fighter {
       const cx = this.x + dir * this.w / 2, cy = this.y - this.h / 2;
       const r = ImpactEvent.terrain(this.g, ImpactEvent.create(this.kbFrom, cx, cy, dir, 0, sp, this.kbTier), cells);
       if (r.over > 0) this.g.crashFX(this, cx, cy, sp, dir, 0, r.destroyed);
-      if (!this.overlapCells().length) { this.vx = dir * r.remaining; return; }
+      if (!this.overlapCells().length) { this.vx = dir * (this.odKeep ? Math.max(r.remaining, sp * this.odKeep) : r.remaining); return; }
     }
     if (!this.launched && this.wasGround && this.state !== 'blockstun') {
       let top = 1e9; for (const i of cells) { if (i < 0) { top = -1; break; } top = Math.min(top, (i / C.COLS) | 0); }
@@ -643,7 +646,7 @@ class Fighter {
       const cx = this.x, cy = dir > 0 ? this.y : this.y - this.h;
       const r = ImpactEvent.terrain(this.g, ImpactEvent.create(this.kbFrom, cx, cy, 0, dir, sp, this.kbTier), cells);
       if (r.over > 0) this.g.crashFX(this, cx, cy, sp, 0, dir, r.destroyed);
-      if (!this.overlapCells().length) { this.vy = dir * r.remaining; return; }
+      if (!this.overlapCells().length) { this.vy = dir * (this.odKeep ? Math.max(r.remaining, sp * this.odKeep) : r.remaining); return; }
     }
     if (dir > 0) {
       let top = 1e9; for (const i of cells) top = Math.min(top, i < 0 ? C.ROWS : (i / C.COLS) | 0);
@@ -660,6 +663,7 @@ class Fighter {
   land(sp) {
     if (this.launched) { this.groundImpact(sp); return; }
     // 被打後落地的抓取免疫只在「真的著地那一步」給一次：站在地上每步都會進 land()，以前每步都重設 0.5 秒＝被打過一次就永遠抓不到
+    this.odKeep = 0;
     if (this.kbFrom && !this.wasGround) { this.grabSafe = Math.max(this.grabSafe, this.g.time + Grab.immunitySec()); this.kbFrom = null; }
     if (!this.wasGround) { this.landAt = this.g.time; this.landSp = sp; }   // 給畫面的落地壓扁（CharacterRenderState.squashY）
     this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1; UpAttack.landed(this);   // V4.4：空中抬升次數重置

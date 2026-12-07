@@ -73,6 +73,7 @@ const Weight = {
   hitstopFrames(h, counter, kb, t = TUNE) {
     const F = t.impact.hitstopFrames, H = t.trackA.hitstop;
     if (h.finisher) return F.finisherMax;
+    if (h.overdrive && t.trackA.overdrive) return t.trackA.overdrive.hitstopFrames;   // TRUE OVERDRIVE 命中 16 幀（不吃反擊倍率、不被 maxFrames 封頂）
     let f;
     if (h.chargeMove) f = lerp(F.heavy, H.chargeMaxFrames, Weight.levelOf(h));
     else if (h.dunk) f = H.dunkFrames;

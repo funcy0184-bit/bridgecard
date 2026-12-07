@@ -32,7 +32,7 @@ class Quality {
 }
 class Game {
   constructor() {
-    Weight.apply(C, TUNE); Ricochet.apply(C, TUNE);   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
+    Weight.apply(C, TUNE); Juice.init(TUNE); Ricochet.apply(C, TUNE);   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
     this.canvas = $('#game'); this.W = 1280; this.H = 720;
     this.input = new Input(); this.sfx = new Sfx();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.input.clear(); });
@@ -361,7 +361,7 @@ class Game {
     if (this.mode === 'ko' || this.mode === 'result') return;
     this.winner = att || def.opp; const wasTitle = this.mode === 'title';
     if (!wasTitle) { this.mode = 'ko'; this.flowT = 0; } else { this.mode = 'ko'; this.flowT = 0; }
-    this.slowmo(0.22, 1.2); this.fx.impactFrame(def.x, def.y - 44, 0.22); this.cam.shake(1.3);
+    this.slowmo(0.22, 1.2); this.fx.impactFrame(def.x, def.y - 44, 0.22); this.cam.shake(1.3, 0, 0, 'charge');
     this.sfx.hit(4); this.sfx.rumble(1, 2);
     if (!wasTitle || this.showHud) this.fx.showBanner('K.O.', `${this.winner.ch.name} 擊倒 ${def.ch.name}`, this.winner.ch.color, 2.4);
   }
@@ -401,7 +401,7 @@ class Game {
   }
   onCollapse(b, k, n, topple) {
     const x = (b.c0 + b.c1 + 1) / 2 * C.CELL, y = C.GROUND * C.CELL;
-    this.sfx.rumble(1, 2.6); this.sfx.crack(1); this.sfx.hit(3); this.cam.shake(1.1, topple, 1);
+    this.sfx.rumble(1, 2.6); this.sfx.crack(1); this.sfx.hit(3); this.cam.shake(1.1, topple, 1, 'collapse');
     this.fx.text(x, (b.top + 79) / 2 * C.CELL - 40, '倒塌', 70, '#ffffff', 1.4, { rot: -0.1 * topple, vy: -6 });
     if (this.mode === 'fight') this.fx.warning(`建築倒塌（${n} 塊結構）`, 1.6);
     for (let i = 0; i < 40; i++) this.particles.spawn(P.SMOKE, rnd(b.c0, b.c1 + 1) * C.CELL, y - rnd(0, (79 - b.top) * C.CELL * 0.6), rnd(-120, 120), rnd(-120, -20), rnd(1.8, 3.4), 30, '#3a3532', { s2: 120, drag: 0.8 });
@@ -417,7 +417,7 @@ class Game {
     if (this.fxBudgetP > 0) { this.fxBudgetP -= 6; for (let k = 0; k < 6; k++) this.particles.spawn(P.SPARK, x, y, dx * rnd(200, 800) + rnd(-300, 300), dy * rnd(200, 800) + rnd(-300, 200), rnd(0.1, 0.3), 2, k % 2 ? '#ffffff' : '#ffd27a'); }
     if (f.impactCd > 0) return; f.impactCd = 0.08;
     this.sfx.crack(0.4 + p * 0.6); if (destroyed) this.sfx.hit(1 + p * 2.5);
-    this.cam.shake(0.2 + p * 0.7, dx, dy); this.hitstop(destroyed ? 0.025 + p * 0.05 : 0.02);
+    this.cam.shake(0.2 + p * 0.7, dx, dy, destroyed ? 'collapse' : Juice.wallKind(sp)); this.hitstop(destroyed ? 0.025 + p * 0.05 : 0.02);
     this.decals.radial(x, y, 40 + p * 120, { glow: f.kbTier >= 2 ? col : null });
     this.fx.ring(x, y, 6, 50 + p * 120, 0.28, '#ffffff', 3 + p * 4, { squash: dx ? 1.6 : 0.4 });
     if (p > 0.25) this.fx.text(x, y - 30, p > 0.6 ? '轟！' : '碰', 30 + p * 40, '#ffffff', 0.6);
@@ -427,7 +427,7 @@ class Game {
   splatFX(f, x, y, sp, dx, dy) {
     const p = clamp((sp - 500) / 2500, 0, 1), col = f.kbFrom ? f.kbFrom.ch.color : '#ffffff';
     this.sfx.hit(1 + p * 2.5); this.sfx.crack(0.5 + p * 0.5);
-    this.cam.shake(0.35 + p * 0.8, dx, dy); this.hitstop(0.05 + p * 0.06);
+    this.cam.shake(0.35 + p * 0.8, dx, dy, Juice.wallKind(sp)); this.hitstop(0.05 + p * 0.06);
     this.decals.radial(x, y, 50 + p * 140, { glow: f.kbTier >= 2 ? col : null, w: 3 + p * 2 });
     this.fx.ring(x, y, 8, 70 + p * 140, 0.3, '#ffffff', 4 + p * 4, { squash: dx ? 1.8 : 0.35 });
     this.fx.text(x - dx * 30, y - 40, p > 0.5 ? '轟隆！！' : '咚！', 34 + p * 40, '#ffffff', 0.7);
@@ -443,7 +443,7 @@ class Game {
   }
   groundHitFX(f, sp) {
     const p = clamp((sp - 300) / 2200, 0, 1), x = f.x, y = f.y, tier = f.kbTier, col = f.kbFrom ? f.kbFrom.ch.color : null; this.lastEnvTier = tier;
-    this.sfx.hit(1 + p * 2.6); this.cam.shake(0.2 + p * 0.9, 0, 1); this.hitstop(0.03 + p * 0.06);
+    this.sfx.hit(1 + p * 2.6); this.cam.shake(0.2 + p * 0.9, 0, 1, Juice.wallKind(sp)); this.hitstop(0.03 + p * 0.06);
     this.dustFX(x, y, 8 + p * 10, 0.5 + p);
     if (sp > C.DESTRUCT.CRACK_VY) this.decals.groundCrack(x, y, clamp(0.15 + p * 0.55 + tier * 0.1, 0.1, 1), tier >= 2 ? col : null);
     if (sp > C.DESTRUCT.CRATER_VY) {
@@ -464,7 +464,7 @@ class Game {
     this.decals.radial(hx, hy, rad * 1.6 + 24, { glow: tier >= 2 ? f.ch.color : null });
     if (coll) this.decals.radial(hx, hy, 110, { space: true });
     this.sfx.crack(0.4 + charge * 0.5); if (n) this.sfx.hit(1 + Math.min(2, n / 6));
-    this.cam.shake(0.15 + charge * 0.4 + (n ? 0.2 : 0), f.facing, 0); this.hitstop(0.02 + charge * 0.04);
+    this.cam.shake(0.15 + charge * 0.4 + (n ? 0.2 : 0), f.facing, 0, charge > 0 ? 'charge' : null); this.hitstop(0.02 + charge * 0.04);
     for (let k = 0; k < 8; k++) this.particles.spawn(P.SPARK, hx, hy, -f.facing * rnd(100, 500), rnd(-300, 200), rnd(0.1, 0.3), 2, '#ffe2a0');
   }
   quake(f, charge) {
@@ -473,7 +473,7 @@ class Game {
     if (tier >= 1) this.world.damageCircle(x, y + 10, 22 + charge * 30 + tier * 10, (120 + charge * 220) * C.DESTRUCT.TIER[tier], tier, { fromX: x, fromY: y - 40, dirY: -1, src: f });
     this.fx.ring(x, y, 10, R, 0.4, '#ffffff', 5, { squash: 0.18 }); this.fx.ring(x, y, 10, R * 0.7, 0.35, f.ch.color, 4, { squash: 0.18 });
     for (const dir of [-1, 1]) this.dustFX(x + dir * 20, y, 8, 0.6 + charge, dir);
-    this.cam.shake(0.4 + charge * 0.5, 0, 1); this.sfx.hit(2); this.sfx.rumble(0.4 + charge * 0.4, 0.8); this.props.impactCircle(x, y, R, 600 + charge * 600, tier, f);
+    this.cam.shake(0.4 + charge * 0.5, 0, 1, charge > 0 ? 'charge' : null); this.sfx.hit(2); this.sfx.rumble(0.4 + charge * 0.4, 0.8); this.props.impactCircle(x, y, R, 600 + charge * 600, tier, f);
     if (o.onGround && Math.abs(o.x - x) < R && Math.abs(o.y - y) < 40 && !(f.move && f.move.hitSet.has(o)) && o.state !== 'ko') {
       if (f.move) f.move.hitSet.add(o);
       Combat.applyHit(this, f, o, { dmg: 30 + charge * 60, kb: 620 + charge * 320, kbg: 0.2, dirX: sgn(o.x - x) * 0.3, dirY: -1, hs: 0.05, grade: 1, guard: 12, gain: 1.2, ki: 2, px: o.x, py: o.y - 10 });
@@ -510,7 +510,7 @@ class Game {
     if (grade >= 2) this.sfx.rumble(clamp(kb / 3200, 0.2, 1), 0.24);
     if (h.impact > 0) this.sfx.rumble(h.impact, 0.10 + h.impact * 0.14);
     this.sfx.hit(Math.min(4, grade + (counter ? 1 : 0) + (kb > 2500 ? 1 : 0)));
-    this.cam.shake(0.16 + grade * 0.16 + p * 0.45, dx, dy); this.cam.punch = Math.max(this.cam.punch, grade * 0.35 + p);
+    this.cam.shake(0.16 + grade * 0.16 + p * 0.45, dx, dy, h.chargeMove || h.finisher ? 'charge' : null); this.cam.punch = Math.max(this.cam.punch, grade * 0.35 + p);
     const nS = 6 + grade * 7;
     for (let k = 0; k < nS; k++) { const a = Math.atan2(dy, dx) + rnd(-0.7, 0.7), s = rnd(300, 900 + grade * 300); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * s, Math.sin(a) * s, rnd(0.08, 0.22 + grade * 0.04), 1.5 + grade * 0.5, k % 3 ? '#ffffff' : col); }
     this.fx.ring(px, py, 6, 34 + grade * 26 + p * 70, 0.2, '#ffffff', 3 + grade);
@@ -691,7 +691,7 @@ class Game {
     f.x = wx - dir * 150; f.y = w.surfaceY(f.x, w.groundY - 200); f.ko = false; if (f.hp <= 0) f.hp = 1;
     Object.assign(f, { vx: dir * 3400, vy: -140, launched: true, launchT: 1, hitstun: 1.2, kbTier: 3, kbFrom: att, onGround: false, spinV: dir * 12, bounces: 0, move: null, invuln: 0, mark: C.DESTRUCT.MARK_T });
     f.setState('launched', 'force');
-    this.fx.text(f.x, f.y - 150, '建築破壞測試（天災級撞擊）', 22, '#ffd400', 1.2, { rot: 0 }); this.cam.shake(0.4, dir, 0); this.sfx.hit(3);
+    this.fx.text(f.x, f.y - 150, '建築破壞測試（天災級撞擊）', 22, '#ffd400', 1.2, { rot: 0 }); this.cam.shake(0.4, dir, 0, 'collapse'); this.sfx.hit(3);
   }
   updateDbg() {
     if ($('#dbg').hidden || $('#dbg').classList.contains('closed')) return;
