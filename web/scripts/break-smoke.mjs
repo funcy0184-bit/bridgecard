@@ -360,10 +360,15 @@ try {
     a.startMove('heavy',{charge:0.9}); b.startMove('heavy',{charge:0.9});
     steps(12);
     ok(a.state === 'clashFreeze' && b.state === 'clashFreeze', 'High force clash opens a real-time choice window');
-    // V4.4 規格把拼拳換成 RPS（K＝POWER、J＝SPEED、L＝COUNTER），V4.3 的「Space 往上脫離」拿掉了
-    key('Space'); steps(1); key('Space', false); key('KeyK'); steps(1); key('KeyK', false);
+    // D3（定稿 06）：拼拳拿掉 RPS，勢均力敵進 0.35 秒微時停——按住 K＝硬頂（POWER）；Space＝拉開，等微時停結束才高跳脫身
+    key('KeyK'); steps(1);
     ok(a.state === 'clashFreeze' && g.clashManager.renderInfo(a).clashTell === 'POWER' && g.clashManager.renderInfo(a).clashRound === 1,
-      'RPS clash: Space no longer escapes, K shows the POWER stance');
+      'Physics clash: holding K shows the PUSH (POWER) stance');
+    key('KeyK', false); key('Space'); steps(1); key('Space', false);
+    ok(a.state === 'clashFreeze' && g.clashManager.renderInfo(a).clashTell === 'SPEED', 'Physics clash: Space locks a pull-away and waits for the freeze to end');
+    steps(Math.ceil(TUNE.trackA.clash.freezeSec * 120) + 2);
+    ok(a.state !== 'clashFreeze' && a.vy < 0 && g.clashManager.last && g.clashManager.last.kind === 'PULL_AWAY' && g.clashManager.ready() === false,
+      'Physics clash: pull-away jumps clear after 0.35 s and starts the 4 s cooldown');
     reset();
     g.dbg.ai = g.dbg.auto = g.dbg.infHp = true;
     const start = performance.now(); steps(9000); const ms = performance.now() - start;

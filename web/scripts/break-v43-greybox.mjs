@@ -302,90 +302,83 @@ await page.evaluate(() => {
     },
   };
 });
-// V4.4（C5）：拼拳換成 RPS 三回合拉鋸（K＝POWER、J＝SPEED、L＝COUNTER），V4.3 的 Space 脫離／方向＋L 繞背照規格拿掉
+// V4.4 D3（定稿 06）：拼拳拿掉剪刀石頭布，改比總動能——懸殊直接打穿；勢均力敵 0.35 秒微時停，按住 K 硬頂／Space、Shift、方向＋L 拉開；冷卻 4 秒
+//   原本 C5 的 RPS 情境（POWER/SPEED/COUNTER、三回合交鋒窗、假動作改招）隨功能移除，換成下面同等範圍的物理拼拳情境
 const clash = await page.evaluate(() => {
   const g = BTL, [a, b] = g.fighters, M = g.clashManager, I = g.input, out = {}, shocks = [], fins = [], imps = [];
   const offs = [g.bus.on('CLASH_SHOCKWAVE', e => shocks.push(e)), g.bus.on('FINISHER_TRIGGER', e => fins.push(e)), g.bus.on('IMPACT_EVENT', e => imps.push(e))];
-  const problems0 = g.bus.problems.length, W = TUNE.clashRps.roundWindowsSec, F = TUNE.clashRps.feintAllowWindowSec;
-  const until = t => { const id = M.active && M.active.id, r = M.active && M.active.round; while (M.active && M.active.id === id && M.active.round === r && M.active.t < t - 1e-9) CK.step(); };
+  const problems0 = g.bus.problems.length, P = TUNE.trackA.clash;
   const info = f => ({ ...M.renderInfo(f), sm: f.sm.state });
-  // 1 沒人輸入：每回合交鋒窗到就平手，三回合後雙方同一步離開（ClashRecoil）
-  out.idle = { ...CK.setup() }; let n0 = shocks.length; out.idle.run = CK.until(400); out.idle.shocks = shocks.length - n0;
-  out.idle.windows = out.idle.run.last && out.idle.run.last.rounds.map(r => r.t);
-  // 2 A 按 K、B 選 POWER：同招平手 → CLASH_SHOCKWAVE、拉鋸不變、進第 2 回合（雙方還在凍結）
-  out.tie = { ...CK.setup() }; n0 = shocks.length;
-  GB.tap('KeyK', 'heavy'); CK.step(); out.tie.tellA = M.renderInfo(a).clashTell; M.record(b, 'POWER');
-  until(F + 1 / 120); out.tie.run = { a: info(a), b: info(b), round: M.active && M.active.round, last: M.lastRound, shock: shocks.slice(n0) };
-  // 3 真按鍵兩回合連勝：J（SPEED）贏 COUNTER → +1（B 被震退、A 逼近）；K（POWER）贏 SPEED → +2 決勝終結
-  out.win = { ...CK.setup() };
-  GB.tap('KeyJ', 'light'); CK.step(); M.record(b, 'COUNTER');
-  const gap0 = Math.abs(b.x - a.x), ax0 = a.x, bx0 = b.x;
-  until(F + 1 / 120); out.win.r1 = { last: M.lastRound, a: info(a), b: info(b), round: M.active && M.active.round };
-  for (let i = 0; i < 30; i++) CK.step();
-  out.win.slide = { gap0: Math.round(gap0), gap: Math.round(Math.abs(b.x - a.x)), aMoved: Math.round((a.x - ax0) * Math.sign(bx0 - ax0)), bMoved: Math.round((b.x - bx0) * Math.sign(bx0 - ax0)), stopped: a.vx === 0 && b.vx === 0, round: M.active && M.active.round, t: M.active && Math.round(M.active.t * 1000) / 1000 };
-  const fin0 = fins.length, imp0 = imps.length, hpB = b.hp;
-  GB.tap('KeyK', 'heavy'); M.record(b, 'SPEED');
-  const before = M.active && M.active.id; let hs = 0;
-  for (let i = 0; i < 60 && M.active && M.active.id === before; i++) { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); hs = g.hitstopT; }
+  const holdK = on => I.setSource('KeyK', 'heavy', on, GB.ts);
+  // B 用 AI 控制器當「第二支手把」：關掉它自己的思考，只照測試按鍵（跟玩家同一套 held／pressed 介面）
+  const B = g.ai[1], upd = B.update; B.update = () => {};
+  const setup = () => { const r = CK.setup(); g.dbg.ai = true; return r; };   // 開練習場會把 dbg.ai 關掉，每次重開後再打開
+  const finish = () => { const id = M.active && M.active.id; let n = 0; while (M.active && M.active.id === id && n < 200) { CK.step(); n++; } return n; };
+  // 1 勢均力敵、沒人輸入：微時停 freezeSec 後雙方同一步彈開（ClashRecoil），沒有單邊凍結
+  out.idle = { ...setup() }; out.idle.adv = [M.renderInfo(a).clashAdvantage, M.renderInfo(b).clashAdvantage];
+  out.idle.run = CK.until(200); out.idle.cooldown = Math.round((M.cooldownUntil - g.time) * 1000) / 1000;
+  // 2 雙方按住 K：中心引爆（CLASH_SHOCKWAVE＝雙方總動能）、雙方往外震退
+  out.det = { ...setup() }; let n0 = shocks.length;
+  holdK(true); B.hold.add('heavy'); CK.step(); out.det.tell = [M.renderInfo(a).clashTell, M.renderInfo(b).clashTell];
+  finish(); holdK(false); B.hold.delete('heavy');
+  out.det.end = { last: M.last, a: a.sm.state, b: b.sm.state, avx: Math.round(a.vx), bvx: Math.round(b.vx), shock: shocks.slice(n0) };
+  // 3 A 按住 K、B 沒反應：打穿＝拼拳決勝終結 CLASH_DECISIVE（20 幀、穿透 ≥ finisherMinTier）
+  out.dec = { ...setup() }; const fin0 = fins.length, imp0 = imps.length, hpB = b.hp;
+  holdK(true); let hs = 0; { const id = M.active && M.active.id; for (let i = 0; i < 200 && M.active && M.active.id === id; i++) { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); hs = g.hitstopT; } } holdK(false);
   const fImp = imps.slice(imp0).find(e => e.sourceId === 0);
-  out.win.end = { last: M.last, a: a.sm.state, b: b.sm.state, active: !!M.active, fins: fins.slice(fin0), hitstopFrames: Math.round(hs * 60), bHit: b.hp < hpB, bSpeed: Math.round(Math.hypot(b.vx, b.vy)), impactHitstop: fImp && fImp.hitstopFrames, impactPen: fImp && fImp.penetration };
-  // 4 只有一方選（B 在 0.30 秒選）：交鋒窗結束（0.45、0.40 秒）才結算，有選的贏；連兩回合＝決勝
-  out.late = { ...CK.setup() };
-  until(0.3); M.record(b, 'COUNTER'); until(W[0] + 1);
-  until(0.3); M.record(b, 'COUNTER'); const lid = M.active && M.active.id; for (let i = 0; i < 80 && M.active && M.active.id === lid; i++) CK.step();
-  out.late.run = { last: M.last, ts: M.last && M.last.rounds.map(r => [r.t, r.reason, r.winner]) };
-  // 5 V4.3 的脫離／繞背拿掉了：Space、Shift 不離開凍結；方向＋L＝COUNTER
-  out.noEscape = { ...CK.setup() };
-  GB.tap('Space', 'jump'); CK.step(); GB.tap('ShiftLeft', 'dash'); CK.step();
-  out.noEscape.after = { a: info(a), b: info(b), vy: a.vy };
-  I.setSource('KeyD', 'right', true, GB.ts); GB.tap('KeyL', 'block'); CK.step(); I.setSource('KeyD', 'right', false, GB.ts);
-  out.noEscape.dirL = { a: info(a), x: Math.round(a.x - b.x) };
-  M.cancel('test');
-  // 6 假動作（真按鍵）：K 亮剛拳 → B 看到出化勁 → 0.20 秒內改 J 破勢（只能改一次，再按 L 不算）→ A 贏
-  out.feint = { ...CK.setup() };
-  until(0.05); GB.tap('KeyK', 'heavy'); CK.step(); out.feint.first = M.renderInfo(a).clashTell;
-  until(0.08); M.record(b, 'COUNTER');
-  until(0.12); GB.tap('KeyJ', 'light'); CK.step(); out.feint.changed = M.renderInfo(a).clashTell;
-  until(0.15); GB.tap('KeyL', 'block'); CK.step(); out.feint.locked = M.renderInfo(a).clashTell;
-  until(F + 1 / 120); out.feint.last = M.lastRound;
-  M.cancel('test');
-  // 7 一方被強制帶離（重新開局／測試指定）：另一方同一步放開
-  out.forced = { ...CK.setup() }; b.setState('idle', 'force'); out.forced.run = { a: a.sm.state, b: b.sm.state, active: !!M.active };
-  // 8 心跳：一方的狀態機被直接改掉（不跑 hook），下一步另一方也放開
-  out.desync = { ...CK.setup() }; b.sm.reset('Idle'); b._st = 'idle'; CK.step(); out.desync.run = { a: a.sm.state, b: b.sm.state, active: !!M.active, log: M.log.at(-1) };
-  // 9 沒有對應拼拳的 clashFreeze：下一步自己脫離
+  out.dec.end = { last: M.last, a: a.sm.state, b: b.sm.state, fins: fins.slice(fin0), hitstopFrames: Math.round(hs * 60), bHit: b.hp < hpB, bSpeed: Math.round(Math.hypot(b.vx, b.vy)), impactHitstop: fImp && fImp.hitstopFrames, impactPen: fImp && fImp.penetration };
+  // 4 A 按住 K、B 按 Space 拉開：B 高跳脫身、A 撲空往前踉蹌
+  out.pull = { ...setup() }; holdK(true); CK.step(); B.press('jump'); CK.step();
+  out.pull.mid = { a: info(a), b: info(b), pull: M.side(b) && M.side(b).pull };
+  finish(); holdK(false);
+  out.pull.end = { last: M.last, a: a.sm.state, b: b.sm.state, avx: Math.round(a.vx * a.facing), bvy: Math.round(b.vy) };
+  // 5 真按鍵 Shift（A）：拉開＝衝刺脫身；B 沒反應＝彈開
+  out.dash = { ...setup() }; GB.tap('ShiftLeft', 'dash'); CK.step(); out.dash.pull = M.side(a) && M.side(a).pull;
+  finish(); out.dash.end = { last: M.last, a: a.sm.state, b: b.sm.state };
+  // 6 冷卻：剛結算完 cooldownSec 內再對碰，不進微時停（照一般對碰）
+  GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
+  a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
+  let froze = false; for (let i = 0; i < 40; i++) { CK.step(); if (M.active) froze = true; }
+  out.cool = { ready: M.ready(), froze, left: Math.round((M.cooldownUntil - g.time) * 100) / 100 };
+  // 7 懸殊（滿蓄力 vs 不蓄力，動能比 ≥ evenRatio）：不凍結，強的直接打穿（不是終結）
+  GB.arena(); g.dbg.ai = true; GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
+  a.startMove('heavy', { charge: TUNE.trackA.charge.maxChargeTimeSec, level: 1 }); b.startMove('heavy', { charge: 0.9, level: 0 });
+  const fin1 = fins.length; let frozeL = false, hpB2 = b.hp;
+  for (let i = 0; i < 40 && !(M.last && M.last.kind === 'PUNCH_THROUGH'); i++) { CK.step(); if (M.active) frozeL = true; }
+  out.lop = { last: M.last && { kind: M.last.kind, ratio: M.last.ratio, winner: M.last.winner, finisher: M.last.finisher, tier: M.last.tier }, frozeL, bHit: b.hp < hpB2, fins: fins.length - fin1, a: a.sm.state, b: b.sm.state };
+  // 8 一方被強制帶離：另一方同一步放開
+  out.forced = { ...setup() }; b.setState('idle', 'force'); out.forced.run = { a: a.sm.state, b: b.sm.state, active: !!M.active };
+  // 9 心跳：一方的狀態機被直接改掉（不跑 hook），下一步另一方也放開
+  out.desync = { ...setup() }; b.sm.reset('Idle'); b._st = 'idle'; CK.step(); out.desync.run = { a: a.sm.state, b: b.sm.state, active: !!M.active, log: M.log.at(-1) };
+  // 10 沒有對應拼拳的 clashFreeze：下一步自己脫離
   GB.place(3000, 3400); a.setState('clashFreeze', 'force'); CK.step(); out.stray = { a: a.sm.state };
+  B.update = upd; g.dbg.ai = false; B.hold.clear();
   offs.forEach(off => off());
   out.problems = g.bus.problems.slice(problems0);
-  out.tune = { W, F, P: TUNE.trackA.clash, finisherMax: TUNE.impact.hitstopFrames.finisherMax };
+  out.tune = { P, finisherMax: TUNE.impact.hitstopFrames.finisherMax };
   return out;
 });
-for (const k of ['idle', 'tie', 'win', 'late', 'noEscape', 'feint', 'forced', 'desync']) check(clash[k].started && clash[k].enteredTogether && clash[k].both, `拼拳同步進場：雙方同一步進 ClashFreeze（${k}）`, clash[k]);
+for (const k of ['idle', 'det', 'dec', 'pull', 'dash', 'forced', 'desync']) check(clash[k].started && clash[k].enteredTogether && clash[k].both, `拼拳同步進場：勢均力敵雙方同一步進 ClashFreeze（${k}）`, clash[k]);
 const CT = clash.tune, CI = clash.idle;
-check(CI.run.oneSided === 0 && !CI.run.active && CI.run.a === 'ClashRecoil' && CI.run.b === 'ClashRecoil' && CI.shocks === 3 && CI.run.last.tie && CI.windows.length === 3 && CI.windows.every((t, i) => Math.abs(t - CT.W[i]) <= 1.5 / 120),
-  '沒人輸入：每回合交鋒窗（0.45 → 0.40 → 0.35 秒）到就平手，三回合後雙方同一步 ClashRecoil，沒有單邊凍結', CI);
-const tieShock = clash.tie.run.shock[0] || {};
-check(clash.tie.tellA === 'POWER' && clash.tie.run.last.outcome === 'DRAW' && clash.tie.run.round === 2 && clash.tie.run.a.clashAdvantage === 0 && clash.tie.run.a.sm === 'ClashFreeze' && clash.tie.run.b.sm === 'ClashFreeze',
-  'K＝POWER 立刻寫進 clashTell；同招平手：拉鋸不變、雙方留在凍結直接進第 2 回合', clash.tie);
-check(clash.tie.run.shock.length === 1 && tieShock.totalForce > 0 && Number.isFinite(tieShock.position.x) && clash.problems.length === 0, '平手送一次 CLASH_SHOCKWAVE（雙方總力），欄位符合合約', { shock: clash.tie.run.shock, problems: clash.problems });
-const CW = clash.win;
-check(CW.r1.last.winner === 0 && CW.r1.last.choices.join() === 'SPEED,COUNTER' && CW.r1.round === 2 && CW.r1.a.clashAdvantage === 1 && CW.r1.b.clashAdvantage === -1 && CW.r1.a.pose === 'WIN_PUSH' && CW.r1.b.pose === 'LOSE_STAGGER' && CW.r1.a.sm === 'ClashFreeze',
-  'J（SPEED）贏 L（COUNTER）：拉鋸 +1、勝負姿勢，雙方留在凍結無縫下一回合', CW.r1);
-check(CW.slide.bMoved > 20 && CW.slide.aMoved > 10 && CW.slide.gap > CW.slide.gap0 && CW.slide.stopped && CW.slide.round === 2, '單回合勝：輸的被震退、贏的往前逼近，滑一下就停', CW.slide);
-const CE = CW.end, FE = CE.fins[0] || {};
-check(!CE.active && CE.last.decisive && CE.last.winner === 0 && CE.last.kind === 'CLASH_DECISIVE' && CE.a !== 'ClashFreeze' && CE.b !== 'ClashFreeze' && CE.bHit && CE.bSpeed > 1500,
-  'K（POWER）贏 SPEED 拉到 +2＝決勝：雙方離開凍結，輸的被轟飛', CE);
+check(CI.adv.every(v => Math.abs(v) < 1) && CI.run.oneSided === 0 && !CI.run.active && CI.run.a === 'ClashRecoil' && CI.run.b === 'ClashRecoil' && CI.run.last.kind === 'BOUNCE' && Math.abs(CI.run.last.t - CT.P.freezeSec) <= 1.5 / 120 && Math.abs(CI.cooldown - CT.P.cooldownSec) <= 0.05,
+  '勢均力敵沒人輸入：微時停 0.35 秒後雙方同一步彈開、沒有單邊凍結，進 4 秒冷卻', CI);
+const CD = clash.det, shock = CD.end.shock[0] || {};
+check(CD.tell.join() === 'POWER,POWER' && CD.end.last.kind === 'DETONATE' && CD.end.shock.length === 1 && Math.abs(shock.totalForce - (CD.end.last.energies[0] + CD.end.last.energies[1])) < 1e-6 && CD.end.avx < 0 && CD.end.bvx > 0 && CD.end.a === 'ClashRecoil' && CD.end.b === 'ClashRecoil' && clash.problems.length === 0,
+  '雙方按住 K：中心引爆，CLASH_SHOCKWAVE 帶雙方總動能，雙方往外震退', CD);
+const CE = clash.dec.end, FE = CE.fins[0] || {};
+check(CE.last.kind === 'DECISIVE' && CE.last.winner === 0 && CE.last.finisher && CE.bHit && CE.bSpeed > 1500 && CE.a !== 'ClashFreeze' && CE.b !== 'ClashFreeze',
+  'A 按住 K、B 沒反應：打穿＝決勝終結，B 被轟飛', CE);
 check(CE.fins.length === 1 && FE.kind === 'CLASH_DECISIVE' && FE.sourceId === 0 && FE.targetId === 1 && FE.hitstopFrames === CT.finisherMax && CE.hitstopFrames === CT.finisherMax && CE.impactHitstop === CT.finisherMax && CE.impactPen >= CT.P.finisherMinTier && clash.problems.length === 0,
   '決勝送一次 FINISHER_TRIGGER；實際頓幀 20 幀、IMPACT_EVENT 一樣 20 幀、穿透 ≥ Tier 4', CE);
-const CL = clash.late.run;
-check(CL.last && CL.last.decisive && CL.last.winner === 1 && CL.ts.length === 2 && CL.ts.every(([t, why, w], i) => why === 'timeout' && w === 1 && Math.abs(t - CT.W[i]) <= 1.5 / 120),
-  '只有一方選：交鋒窗結束（0.45、0.40 秒）才結算、有選的贏；連兩回合＝決勝', CL);
-const NE = clash.noEscape;
-check(NE.after.a.sm === 'ClashFreeze' && NE.after.b.sm === 'ClashFreeze' && NE.after.a.clashTell === null && NE.after.vy === 0 && NE.dirL.a.clashTell === 'COUNTER' && NE.dirL.a.sm === 'ClashFreeze',
-  'V4.4 拿掉 V4.3 的脫離／繞背：Space、Shift 不離開凍結；方向＋L＝COUNTER（不繞背）', NE);
-const FT = clash.feint;
-check(FT.first === 'POWER' && FT.changed === 'SPEED' && FT.locked === 'SPEED' && FT.last.winner === 0 && FT.last.feints[0] === true && FT.last.choices.join() === 'SPEED,COUNTER',
-  '假動作：K 亮剛拳、0.20 秒內改 J（只能改一次），騙到對方的化勁', FT);
+const CP = clash.pull;
+check(CP.mid.a.clashTell === 'POWER' && CP.mid.b.clashTell === 'SPEED' && CP.mid.pull && CP.mid.pull.kind === 'jump' && CP.mid.b.sm === 'ClashFreeze' && CP.end.last.kind === 'PULL_AWAY' && CP.end.bvy <= CT.P.pullJumpVy + 60 && CP.end.a === 'ClashRecoil' && CP.end.avx > 0,
+  'A 硬頂、B 按 Space 拉開：B 等微時停結束才高跳脫身，A 撲空往前踉蹌', CP);
+check(clash.dash.pull && clash.dash.pull.kind === 'dash' && clash.dash.end.last.kind === 'PULL_AWAY' && clash.dash.end.a === 'DashOmni' && clash.dash.end.b === 'ClashRecoil',
+  '真按鍵 Shift：拉開＝衝刺脫身；沒反應的一方彈開', clash.dash);
+check(!clash.cool.froze && !clash.cool.ready && clash.cool.left > 0, '冷卻 4 秒內再對碰：不進微時停', clash.cool);
+const LP = clash.lop;
+check(LP.last && LP.last.kind === 'PUNCH_THROUGH' && LP.last.ratio >= CT.P.evenRatio && LP.last.winner === 0 && !LP.last.finisher && LP.last.tier >= CT.P.punchThroughMinTier && !LP.frozeL && LP.bHit && LP.fins === 0,
+  '懸殊（動能比 ≥ 1.35）：不凍結，強的直接打穿（對手不在臨界＝不是終結）', LP);
 check(clash.forced.run.a !== 'ClashFreeze' && clash.forced.run.b === 'Idle' && !clash.forced.run.active, '一方被強制帶離凍結：另一方同一步放開', clash.forced);
 check(clash.desync.run.a !== 'ClashFreeze' && !clash.desync.run.active && clash.desync.run.log && clash.desync.run.log.reason === 'desync', '心跳：一方狀態不同步，下一步另一方也放開', clash.desync);
 check(clash.stray.a !== 'ClashFreeze', '沒有對應拼拳的 ClashFreeze 下一步自己脫離', clash.stray);
@@ -958,52 +951,46 @@ const AI_KIT = () => {
     place(ax, bx) { GB.place(ax, bx); GB.run(g.input.bufferMs + 10); a.facing = 1; b.facing = -1; },
     mode(m, rng) { const s = document.querySelector('#dAiMode'); s.value = m; s.dispatchEvent(new Event('change')); if (rng !== undefined) ai.rng = () => rng; g.dbg.ai = true; },
     // 真的對碰進拼拳（AI 先關著，進凍結後才打開，免得 AI 在出招前亂按）
-    clash() {
-      GB.arena(); GB.place(3000, 3072);   // 每次重開練習場（同 CK.setup：上一場決勝會把地形轟掉） a.facing = 1; b.facing = -1; a.power = b.power = 100;
-      a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
+    // lv＝雙方那招的蓄力等級（同等級＝動能一樣＝一定勢均力敵進微時停）
+    clash(lv) {
+      GB.arena(); GB.place(3000, 3072);   // 每次重開練習場（同 CK.setup：上一場決勝會把地形轟掉）
+      a.facing = 1; b.facing = -1; a.power = b.power = 100;
+      a.startMove('heavy', { charge: 0.9, level: lv }); b.startMove('heavy', { charge: 0.9, level: lv });
       for (let i = 0; i < 40 && !M.active; i++) this.step();
       return !!M.active && a.sm.state === 'ClashFreeze' && b.sm.state === 'ClashFreeze';
     },
-    // 推進到這一回合的 t（換回合或結束就停）
-    until(t) { const id = M.active && M.active.id, r = M.active && M.active.round; while (M.active && M.active.id === id && M.active.round === r && M.active.t < t - 1e-9) this.step(); },
-    // 推進到 AI 那邊的選擇變成 want（或回合結束）；回傳當時的回合時間
-    choiceAt(want) { const id = M.active && M.active.id, r = M.active && M.active.round; while (M.active && M.active.id === id && M.active.round === r && M.renderInfo(b).clashTell !== want) this.step(); return M.active && M.active.round === r ? Math.round(M.active.t * 1000) / 1000 : null; },
+    // 推進到 AI 那邊的 clashTell 變成 want（或微時停結束）；回傳當時的微時停時間
+    tellAt(want) { const id = M.active && M.active.id; while (M.active && M.active.id === id && M.renderInfo(b).clashTell !== want) this.step(); return M.active && M.active.id === id ? Math.round(M.active.t * 1000) / 1000 : null; },
+    finish() { const id = M.active && M.active.id; for (let i = 0; i < 200 && M.active && M.active.id === id; i++) this.step(); },
   };
 };
 await fresh();
 await page.evaluate(AI_KIT);
 const ai6 = await page.evaluate(() => {
   const g = BTL, [a, b] = g.fighters, M = g.clashManager, ai = g.ai[1], I = g.input, out = {};
-  const F = TUNE.clashRps.feintAllowWindowSec, P = TUNE.trackA.ai;
-  out.tune = { F, P };
+  const P = TUNE.trackA.ai;
+  out.tune = { P };
   // 1 Debug 面板：選項＝三模式、切換即時生效並重置 AI
   const sel = document.querySelector('#dAiMode');
   out.select = { options: [...sel.options].map(o => o.value), initial: g.dbg.aiMode };
   ai.clashKey = 'stale'; ai.diving = true; ai.hold.add('heavy');
   AK.mode('PHANTOM');
   out.select.after = { mode: g.dbg.aiMode, aiMode: ai.mode, reset: ai.clashKey === null && !ai.diving && ai.hold.size === 0 };
-  // 2 熱血真拼拳（照傾向）：高蓄力進場 → clashTellDelaySec 亮 POWER；玩家看到出 L 化勁贏 → AI 落後改 COUNTER；玩家出 J 破勢贏 → 決勝
-  out.brawler = { started: AK.clash() }; AK.mode('BRAWLER', 0);
-  out.brawler.r1At = AK.choiceAt('POWER');
-  AK.until(0.1); GB.tap('KeyL', 'block'); AK.until(F + 1 / 120);
-  out.brawler.r1 = { last: M.lastRound, plan: ai.clashLog.at(-1) && { tell: ai.clashLog.at(-1).tell, why: ai.clashLog.at(-1).why } };
-  out.brawler.r2At = AK.choiceAt('COUNTER');
-  out.brawler.r2plan = { tell: ai.clashPlan.tell, why: ai.clashPlan.why };
-  AK.until(0.1); GB.tap('KeyJ', 'light');
-  const id2 = M.active && M.active.id; for (let i = 0; i < 80 && M.active && M.active.id === id2; i++) AK.step();
-  out.brawler.end = { last: M.last && { winner: M.last.winner, decisive: M.last.decisive, choices: M.last.rounds.map(r => r.choices) }, active: !!M.active };
-  // 3 鬼魅真拼拳（假動作）：先亮傾向 POWER，phantomFeintAtSec 換成 SPEED；玩家照第一眼出 L 化勁 → 被騙、AI 贏這回合
-  out.phantom = { started: AK.clash() }; AK.mode('PHANTOM', 0);
-  out.phantom.tellAt = AK.choiceAt('POWER');
-  AK.until(0.1); GB.tap('KeyL', 'block');
-  out.phantom.feintAt = AK.choiceAt('SPEED');
-  AK.until(F + 1 / 120);
-  out.phantom.r1 = M.lastRound; out.phantom.plan = { tell: ai.clashPlan.tell, feint: ai.clashPlan.feint, why: ai.clashPlan.why };
-  M.cancel('test');
-  // 4 木樁：拼拳不選招（玩家每回合出 J，交鋒窗到才結算、玩家贏）
-  out.dummy = { started: AK.clash() }; AK.mode('DUMMY'); const log0 = ai.clashLog.length;
-  for (let r = 0; r < 3 && M.active; r++) { AK.until(0.1); GB.tap('KeyJ', 'light'); const id = M.active.id, rd = M.active.round; while (M.active && M.active.id === id && M.active.round === rd) AK.step(); }
-  out.dummy.clash = { last: M.last && { winner: M.last.winner, decisive: M.last.decisive, ai: M.last.rounds.map(r => r.choices[1]), reasons: M.last.rounds.map(r => r.reason) }, planned: ai.clashLog.length - log0 };
+  // 2 熱血真拼拳（D3 物理拼拳，照傾向）：clashTellDelaySec 按住 K 硬頂（clashTell＝POWER）；玩家沒反應 → AI 打穿＝決勝終結
+  const I6 = g.input, holdK = on => I6.setSource('KeyK', 'heavy', on, GB.ts);
+  out.brawler = { started: AK.clash(0.9) }; AK.mode('BRAWLER', 0);
+  out.brawler.tellAt = AK.tellAt('POWER'); out.brawler.plan = ai.clashPlan && { act: ai.clashPlan.act, why: ai.clashPlan.why };
+  AK.finish(); out.brawler.end = { last: M.last && { kind: M.last.kind, winner: M.last.winner, intents: M.last.intents }, a: a.sm.state };
+  // 3 鬼魅真拼拳（假動作）：先按住 K 裝硬頂，phantomFeintAtSec 放開改 Space 拉開；玩家被騙也硬頂 → 撲空，AI 跳上去
+  out.phantom = { started: AK.clash(0) }; AK.mode('PHANTOM', 0); holdK(true);
+  out.phantom.tellAt = AK.tellAt('POWER'); out.phantom.feintAt = AK.tellAt('SPEED');
+  out.phantom.plan = ai.clashPlan && { tend: ai.clashPlan.tend, feint: ai.clashPlan.feint, pullKind: ai.clashPlan.pullKind };
+  AK.finish(); holdK(false);
+  out.phantom.end = { last: M.last && { kind: M.last.kind, intents: M.last.intents }, a: a.sm.state, bvy: Math.round(b.vy) };
+  // 4 木樁：拼拳不動作（玩家按住 K → 打穿決勝）
+  out.dummy = { started: AK.clash(0.9) }; AK.mode('DUMMY'); const log0 = ai.clashLog.length; holdK(true);
+  AK.finish(); holdK(false);
+  out.dummy.clash = { last: M.last && { kind: M.last.kind, winner: M.last.winner, intents: M.last.intents }, planned: ai.clashLog.length - log0 };
   for (let i = 0; i < 60; i++) AK.step();
   return out;
 });
@@ -1099,16 +1086,14 @@ const A6 = ai6, P6 = A6.tune.P, T6 = (t, at) => t !== null && t >= at - 1e-9 && 
 check(A6.select.options.join() === 'BRAWLER,PHANTOM,DUMMY' && A6.select.initial === 'BRAWLER' && A6.select.after.mode === 'PHANTOM' && A6.select.after.aiMode === 'PHANTOM' && A6.select.after.reset,
   'Debug「AI 模式」：三個選項、預設熱血對轟，切換即時生效並重置 AI', A6.select);
 const BR = A6.brawler;
-check(BR.started && T6(BR.r1At, P6.clashTellDelaySec) && BR.r1.plan.tell === 'POWER' && BR.r1.plan.why === 'highCharge' && BR.r1.last.winner === 0 && BR.r1.last.choices.join() === 'COUNTER,POWER',
-  '熱血真拼拳：高蓄力進場 0.06 秒就亮剛拳（K），玩家看到出化勁（L）贏下第 1 回合', BR);
-check(T6(BR.r2At, P6.clashTellDelaySec) && BR.r2plan.tell === 'COUNTER' && BR.r2plan.why === 'behind' && BR.end.last && BR.end.last.winner === 0 && BR.end.last.decisive && JSON.stringify(BR.end.last.choices) === '[["COUNTER","POWER"],["SPEED","COUNTER"]]' && !BR.end.active,
-  '熱血落後就出化勁（看得懂）：玩家出破勢（J）剋它，拉到 +2 決勝', BR);
+check(BR.started && T6(BR.tellAt, P6.clashTellDelaySec) && BR.plan.act === 'PUSH' && BR.plan.why === 'habit' && BR.end.last && BR.end.last.kind === 'DECISIVE' && BR.end.last.winner === 1 && BR.end.last.intents.join() === 'NONE,PUSH',
+  '熱血真拼拳：0.06 秒就按住 K 硬頂（看得懂），玩家沒反應就被打穿決勝', BR);
 const PH = A6.phantom;
-check(PH.started && T6(PH.tellAt, P6.clashTellDelaySec) && PH.feintAt !== null && PH.feintAt >= P6.phantomFeintAtSec - 1e-9 && PH.feintAt < A6.tune.F && PH.plan.tell === 'POWER' && PH.plan.feint === 'SPEED' && PH.r1.winner === 1 && PH.r1.feints[1] === true && PH.r1.choices.join() === 'COUNTER,SPEED',
-  '鬼魅真拼拳：先亮剛拳、0.14 秒換破勢（假動作），玩家照第一眼出化勁就被騙', PH);
+check(PH.started && T6(PH.tellAt, P6.clashTellDelaySec) && PH.feintAt !== null && PH.feintAt >= P6.phantomFeintAtSec - 1e-9 && PH.feintAt <= P6.phantomFeintAtSec + 2 / 120 && PH.plan.tend === 'PULL' && PH.plan.feint && PH.end.last.kind === 'PULL_AWAY' && PH.end.last.intents.join() === 'PUSH,PULL' && PH.end.a === 'ClashRecoil' && PH.end.bvy < 0,
+  '鬼魅真拼拳：先裝硬頂、0.14 秒改 Space 拉開（假動作），玩家照第一眼硬頂就撲空、AI 跳走', PH);
 const DM = A6.dummy.clash;
-check(A6.dummy.started && DM.planned === 0 && DM.last && DM.last.winner === 0 && DM.last.decisive && DM.last.ai.every(c => c === null) && DM.last.reasons.every(r => r === 'timeout'),
-  '木樁拼拳不選招：玩家有選就在交鋒窗結束時贏', A6.dummy);
+check(A6.dummy.started && DM.planned === 0 && DM.last && DM.last.kind === 'DECISIVE' && DM.last.winner === 0 && DM.last.intents.join() === 'PUSH,NONE',
+  '木樁拼拳不動作：玩家按住 K 就打穿決勝', A6.dummy);
 const DI = A6.dummyIdle;
 check(DI.idle.presses === 0 && !DI.idle.attacked && DI.idle.dx <= 2 && DI.idle.hold === 0 && DI.launchedPresses.length >= 1 && DI.launchedPresses.every(x => x === 'block'),
   '木樁：站 4 秒不出招不移動；被打飛還是會按 L 受身', DI);
@@ -1198,7 +1183,7 @@ Object.assign(crit7, await page.evaluate(() => {
   GK.bind(); b.hp = 0; const f0 = CR.fins.length;
   I.setSource('KeyS', 'down', true, GB.ts); a.throwFighter(); I.setSource('KeyS', 'down', false, GB.ts);
   out.dunk = { fins: CR.fins.slice(f0).map(e => e.kind), ko: b.ko, mode: g.mode, winner: g.winner && g.winner.idx };
-  // 等下一局開打，再來一場拼拳：B 在臨界，A 連贏兩回合（J 贏 COUNTER、K 贏 SPEED）→ CRITICAL_CLASH，事件只送一次
+  // 等下一局開打，再來一場拼拳：B 在臨界，A 在微時停按住 K 硬頂、B 沒反應 → 打穿＝CRITICAL_CLASH，事件只送一次（D3 物理拼拳）
   const t0 = GB.ts; while (g.mode !== 'fight' && GB.ts - t0 < 8000) GB.frame();
   out.dunk.nextWins = [...g.wins];
   GB.arena(); CR.rule('CRITICAL');
@@ -1206,11 +1191,10 @@ Object.assign(crit7, await page.evaluate(() => {
   a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
   for (let i = 0; i < 40 && !M.active; i++) CR.step();
   out.clash = { started: !!M.active }; b.hp = 0; const f1 = CR.fins.length;
-  const until = t => { const id = M.active && M.active.id, r = M.active && M.active.round; while (M.active && M.active.id === id && M.active.round === r && M.active.t < t - 1e-9) CR.step(); };
-  GB.tap('KeyJ', 'light'); CR.step(); M.record(b, 'COUNTER'); until(TUNE.clashRps.feintAllowWindowSec + 1 / 120);
-  GB.tap('KeyK', 'heavy'); M.record(b, 'SPEED');
+  I.setSource('KeyK', 'heavy', true, GB.ts);
   for (let i = 0; i < 60 && M.active; i++) CR.step();
-  Object.assign(out.clash, { fins: CR.fins.slice(f1).map(e => e.kind), lastKind: M.last && M.last.kind, ko: b.ko, mode: g.mode });
+  I.setSource('KeyK', 'heavy', false, GB.ts);
+  Object.assign(out.clash, { fins: CR.fins.slice(f1).map(e => e.kind), lastKind: M.last && M.last.finisherKind, ko: b.ko, mode: g.mode });
   return out;
 }));
 const R7 = crit7;
@@ -1381,18 +1365,18 @@ const rs8 = await page.evaluate(() => {
   CR.place(3000, 3600); a.facing = 1; out.aim = { none: rs(a).aimAngle };
   I.setSource('KeyA', 'left', true, GB.ts); out.aim.left = rs(a).aimAngle; I.setSource('KeyA', 'left', false, GB.ts);
   I.setSource('KeyW', 'up', true, GB.ts); out.aim.up = rs(a).aimAngle; I.setSource('KeyW', 'up', false, GB.ts);
-  // 6 拼拳：進場 CLASH_IDLE（回合 1、拉鋸 0）；B 選 COUNTER → CLASH_TELL_COUNTER；A 用 J 選 SPEED；這回合 A 贏 → 滑行中 WIN_PUSH／LOSE_STAGGER、拉鋸 +1／−1
+  // 6 拼拳（D3 物理拼拳）：進場 CLASH_IDLE（clashRound 1、動能一樣＝優勢 0）；A 按住 K → CLASH_TELL_POWER；B 選拉開 → CLASH_TELL_SPEED；
+  //   進度＝微時停時間 ÷ 0.35 秒；結算後 A 撲空（ClashRecoil）→ CLASH_LOSE_STAGGER、clashRound 回 0
   GB.arena(); GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
   a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
   for (let i = 0; i < 40 && !M.active; i++) CR.step();
   const pick = f => { const s = rs(f); return { anim: s.animState, round: s.clashRound, adv: s.clashAdvantage, tell: s.clashTell, n: s.stateNormalized }; };
   out.clash = { start: [pick(a), pick(b)] };
-  M.record(b, 'COUNTER'); out.clash.bTell = pick(b);
-  GB.tap('KeyJ', 'light'); CR.step(); out.clash.aTell = pick(a);
-  const poses = [[], []];
-  for (let i = 0; i < 160 && M.active && M.active.round === 1; i++) CR.step();
-  for (let i = 0; i < 160 && M.active; i++) { for (const f of [a, b]) { const p = pick(f); if (poses[f.idx][poses[f.idx].length - 1]?.anim !== p.anim) poses[f.idx].push(p); } if (M.active.round > 1 && rs(a).animState !== 'CLASH_WIN_PUSH') break; CR.step(); }
-  out.clash.poses = poses;
+  M.pull(b, 'jump', 1); out.clash.bTell = pick(b);
+  I.setSource('KeyK', 'heavy', true, GB.ts); CR.step(); out.clash.aTell = pick(a);
+  const ns = []; for (let i = 0; i < 160 && M.active; i++) { ns.push(pick(a).n); CR.step(); }
+  I.setSource('KeyK', 'heavy', false, GB.ts);
+  out.clash.mono = ns.every((n, i) => !i || n >= ns[i - 1]) && ns.length > 5; out.clash.end = [pick(a), pick(b)];
   // 7 攜帶／被抓：CARRY_MOVE ↔ GRABBED，同一個進度、越抓越接近 1；按 Shift 拖行 → CARRY_DASH_DRAG
   GB.arena(); GK.bind(); const g1 = [rs(a), rs(b)]; CR.steps(30); const g2 = [rs(a), rs(b)];
   out.grab = { a: g1[0].animState, b: g1[1].animState, n1: [g1[0].stateNormalized, g1[1].stateNormalized], n2: [g2[0].stateNormalized, g2[1].stateNormalized] };
@@ -1439,11 +1423,10 @@ check(CH.anim === 'CHARGE_HOLD' && Math.abs(CH.level - CH.expect) < 1e-9 && CH.l
   '蓄力：按住 K＝CHARGE_HOLD（chargeLevel＝蓄力等級）；放開＝ATTACK_HEAVY，進度一路往上、chargeLevel＝這招的蓄力等級', CH);
 const AM = rs8.aim;
 check(AM.none === 0 && Math.abs(AM.left - Math.PI) < 1e-9 && Math.abs(AM.up + Math.PI / 2) < 1e-9, 'aimAngle：沒按＝面向、按 A＝π、按 W＝−π／2（世界座標、Y 向下）', AM);
-const CL8 = rs8.clash, P0 = CL8.poses[0], P1 = CL8.poses[1];
-check(CL8.start.every(s => s.anim === 'CLASH_IDLE' && s.round === 1 && s.adv === 0 && s.tell === null) && CL8.bTell.anim === 'CLASH_TELL_COUNTER' && CL8.bTell.tell === 'COUNTER' &&
-  CL8.aTell.anim === 'CLASH_TELL_SPEED' && CL8.aTell.tell === 'SPEED' &&
-  P0.some(p => p.anim === 'CLASH_WIN_PUSH' && p.adv === 1 && p.round === 2) && P1.some(p => p.anim === 'CLASH_LOSE_STAGGER' && p.adv === -1 && p.round === 2),
-  '拼拳：進場 CLASH_IDLE（回合 1）→ 選招 CLASH_TELL_*（clashTell）→ 這回合贏的 CLASH_WIN_PUSH（拉鋸 +1）、輸的 CLASH_LOSE_STAGGER（−1）', CL8);
+const CL8 = rs8.clash;
+check(CL8.start.every(s => s.anim === 'CLASH_IDLE' && s.round === 1 && s.adv === 0 && s.tell === null) && CL8.bTell.anim === 'CLASH_TELL_SPEED' && CL8.bTell.tell === 'SPEED' &&
+  CL8.aTell.anim === 'CLASH_TELL_POWER' && CL8.aTell.tell === 'POWER' && CL8.mono && CL8.end[0].anim === 'CLASH_LOSE_STAGGER' && CL8.end[0].round === 0 && CL8.end[1].round === 0,
+  '拼拳（物理）：進場 CLASH_IDLE（回合 1、優勢 0）→ 按住 K＝CLASH_TELL_POWER、拉開＝CLASH_TELL_SPEED，進度隨微時停往上 → 撲空的一方 CLASH_LOSE_STAGGER', CL8);
 const GR8 = rs8.grab;
 check(GR8.a === 'CARRY_MOVE' && GR8.b === 'GRABBED' && Math.abs(GR8.n1[0] - GR8.n1[1]) < 1e-9 && GR8.n2[0] > GR8.n1[0] && Math.abs(GR8.n2[0] - GR8.n2[1]) < 1e-9 && GR8.drag === 'CARRY_DASH_DRAG',
   '攜帶：持有者 CARRY_MOVE、被抓者 GRABBED，同一個攜帶進度；Shift 拖行＝CARRY_DASH_DRAG', GR8);

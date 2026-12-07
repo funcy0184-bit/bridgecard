@@ -33,8 +33,9 @@ class AIController {
       const s = this.seq[i]; s.t -= dt;
       if (s.t <= 0) { this.seq.splice(i, 1); s.fn(); }
     }
-    // V4.4 拼拳：凍結中只照「可讀的傾向」選招（src/ai/ai-modes.js），不跑其他行為
+    // V4.4 物理拼拳：微時停中只照「可讀的傾向」硬頂或拉開（src/ai/ai-modes.js），不跑其他行為；結束後放開硬頂的 K
     if (f.state === 'clashFreeze') { this.seq.length = 0; AIModes.clashStep(this); return; }
+    if (this.clashKey !== null) { this.hold.delete('heavy'); this.clashKey = null; }
     if (f.launched || f.state === 'embedded') {
       const w = this.g.world, t = 0.077;
       const near = f.state === 'embedded' || f.vy > 280 && w.solidAt(f.x, f.y + f.vy * t) ||

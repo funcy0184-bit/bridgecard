@@ -218,9 +218,11 @@ const Combat = {
       g.rushClashFX(x, y, a, b);
       return;
     }
-    if (sa + sb >= 7 && g.clashManager.begin(a, b, { x, y })) {   // 大力對碰：交給中央拼拳仲裁，雙方同一步凍結
-      g.clashFX(x, y, sa + sb, a, b, true, null);
-      return;
+    // 大力對碰（V4.4 定稿 06 物理拼拳）：不在 4 秒冷卻內 → 交給 ClashManager 比總動能（懸殊打穿／勢均力敵微時停）
+    if (sa + sb >= 7 && g.clashManager.ready()) {
+      const r = g.clashManager.collide(a, b, { x, y });
+      if (r === 'freeze') { g.clashFX(x, y, sa + sb, a, b, true, null); return; }
+      if (r === 'punch') { g.clashFX(x, y, sa + sb, a, b, true, g.clashManager.last && g.fighters[g.clashManager.last.winner]); return; }
     }
     const win = sa > sb ? a : b, lose = win.opp, winnerMove = win.move;
     for (const [f, power, other, away] of [[a, sa, sb, -dir], [b, sb, sa, dir]]) {

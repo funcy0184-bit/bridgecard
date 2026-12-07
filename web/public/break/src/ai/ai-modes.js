@@ -8,14 +8,11 @@
 //           對手防禦 → E 抓人（可破防）、攜帶中 Shift 往最近的牆拖（刷牆）
 //   沒列到的情況照原本的 AI（AIController 的經典行為）
 //
-// 拼拳（三模式共用，木樁除外）：禁止純隨機，傾向固定、看得懂，而且提早亮架勢（clashTellDelaySec）
-//   1 落後一回合 → COUNTER（L 化勁）
-//   2 上一回合平手 → SPEED（J 變招）
-//   3 第 1 回合、進場那招蓄力等級 ≥ clashHighChargeLevel → POWER（K 剛拳）
-//   4 上一回合贏了 → 再出一樣的
-//   5 其他 → 熱血出 POWER、鬼魅出 SPEED（個性）
-//   clashTendencyChance（0.8）照傾向出；其他時候直接出「剋專家」那招（專家會出剋傾向的招 → 再剋回去）。
-//   鬼魅改成先亮傾向、phantomFeintAtSec 再假動作換成剋專家那招（機率 phantomFeintChance）——看到最後再出就破得了
+// 物理拼拳（V4.4 定稿 06，D3；三模式共用，木樁除外）：傾向固定、看得懂，微時停開始 clashTellDelaySec 後才動作
+//   熱血 BRAWLER：一律按住 K 硬頂（硬撞拼拳）
+//   鬼魅 PHANTOM：借力 Space 高跳上屋頂；自己動能明顯佔優（優勢 ≥ 0.5）或進場那招蓄力等級 ≥ clashHighChargeLevel → 改成硬頂
+//                 phantomFeintChance 的機率先按住 K 假裝硬頂，phantomFeintAtSec 再放開往上拉開（騙對方也硬頂撲空）
+//   clashTendencyChance（0.8）照傾向；其他時候反過來（硬頂 ↔ 拉開）
 // 數值：trackA.ai
 // 載入：一般 <script>（全域多出 AIModes）；執行時需要 V44、TUNE、C、AIController 的按鍵介面
 // =====================================================================
@@ -24,7 +21,6 @@ const AIModes = {
     'brawlerThrowMinGapPx', 'brawlerHeavyChance', 'brawlerChargeSec', 'phantomDiveMinGapPx', 'phantomDiveMaxGapPx',
     'phantomDiveRangePx', 'phantomWallGapPx', 'phantomScrapeScanPx'],
   MODES: ['DUMMY', 'BRAWLER', 'PHANTOM'],
-  INPUT: Object.freeze({ POWER: 'heavy', SPEED: 'light', COUNTER: 'block' }),
   HEAVY_IDS: new Set(['heavy', 'heavyUp', 'slam', 'meteor']),
   validate(t) {
     const a = t && t.trackA && t.trackA.ai, bad = [];
@@ -32,41 +28,39 @@ const AIModes = {
     return bad;
   },
   P(t = TUNE) { return t.trackA.ai; },
-  // RPS：誰剋 t（K 剋 J → beatenBy('SPEED') = 'POWER'）
-  beatenBy(t) { for (const k in V44.CLASH_BEATS) if (V44.CLASH_BEATS[k] === t) return k; return null; },
   // 進場那招的蓄力等級（蓄了上限的幾成，跟衝擊波同一個定義）
   levelOf(m, f) { if (!m) return 0; return m.level ?? clamp((m.charge || 0) / C.CHARGE.CAP[f.tier], 0, 1); },
 
-  // ---------- 拼拳：這一回合要出什麼（純函式，方便測） ----------
-  // x：{ own（自己的拉鋸值）, last（上一回合結果或 null）, round, selfIdx, sideIdx, level }
+  // ---------- 物理拼拳：微時停要硬頂還是拉開（純函式，方便測） ----------
+  // x：{ adv（自己的動能優勢 -1～1）, level（進場那招的蓄力等級） }
   clashPlan(mode, x, rng = Math.random, P = AIModes.P()) {
     let tend, why;
-    if (x.own < 0) { tend = 'COUNTER'; why = 'behind'; }
-    else if (x.last && x.last.outcome === 'DRAW') { tend = 'SPEED'; why = 'afterDraw'; }
-    else if (x.round === 1 && x.level >= P.clashHighChargeLevel) { tend = 'POWER'; why = 'highCharge'; }
-    else if (x.last && x.last.winner === x.selfIdx && x.last.choices[x.sideIdx]) { tend = x.last.choices[x.sideIdx]; why = 'repeatWin'; }
-    else { tend = mode === 'PHANTOM' ? 'SPEED' : 'POWER'; why = 'habit'; }
-    const counter = AIModes.beatenBy(tend), deviate = AIModes.beatenBy(counter);   // 專家出 counter → 再剋回去
-    const plan = { mode, tend, why, tell: tend, at: P.clashTellDelaySec, feint: null, feintAt: P.phantomFeintAtSec };
-    if (mode === 'PHANTOM' && rng() < P.phantomFeintChance) plan.feint = deviate;
-    else if (rng() >= P.clashTendencyChance) { plan.tell = deviate; plan.why += '+deviate'; }
+    if (mode === 'PHANTOM') {
+      if (x.adv >= 0.5) { tend = 'PUSH'; why = 'strong'; }
+      else if (x.level >= P.clashHighChargeLevel) { tend = 'PUSH'; why = 'highCharge'; }
+      else { tend = 'PULL'; why = 'habit'; }
+    } else { tend = 'PUSH'; why = 'habit'; }
+    const plan = { mode, tend, why, act: tend, at: P.clashTellDelaySec, feint: false, feintAt: P.phantomFeintAtSec, pullKind: 'jump' };
+    if (mode === 'PHANTOM' && tend === 'PULL' && rng() < P.phantomFeintChance) plan.feint = true;
+    else if (rng() >= P.clashTendencyChance) { plan.act = tend === 'PUSH' ? 'PULL' : 'PUSH'; plan.why += '+deviate'; }
     return plan;
   },
-  // 每步（凍結中）：照計畫按鍵；跟玩家一樣走按鍵介面（K／J／L），由 fighter 的 clashFreeze 記下來
+  // 每步（微時停中）：照計畫按鍵，跟玩家一樣走按鍵介面（按住 K＝硬頂；Space＝拉開），由 fighter 的 clashFreeze 記下來
   clashStep(ai) {
     const f = ai.f, M = ai.g.clashManager, c = M && M.active, s = M && M.side(f);
-    ai.hold.clear();
-    if (!c || !s || ai.mode === 'DUMMY') return null;
-    const key = c.id + ':' + c.round;
-    if (ai.clashKey !== key) {
-      const sideIdx = c.sides.indexOf(s), last = c.rounds[c.rounds.length - 1] || null;
-      ai.clashKey = key;
-      ai.clashPlan = AIModes.clashPlan(ai.mode, { own: sideIdx ? -c.adv : c.adv, last, round: c.round, selfIdx: f.idx, sideIdx, level: AIModes.levelOf(s.move, f) }, ai.rng);
+    if (!c || !s || ai.mode === 'DUMMY') { ai.hold.clear(); return null; }
+    if (ai.clashKey !== c.id) {
+      ai.clashKey = c.id; ai.hold.clear();
+      ai.clashPlan = AIModes.clashPlan(ai.mode, { adv: M.renderInfo(f).clashAdvantage, level: AIModes.levelOf(s.move, f) }, ai.rng);
       ai.clashLog.push(ai.clashPlan); if (ai.clashLog.length > 60) ai.clashLog.shift();
     }
-    const p = ai.clashPlan, F = TUNE.clashRps.feintAllowWindowSec;
-    if (!s.choice && c.t >= p.at - 1e-9) ai.press(AIModes.INPUT[p.tell]);
-    else if (p.feint && s.choice === p.tell && !s.changed && c.t >= p.feintAt - 1e-9 && c.t < F - 1e-9) ai.press(AIModes.INPUT[p.feint]);
+    const p = ai.clashPlan;
+    if (c.t < p.at - 1e-9 || s.pull) return p;
+    if (p.feint) {
+      if (c.t < p.feintAt - 1e-9) ai.hold.add('heavy');
+      else { ai.hold.delete('heavy'); ai.press(p.pullKind); }
+    } else if (p.act === 'PUSH') ai.hold.add('heavy');
+    else { ai.hold.delete('heavy'); ai.press(p.pullKind); }
     return p;
   },
 

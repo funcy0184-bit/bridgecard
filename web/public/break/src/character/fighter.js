@@ -170,11 +170,14 @@ class Fighter {
         } else if (Grab.embedOver(this)) Grab.popOut(this);   // 時間到或宿主被打掉 → AirFall
         break;
       case 'clashFreeze': {
-        // V4.4 RPS 拼拳（src/core/clash-manager.js）：這裡只記選招，計時、回合與結算都在 ClashManager，雙方同一步進出
-        //   K＝POWER、J＝SPEED、L＝COUNTER（方向不影響；V4.3 的 Space 脫離、方向＋L 繞背照規格拿掉）
+        // V4.4 定稿 06 物理拼拳（src/core/clash-manager.js）：0.35 秒微時停，按住 K＝硬頂（結算時才看有沒有按著）；
+        //   方向＋L／Space／Shift＝借力拉開（這裡記下來，結算在 ClashManager，雙方同一步進出）
         const M = this.g.clashManager;
         if (!M.isFrozen(this)) { this.clashMove = null; this.setState(this.onGround ? 'idle' : 'air'); break; }   // 沒有對應的拼拳：自己脫離
-        for (const act in V44.CLASH_INPUT) if (c.pressed(act)) { M.record(this, V44.CLASH_INPUT[act]); break; }
+        const L = c.pressed('block', false), lx = L ? (L.x ?? c.dirX()) : 0;
+        if (c.pressed('jump')) M.pull(this, 'jump', c.dirX());
+        else if (c.pressed('dash')) M.pull(this, 'dash', c.dirX());
+        else if (L && lx) { c.pressed('block'); M.pull(this, 'dodge', lx); }
         break;
       }
       case 'clash':
