@@ -174,7 +174,7 @@ describe("4. V4.4 主狀態表", () => {
 describe("5. 主調校檔", () => {
   it("製作人給的數值一字不差", () => {
     expect(tuning.version).toBe("V4.4-UNIFIED-MASTER");
-    expect(tuning.impact).toEqual({ baseForce: 3000, cameraShake: 1.0, wallKineticDecay: 0.30, wallBreakThreshold: 900, hitstopFrames: { light: 3, heavy: 8, chargeMid: 12, finisherMax: 20 } });
+    expect(tuning.impact).toEqual({ baseForce: 3000, cameraShake: 1.0, wallKineticDecay: 0.30, wallBreakThreshold: 900, hitstopFrames: { light: 3, heavy: 6, chargeMid: 10, finisherMax: 20 } });   // 定稿 2-6：3／6／10／14／20
     expect(tuning.mobility).toEqual({ moveSpeedMultiplier: 1.4, momentumInheritance: 0.45, inputBufferMs: 135, coyoteTimeMs: 80, jumpBufferMs: 100, upAttackLightLift: 1.35, upAttackHeavyLift: 2.5, upAttackApexHangSec: 0.15 });
     expect(tuning.chargeAndShockwave).toEqual({ chargeHoldThresholdSec: 0.15, maxChargeMultiplier: 2.6, shockwaveMidThreshold: 0.50, shockwaveHeavyThreshold: 0.80 });
     expect(tuning.grabAndEmbed).toEqual({ grabStartupFrames: 5, carryDurationSec: 1.2, carryExtendedDurationSec: 1.5, grabImmunitySec: 0.5, wallEmbedMaxSec: 0.75 });
@@ -200,9 +200,10 @@ describe("5. 主調校檔", () => {
     expect(V44.validateTuning(t6).join("\n")).toContain("impact.hitstopFrames.light");
     expect(V44.validateTuning(null)[0]).toContain("version");
   });
-  it("滿蓄 16 幀、終結 20 幀（製作人決定）", () => {
-    expect(tuning.trackA.hitstop.fullChargeFrames).toBe(16);
-    expect(tuning.trackA.hitstop.maxFrames).toBe(16);
+  it("高階 14 幀、極限滿蓄與終結 20 幀（V4.4 定稿 2-6，覆蓋先前「滿蓄 16」）", () => {
+    expect(tuning.trackA.hitstop.highFrames).toBe(14);
+    expect(tuning.trackA.hitstop.fullChargeFrames).toBe(20);
+    expect(tuning.trackA.hitstop.maxFrames).toBe(14);
     expect(tuning.impact.hitstopFrames.finisherMax).toBe(20);
   });
 });

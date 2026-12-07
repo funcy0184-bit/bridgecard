@@ -108,16 +108,16 @@ check(plain.heavyMs > 135 ? plain.afterHeavy === null : plain.afterHeavy === 'ja
 // 第一版重量確實寫進設定，命中頓幀照分層
 await fresh();
 const weight = await page.evaluate(() => {
-  const g = BTL, [a, b] = g.fighters, hit = (move, charge = 0) => {
+  const g = BTL, [a, b] = g.fighters, hit = (move, level = 0) => {
     GB.place(3000, 3040); b.facing = -1; a.facing = 1;
-    a.startMove(move, { charge }); let hs = 0;
+    a.startMove(move, { charge: level * C.CHARGE.CAP[a.tier], level }); let hs = 0;
     for (let i = 0; i < 80 && !hs; i++) { GB.frame(); if (g.hitstopT > 0) hs = g.hitstopT; }
     return Math.round(hs * 60 * 10) / 10;
   };
   return {
     F: { walk: C.F.WALK, run: C.F.RUN, dash: C.F.DASH, airDash: C.F.AIR_DASH, accel: C.F.ACCEL, squat: C.F.JUMP_SQUAT },
     HITSTUN: C.HITSTUN, buffer: { ms: g.input.bufferMs, aiSteps: C.BUFFER }, max: C.HITSTOP_MAX,
-    frames: { jab: hit('jab'), heavy: hit('heavy'), heavyMid: hit('heavy', 0.5), heavyFull: hit('heavy', 1) },
+    frames: { jab: hit('jab'), heavy: hit('heavy'), heavyMid: hit('heavy', 0.5), heavyHigh: hit('heavy', 0.8), heavyFull: hit('heavy', 1) },
     event: g.bus.last.IMPACT_EVENT && g.bus.last.IMPACT_EVENT.hitstopFrames,
   };
 });
@@ -126,8 +126,8 @@ check(weight.HITSTUN.BASE === 0.14 && weight.HITSTUN.PER_KB === 0.00034 && weigh
 check(weight.buffer.ms === 135 && weight.buffer.aiSteps === 16, '玩家緩衝 135 ms、AI 佇列換算 16 步', weight.buffer);
 const fr = weight.frames;
 const near = (v, t) => Math.abs(v - t) <= 0.5;
-// V4.4 規格改了頓幀分層（3／8／12／滿蓄 16，20 只給終結），斷言跟著規格改
-check(fr.jab >= 3 && fr.jab < 8 && near(fr.heavy, 8) && near(fr.heavyMid, 12) && near(fr.heavyFull, 16) && Math.round(weight.max * 60) === 20, 'V4.4 頓幀分層：普通拳 3 起、重擊 8、中階蓄力 12、滿蓄 16、上限 20（留給終結）', { ...fr, max: weight.max * 60 });
+// V4.4 定稿 2-6 改了頓幀分層（3／6／10／14／20，極限滿蓄跟終結一樣 20），斷言跟著定稿改
+check(fr.jab >= 3 && fr.jab < 6 && near(fr.heavy, 6) && near(fr.heavyMid, 10) && near(fr.heavyHigh, 14) && near(fr.heavyFull, 20) && Math.round(weight.max * 60) === 20, 'V4.4 頓幀五層：普通拳 3 起、短按 K 6、中階蓄力 10、高階 14、極限滿蓄 20（上限 20）', { ...fr, max: weight.max * 60 });
 check(Math.abs(weight.event - fr.heavyFull) < 0.2, 'IMPACT_EVENT.hitstopFrames 跟實際停的幀數一致', { event: weight.event, applied: fr.heavyFull });
 
 // ---------------- A5 抓投防卡死 ----------------
@@ -748,14 +748,14 @@ const holdScene = power => waveScene(new Function(`
   g.bus.on('SHOCKWAVE_SPAWN', e => ev.push({ e, step: g.step }));
   GB.place(3000, 4400); a.power = ${power};
   hold('KeyK', 'heavy', true);
-  let mid = null, heavy = null, at3 = null; GB.frame(); GB.frame(); const cap = C.CHARGE.CAP[a.tier], tier = a.tier;
+  let mid = null, heavy = null, full = null, at3 = null; GB.frame(); GB.frame(); const cap = C.CHARGE.CAP[a.tier], tier = a.tier;
   for (let i = 0; i < 120 * 8; i++) {
     GB.frame(); if (i > 10 && a.state !== 'chargeHeavy') break;   // 剛改戰勢那一步會跳出蓄力一下，緩衝的 K 下一步又接回來
     const lv = a.charge / cap, t = a.chargeTime;
-    if (mid === null && lv >= 0.5) mid = t; if (heavy === null && lv >= 0.8) heavy = t; if (at3 === null && t >= 3) at3 = a.charge;
+    if (mid === null && lv >= 0.5) mid = t; if (heavy === null && lv >= 0.8) heavy = t; if (full === null && lv >= 1 - 1e-9) full = t; if (at3 === null && t >= 3) at3 = a.charge;
     if (lv >= 0.82 && t > 3.2) break;
   }
-  const out = { tier, cap, mid, heavy, at3, end: a.charge, state: a.state };
+  const out = { tier, cap, mid, heavy, full, at3, end: a.charge, state: a.state, curve: TUNE.trackA.charge.curveSec };
   const rel = g.step; hold('KeyK', 'heavy', false);
   for (let i = 0; i < 40 && !ev.length; i++) GB.frame();
   const e = ev[0];
@@ -820,9 +820,10 @@ wave.medWall = await wallShot(0.6);
 wave.heavyWall = await wallShot(0.85);
 
 const WH = wave.hold, WT = wave.holdTop, nearT = (v, x, tol = 0.02) => v !== null && Math.abs(v - x) <= tol;
-check(WH.tier === 0 && WT.tier >= 3 && nearT(WH.mid, WH.T) && nearT(WT.mid, WH.T) && nearT(WH.heavy, 4 * WH.T) && nearT(WT.heavy, 4 * WH.T),
-  '蓄力等級（蓄了上限的幾成）：戰勢 0 跟高戰勢一樣，0.85 秒到 0.5（MEDIUM）、3.4 秒到 0.8（HEAVY）', { base: WH, top: WT });
-check(WH.end > WH.at3 && WH.end < WH.cap, '蓄力曲線照 V4.3：三秒後還在長、碰不到上限', WH);
+// V4.4 定稿 2-5 換了蓄力曲線（原本 0.85／3.4 秒、永遠蓄不滿），斷言跟著定稿改
+check(WH.tier === 0 && WT.tier >= 3 && nearT(WH.mid, 0.7) && nearT(WT.mid, 0.7) && nearT(WH.heavy, 1.4) && nearT(WT.heavy, 1.4) && nearT(WH.full, 1.9) && nearT(WT.full, 1.9),
+  '蓄力等級（蓄了上限的幾成）：戰勢 0 跟高戰勢一樣，0.7 秒到 0.5（MEDIUM）、1.4 秒到 0.8（HEAVY）、1.9 秒滿蓄 1.0', { base: WH, top: WT });
+check(WH.end === WH.cap && WH.at3 === WH.cap && WT.end === WT.cap, '滿蓄後停在上限（蓄力值＝上限，等級 1.0）', { base: WH, top: WT });
 check(WH.n === 1 && WH.tierOut === 'HEAVY' && WH.dir.x === 1 && WH.dir.y === 0 && WH.chargeLevel >= 0.8 && WH.problems === 0 && WT.n === 1 && WT.tierOut === 'HEAVY',
   '放開 K（等級 ≥ 0.8）發一次 SHOCKWAVE_SPAWN：HEAVY、沒按方向＝面向、欄位符合合約', { base: WH, top: WT });
 check(WH.move === 'heavy' && Math.abs(WH.delaySteps - WH.stSteps) <= 2, '衝擊波在招式判定開始那一步才出（前搖跟第一版一樣，沒有縮短）', { delay: WH.delaySteps, st: WH.stSteps });
@@ -1261,12 +1262,15 @@ const d1 = await page.evaluate(() => {
   out.hitMs = Math.round(GB.ts - t0);
   // 在打到前 leadMs 按下 L（真的按鍵，按住）
   const guard = leadMs => {
-    setup(); const p0 = a.stats.parries, t = GB.ts; b.startMove('heavy'); let pressed = false;
+    setup(); const p0 = a.stats.parries; let pressed = false;
+    // 提早量比前搖還長：先按住 L，等到「打到前 leadMs」那一刻才讓木樁出招
+    if (leadMs > out.hitMs) { I.setSource('KeyL', 'block', true, GB.ts); pressed = true; const w = GB.ts; while (GB.ts - w < leadMs - out.hitMs) GB.frame(); }
+    const t = GB.ts; b.startMove('heavy');
     for (let i = 0; i < 200 && b.move; i++) { if (!pressed && GB.ts - t >= out.hitMs - leadMs) { I.setSource('KeyL', 'block', true, GB.ts); pressed = true; } GB.frame(); }
     const r = { lead: leadMs, parry: a.stats.parries - p0, defense: a.lastDefense, delayMs: Math.round(a.lastGuardDelta * 1000) };
     I.setSource('KeyL', 'block', false, GB.ts); GB.run(300); return r;
   };
-  out.at40 = guard(40); out.at70 = guard(70); out.at120 = guard(120);
+  out.at40 = guard(40); out.at70 = guard(70); out.at150 = guard(150);
   // L 優先序：近身地面 S+L＝微閃避；近身但在空中 S+L＝一般閃避（往下）；方向＋L＝閃避；原地 L＝格擋
   const press = (keys) => { for (const [code, act] of keys) I.setSource(code, act, true, GB.ts); GB.frame(); GB.tap('KeyL', 'block'); GB.frame(); const r = { state: a.state, micro: !!a.microDodge }; for (const [code, act] of keys) I.setSource(code, act, false, GB.ts); GB.run(400); return r; };
   setup(); out.groundSL = press([['KeyS', 'down']]);
@@ -1284,8 +1288,8 @@ const d1 = await page.evaluate(() => {
   return out;
 });
 check(d1.window === 80 && d1.perfect === 80, 'D1：彈反窗口 80 ms（彈反＝完美格擋，合併成一個）', d1);
-check(d1.at40.parry === 1 && d1.at70.parry === 1 && d1.at120.parry === 0 && /格擋/.test(d1.at120.defense),
-  'D1：被打前 40／70 ms 按 L＝彈反；120 ms 前就按著＝普通格擋', { hitMs: d1.hitMs, at40: d1.at40, at70: d1.at70, at120: d1.at120 });
+check(d1.at40.parry === 1 && d1.at70.parry === 1 && d1.at150.parry === 0 && d1.at150.defense === '格擋' && d1.at150.delayMs > 80,
+  'D1：被打前 40／70 ms 按 L＝彈反；150 ms 前就按著＝普通格擋', { hitMs: d1.hitMs, at40: d1.at40, at70: d1.at70, at150: d1.at150 });
 check(d1.groundSL.state === 'dodge' && d1.groundSL.micro && d1.airSL.state === 'dodge' && !d1.airSL.micro && d1.dL.state === 'dodge' && !d1.dL.micro && d1.L.state === 'block' && d1.launchedL.state === 'launched' && d1.launchedL.techArmed,
   'D1：L 優先序——擊飛中＝受身、近身地面 S+L＝微閃避（空中不算）、方向＋L＝閃避、原地 L＝格擋', d1);
 check(!d1.grabCut.target && d1.grabCut.b !== 'Grabbed' && d1.grabCut.hit, 'D1：抓取 5 幀前搖中被快攻打到＝抓取取消', d1.grabCut);

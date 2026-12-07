@@ -489,14 +489,17 @@ class Fighter {
       return;
     }
     this.chargeTime += dt;
-    // V4.3：蓄力曲線沿用現行的連續成長（常數 C.CHARGE.TIME 來自調校檔）；短按（< chargeHoldThresholdSec）＝普通重擊，長按才算蓄力
+    // V4.4 定稿 2-5：蓄力等級照調校檔折線（0.7 秒 0.5、1.4 秒 0.8、1.9 秒 1.0 滿蓄，Weight.chargeLevel），蓄力值＝等級 × 戰勢階上限；
+    // 短按（< chargeHoldThresholdSec）＝普通重擊，長按才算蓄力
     const holding = this.chargeTime >= TUNE.chargeAndShockwave.chargeHoldThresholdSec, cap = C.CHARGE.CAP[this.tier];
-    this.charge = cap * this.chargeTime / (C.CHARGE.TIME + this.chargeTime);
+    this.charge = cap * Weight.chargeLevel(this.chargeTime);
     if (holding) {
-      this.aura = Math.max(this.aura, this.charge);
-      g.chargeFX(this, this.charge, dt);
+      // 蓄力場（挖地、特效）照舊曲線的速度：製作人決定「蓄力變快、挖地照舊」
+      const field = cap * Weight.fieldLevel(this.chargeTime);
+      this.aura = Math.max(this.aura, field);
+      g.chargeFX(this, field, dt);
       if (g.bus) g.bus.emit(V43C.EVENTS.CHARGE_TICK, V43C.make.chargeTick({ sourceId: this.idx, position: { x: this.x, y: this.y - this.h / 2 },
-        chargeLevel: this.charge, battleMomentum: Momentum.normalized(this) }));   // 每步更新場景的蓄力場
+        chargeLevel: field, battleMomentum: Momentum.normalized(this) }));   // 每步更新場景的蓄力場
     }
     const dir = c.dirX();
     if (dir) this.facing = dir;

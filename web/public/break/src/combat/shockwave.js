@@ -5,8 +5,8 @@
 //     chargeLevel ≥ chargeAndShockwave.shockwaveHeavyThreshold（0.8）→ HEAVY 空氣炮
 //     chargeLevel ≥ chargeAndShockwave.shockwaveMidThreshold（0.5）  → MEDIUM 移動衝擊波
 //     不到 0.5 ＝ 只有近身拳（照舊）
-//   chargeLevel＝蓄了自己上限的幾成（move.level＝蓄力 ÷ 這個戰勢階的上限 C.CHARGE.CAP）：蓄力曲線照 V4.3 不動，
-//     每個戰勢階到 0.5 都是 chargeTimeSec（0.85 秒）、到 0.8 都是 4 × chargeTimeSec（3.4 秒）；力道照蓄力本身（戰勢高的打比較重）
+//   chargeLevel＝蓄了自己上限的幾成（move.level＝蓄力 ÷ 這個戰勢階的上限 C.CHARGE.CAP）：蓄力曲線照定稿 2-5（Weight.chargeLevel），
+//     每個戰勢階都是 0.7 秒到 0.5、1.4 秒到 0.8、1.9 秒滿蓄 1.0；力道照蓄力本身（戰勢高的打比較重）
 //   招式本身的前搖／判定／收招完全不動；衝擊波是另外一個實體，跟近身拳一起出
 //   方向：放開 K 當下按的 W/A/S/D（八方向）；沒按＝面向；地面上往下的分量不算（跟 DashOmni 一樣，貼著地往前推）
 //         沒有放開時的方向（AI、直接 startMove）：照招式（W+K 上、S+K 下、其他面向）

@@ -116,7 +116,7 @@ describe("21 個欄位：每種情境都過合約驗證", () => {
 
 describe("頓幀層與抖動", () => {
   it("沒有給層：照頓幀幀數換算 3／8／12／16／20 → LIGHT／HEAVY／CHARGE_MID／CHARGE_FULL／FINISHER", () => {
-    expect([HF.light, HF.heavy, HF.chargeMid, 16, HF.finisherMax].map(n => RS.tierOfSec(n / 60))).toEqual(["LIGHT", "HEAVY", "CHARGE_MID", "CHARGE_FULL", "FINISHER"]);
+    expect([HF.light, HF.heavy, HF.chargeMid, tuning.trackA.hitstop.highFrames, HF.finisherMax].map(n => RS.tierOfSec(n / 60))).toEqual(["LIGHT", "HEAVY", "CHARGE_MID", "CHARGE_FULL", "FINISHER"]);
     expect(RS.tierOfSec(5 / 60)).toBe("HEAVY");
   });
   it("頓幀中：被打的人全量抖動、另一方 × hitstopJitterOtherScale；頓幀結束＝NONE、0", () => {

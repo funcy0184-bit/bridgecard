@@ -33,40 +33,74 @@ describe("Weight.apply：第一版重量寫進遊戲設定", () => {
   });
 });
 
-describe("頓幀分層（V4.4：impact.hitstopFrames 3／8／12，滿蓄 16，終結 20）", () => {
+describe("頓幀五層（V4.4 定稿 2-6：3／6／10／14／20）", () => {
   const f = (h, counter = false, kb = 0) => Weight.hitstopFrames(h, counter, kb);
-  it("輕擊＝light 3，但不低於招式自己的第一版頓幀、不超過 heavy", () => {
+  it("輕擊＝light 3，但不低於招式自己的第一版頓幀、不超過 heavy 6", () => {
     expect(f({ hs: 0.045 })).toBe(3);            // 刺拳第一版 2.7 → 3
     expect(f({ hs: 0.07 })).toBeCloseTo(4.2);     // 踢、上勾維持第一版 4.2
-    expect(f({ hs: 0.2 })).toBe(8);               // 再大也不超過重擊層
+    expect(f({ hs: 0.2 })).toBe(6);               // 再大也不超過重擊層
     expect(f({})).toBe(3);
   });
-  it("重擊層＝heavy 8：K 短按、俯衝下砸、投擲（heavy 旗標）", () => {
-    expect(f({ hs: 0.1, chargeMove: true, charge: 0 })).toBe(8);
-    expect(f({ hs: 0.06, dive: true })).toBe(8);
-    expect(f({ hs: 0.11, heavy: true })).toBe(8);
+  it("6：短按 K（蓄力等級不到 0.5）、投擲（heavy 旗標）", () => {
+    expect(f({ hs: 0.1, chargeMove: true, charge: 0, level: 0 })).toBe(6);
+    expect(f({ hs: 0.1, chargeMove: true, charge: 0.4, level: 0.49 })).toBe(6);
+    expect(f({ hs: 0.11, heavy: true })).toBe(6);
   });
-  it("蓄力招：heavy 8 → 中段（0.5）chargeMid 12 → 滿蓄 16，中間線性", () => {
-    expect(f({ hs: 0.1, chargeMove: true, charge: 0.5 })).toBe(12);
-    expect(f({ hs: 0.1, chargeMove: true, charge: 1 })).toBe(16);
-    expect(f({ hs: 0.1, chargeMove: true, charge: 0.25 })).toBeCloseTo(10);
-    expect(f({ hs: 0.1, chargeMove: true, charge: 0.75 })).toBeCloseTo(14);
+  it("10：中階蓄力（等級 ≥ 0.5）、俯衝重砸", () => {
+    expect(f({ hs: 0.1, chargeMove: true, level: 0.5 })).toBe(10);
+    expect(f({ hs: 0.1, chargeMove: true, level: 0.79 })).toBe(10);
+    expect(f({ hs: 0.06, dive: true })).toBe(10);
+    expect(f({ hs: 0.06, dive: true, heavy: true })).toBe(10);
   });
-  it("反擊 ×1.35（第一版）；非終結上限 16；擊退大小不影響；終結固定 20", () => {
-    expect(f({ hs: 0.045 }, true)).toBeCloseTo(3 * 1.35);
-    expect(f({ hs: 0.045 }, false, 99999)).toBe(3);
-    expect(f({ hs: 0.1, chargeMove: true, charge: 1 }, true, 5000)).toBe(16);
+  it("14：高階蓄力／衝擊波（等級 ≥ 0.8）、灌籃", () => {
+    expect(f({ hs: 0.1, chargeMove: true, level: 0.8 })).toBe(14);
+    expect(f({ hs: 0.1, chargeMove: true, level: 0.95, shockwave: "HEAVY" })).toBe(14);
+    expect(f({ hs: 0.11, heavy: true, dunk: true })).toBe(14);
+  });
+  it("20：極限滿蓄（等級 1.0，看等級不看蓄力值，每個戰勢階都摸得到）、終結", () => {
+    expect(f({ hs: 0.1, chargeMove: true, charge: 0.88, level: 1 })).toBe(20);
     expect(f({ finisher: true, hs: 0.045 })).toBe(20);
     expect(f({ finisher: true }, true, 9999)).toBe(20);
   });
+  it("反擊 ×1.35（第一版）；20 以外上限 14；擊退大小不影響", () => {
+    expect(f({ hs: 0.045 }, true)).toBeCloseTo(3 * 1.35);
+    expect(f({ hs: 0.045 }, false, 99999)).toBe(3);
+    expect(f({ hs: 0.11, heavy: true }, true)).toBeCloseTo(6 * 1.35);
+    expect(f({ hs: 0.1, chargeMove: true, level: 0.8 }, true, 5000)).toBe(14);
+    expect(f({ hs: 0.1, chargeMove: true, level: 1 }, true, 5000)).toBe(20);
+  });
   it("頓幀層給畫面：LIGHT／HEAVY／CHARGE_MID／CHARGE_FULL／FINISHER", () => {
     const tier = h => Weight.hitstopTier(h);
-    expect([tier({ hs: 0.045 }), tier({ dive: true }), tier({ chargeMove: true, charge: 0.2 }), tier({ chargeMove: true, charge: 0.5 }), tier({ chargeMove: true, charge: 1 }), tier({ finisher: true })])
-      .toEqual(["LIGHT", "HEAVY", "HEAVY", "CHARGE_MID", "CHARGE_FULL", "FINISHER"]);
+    expect([tier({ hs: 0.045 }), tier({ heavy: true }), tier({ chargeMove: true, level: 0.2 }), tier({ dive: true }), tier({ chargeMove: true, level: 0.5 }),
+      tier({ chargeMove: true, level: 0.8 }), tier({ dunk: true, heavy: true }), tier({ chargeMove: true, charge: 0.88, level: 1 }), tier({ finisher: true })])
+      .toEqual(["LIGHT", "HEAVY", "HEAVY", "CHARGE_MID", "CHARGE_MID", "CHARGE_FULL", "CHARGE_FULL", "FINISHER", "FINISHER"]);
   });
-  it("分層數字都從調校檔來：改 chargeMid 中段跟著變", () => {
-    const t = JSON.parse(JSON.stringify(tuning)); t.impact.hitstopFrames.chargeMid = 10;
-    expect(Weight.hitstopFrames({ hs: 0.1, chargeMove: true, charge: 0.5 }, false, 0, t)).toBeCloseTo(10);
+  it("分層數字都從調校檔來：改 chargeMid／highFrames 跟著變", () => {
+    const t = JSON.parse(JSON.stringify(tuning)); t.impact.hitstopFrames.chargeMid = 9; t.trackA.hitstop.highFrames = 13;
+    expect(Weight.hitstopFrames({ hs: 0.1, chargeMove: true, level: 0.5 }, false, 0, t)).toBe(9);
+    expect(Weight.hitstopFrames({ hs: 0.1, chargeMove: true, level: 0.8 }, false, 0, t)).toBe(13);
+  });
+});
+
+describe("蓄力曲線（V4.4 定稿 2-5：0.7 秒 0.5、1.4 秒 0.8、1.9 秒 1.0）", () => {
+  it("三個點準確，中間折線內插，之後封頂 1", () => {
+    expect(Weight.chargeLevel(0)).toBe(0);
+    expect(Weight.chargeLevel(0.7)).toBeCloseTo(0.5, 9);
+    expect(Weight.chargeLevel(1.4)).toBeCloseTo(0.8, 9);
+    expect(Weight.chargeLevel(1.9)).toBe(1);
+    expect(Weight.chargeLevel(0.35)).toBeCloseTo(0.25, 9);
+    expect(Weight.chargeLevel(1.05)).toBeCloseTo(0.65, 9);
+    expect(Weight.chargeLevel(5)).toBe(1);
+  });
+  it("蓄力場挖地照舊曲線 t／(0.85＋t)（製作人決定挖地速度不變）", () => {
+    expect(Weight.fieldLevel(0.85)).toBeCloseTo(0.5, 9);
+    expect(Weight.fieldLevel(3.4)).toBeCloseTo(0.8, 9);
+  });
+  it("折線壞掉（不遞增、長度不同、最後不是 1）就不開打", () => {
+    for (const bad of [{ curveSec: [0.7, 0.6, 1.9] }, { curveLevel: [0.5, 0.8] }, { curveLevel: [0.5, 0.8, 0.9] }]) {
+      const t = JSON.parse(JSON.stringify(tuning)); Object.assign(t.trackA.charge, bad);
+      expect(Weight.validate(t).join()).toContain("curveSec");
+    }
   });
 });
 

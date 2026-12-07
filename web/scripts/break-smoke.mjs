@@ -199,9 +199,11 @@ try {
     key('KeyK'); steps(1); attack(b, 'jab'); steps(1);
     ok(a.state === 'hitstun' && a.charge === 0, 'Quick attack interrupts charge');
     reset(150);
-    key('KeyK'); steps(80); const early = a.charge;
-    steps(420); const late = a.charge; key('KeyK', false); steps(1);
-    ok(late > early && late > 0.65 && late < 0.88 && a.move?.d.charge, 'Charge grows continuously beyond three seconds and releases below cap');
+    // V4.4 定稿 2-5：蓄力 0.7／1.4／1.9 秒到 0.5／0.8／1.0，滿蓄後停在上限（原本三秒後還在長、永遠到不了上限）
+    key('KeyK'); steps(80); const early = a.charge, cap = C.CHARGE.CAP[a.tier];
+    steps(80); const mid = a.charge;          // 約 1.33 秒：還沒滿
+    steps(340); const late = a.charge; key('KeyK', false); steps(1);
+    ok(early < mid && mid < cap && late === cap && a.move?.d.charge && a.move.level === 1, 'Charge grows, reaches the cap by 1.9 s and releases at level 1.0 ' + JSON.stringify({ early, mid, late, cap, tier: a.tier, level: a.move?.level, t: a.chargeTime }));
     reset(200);
     key('KeyK'); steps(12); key('KeyK', false); steps(20);
     key('KeyJ'); steps(1);
