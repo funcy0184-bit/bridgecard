@@ -1230,6 +1230,25 @@ check(R7.dunk.fins.join() === 'CRITICAL_DUNK' && R7.dunk.ko && R7.dunk.mode === 
 check(R7.clash.started && R7.clash.fins.join() === 'CRITICAL_CLASH' && R7.clash.lastKind === 'CRITICAL_CLASH' && R7.clash.ko && R7.clash.mode === 'ko',
   '臨界中輸掉拼拳決勝：CRITICAL_CLASH 終結（事件只送一次）、KO', R7.clash);
 
+// ===================== 回歸：被打過的人站在地上，過了免疫時間就要抓得到（真的按 E） =====================
+// 以前 land() 站在地上每步都把抓取免疫重設成 0.5 秒：對手被打過一次就永遠抓不到（正式站對 AI 按 30 次 E 只抓到 1 次）
+await fresh();
+const regrab = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {};
+  GB.place(3000, 3040); a.facing = 1; b.facing = -1;
+  Combat.applyHit(g, a, b, { dmg: 20, kb: 200, dirX: 1, dirY: 0, hs: 0.03, grade: 0, tier: 0, melee: true });
+  GB.run(1500);   // 硬直、落地、免疫都過完
+  b.x = a.x + 40; b.vx = 0; a.facing = 1;   // 走回貼身
+  out.standing = { state: b.state, onGround: b.onGround };
+  out.immunityLeft = Math.round((b.grabSafe - g.time) * 1000);
+  GB.run(200); out.immunityLater = Math.round((b.grabSafe - g.time) * 1000);
+  GB.tap('KeyE', 'object'); GB.run(250);
+  out.after = { a: a.sm.state, b: b.sm.state, target: a.grabTarget === b };
+  return out;
+});
+check(regrab.immunityLeft <= 0 && regrab.immunityLater <= 0 && regrab.after.target && regrab.after.b === 'Grabbed',
+  '回歸：被打過、已經站穩的對手，抓取免疫不會每步重設，真的按 E 抓得到', regrab);
+
 // ===================== V4.4 C8：CharacterRenderState＋渲染插槽 =====================
 // 21 個欄位每一步都過合約驗證；頓幀層照命中分層、抖動被打的人全量；跳躍拉長、落地壓扁；拼拳架勢／勝負姿勢；攜帶／被抓；插槽（角色、特效）接線與出錯保護
 await fresh();

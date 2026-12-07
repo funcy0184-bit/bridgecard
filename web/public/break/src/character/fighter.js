@@ -644,7 +644,8 @@ class Fighter {
   }
   land(sp) {
     if (this.launched) { this.groundImpact(sp); return; }
-    if (this.kbFrom) this.grabSafe = Math.max(this.grabSafe, this.g.time + Grab.immunitySec());
+    // 被打後落地的抓取免疫只在「真的著地那一步」給一次：站在地上每步都會進 land()，以前每步都重設 0.5 秒＝被打過一次就永遠抓不到
+    if (this.kbFrom && !this.wasGround) { this.grabSafe = Math.max(this.grabSafe, this.g.time + Grab.immunitySec()); this.kbFrom = null; }
     if (!this.wasGround) { this.landAt = this.g.time; this.landSp = sp; }   // 給畫面的落地壓扁（CharacterRenderState.squashY）
     this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1; UpAttack.landed(this);   // V4.4：空中抬升次數重置
     // V4.4 著地零硬直＝找回第一版（8c7ac05）：落地、空中衝刺碰地、空中招碰地都當步回待機
