@@ -3,7 +3,7 @@
 // 註冊到 V44 角色渲染插槽（src/render/renderer.js 每個角色每張圖叫一次）
 //   - 插槽拿到的是 Track A 的 CharacterRenderState（x＝腳底中心、y＝腳底）；Track B 的作畫要 AABB 左上角＋寬高，這裡換算
 //   - 回傳 true＝畫好了（不畫骨架）；作畫丟錯 → 插槽自己拔掉改回骨架（renderer.slot），畫面不當掉
-//   - 網址加 ?skeleton=1 ＝不接，照舊畫骨架（對照用）
+//   - 製作人實測後要用回原本的角色：預設不接（畫原本的骨架角色）；網址加 ?art=1 才接新作畫（對照用）
 //   - 數值讀主調校檔的 renderer 區段（TUNE.renderer）；TUNE 在遊戲開始前讀完，這裡等它好了才註冊
 // 載入：<script type="module">（index.html 最後），需要全域 V44、TUNE
 // =====================================================================
@@ -26,7 +26,7 @@ export function install(tune, v44, opts = {}) {
   return fn;
 }
 
-if (typeof window !== 'undefined' && !/[?&]skeleton=1\b/.test(location.search)) {
+if (typeof window !== 'undefined' && /[?&]art=1\b/.test(location.search)) {
   const tryInstall = () => {
     if (typeof TUNE !== 'undefined' && TUNE && typeof V44 !== 'undefined') { install(TUNE, V44); return; }
     setTimeout(tryInstall, 50);

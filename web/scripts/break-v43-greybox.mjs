@@ -557,15 +557,15 @@ const v44 = await page.evaluate(() => {
   const fake = Object.fromEntries(V44.WORLD_BRIDGE_METHODS.map(k => [k, br[k].bind(br)]));
   out.swapped = g.setWorldBridge(fake).length === 0 && g.worldBridge === fake;
   g.setWorldBridge(br);
-  // 角色插槽預設＝Track B 角色作畫（src/render/track-b-slots.js，主遊戲整合）；特效插槽還沒接＝空
-  out.slots = typeof V44.characterRenderer === 'function' && V44.characterRenderer.length === 3 && V44.vfxRenderer === null;
+  // 製作人實測後用回原本角色：角色插槽預設空（畫骨架角色），網址 ?art=1 才接 Track B 作畫；特效插槽還沒接＝空
+  out.slots = V44.characterRenderer === null && V44.vfxRenderer === null;
   out.problems = g.bus.problems.length;
   return out;
 });
 check(v44.contract === 'V4.4-UNIFIED-MASTER' && v44.tuning === 'V4.4-UNIFIED-MASTER', 'V4.4：合約與主調校檔都載入了', v44);
 check(v44.bridgeOk && v44.ground && Math.abs(v44.ground.y - v44.ground.feet) < 1 && v44.ground.alive, 'V4.4：預設場景橋接接上格子世界（腳下地面、宿主方塊活著）', v44.ground);
 check(v44.ray.blocked && v44.ray.y <= v44.ray.feet + 1 && v44.air === 'CLEAR', 'V4.4：安全射線不會把人放進地裡、空中撞擊回 CLEAR', { ray: v44.ray, air: v44.air });
-check(v44.rejected && v44.swapped && v44.slots && v44.problems === 0, 'V4.4：setWorldBridge 缺方法不換、齊全才換；角色插槽預設接 Track B 作畫、特效插槽空的', v44);
+check(v44.rejected && v44.swapped && v44.slots && v44.problems === 0, 'V4.4：setWorldBridge 缺方法不換、齊全才換；角色插槽預設空（原本的角色，?art=1 才接新作畫）、特效插槽空的', v44);
 
 // ===================== V4.4 C1：立體機動 =====================
 await fresh();
@@ -1396,7 +1396,7 @@ const slot8 = await page.evaluate(() => {
   R.drawFighterFull = function (...x) { skeleton++; return orig.apply(this, x); };
   const calls = [], vfx = [];
   const draw = () => { skeleton = 0; calls.length = 0; vfx.length = 0; R.draw(1 / 60); };
-  // 主遊戲預設接上 Track B 的角色作畫（src/render/track-b-slots.js）：插槽有東西、畫一張圖不畫骨架、沒有錯誤
+  // 製作人實測後用回原本角色：主遊戲預設不接 Track B 作畫（?art=1 才接）＝插槽空、兩個角色都畫骨架、沒有錯誤
   const errs0 = [], ce0 = console.error; console.error = (...x) => errs0.push(String(x[0]));
   const art = V44.characterRenderer; draw(); out.art = { installed: typeof art === 'function', skeleton, still: V44.characterRenderer === art, errs: errs0.length };
   console.error = ce0;
@@ -1440,7 +1440,7 @@ check(CL8.start.every(s => s.anim === 'CLASH_IDLE' && s.round === 1 && s.adv ===
 const GR8 = rs8.grab;
 check(GR8.a === 'CARRY_MOVE' && GR8.b === 'GRABBED' && Math.abs(GR8.n1[0] - GR8.n1[1]) < 1e-9 && GR8.n2[0] > GR8.n1[0] && Math.abs(GR8.n2[0] - GR8.n2[1]) < 1e-9 && GR8.drag === 'CARRY_DASH_DRAG',
   '攜帶：持有者 CARRY_MOVE、被抓者 GRABBED，同一個攜帶進度；Shift 拖行＝CARRY_DASH_DRAG', GR8);
-check(slot8.art.installed && slot8.art.skeleton === 0 && slot8.art.still && slot8.art.errs === 0, '主遊戲預設接上 Track B 角色作畫（31 動作）：兩個角色都由作畫畫、不畫骨架、沒有錯誤', slot8.art);
+check(!slot8.art.installed && slot8.art.skeleton === 2 && slot8.art.still && slot8.art.errs === 0, '主遊戲預設用原本的骨架角色（Track B 作畫要網址加 ?art=1）：兩個角色都畫骨架、沒有錯誤', slot8.art);
 check(slot8.none.skeleton === 2 && slot8.none.calls === 0 && slot8.none.slot === null &&
   slot8.yes.skeleton === 0 && slot8.yes.calls.length === 2 && slot8.yes.calls.every(c => c.ok && c.fighter && c.scale && c.time && c.view === 'fighter,scale,time,x0,y0' && c.ctx === 'function') &&
   slot8.yes.calls.map(c => c.id).sort().join() === '0,1' && slot8.yes.vfx.length === 1 && slot8.yes.vfx[0].fighter === null && slot8.yes.vfx[0].keys === 'fighter,scale,time,x0,y0' &&
@@ -1521,12 +1521,17 @@ const o1 = await page.evaluate(() => {
   for (let i = 0; i < 40; i++) { step(); if (a.state === 'hitstun' || a.launched) hurt = true; maxVx = Math.max(maxVx, Math.abs(a.vx)); }
   out.passive = { spawned: !!d && !!small, thrown: d && d.thrown, hp: a.hp === hp0, hurt, maxVx: Math.round(maxVx) };
   // 2 震動白名單：輕拳打中＝0 震；撞牆慢速＝0
-  GB.arena(); GB.place(3000, 3060); a.facing = 1; b.facing = -1; g.cam.tr = 0;
-  GB.tap('KeyJ', 'light'); let trMax = 0, hitJ = false; const hpB = b.hp;
-  for (let i = 0; i < 40; i++) { step(); trMax = Math.max(trMax, g.cam.tr); if (b.hp < hpB) hitJ = true; }
-  out.light = { hitJ, trMax };
+  // 預設＝原本的打擊感（classicShake：每一下照原本力道震）；關掉＝O1 白名單收斂版
+  const lightShake = () => { GB.arena(); GB.place(3000, 3060); a.facing = 1; b.facing = -1; g.cam.tr = 0;
+    GB.tap('KeyJ', 'light'); let trMax = 0, hitJ = false; const hpB = b.hp;
+    for (let i = 0; i < 40; i++) { step(); trMax = Math.max(trMax, g.cam.tr); if (b.hp < hpB) hitJ = true; }
+    return { hitJ, trMax }; };
+  out.classic = { on: Juice.classic(), ...lightShake() };
+  JUICE_CONFIG.classicShake = false;
+  out.light = lightShake();
   g.cam.tr = 0; g.cam.shake(0.8, 1, 0); const noKind = g.cam.tr; g.cam.shake(0.8, 1, 0, 'charge'); const charge = g.cam.tr;
   out.shake = { noKind, charge, scale: JUICE_CONFIG.shakeScale };
+  JUICE_CONFIG.classicShake = true;
   // 3 TRUE OVERDRIVE：滿蓄放出去，前方走廊（高 180）到畫面邊界的建築全清
   const T = g.world.buildings.find(x => x.style === 'tower'), CELL = C.CELL;
   GB.arena(); GB.place(T.c0 * CELL - 220, (T.c1 + 1) * CELL + 500); a.facing = 1; g.cam.snap();   // 對手在大樓另一邊＝A 面向大樓
@@ -1559,8 +1564,9 @@ const o1 = await page.evaluate(() => {
   return out;
 });
 check(o1.passive.spawned && !o1.passive.thrown && o1.passive.hp && !o1.passive.hurt && o1.passive.maxVx < 50, '被動落石（建築碎塊、小碎石）砸到頭：不扣血、不硬直、不擊退', o1.passive);
-check(o1.light.hitJ && o1.light.trMax === 0, '輕拳打中：鏡頭 0 震動', o1.light);
-check(o1.shake.noKind === 0 && Math.abs(o1.shake.charge - 0.8 * o1.shake.scale * 1.15) < 1e-6, '震動白名單：沒標種類＝0；蓄力類 × 0.65', o1.shake);
+check(o1.classic.on && o1.classic.hitJ && o1.classic.trMax > 0, '預設＝原本的打擊感：輕拳打中照原本那樣震', o1.classic);
+check(o1.light.hitJ && o1.light.trMax === 0, '關掉原本打擊感（收斂版）：輕拳打中鏡頭 0 震動', o1.light);
+check(o1.shake.noKind === 0 && Math.abs(o1.shake.charge - 0.8 * o1.shake.scale * 1.15) < 1e-6, '收斂版震動白名單：沒標種類＝0；蓄力類 × 0.65', o1.shake);
 check(o1.od.od && o1.od.before > 20 && o1.od.after <= o1.od.before * 0.1 && Math.abs(o1.od.zp - 0.82) < 1e-9 && o1.od.stops[0] === 16,
   'TRUE OVERDRIVE：滿蓄放出去，前方走廊建築全清、頓 16 幀、鏡頭拉遠 0.82×', o1.od);
 check(o1.od9 === false, '蓄 0.9 不觸發 TRUE OVERDRIVE', o1.od9);

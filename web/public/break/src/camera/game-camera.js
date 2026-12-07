@@ -26,7 +26,7 @@ class Camera {
     if (this.focusT > 0) this.focusT -= dt;
     if (this.zpT > 0) this.zpT -= dt;
     this.clampView();
-    this.tr *= Math.pow(JUICE_CONFIG.shakeDecayPerFrame ?? 0.7, dt * 60); if (this.tr < 0.01) this.tr = 0;   // 每幀衰減（JUICE_CONFIG.shakeDecayPerFrame，0.70＝4～6 幀定住）
+    this.tr = Juice.decay(this.tr, dt);   // 原本的線性衰減（classicShake）或收斂版每幀 × 0.70（juice.js）
     this.punch = Math.max(0, this.punch - dt * 2.2);
     const s = C.CAM.SHAKE * this.tr * this.tr * this.g.settings.shake, T = this.t * 60;
     this.ox = s * (Math.sin(T * 1.7) * 0.6 + Math.sin(T * 3.1) * 0.4 + this.sdx * Math.sin(T * 2.3) * 0.9);
@@ -36,7 +36,7 @@ class Camera {
     const g = this.g, w = g.world, hw = (g.W / g.H) * this.g.viewH / this.z / 2, hh = this.g.viewH / this.z / 2;
     this.x = clamp(this.x, hw, Math.max(hw, w.W - hw)); this.y = clamp(this.y, C.CEIL_Y + hh, w.H - hh + 40);
   }
-  // kind：charge／wall／collapse（Juice.KINDS）才會震，其他一律 0（只留頓幀與微推鏡）
+  // kind：收斂版只有 charge／wall／collapse 會震（Juice.KINDS）；原本打擊感（classicShake，預設）每一下照震
   shake(amount, dx = 0, dy = 0, kind = null) { amount = Juice.shakeAmount(amount, kind); if (amount <= 0) return; if (amount > this.tr * 0.6) { this.sdx = dx; this.sdy = dy; } this.tr = Math.min(1.7, Math.max(this.tr, amount) + amount * 0.15); }
   // 鏡頭倍率乘 z 持續 sec 秒（彈簧跟過去、時間到彈回）
   zoomPulse(z, sec) { this.zp = z; this.zpT = sec; }

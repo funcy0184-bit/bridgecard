@@ -21,7 +21,11 @@ const Juice = {
     return bad;
   },
   // 這一下要震多少：不在白名單＝0；在白名單 × shakeScale
-  shakeAmount(amount, kind) { return Juice.KINDS.includes(kind) ? amount * (JUICE_CONFIG.shakeScale ?? 1) : 0; },
+  // classicShake（預設 true）＝製作人實測後要回原本的打擊感：每一下都照原本力道震、原本的線性衰減；false＝手感精修 O1 的白名單收斂版
+  classic() { return JUICE_CONFIG.classicShake !== false; },
+  shakeAmount(amount, kind) { if (Juice.classic()) return amount; return Juice.KINDS.includes(kind) ? amount * (JUICE_CONFIG.shakeScale ?? 1) : 0; },
+  // 每步震動衰減：原本＝每秒線性減 1.7；收斂版＝每幀 × shakeDecayPerFrame
+  decay(tr, dt) { if (Juice.classic()) return Math.max(0, tr - dt * 1.7); tr *= Math.pow(JUICE_CONFIG.shakeDecayPerFrame ?? 0.7, dt * 60); return tr < 0.01 ? 0 : tr; },
   // 撞牆／撞地：速度夠才算 wall
   wallKind(sp) { return sp >= (JUICE_CONFIG.wallShakeMinSpeed ?? 900) ? 'wall' : null; },
 };

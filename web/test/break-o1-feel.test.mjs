@@ -1,6 +1,6 @@
 // 斷界之拳 手感精修 O1：震動白名單（juice.js）、TRUE OVERDRIVE（overdrive.js）、滿蓄 2.0 秒、OVERDRIVE 命中 16 幀
 // 真遊戲裡（落石不傷人、滿蓄全清走廊、拼拳打穿）在灰盒 scripts/break-v43-greybox.mjs（O1 段）
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
@@ -14,9 +14,21 @@ get("Tuning").use(tuning);
 const Juice = get("Juice"), Overdrive = get("Overdrive"), Weight = get("Weight"), V44 = get("V44"), OD = tuning.trackA.overdrive;
 Juice.init(tuning);
 
-describe("震動白名單（手感精修 2）", () => {
+describe("震動：預設回原本的打擊感（製作人實測後）", () => {
+  it("classicShake 預設 true：每一下照原本力道、線性每秒 1.7 衰減", () => {
+    expect(tuning.trackA.juice.classicShake).toBe(true);
+    expect(Juice.classic()).toBe(true);
+    for (const k of [null, "light", "charge"]) expect(Juice.shakeAmount(0.8, k)).toBe(0.8);
+    expect(Juice.decay(1, 0.1)).toBeCloseTo(0.83, 9); expect(Juice.decay(0.05, 0.1)).toBe(0);
+  });
+});
+
+describe("震動白名單（手感精修 2，classicShake 關掉時）", () => {
+  beforeEach(() => { get("JUICE_CONFIG").classicShake = false; });
+  afterEach(() => { get("JUICE_CONFIG").classicShake = true; });
   it("輕攻擊、落地、一般命中＝0；蓄力／撞牆／倒塌才震，而且整體 × 0.65", () => {
     expect(tuning.trackA.juice).toMatchObject({ shakeScale: 0.65, shakeDecayPerFrame: 0.7, wallShakeMinSpeed: 900 });
+    expect(Juice.decay(1, 1 / 60)).toBeCloseTo(0.7, 9);
     for (const k of [null, undefined, "light", "land", "block"]) expect(Juice.shakeAmount(1, k)).toBe(0);
     for (const k of ["charge", "wall", "collapse"]) expect(Juice.shakeAmount(1, k)).toBeCloseTo(0.65, 9);
   });
