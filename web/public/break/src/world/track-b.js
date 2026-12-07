@@ -8,10 +8,10 @@ import { Feedback } from '../vfx/feedback.js';
 import { ImpactAudio } from '../audio/impact-audio.js';
 
 export class TrackB {
-  constructor({ config, bus = new EventBus(), getActors = () => [], generateCity = true }) {
+  constructor({ config, bus = new EventBus(), getActors = () => [], generateCity = true, cityClass = City }) {
     this.config = config; this.bus = bus; this.getActors = getActors; this.accumulator = 0;
     this.time = 0; this.charges = new Map(); this.seen = new Map(); this.disposed = false;
-    this.city = new City(config, bus, () => [...getActors(), ...(this.debris?.bodies() || [])]);
+    this.city = new cityClass(config, bus, () => [...getActors(), ...(this.debris?.bodies() || [])]);
     this.destruction = new Destruction(config, bus, this.city);
     this.debris = new Debris(config, bus, this.city, this.destruction, getActors);
     this.summons = new Summons(config, bus, this.city, this.debris, getActors);

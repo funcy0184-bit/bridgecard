@@ -556,14 +556,15 @@ const v44 = await page.evaluate(() => {
   const fake = Object.fromEntries(V44.WORLD_BRIDGE_METHODS.map(k => [k, br[k].bind(br)]));
   out.swapped = g.setWorldBridge(fake).length === 0 && g.worldBridge === fake;
   g.setWorldBridge(br);
-  out.slots = V44.characterRenderer === null && V44.vfxRenderer === null;
+  // 角色插槽預設＝Track B 角色作畫（src/render/track-b-slots.js，主遊戲整合）；特效插槽還沒接＝空
+  out.slots = typeof V44.characterRenderer === 'function' && V44.characterRenderer.length === 3 && V44.vfxRenderer === null;
   out.problems = g.bus.problems.length;
   return out;
 });
 check(v44.contract === 'V4.4-UNIFIED-MASTER' && v44.tuning === 'V4.4-UNIFIED-MASTER', 'V4.4：合約與主調校檔都載入了', v44);
 check(v44.bridgeOk && v44.ground && Math.abs(v44.ground.y - v44.ground.feet) < 1 && v44.ground.alive, 'V4.4：預設場景橋接接上格子世界（腳下地面、宿主方塊活著）', v44.ground);
 check(v44.ray.blocked && v44.ray.y <= v44.ray.feet + 1 && v44.air === 'CLEAR', 'V4.4：安全射線不會把人放進地裡、空中撞擊回 CLEAR', { ray: v44.ray, air: v44.air });
-check(v44.rejected && v44.swapped && v44.slots && v44.problems === 0, 'V4.4：setWorldBridge 缺方法不換、齊全才換；渲染插槽預設空的', v44);
+check(v44.rejected && v44.swapped && v44.slots && v44.problems === 0, 'V4.4：setWorldBridge 缺方法不換、齊全才換；角色插槽預設接 Track B 作畫、特效插槽空的', v44);
 
 // ===================== V4.4 C1：立體機動 =====================
 await fresh();
@@ -1391,6 +1392,11 @@ const slot8 = await page.evaluate(() => {
   R.drawFighterFull = function (...x) { skeleton++; return orig.apply(this, x); };
   const calls = [], vfx = [];
   const draw = () => { skeleton = 0; calls.length = 0; vfx.length = 0; R.draw(1 / 60); };
+  // 主遊戲預設接上 Track B 的角色作畫（src/render/track-b-slots.js）：插槽有東西、畫一張圖不畫骨架、沒有錯誤
+  const errs0 = [], ce0 = console.error; console.error = (...x) => errs0.push(String(x[0]));
+  const art = V44.characterRenderer; draw(); out.art = { installed: typeof art === 'function', skeleton, still: V44.characterRenderer === art, errs: errs0.length };
+  console.error = ce0;
+  V44.registerCharacterRenderer(null);   // 下面測插槽本身：先拔掉，從「沒註冊」開始
   out.none = (draw(), { skeleton, calls: calls.length, slot: V44.characterRenderer });
   let ret = true;
   V44.registerCharacterRenderer((ctx, s, view) => { calls.push({ id: s.id, ok: V44.validateRenderState(s).length === 0 && Object.isFrozen(s), view: Object.keys(view).sort().join(), fighter: view.fighter === g.fighters[s.id], scale: view.scale > 0, time: view.time === g.time, ctx: typeof ctx.fillRect }); return ret; });
@@ -1430,6 +1436,7 @@ check(CL8.start.every(s => s.anim === 'CLASH_IDLE' && s.round === 1 && s.adv ===
 const GR8 = rs8.grab;
 check(GR8.a === 'CARRY_MOVE' && GR8.b === 'GRABBED' && Math.abs(GR8.n1[0] - GR8.n1[1]) < 1e-9 && GR8.n2[0] > GR8.n1[0] && Math.abs(GR8.n2[0] - GR8.n2[1]) < 1e-9 && GR8.drag === 'CARRY_DASH_DRAG',
   '攜帶：持有者 CARRY_MOVE、被抓者 GRABBED，同一個攜帶進度；Shift 拖行＝CARRY_DASH_DRAG', GR8);
+check(slot8.art.installed && slot8.art.skeleton === 0 && slot8.art.still && slot8.art.errs === 0, '主遊戲預設接上 Track B 角色作畫（31 動作）：兩個角色都由作畫畫、不畫骨架、沒有錯誤', slot8.art);
 check(slot8.none.skeleton === 2 && slot8.none.calls === 0 && slot8.none.slot === null &&
   slot8.yes.skeleton === 0 && slot8.yes.calls.length === 2 && slot8.yes.calls.every(c => c.ok && c.fighter && c.scale && c.time && c.view === 'fighter,scale,time,x0,y0' && c.ctx === 'function') &&
   slot8.yes.calls.map(c => c.id).sort().join() === '0,1' && slot8.yes.vfx.length === 1 && slot8.yes.vfx[0].fighter === null && slot8.yes.vfx[0].keys === 'fighter,scale,time,x0,y0' &&

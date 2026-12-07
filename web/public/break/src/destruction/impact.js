@@ -26,7 +26,7 @@ export class Destruction {
       return { kind: 'BOUNCE', hostBlockId: block.id, kineticEnergy: remainingEnergy, velocity: reflected };
     }
     if (block.solid && kineticEnergy >= c.impact.wallBreakThreshold * t.lowRatio)
-      return { kind: 'EMBED', hostBlockId: block.id, revision: block.revision, maxDuration: c.chargeAndGrab.wallEmbedMaxSec,
+      return { kind: 'EMBED', hostBlockId: block.id, revision: block.revision, maxDuration: (c.grabAndEmbed ?? c.chargeAndGrab).wallEmbedMaxSec,
         kineticEnergy: 0, velocity: { x: 0, y: 0 } };
     return { kind: 'STOP', kineticEnergy: 0, velocity: { x: 0, y: 0 } };
   }
