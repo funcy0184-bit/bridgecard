@@ -36,6 +36,7 @@ class Fighter {
     this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false; this.ghost = false; this.embedHost = null;
     this.airTop = this.y; this.chargeBroken = false;
     this.jumpCutArmed = false; this.wallSlide = false; this.wallJumpLock = 0; this.wallJumpFrom = 0; this.dashDir = 0; this.dashAir = false; this.dashReversed = false;   // V4.4 立體機動（mobility.js）
+    this.upLifts = UpAttack.P().airLifts; this.upRise = null; this.apexHang = 0;   // V4.4 升空上勾（up-attack.js）
     this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
     this.solve(); this.initTails();
@@ -80,7 +81,7 @@ class Fighter {
   update(dt) {
     const g = this.g;
     for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= dt;
-    for (const k of ['invuln', 'flash', 'techLock', 'hang', 'impactCd', 'vib', 'parryLock', 'wallJumpLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['invuln', 'flash', 'techLock', 'hang', 'impactCd', 'vib', 'parryLock', 'wallJumpLock', 'apexHang']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     this.stT += dt; this.sm.update(dt);
     if (g.dbg.infHp) this.hp = C.HP;
     Momentum.decay(this, dt);   // 隱藏戰勢的消極衰減（src/combat/momentum.js）
@@ -268,7 +269,7 @@ class Fighter {
       this.vx = v.x * F.AIR_DASH * carryScale; this.vy = v.y * F.AIR_DASH * carryScale;
       if (this.onGround && v.y < 0) this.onGround = false;   // 地面往上斜衝：直接離地
     }
-    this.dashDir = Math.sign(v.x); this.dashAir = v.air; this.dashReversed = !!o.reverse;
+    this.dashDir = Math.sign(v.x); this.dashAir = v.air; this.dashReversed = !!o.reverse; this.upRise = null; this.apexHang = 0;
     this.setState('dash'); this.stT = 0; this.dashT = v.air ? F.AIR_DASH_T : F.DASH_T; this.invuln = 0; this.cd.DASH = F.DASH_CD; this.move = null;
     this.g.dustFX(this.x, this.y, 5, 0.6, -sgn(this.vx)); this.g.sfx.whoosh(0.5); this.spawnAfter(0, true);
     return true;
@@ -284,6 +285,7 @@ class Fighter {
   tryChase(dir, anticipate = false) {
     if (!this.canChase(dir, anticipate)) return false;
     this.chaseAttack = !anticipate;
+    { const o = this.opp; this.chaseNear = Math.abs(o.x - this.x) < C.CHASE.REACH && Math.abs(o.y - this.y) < 48; }   // V4.4：起手就貼著（升空上勾把雙方一起帶上去）
     this.cd.CHASE = C.CHASE.COOLDOWN; this.move = null;
     this.setState('chase');
     this.g.sfx.whoosh(0.9); this.g.fx.speed(this.x, this.y - 46, 0.24, 2);
@@ -297,7 +299,7 @@ class Fighter {
     const away = dir && Math.abs(dx) >= 36 && dir !== sgn(dx);
     if (close || away || this.stT >= cfg.TIME || !o.launched || o.ko ||
         !this.g.clearLine(this.x, this.y - 38, o.x, o.y - 38)) {
-      this.vx *= close ? 0.32 : 0.22;
+      this.vx = close && this.chaseNear ? o.vx : this.vx * (close ? 0.32 : 0.22);   // 貼身起手的追擊＝鎖定：結束時跟對手同速，不會衝過頭
       this.vy *= 0.32;
       this.setState(this.onGround ? 'idle' : 'air');
       if (close && !away && o.launched && !o.ko) {
@@ -364,7 +366,8 @@ class Fighter {
         Math.abs(this.opp.x - this.x) < 105 && Math.abs(this.opp.y - this.y) < 68) {
       this.vx = this.facing * Math.min(560, 8 * Math.abs(this.opp.x - this.x));
     } else if (d.lunge) { if (this.onGround) this.vx = this.facing * Math.max(this.vx * this.facing, d.lunge * (1 + m.charge * 0.5)); else this.vx += this.facing * d.lunge * 0.35; }
-    if (d.rise && this.onGround) { this.vy = -d.rise * (0.7 + 0.5 * m.charge); this.onGround = false; }
+    // V4.4 升空上勾：W+J／W+K 在判定開始這一步起跳（up-attack.js）；其他有 rise 的招照舊
+    if (!UpAttack.lift(this, m) && d.rise && this.onGround) { this.vy = -d.rise * (0.7 + 0.5 * m.charge); this.onGround = false; }
     if (!d.charge) this.spawnAfter(0, true);
     if (d.airVy) this.vy = d.airVy;
     if (d.hang) this.hang = d.hang;
@@ -527,7 +530,7 @@ class Fighter {
     if (st === 'embedded') return;
     const noGrav = st === 'clashFreeze' || st === 'chase' || ((st === 'dash' || st === 'dodge') && !this.onGround);
     if (!noGrav) {
-      let gs = 1;
+      let gs = UpAttack.gravityScale(this);   // V4.4 W+K 頂點滯空（半重力）
       if (this.launched && this.launchT < C.LAUNCH_GRAV_T) gs = C.LAUNCH_GRAV;
       if (this.hang > 0) gs *= 0.25;
       if (st === 'chargeHeavy' && !this.onGround) gs *= 0.3;
@@ -633,7 +636,7 @@ class Fighter {
   land(sp) {
     if (this.launched) { this.groundImpact(sp); return; }
     if (this.kbFrom) this.grabSafe = Math.max(this.grabSafe, this.g.time + Grab.immunitySec());
-    this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1;
+    this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1; UpAttack.landed(this);   // V4.4：空中抬升次數重置
     // V4.4 著地零硬直＝找回第一版（8c7ac05）：落地、空中衝刺碰地、空中招碰地都當步回待機
     if (this.state === 'air' || this.state === 'dash' && this.dashAir) { this.setState('idle'); if (sp > 900) this.g.dustFX(this.x, this.y, 5, 0.5); }
     else if (this.state === 'attack' && this.move?.d.air) {

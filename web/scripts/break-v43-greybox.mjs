@@ -623,6 +623,64 @@ check(M.wallJump.sm === 'WallJump' && M.wallJump.vx < -600 && M.wallJump.vy < -9
 check(M.dodgeGrace.in2.sm === 'Dodge' && M.dodgeGrace.in2.vx > 0 && M.dodgeGrace.out5.sm === 'Guard', '方向＋L 閃避寬容：放開方向 2 幀內按 L 仍是閃避，5 幀後是格擋', M.dodgeGrace);
 check(M.problems === 0, 'C1 全程事件內容都符合合約', M.problems);
 
+// ===================== V4.4 C2：升空上勾 =====================
+await fresh();
+const up = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, I = g.input, H = C.F.H, M = TUNE.mobility, U = TUNE.trackA.upAttack, out = {};
+  const hold = (code, action, on) => I.setSource(code, action, on, GB.ts);
+  const steps = n => { for (let i = 0; i < n; i++) GB.frame(); };
+  // 追蹤一段時間：雙方最高點（腳底）、出手者過頂點後 apexHangSec 的速度
+  const track = (n = 150) => {
+    const r = { a0: a.y, b0: b.y, aTop: a.y, bTop: b.y, sms: new Set(), apexVy: null, apexT: null, lift: null, vxLift: null };
+    let t = 0, prevVy = a.vy;
+    for (let i = 0; i < n; i++) {
+      GB.frame(); t += 1 / 120; r.sms.add(a.sm.state);
+      if (r.lift === null && a.vy < -300) { r.lift = Math.round(a.vy); r.vxLift = Math.round(a.vx); }
+      r.aTop = Math.min(r.aTop, a.y); r.bTop = Math.min(r.bTop, b.y);
+      if (r.apexT === null && r.lift !== null && prevVy < 0 && a.vy >= 0) r.apexT = t;
+      if (r.apexT !== null && r.apexVy === null && t - r.apexT >= M.upAttackApexHangSec - 1e-9) r.apexVy = Math.round(a.vy);
+      prevVy = a.vy;
+    }
+    return { rise: Math.round(r.a0 - r.aTop), bRise: Math.round(r.b0 - r.bTop), aTop: Math.round(r.aTop), bTop: Math.round(r.bTop), sms: [...r.sms], apexVy: r.apexVy, lift: r.lift, vxLift: r.vxLift, upLifts: a.upLifts };
+  };
+  const place = (bx = 3900) => { GB.place(3000, bx); steps(20); };
+  const wj = () => { hold('KeyW', 'up', true); GB.tap('KeyJ', 'light'); GB.frame(); hold('KeyW', 'up', false); };
+  const wk = () => { hold('KeyW', 'up', true); GB.tap('KeyK', 'heavy'); steps(3); hold('KeyW', 'up', false); };
+
+  // 1 W+J：升 1.35 倍身高、往前推
+  place(); wj(); out.light = track();
+  // 2 W+K 短按：升 2.5 倍身高、頂點 0.15 秒半重力
+  place(); wk(); out.heavy = track();
+  // 3 W+K 滿蓄：高度照蓄力加成
+  place(); a.startMove('heavyUp', { charge: 1 }); out.heavyFull = track();
+  // 4 空中抬升一次：W+K 升空後在空中 W+J 會再升；第二次不升；落地重置
+  const moveEnd = () => { for (let i = 0; i < 120 && a.state === 'attack'; i++) GB.frame(); };
+  place(); wk(); moveEnd();                              // W+K 收完招，人還在空中
+  const before1 = a.upLifts, air1 = !a.onGround; wj(); steps(13); const lift1 = Math.round(a.vy);   // 空中 W+J：判定開始那步升空
+  const after1 = a.upLifts; moveEnd();
+  const vy2 = a.vy; wj(); steps(13); const lift2 = { air: !a.onGround, vyBefore: Math.round(vy2), vyAfter: Math.round(a.vy), state: a.state };
+  for (let i = 0; i < 200 && !a.onGround; i++) GB.frame();
+  out.airLift = { before1, air1, lift1, after1, lift2, landed: a.onGround, reset: a.upLifts, lightVy: -Math.round(Math.sqrt(2 * C.GRAVITY * H * M.upAttackLightLift)) };
+  // 5 命中：對手跟著升到同一個頂點
+  place(3040); b.facing = -1; wj(); out.carryLight = track(160); out.carryLight.bLaunched = b.state;
+  place(3040); b.facing = -1; wk(); out.carryHeavy = track(160);
+  // 6 招式幀數完全沒動（第一版 st／ac／rc）
+  const mv = a.ch.moves; out.frames = { upper: [mv.upper.st, mv.upper.ac, mv.upper.rc], heavyUp: [mv.heavyUp.st, mv.heavyUp.ac, mv.heavyUp.rc] };
+  out.expect = { light: Math.round(H * M.upAttackLightLift), heavy: Math.round(H * M.upAttackHeavyLift), heavyFull: Math.round(H * M.upAttackHeavyLift * (1 + U.heavyChargeLiftBonus)),
+    hangVy: Math.round(C.GRAVITY * U.apexHangGravityScale * M.upAttackApexHangSec), forward: U.lightForwardVx };
+  out.problems = g.bus.problems.length;
+  return out;
+});
+const UPX = up.expect, within = (v, t, f = 0.08) => Math.abs(v - t) <= t * f;
+check(within(up.light.rise, UPX.light) && up.light.vxLift >= UPX.forward && up.light.sms.includes('AttackUpLight'), 'W+J：出手者升約 1.35 倍身高、往前微推（AttackUpLight）', { got: up.light, want: UPX.light });
+check(within(up.heavy.rise, UPX.heavy) && up.heavy.sms.includes('AttackUpHeavy'), 'W+K 短按：升約 2.5 倍身高（AttackUpHeavy）', { got: up.heavy, want: UPX.heavy });
+check(up.heavy.apexVy !== null && within(up.heavy.apexVy, UPX.hangVy, 0.2), 'W+K：過頂點後 0.15 秒重力減半（頂點滯空）', { apexVy: up.heavy.apexVy, want: UPX.hangVy });
+check(within(up.heavyFull.rise, UPX.heavyFull), 'W+K 滿蓄：升空高度隨蓄力加成', { got: up.heavyFull.rise, want: UPX.heavyFull });
+check(up.airLift.air1 && up.airLift.before1 === 1 && within(-up.airLift.lift1, -up.airLift.lightVy, 0.06) && up.airLift.after1 === 0 && up.airLift.lift2.air && up.airLift.lift2.state === 'attack' && up.airLift.lift2.vyAfter > up.airLift.lift2.vyBefore && up.airLift.landed && up.airLift.reset === 1, '空中再抬升一次：第二次只出招不升；落地重置', up.airLift);
+check(Math.abs(up.carryLight.aTop - up.carryLight.bTop) <= 14 && up.carryLight.bRise > 60, 'W+J 命中：對手被帶到跟出手者同一個高度', up.carryLight);
+check(Math.abs(up.carryHeavy.aTop - up.carryHeavy.bTop) <= 14 && up.carryHeavy.bRise > 150, 'W+K 命中：對手被帶到跟出手者同一個高度', up.carryHeavy);
+check(JSON.stringify(up.frames) === JSON.stringify({ upper: [0.1, 0.08, 0.24], heavyUp: [0.08, 0.1, 0.32] }) && up.problems === 0, '升空上勾的前搖／判定／收招跟第一版一樣（沒有靠縮短出招假裝爽快）', up.frames);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

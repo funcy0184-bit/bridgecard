@@ -146,7 +146,7 @@ const Combat = {
     Momentum.gain(def, (h.gain || 1) * C.POWER.RATE * C.POWER.TAKEN);
     if (def.hp <= 0 && !def.ko) { def.ko = true; kb = Math.max(kb, 1500); }
     // 擊飛
-    def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0;
+    def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0; UpAttack.interrupted(def);
     def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
     // V4.3 分層頓幀（src/combat/weight.js）：實際停的時間跟 IMPACT_EVENT.hitstopFrames 一致
     const hitstop = Weight.hitstopSec(h, counter, kb);
@@ -165,6 +165,7 @@ const Combat = {
       def.chargeBroken = wasCharging; def.launched = false; def.setState('hitstun', 'external'); def.stT = 0;
     }
     if (att && Math.abs(def.x - att.x) > 4) def.facing = sgn(att.x - def.x);
+    if (h.melee && UpAttack.isUp(h.moveId)) UpAttack.carry(att, def);   // V4.4 升空上勾：對手跟著升到同一個高度
     def.stats.maxKbTaken = Math.max(def.stats.maxKbTaken || 0, kb);
     g.hitFX(att, def, px, py, h.grade || 0, kb, dx, dy, counter, h);
     if (def.ko) g.onKO(att, def);

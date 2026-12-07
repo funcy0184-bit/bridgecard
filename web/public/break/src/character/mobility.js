@@ -30,7 +30,7 @@ const Mobility = {
 
   // ---------- 跳 ----------
   // 起跳（地面起跳預備完成、二段跳、蹬牆跳、跳躍取消）都要呼叫：之後上升中放開 Space 就截斷一次
-  arm(f) { f.jumpCutArmed = true; },
+  arm(f) { f.jumpCutArmed = true; f.upRise = null; f.apexHang = 0; },   // 新的跳躍：升空上勾的頂點滯空不再算
   // 回傳 true＝這一步截斷了
   jumpCut(f, holding, t = TUNE) {
     if (!f.jumpCutArmed) return false;
