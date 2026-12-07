@@ -171,5 +171,21 @@
         "size": 40
       }
     ]
+  },
+  "visual": {
+    "sparkSpeed": 440,
+    "sparkSpread": 0.85,
+    "sparkTailSec": 0.025,
+    "coreDurationSec": 0.09,
+    "coreRadius": 42,
+    "waveSquash": 0.48,
+    "waveAlpha": 0.65,
+    "dustAlpha": 0.18,
+    "sparkColor": "#ffcc80",
+    "waveColor": "#aeefff",
+    "coreColor": "#fff3d5",
+    "regenColor": "#8ce9eb",
+    "trailSpeed": 500,
+    "trailLengthSec": 0.035
   }
 }

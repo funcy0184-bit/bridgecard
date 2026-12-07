@@ -123,7 +123,19 @@ export class Debris {
   }
   platforms(rect) { return this.grid.query(rect).filter(d => d.active && d.holderId === null && d.w >= this.config.trackB.hopMinSize); }
   draw(ctx, view) {
-    ctx.fillStyle = '#ada59a'; ctx.strokeStyle = '#2b2930';
-    for (const d of this.grid.query(view)) { ctx.fillRect(d.x, d.y, d.w, d.h); ctx.strokeRect(d.x, d.y, d.w, d.h); }
+    ctx.save();
+    const visual = this.config.visual;
+    for (const d of this.grid.query(view)) {
+      if (Math.hypot(d.vx, d.vy) > visual.trailSpeed) {
+        ctx.strokeStyle = 'rgba(172,205,215,.25)'; ctx.lineWidth = Math.min(d.w, d.h) * 0.4;
+        ctx.beginPath(); ctx.moveTo(d.x + d.w / 2, d.y + d.h / 2);
+        ctx.lineTo(d.x + d.w / 2 - d.vx * visual.trailLengthSec, d.y + d.h / 2 - d.vy * visual.trailLengthSec); ctx.stroke();
+      }
+      ctx.fillStyle = '#ada59a'; ctx.fillRect(d.x, d.y, d.w, d.h);
+      ctx.fillStyle = '#d7caba'; ctx.fillRect(d.x, d.y, d.w, 2);
+      ctx.fillStyle = '#6e6966'; ctx.fillRect(d.x + d.w - 4, d.y + 2, 4, d.h - 2);
+      ctx.strokeStyle = '#2b2930'; ctx.lineWidth = 1; ctx.strokeRect(d.x, d.y, d.w, d.h);
+    }
+    ctx.restore();
   }
 }
