@@ -47,7 +47,8 @@ const Mobility = {
     if (dir) {
       if (Math.abs(f.vx) <= ms || Math.sign(f.vx) !== dir) {
         const braking = f.vx !== 0 && Math.sign(f.vx) !== dir;
-        f.vx = Mobility.toward(f.vx, dir * ms, (braking ? P.airBrake : P.airAccel) * dt);
+        const apex = typeof Jump !== 'undefined' && Jump.apex(f, t) ? Jump.P(t).apexAirAccelMul : 1;   // O3 頂點微滯空：空中水平加速 × 1.2
+        f.vx = Mobility.toward(f.vx, dir * ms, (braking ? P.airBrake : P.airAccel) * apex * dt);
       }
     } else f.vx = Mobility.toward(f.vx, 0, P.airDrag * dt);
   },

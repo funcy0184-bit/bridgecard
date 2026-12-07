@@ -578,15 +578,15 @@ const mob = await page.evaluate(() => {
   // 放到空中（腳底離地 up px、靜止、空中跳次數清零）
   const air = up => { const y0 = place(); a.y = y0 - up; a.vx = 0; a.vy = 0; a.onGround = false; a.airJumps = 0; a.setState('air'); return y0; };
 
-  // 1 土狼時間 80 ms：離地 58 ms 按跳還跳得起來（起跳預備中不會過期）；100 ms 才按就不行
+  // 1 土狼時間 100 ms（手感精修 O3，原 80）：離地 80 ms 按跳還跳得起來（起跳預備中不會過期）；120 ms 才按就不行
   // 按住 Space（點一下會被可變跳高截短，這裡只看有沒有跳）
   const coyote = after => { air(150); steps(N(after)); hold('Space', 'jump', true); steps(N(120)); const r = { vy: Math.round(a.vy), sm: a.sm.state }; hold('Space', 'jump', false); return r; };
-  out.coyote = { ok: coyote(58), late: coyote(100), sec: C.CONTROL.COYOTE };
+  out.coyote = { ok: coyote(80), late: coyote(120), sec: C.CONTROL.COYOTE };
 
-  // 2 跳躍緩衝 100 ms：落地前 75 ms 按＝落地就跳；125 ms 前按＝過期（一般指令的 135 ms 還沒過，證明跳是獨立的 100 ms）
+  // 2 跳躍緩衝 120 ms（O3，原 100）：落地前 95 ms 按＝落地就跳；130 ms 前按＝過期（一般指令的 135 ms 還沒過，證明跳是獨立的 120 ms）
   air(150); let land = 0; while (!a.onGround && land < 200) { GB.frame(); land++; }
   const buffered = early => { air(150); steps(land - N(early)); hold('Space', 'jump', true); steps(N(early) + N(120)); const r = { vy: Math.round(a.vy), y: Math.round(a.y), onGround: a.onGround }; hold('Space', 'jump', false); return r; };
-  out.jumpBuffer = { land, ok: buffered(75), late: buffered(125), ms: I.jumpBufferMs, general: I.bufferMs };
+  out.jumpBuffer = { land, ok: buffered(95), late: buffered(130), ms: I.jumpBufferMs, general: I.bufferMs };
 
   // 3 可變跳高：按住＝跳滿；點一下＝上升第一步就截斷
   const apex = holdMs => {
@@ -597,8 +597,9 @@ const mob = await page.evaluate(() => {
   out.jumpH = { full: apex(10000), tap: apex(1), mid: apex(150), theory: Math.round(F.JUMP * F.JUMP / (2 * C.GRAVITY)), cut: P.jumpCutScale };
 
   // 4 空中水平：反向煞車 airBrake、同向加速 airAccel、沒按 airDrag
-  const rate = (vx0, code, action, n) => { air(400); a.vx = vx0; if (code) hold(code, action, true); steps(n); const v = a.vx; if (code) hold(code, action, false); return Math.round(Math.abs(v - vx0) / (n / 120)); };
-  out.air = { brake: rate(F.WALK, 'KeyA', 'left', 3), accel: rate(0, 'KeyD', 'right', 3), drag: rate(F.WALK, null, null, 12), P: { brake: P.airBrake, accel: P.airAccel, drag: P.airDrag } };
+  // O3 頂點微滯空（|vy| < apexVyThreshold）會把空中加速 × 1.2：一般量法在下墜中量（vy 400），頂點另外量
+  const rate = (vx0, code, action, n, vy = 400) => { air(400); a.vx = vx0; a.vy = vy; if (code) hold(code, action, true); steps(n); const v = a.vx; if (code) hold(code, action, false); return Math.round(Math.abs(v - vx0) / (n / 120)); };
+  out.air = { brake: rate(F.WALK, 'KeyA', 'left', 3), accel: rate(0, 'KeyD', 'right', 3), drag: rate(F.WALK, null, null, 12), apexAccel: rate(0, 'KeyD', 'right', 3, 0), apexMul: TUNE.trackA.jump.apexAirAccelMul, P: { brake: P.airBrake, accel: P.airAccel, drag: P.airDrag } };
 
   // 5 DashOmni 八方向
   const dash = (keys, up) => {
@@ -655,10 +656,11 @@ const mob = await page.evaluate(() => {
   return out;
 });
 const M = mob;
-check(M.coyote.ok.vy < -500 && M.coyote.late.vy > 0 && Math.abs(M.coyote.sec - 0.08) < 1e-9, 'V4.4 土狼時間 80 ms：離地 58 ms 還能跳、100 ms 不行', M.coyote);
-check(M.jumpBuffer.ok.vy < -500 && M.jumpBuffer.late.onGround && M.jumpBuffer.late.vy === 0 && M.jumpBuffer.ms === 100 && M.jumpBuffer.general === 135, 'V4.4 跳躍緩衝 100 ms：落地前 75 ms 按會跳、125 ms 前按過期（一般指令仍是 135 ms）', M.jumpBuffer);
+check(M.coyote.ok.vy < -500 && M.coyote.late.vy > 0 && Math.abs(M.coyote.sec - 0.1) < 1e-9, '土狼時間 100 ms（O3）：離地 80 ms 還能跳、120 ms 不行', M.coyote);
+check(M.jumpBuffer.ok.vy < -500 && M.jumpBuffer.late.onGround && M.jumpBuffer.late.vy === 0 && M.jumpBuffer.ms === 120 && M.jumpBuffer.general === 135, '跳躍緩衝 120 ms（O3）：落地前 95 ms 按會跳、130 ms 前按過期（一般指令仍是 135 ms）', M.jumpBuffer);
 check(Math.abs(M.jumpH.full - M.jumpH.theory) <= M.jumpH.theory * 0.1 && M.jumpH.tap < M.jumpH.full * 0.4 && M.jumpH.mid > M.jumpH.tap && M.jumpH.mid < M.jumpH.full, 'V4.4 可變跳高：按住跳滿、點一下短跳、按一半介於中間', M.jumpH);
 check(Math.abs(M.air.brake - M.air.P.brake) <= M.air.P.brake * 0.05 && Math.abs(M.air.accel - M.air.P.accel) <= M.air.P.accel * 0.05 && Math.abs(M.air.drag - M.air.P.drag) <= M.air.P.drag * 0.05, 'V4.4 空中：反向高煞車、同向高加速、沒按慢慢減速（數值照調校檔）', M.air);
+check(Math.abs(M.air.apexAccel - M.air.P.accel * M.air.apexMul) <= M.air.P.accel * M.air.apexMul * 0.05 && Math.abs(M.air.P.accel - 7840 * 0.9) < 1e-6, '跳躍頂點空中加速 × 1.2；空中加速＝地面 7840 × 0.9（O3）', M.air);
 const D = M.dash, close = (x, y) => Math.abs(x - y) <= Math.max(2, Math.abs(y) * 0.02);
 check(D.airUR.sm === 'DashOmni' && D.airUR.vx > 0 && D.airUR.vy < 0 && close(Math.hypot(D.airUR.vx, D.airUR.vy), D.speed.air) && close(D.airUR.vx, -D.airUR.vy), '空中 W+D+Shift：右上 45° 衝刺、速度＝空中衝刺', D.airUR);
 check(D.groundUp.sm === 'DashOmni' && !D.groundUp.onGround && D.groundUp.vy < -D.speed.air * 0.9 && D.groundUp.air, '地面 W+Shift：直接離地往上衝', D.groundUp);
@@ -1599,8 +1601,10 @@ const o2 = await page.evaluate(() => {
   // HUD：撞牆速度有記到
   // 3 GUARD：對手近身出拳 → 舉手防禦、沒被打到
   mode('GUARD'); GB.place(3000, 3070); a.facing = 1; const hp3 = b.hp;
-  GB.tap('KeyJ', 'light'); let blocked = false; for (let i = 0; i < 60; i++) { step(); if (b.state === 'block' || b.state === 'blockstun') blocked = true; }
-  out.guard = { blocked, hit: b.hp < hp3 };
+  for (let i = 0; i < 6; i++) step();   // 全程按住 L：開打前就舉手
+  const pre = b.state; GB.tap('KeyJ', 'light'); let blocked = false, stunned = false;
+  for (let i = 0; i < 60; i++) { step(); if (b.state === 'block' || b.state === 'blockstun') blocked = true; if (b.state === 'hitstun' || b.launched) stunned = true; }
+  out.guard = { pre, blocked, stunned, defense: b.lastDefense, chip: Math.round(hp3 - b.hp) };   // 一般格擋會削一點血（擋招削血），所以看有沒有進硬直，不看血
   // 4 COUNTER（J）：對手出拳 → 同步出拳（招式對碰或打到）
   mode('COUNTER'); T.counterCharged = false; GB.place(3000, 3080); a.facing = 1; g.lastClash = null;
   a.startMove('heavy', { charge: 0, level: 0 }); let jab = false; const cs = []; for (let i = 0; i < 60; i++) { step(); const k = `${a.state}/${a.move && a.move.id}/${a.move && a.move.activeOn}|${b.state}/${b.move && b.move.id}`; if (cs.at(-1) !== k) cs.push(k); if (b.move && b.move.id === 'jab') jab = true; }
@@ -1626,12 +1630,73 @@ check(o2.reset.broken && o2.reset.restored && o2.reset.gap === 260 && o2.reset.b
 check(o2.spawn.added === 1 && o2.spawn.c0 > o2.spawn.bx && o2.spawn.cells > 50, 'T：假人背後召喚一棟大樓', o2.spawn);
 check(o2.combo.rest !== null && Math.abs(o2.combo.rest - 0.5) <= 0.02, '連段沙包：倒地躺 0.5 秒才起身', o2.combo);
 check(!o2.noTech.teched && o2.noTech.wall > 0 && o2.tech.teched, '連段沙包撞牆不受身；自動受身模式一樣的撞牆會受身', { noTech: o2.noTech, tech: o2.tech });
-check(o2.guard.blocked && !o2.guard.hit, '自動防禦：對手近身出拳就舉手擋下', o2.guard);
+check(o2.guard.pre === 'block' && o2.guard.blocked && !o2.guard.stunned && /格擋/.test(o2.guard.defense), '自動防禦：全程舉手，對手近身出拳被擋下（沒進硬直）', o2.guard);
 check(o2.counterJ.jab, '自動反擊（普通）：對手出招就同步出 J', o2.counterJ);
 check(o2.counterK.charged && o2.counterK.bCharge && o2.counterK.bHeavy, '自動反擊（蓄力）：對手蓄就跟著蓄、對手放就放', o2.counterK);
 check(o2.hud.shown && o2.hud.combo >= 1 && o2.hud.text.includes('連段'), '左上 HUD：顯示模式與連段數', o2.hud);
 check(o2.vs, '對戰模式 B 不經過訓練假人', o2.vs);
 
+// ===================== 手感精修 O3：跳躍重構（真的按鍵） =====================
+await fresh();
+const o3 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, I = g.input, J = TUNE.trackA.jump, out = {}, CELL = C.CELL;
+  const hold = (code, action, on) => I.setSource(code, action, on, GB.ts);
+  const steps = n => { for (let i = 0; i < n; i++) GB.frame(); };
+  const place = x => { g.props.generate(g.world); GB.place(x, x + 900); steps(20); return a.y; };
+  // 1 一段跳 1.5 層、頂點二段跳總高 3 層；下降比上升快（重力 1.8）
+  let y0 = place(3000), top = y0, tUp = 0, tDown = 0, t = 0, apexT = null; hold('Space', 'jump', true);
+  let t0 = null; for (let i = 0; i < 300; i++) { GB.frame(); t++; if (a.y < top) top = a.y; if (t0 === null && a.vy < 0) t0 = t; if (t0 !== null && apexT === null && a.vy >= 0) apexT = t; if (apexT !== null && a.onGround) break; }
+  hold('Space', 'jump', false); tUp = apexT - t0; tDown = t - apexT;   // 起跳預備那幾步 vy＝0，從真的離地算
+  out.first = { rise: Math.round(y0 - top), want: J.jumpFloors * J.storeyPx, tUp, tDown };
+  y0 = place(3000); top = y0; hold('Space', 'jump', true); let dj = false;
+  for (let i = 0; i < 400; i++) { GB.frame(); if (a.y < top) top = a.y; if (!dj && i > 5 && a.vy >= 0) { hold('Space', 'jump', false); GB.frame(); hold('Space', 'jump', true); dj = true; } if (dj && i > 40 && a.onGround) break; }
+  hold('Space', 'jump', false);
+  out.double = { rise: Math.round(y0 - top), want: J.doubleJumpTotalFloors * J.storeyPx };
+  // 2 二段跳：按著反方向，水平速度當步翻過去；vy 直接重設
+  place(3000); a.y -= 200; a.onGround = false; a.airJumps = 1; a.coyote = 0; a.vx = 600; a.vy = 500; a.setState('air');   // 土狼時間清掉，不然算一段跳
+  hold('KeyA', 'left', true); hold('Space', 'jump', true); GB.frame(); hold('KeyA', 'left', false);   // 按住 Space（點一下會被 jump cut 截成 0.45）
+  out.flip = { vx: Math.round(a.vx), vy: Math.round(a.vy), want: -Math.round(C.F.AIR_JUMP) }; hold('Space', 'jump', false);
+  // 3 單向樓板：大樓一樓往上跳穿過天花板、站上二樓地板；S+Space 往下穿回一樓
+  const B = g.world.buildings.find(x => x.style === 'office'), st = B.st[0], slabY = st.ceil * CELL;
+  const xin = (B.c0 + Math.floor((B.c1 - B.c0) / 2) + 4) * CELL;
+  const gy = place(xin); hold('Space', 'jump', true);
+  for (let i = 0; i < 200; i++) { GB.frame(); if (i > 10 && a.onGround) break; }
+  hold('Space', 'jump', false); steps(10);
+  const above = Math.max(...B.st.map(q => q.ceil * CELL).filter(y => y < gy - 1)), aboveRow = above / CELL;   // 站的那層的上一片樓板
+  out.up = { y: Math.round(a.y), slabY: above, ground: Math.round(gy), onGround: a.onGround, oneWay: g.world.oneWay[aboveRow * C.COLS + Math.floor(xin / CELL)] };
+  hold('KeyS', 'down', true); GB.tap('Space', 'jump'); steps(60); hold('KeyS', 'down', false); steps(10);
+  out.drop = { y: Math.round(a.y), ground: Math.round(gy), onGround: a.onGround };
+  // 被打飛的人照舊撞樓板（慢速往上：頭頂停在板子底下）
+  place(xin); Object.assign(a, { vx: 0, vy: -260, launched: true, launchT: 1, hitstun: 1, onGround: false }); a.setState('launched', 'force');
+  let minHead = 1e9; for (let i = 0; i < 40; i++) { GB.frame(); minHead = Math.min(minHead, a.y - a.h); }
+  out.launchedHead = { minHead: Math.round(minHead), slabBottom: Math.max(...B.st.map(q => q.ceil * CELL).filter(y => y < a.y - a.h)) + CELL };
+  // 4 撞頭微推：頭頂只擦到 8 px → 推開繼續往上；擦到 14 px → 撞頭
+  const nudgeTry = overlapPx => {
+    const gy2 = place(3000), r = Math.floor((gy2 - a.h - 40) / CELL), c = Math.floor((a.x - a.w / 2 + overlapPx) / CELL) - 1;
+    a.x = (c + 1) * CELL - overlapPx + a.w / 2;
+    // 懸空的格子會被結構檢查拆掉：c-2 那一排一路蓋到地面當柱子撐著（離身體左緣 24 px，不會碰到）
+    const pillar = []; for (let rr = r + 1; rr < C.GROUND; rr++) if (!g.world.mat[rr * C.COLS + c - 2]) { g.world.place(c - 2, rr, M.CONCRETE); pillar.push(rr); }
+    for (let k = 0; k < 3; k++) { g.world.place(c - k, r, M.CONCRETE); g.world.oneWay[r * C.COLS + c - k] = 0; }
+    const x0 = a.x; let top2 = gy2; hold('Space', 'jump', true);
+    for (let i = 0; i < 80; i++) { GB.frame(); top2 = Math.min(top2, a.y); }
+    hold('Space', 'jump', false);
+    const res = { dx: Math.round((a.x - x0) * 10) / 10, rise: Math.round(gy2 - top2), cellBottom: Math.round(gy2 - (r + 1) * CELL - a.h), alive: g.world.mat[r * C.COLS + c] };
+    for (let k = 0; k < 3; k++) { g.world.mat[r * C.COLS + c - k] = 0; g.world.markDirty(c - k, r); }
+    for (const rr of pillar) { g.world.mat[rr * C.COLS + c - 2] = 0; g.world.markDirty(c - 2, rr); }
+    return res;
+  };
+  out.nudge8 = nudgeTry(8); out.nudge14 = nudgeTry(14);
+  return out;
+});
+const nearPct = (v, w, k = 0.06) => Math.abs(v - w) <= w * k;
+check(nearPct(o3.first.rise, o3.first.want) && o3.first.tDown < o3.first.tUp * 0.85, '一段跳升 1.5 層（168 px）；下降重力 1.8 → 落下比上升快', o3.first);
+check(nearPct(o3.double.rise, o3.double.want), '頂點二段跳：總高 3 層（336 px）', o3.double);
+check(o3.flip.vx < 0 && o3.flip.vy <= o3.flip.want + 30, '二段跳當步：vy 重設成二段跳初速、按反方向水平速度直接翻過去', o3.flip);
+check(o3.up.oneWay === 1 && o3.up.onGround && Math.abs(o3.up.y - o3.up.slabY) <= 1, '單向樓板：樓裡往上跳穿過天花板，站上樓上那層的地板', o3.up);
+check(o3.drop.onGround && Math.abs(o3.drop.y - o3.drop.ground) <= 1, 'S+Space：從單向樓板往下穿回原本那層', o3.drop);
+check(o3.launchedHead.minHead >= o3.launchedHead.slabBottom - 1, '被打飛的人照舊撞樓板（不穿）', o3.launchedHead);
+check(o3.nudge8.dx > 7 && o3.nudge8.rise > 120 && Math.abs(o3.nudge14.dx) < 1 && o3.nudge14.rise < 60, '撞頭微推：頭頂只擦 8 px 推開繼續跳；擦 14 px 照樣撞頭', { n8: o3.nudge8, n14: o3.nudge14 });
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { o2, o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { o3, o2, o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

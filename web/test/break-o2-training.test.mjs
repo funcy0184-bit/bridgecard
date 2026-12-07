@@ -55,13 +55,19 @@ describe("四模式", () => {
     d.update(1 / 120);
     expect(d.pressed("block")).toBeTruthy(); expect(b.knockdownT).toBeUndefined();
   });
-  it("自動防禦：對手在範圍內出招／蓄力、或他的衝擊波飛過來就按住 L；沒威脅就放開", () => {
-    const { d, a, b, g } = game(); d.mode = "GUARD";
-    d.update(1 / 120); expect(d.held("block")).toBe(false);
-    a.move = { activeOn: false }; d.update(1 / 120); expect(d.held("block")).toBe(true);
-    a.move = null; d.update(1 / 120); expect(d.held("block")).toBe(false);
-    a.x = -2000; g.shockwaves.list.push({ alive: true, owner: a, x: b.x - 100, y: b.y - 40 }); d.update(1 / 120); expect(d.held("block")).toBe(true);
-    a.x = 0; b.x = 200 + P.guardRangePx + 50; g.shockwaves.list.length = 0; a.move = { activeOn: false }; d.update(1 / 120); expect(d.held("block")).toBe(false);
+  it("自動防禦：全程按住 L；被打完回到待機沒舉手 → 放開一步再按（重新舉手）", () => {
+    const { d, b } = game(); d.mode = "GUARD";
+    d.update(1 / 120); expect(d.held("block")).toBe(true); expect(d.pressed("block")).toBeTruthy();
+    b.state = "block"; d.update(1 / 120); expect(d.held("block")).toBe(true);
+    b.state = "hitstun"; d.update(1 / 120); expect(d.held("block")).toBe(true);    // 硬直中照按著
+    b.state = "idle"; d.update(1 / 120); expect(d.held("block")).toBe(false);      // 硬直結束沒回防禦：放開一步
+    d.update(1 / 120); expect(d.held("block")).toBe(true); expect(d.pressed("block")).toBeTruthy();   // 再按
+  });
+  it("威脅判斷：對手在範圍內出招／蓄力、或他的衝擊波飛過來", () => {
+    const { d, a, b, g } = game();
+    expect(d.threat(b, a)).toBe(false);
+    a.move = { activeOn: false }; expect(d.threat(b, a)).toBe(true);
+    a.move = null; a.x = -2000; g.shockwaves.list.push({ alive: true, owner: a, x: b.x - 100, y: b.y - 40 }); expect(d.threat(b, a)).toBe(true);
   });
   it("自動反擊（普通）：對手出招前搖、在範圍內 → 按 J", () => {
     const { d, a } = game(); d.mode = "COUNTER";

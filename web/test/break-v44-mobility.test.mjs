@@ -27,11 +27,11 @@ describe("數值來自調校檔", () => {
     const t = clone(tuning); delete t.trackA.mobility.airBrake; t.trackA.mobility.jumpCutScale = 1.5;
     expect(Mobility.validate(t)).toEqual(["缺數值 trackA.mobility.airBrake", "trackA.mobility.jumpCutScale 要在 (0, 1]"]);
   });
-  it("土狼 80 ms、跳躍緩衝 100 ms（AI 換算 12 步）、閃避寬容 3 幀＝50 ms", () => {
-    expect(Mobility.coyoteSec()).toBe(0.08);
-    expect(C.CONTROL.COYOTE).toBe(0.08);
-    expect(Mobility.jumpBufferMs()).toBe(100);
-    expect(C.JUMP_BUFFER).toBe(12);
+  it("土狼 100 ms、跳躍緩衝 120 ms（手感精修 O3 覆蓋原本 80／100；AI 換算 14 步）、閃避寬容 3 幀＝50 ms", () => {
+    expect(Mobility.coyoteSec()).toBe(0.1);
+    expect(C.CONTROL.COYOTE).toBe(0.1);
+    expect(Mobility.jumpBufferMs()).toBe(120);
+    expect(C.JUMP_BUFFER).toBe(14);
     expect(C.BUFFER).toBe(16);
     expect(Mobility.dodgeGraceMs()).toBeCloseTo(50);
   });
@@ -138,17 +138,17 @@ describe("主狀態：滑牆、蹬牆跳", () => {
   });
 });
 
-describe("輸入：跳躍緩衝 100 ms、方向＋L 閃避寬容", () => {
+describe("輸入：跳躍緩衝 120 ms（O3）、方向＋L 閃避寬容", () => {
   function input() {
     const e = load(), I = new (e.get("Input"))(), H = new (e.get("HumanCtrl"))(I);
     return { I, H, e };
   }
-  it("跳只吃 100 ms 內的，其他指令照 135 ms", () => {
+  it("跳只吃 120 ms 內的，其他指令照 135 ms", () => {
     const { I, H } = input();
     I.setSource("Space", "jump", true, 1000); I.setSource("Space", "jump", false, 1000);
     I.setSource("KeyJ", "light", true, 1000); I.setSource("KeyJ", "light", false, 1000);
-    I.stamp = 1099; expect(!!H.pressed("jump", false)).toBe(true);
-    I.stamp = 1101; expect(H.pressed("jump", false)).toBe(false);
+    I.stamp = 1119; expect(!!H.pressed("jump", false)).toBe(true);
+    I.stamp = 1121; expect(H.pressed("jump", false)).toBe(false);
     expect(!!H.pressed("light", false)).toBe(true);
     I.stamp = 1136; expect(H.pressed("light", false)).toBe(false);
   });

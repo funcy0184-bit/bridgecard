@@ -39,7 +39,8 @@ class World {
   constructor(g) {
     this.g = g; const N = C.COLS * C.ROWS; this.N = N;
     this.mat = new Uint8Array(N); this.hp = new Float32Array(N); this.bid = new Uint8Array(N); this.back = new Uint8Array(N);
-    this.stage = new Uint8Array(N); this.sub = new Uint8Array(N); this.vis = new Uint8Array(N); this.mark = new Uint8Array(N); this.queue = new Int32Array(N);
+    this.stage = new Uint8Array(N); this.oneWay = new Uint8Array(N);   // 手感精修 O3：單向樓板（jump.js）
+     this.sub = new Uint8Array(N); this.vis = new Uint8Array(N); this.mark = new Uint8Array(N); this.queue = new Int32Array(N);
     this.W = C.COLS * C.CELL; this.H = C.ROWS * C.CELL; this.groundY = C.GROUND * C.CELL;
     this.ccols = Math.ceil(C.COLS / C.CHUNK); this.crows = Math.ceil(C.ROWS / C.CHUNK);
     this.chunks = new Array(this.ccols * this.crows).fill(null); this.dirty = new Uint8Array(this.ccols * this.crows);
@@ -54,7 +55,7 @@ class World {
 
   generate(seed = 1337) {
     const R = seeded(seed), G = C.GROUND, COLS = C.COLS, ROWS = C.ROWS;
-    this.mat.fill(0); this.hp.fill(0); this.bid.fill(0); this.back.fill(0); this.stage.fill(0); this.sub.fill(0);
+    this.mat.fill(0); this.hp.fill(0); this.bid.fill(0); this.back.fill(0); this.stage.fill(0); this.sub.fill(0); this.oneWay.fill(0);
     this.buildings = []; this.destroyedTotal = 0; this.collapses = 0;
     for (let r = G; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
       const i = r * COLS + c;
@@ -114,7 +115,7 @@ class World {
       const gap0 = k % 2 === 0 ? s.c0 + 3 : c1 - 6;
       for (let c = s.c0; c <= c1; c++) {
         if (c >= gap0 && c <= gap0 + 3) continue;           // 樓梯口（屋頂也留一個天窗）
-        set(c, ceil, M.CONCRETE); cells.push(ceil * COLS + c); ws.push(1);
+        set(c, ceil, M.CONCRETE); this.oneWay[ceil * COLS + c] = 1; cells.push(ceil * COLS + c); ws.push(1);   // 每層樓板＝單向（O3）
       }
       for (const side of [0, 1]) {
         const wc = side ? [c1 - 1, c1] : [s.c0, s.c0 + 1];

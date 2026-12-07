@@ -26,7 +26,7 @@ class Fighter {
     this.w = C.F.W; this.h = C.F.H;
     this.hp = C.HP; this.hpGhost = C.HP; this.power = 0;
     this._st = 'idle'; this.sm.reset('Idle'); this.stT = 0; this.move = null; this.charge = 0;
-    this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0; this.odKeep = 0; this.knockdownT = undefined;
+    this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0; this.odKeep = 0; this.knockdownT = undefined; this.dropUntil = 0;
     this.invuln = 0; this.lastImpact = -Infinity;
     this.cd = { DASH: 0, CHASE: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
     this.techLock = 0; this.techInputTime = -9; this.chargeCue = 0; this.chargeCueAt = -9; this.wallAt = -9; this.wallNormal = 0; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
@@ -236,9 +236,10 @@ class Fighter {
     const c = this.c, F = C.F, g = this.g;
     const wall = Mobility.wallSide(this);
     if (wall && c.pressed('jump', false)) { c.pressed('jump'); Mobility.wallJump(this, wall); }   // 蹬牆跳（V4.4：數值進調校檔、之後短暫不往牆拉）
+    if (this.onGround && c.held('down') && c.pressed('jump', false) && Jump.onOneWay(this)) { c.pressed('jump'); Jump.dropThrough(this); }   // O3：站在單向樓板上 S+Space＝往下穿
     if ((this.onGround || this.coyote > 0 || this.airJumps > 0) && c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) { if (this.jumpSq <= 0) this.jumpSq = F.JUMP_SQUAT; }
-      else if (this.airJumps > 0) { this.airJumps--; this.vy = -F.AIR_JUMP; Mobility.arm(this); g.fx.ring(this.x, this.y, 6, 36, 0.25, '#ffffff', 2, { squash: 0.35 }); }
+      else if (this.airJumps > 0) { this.airJumps--; Jump.airJump(this, c.dirX()); Mobility.arm(this); g.fx.ring(this.x, this.y, 6, 36, 0.25, '#ffffff', 2, { squash: 0.35 }); }
     }
     if (this.jumpSq > 0) {
       this.jumpSq -= dt;
@@ -557,7 +558,8 @@ class Fighter {
       if (this.launched && this.launchT < C.LAUNCH_GRAV_T) gs = C.LAUNCH_GRAV;
       if (this.hang > 0) gs *= 0.25;
       if (st === 'chargeHeavy' && !this.onGround) gs *= 0.3;
-      this.vy = Math.min(this.vy + C.GRAVITY * gs * dt, C.MAX_FALL * (this.launched ? 1.9 : 1));
+      if (UpAttack.gravityScale(this) === 1) gs *= Jump.gravityScale(this);   // O3：上升 1.0／下降 1.8／頂點 ×0.5（被打飛不吃；升空上勾自己的頂點滯空期間照它的規格）
+      this.vy = Math.min(this.vy + C.GRAVITY * gs * dt, C.MAX_FALL * (this.launched ? 1.9 : 1), Jump.maxFall(this));
       if (this.wallSlide && st === 'air') this.vy = Math.min(this.vy, Mobility.P().wallSlideMaxFall);   // V4.4 滑牆：重力之後再壓下落速度
     }
     this.vx += this.ext.x * dt; this.vy += this.ext.y * dt; this.ext.x = 0; this.ext.y = 0;
@@ -599,13 +601,13 @@ class Fighter {
     const sp = Math.hypot(this.vx, this.vy), n = Math.max(1, Math.ceil(sp * dt / 6)), sdt = dt / n;
     this.wasGround = this.onGround; this.onGround = false;
     for (let i = 0; i < n; i++) {
-      if (this.vx) { const ox = this.x; this.x += this.vx * sdt; const cells = this.overlapCells(); if (cells.length) this.hitX(cells, ox); }
-      if (this.vy) { const oy = this.y; this.y += this.vy * sdt; const cells = this.overlapCells(); if (cells.length) this.hitY(cells, oy); }
+      if (this.vx) { const ox = this.x; this.x += this.vx * sdt; const cells = Jump.filter(this, this.overlapCells(), 'x'); if (cells.length) this.hitX(cells, ox); }   // O3：單向樓板橫向不擋
+      if (this.vy) { const oy = this.y; this.y += this.vy * sdt; const cells = Jump.filter(this, this.overlapCells(), 'y', oy); if (cells.length && !Jump.nudge(this, cells)) this.hitY(cells, oy); }   // 往上穿、往下看腳；撞頭邊緣微推
     }
     if (!this.onGround && this.state !== 'embedded' && this.vy >= 0) {
       const w = this.g.world, y = this.y + 1;
-      if (w.solidAt(this.x - this.w / 2 + 2, y) || w.solidAt(this.x + this.w / 2 - 2, y) || w.solidAt(this.x, y)) {
-        if (this.launched) { if (this.vy < 60) this.land(this.vy); } else this.onGround = true;
+      if (Jump.standable(this, this.x - this.w / 2 + 2, y) || Jump.standable(this, this.x + this.w / 2 - 2, y) || Jump.standable(this, this.x, y)) {
+        if (this.launched) { if (this.vy < 60) this.land(this.vy); } else if (!this.wasGround) this.land(this.vy); else this.onGround = true;   // 腳剛好落在格子邊界（沒有陷進地面）也要走落地流程（空中招收招、落地壓扁）
       }
     }
   }

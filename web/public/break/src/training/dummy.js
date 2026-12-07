@@ -4,7 +4,7 @@
 //   Tab  輪換四種模式：
 //     1 COMBO   連段沙包：不受身；倒地躺 restSec（0.5 秒）才起身
 //     2 TECH    自動受身：擊飛中快撞牆／撞地就受身
-//     3 GUARD   自動防禦：對手出招（前搖／判定／蓄力）在 guardRangePx 內、或對手的衝擊波／丟過來的殘骸接近 → 按住 L
+//     3 GUARD   自動防禦：全程按住 L；被打、破防後硬直一結束立刻重新舉手（threat() 給 HUD／之後的 AI 參考）
 //     4 COUNTER 自動拼拳／反擊：對手在 counterRangePx 內出招 → 同步出拳去對碰；Y 切換「普通 J」／「蓄力 K」（蓄力＝跟著對手蓄、對手放就放）
 //   R    瞬間重置：大樓全部復原、雙方回到黃金測試位置（A 在左、假人在右、假人背後貼一棟大樓）
 //   T    在假人背後召喚一棟大樓（已經有大樓的地方不蓋）
@@ -13,6 +13,7 @@
 // 載入：一般 <script>（全域多出 TrainingDummy）；在 ai.js 之後、game.js 之前
 // 正式模式（對戰／觀戰／標題）完全不經過這裡
 // =====================================================================
+const STUN_STATES = new Set(['hitstun', 'launched', 'knockdown', 'getup', 'embedded', 'tech']);
 class TrainingDummy {
   static KEYS = ['restSec', 'hudHoldSec', 'goldenGapPx', 'goldenWallGapPx', 'counterRangePx', 'counterTapSec', 'guardRangePx', 'techLookSec', 'spawnGapCells', 'spawnWidthCells', 'spawnStoreys'];
   static MODES = ['COMBO', 'TECH', 'GUARD', 'COUNTER'];
@@ -51,8 +52,9 @@ class TrainingDummy {
       return;
     }
     if (this.mode === 'GUARD') {
-      if (this.threat(f, o)) { if (!this.hold.has('block')) this.press('block'); this.hold.add('block'); }
-      else this.hold.delete('block');
+      // 全程按住 L；被打（硬直、破防）結束沒回到防禦 → 放開一步再按（重新觸發舉手）
+      if (f.state === 'block' || f.state === 'blockstun' || !this.hold.has('block')) { if (!this.hold.has('block')) this.press('block'); this.hold.add('block'); }
+      else if (!STUN_STATES.has(f.state)) this.hold.delete('block');
       return;
     }
     this.hold.delete('block');

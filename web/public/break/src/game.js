@@ -32,7 +32,7 @@ class Quality {
 }
 class Game {
   constructor() {
-    Weight.apply(C, TUNE); Juice.init(TUNE); Ricochet.apply(C, TUNE);   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
+    Weight.apply(C, TUNE); Jump.apply(C, TUNE); Juice.init(TUNE); Ricochet.apply(C, TUNE);   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
     this.canvas = $('#game'); this.W = 1280; this.H = 720;
     this.input = new Input(); this.sfx = new Sfx();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.input.clear(); });
@@ -98,7 +98,7 @@ class Game {
       for (const i of old.cells) if (this.world.mat[i]) this.world.destroyIdx(i, { src: f, power: 250 });
       for (const i of old.cells.filter((_, k) => k === 0 || k === 5)) this.debris.interactable({ x: (i % C.COLS + 0.5) * cs, y: (Math.floor(i / C.COLS) + 0.5) * cs, w: 28, h: 22, mat: M.CONCRETE, vy: -100 });
     }
-    queue.push({ cells, ready: this.time + C.CITY.SUMMON_WAIT, solid: false });
+    queue.push({ cells, ready: this.time + C.CITY.SUMMON_WAIT, solid: false, air: y < 0 });   // W+Q 空中平台＝單向（O3）
     if (y > 0) { f.vy = -850; f.onGround = false; f.setState('air'); }
   }
   cellOccupied(i, ignore = null) {
@@ -110,7 +110,7 @@ class Game {
     if (!this.cityPending) return;
     for (const queue of this.summons) for (const block of queue) {
       if (block.solid || this.time < block.ready || block.cells.some(i => this.cellOccupied(i))) continue;
-      for (const i of block.cells) this.world.place(i % C.COLS, Math.floor(i / C.COLS), M.CONCRETE);
+      for (const i of block.cells) { this.world.place(i % C.COLS, Math.floor(i / C.COLS), M.CONCRETE); this.world.oneWay[i] = block.air ? 1 : 0; }
       block.solid = true; block.born = this.time;
     }
     this.cityClock -= dt;
