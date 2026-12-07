@@ -29,7 +29,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory web/public
 
 手機橫向使用左側搖桿和「攻、防、跳、物、建、衝」六鍵。攻鍵短按快攻，長按蓄力。打飛對手後再點「攻」可追擊。搖桿同方向連推兩次可衝刺。防禦鍵與搖桿共用桌面防禦判定。
 
-Debug 面板有戰勢滑桿、無限生命、AI 行為、拼拳、重擊對轟、撞樓、生成物件、重置、慢速和判定框顯示。面板中的測試物件只在按下測試按鈕時生成。
+Debug 面板有戰勢滑桿、無限生命、AI 行為、AI 模式（熱血對轟／立體鬼魅／木樁沙盒，即時切換）、拼拳、重擊對轟、撞樓、生成物件、重置、慢速和判定框顯示。面板中的測試物件只在按下測試按鈕時生成。
 
 V3.1 備份分支為 `backup/break-before-v4`（`1060a76`）。要在另一個目錄執行舊版，可用 `git worktree add --detach ../bridgecard-v31 1060a76`。
 
@@ -52,8 +52,8 @@ node scripts/break-v43-greybox.mjs
 node --test scripts/break-track-b.test.mjs
 ```
 
-- `vitest`：合約、EventBus、狀態機、重量、抓投、拼拳、取消／戰勢的純邏輯單元測試（`test/break-v43-*.test.mjs`）；V4.4 主合約、主調校檔、預設場景橋接、立體機動、升空上勾、蓄力衝擊波、E 抓投擴充在 `test/break-v44-*.test.mjs`。
-- `break-v43-greybox.mjs`：用內建 Playwright Chromium 開真的遊戲，假時鐘逐步推進，驗證頓幀緩衝、抓投強制清理、嵌牆宿主銷毀、拼拳同步進出、取消表與 K 長短按等；任何一項失敗就以非零結束碼結束。
+- `vitest`：合約、EventBus、狀態機、重量、抓投、拼拳、取消／戰勢的純邏輯單元測試（`test/break-v43-*.test.mjs`）；V4.4 主合約、主調校檔、預設場景橋接、立體機動、升空上勾、蓄力衝擊波、E 抓投擴充、AI 三模式在 `test/break-v44-*.test.mjs`。
+- `break-v43-greybox.mjs`：用內建 Playwright Chromium 開真的遊戲，假時鐘逐步推進，驗證頓幀緩衝、抓投強制清理、嵌牆宿主銷毀、拼拳同步進出、取消表與 K 長短按、AI 三模式（真拼拳、丟石頭、下砸、立牆、破防抓人）等；任何一項失敗就以非零結束碼結束。
 - `break-track-b.test.mjs`：Track B（場景）與 Track A 事件的對接測試。
 
 規格與施工紀錄見 [V4.3 Track A 實作計畫](V43-TRACK-A-PLAN.md)。

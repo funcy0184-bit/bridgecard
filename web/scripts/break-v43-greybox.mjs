@@ -19,14 +19,17 @@ async function fresh() {
   await page.waitForFunction(() => Number.isFinite(window.BTL?.last));
   // 停掉畫面迴圈的模擬推進（畫面照畫），之後全部用假時鐘 g.advance 驅動
   await page.evaluate(() => {
-    const g = BTL; g.start('practice'); g.mode = 'fight'; g.inputLock = false; g.dbg.ai = false; g.paused = true;
+    const g = BTL;
     window.GB = {
+      // 重開練習場（地形重新生成、碎塊／召喚牆／拼拳狀態清空），不重新載入頁面
+      arena() { g.start('practice'); g.mode = 'fight'; g.inputLock = false; g.dbg.ai = false; g.paused = true; },
       ts: performance.now(),
       frame(ms = 1000 / 120) { this.ts += ms; return g.advance(ms / 1000, this.ts); },
       run(ms, every = 1000 / 120) { for (let t = 0; t < ms - 1e-6; t += every) this.frame(every); },
       place(ax, bx) { const [a, b] = g.fighters; a.reset(ax, 1); b.reset(bx, -1); g.hitstopT = 0; g.slowT = 0; g.acc = 0; g.input.clear(); this.run(50); },
       tap(code, action) { g.input.setSource(code, action, true, this.ts); g.input.setSource(code, action, false, this.ts); },
     };
+    GB.arena();
   });
 }
 
@@ -280,8 +283,9 @@ await page.evaluate(() => {
     frozen: f => f.sm.state === 'ClashFreeze',
     step() { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); },
     // 真的對碰：雙方滿戰勢、蓄力重擊互打，推進到進入凍結；回傳進場那一步雙方的狀態
+    //   每個情境先重開練習場：上一個情境的決勝終結會把 3000 附近的地形轟掉（破壞有亂數），不重開的話偶爾兩人會掉進坑裡碰不到
     setup() {
-      GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
+      GB.arena(); GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
       a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
       const trace = [];
       for (let i = 0; i < 40 && !M.active; i++) { this.step(); trace.push([this.frozen(a), this.frozen(b)]); }
@@ -939,6 +943,183 @@ check(DB.picked && DB.pickCalls.length === 1 && DB.pickCalls[0] === true && DB.t
   '殘骸撿起、往上丟都經過場景橋接（pickupDebris／spawnThrownDebris）', DB);
 check(DB.stuck.picked2 && DB.stuck.overlap > 0 && DB.stuck.wallUp && DB.stuck.refused.length >= 1 && DB.stuck.refused.every(r => r === false) && DB.stuck.still, '殘骸卡在牆裡：橋接拒絕丟出，留在手上', DB.stuck);
 
+// ===================== V4.4 C6：AI 三模式＋看得懂的拼拳傾向 =====================
+// Debug 面板「AI 模式」即時切換；AI 跟玩家同一套按鍵介面。亂數換成固定值（g.ai[1].rng），結果每次一樣
+const AI_KIT = () => {
+  const g = BTL, [a, b] = g.fighters, M = g.clashManager, ai = g.ai[1];
+  window.AK = {
+    step() { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); },
+    // GB.place 會 input.clear()（塞一個 abort 進緩衝）；等緩衝過期再開始，免得玩家第一次蓄力被它打斷
+    place(ax, bx) { GB.place(ax, bx); GB.run(g.input.bufferMs + 10); a.facing = 1; b.facing = -1; },
+    mode(m, rng) { const s = document.querySelector('#dAiMode'); s.value = m; s.dispatchEvent(new Event('change')); if (rng !== undefined) ai.rng = () => rng; g.dbg.ai = true; },
+    // 真的對碰進拼拳（AI 先關著，進凍結後才打開，免得 AI 在出招前亂按）
+    clash() {
+      GB.arena(); GB.place(3000, 3072);   // 每次重開練習場（同 CK.setup：上一場決勝會把地形轟掉） a.facing = 1; b.facing = -1; a.power = b.power = 100;
+      a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
+      for (let i = 0; i < 40 && !M.active; i++) this.step();
+      return !!M.active && a.sm.state === 'ClashFreeze' && b.sm.state === 'ClashFreeze';
+    },
+    // 推進到這一回合的 t（換回合或結束就停）
+    until(t) { const id = M.active && M.active.id, r = M.active && M.active.round; while (M.active && M.active.id === id && M.active.round === r && M.active.t < t - 1e-9) this.step(); },
+    // 推進到 AI 那邊的選擇變成 want（或回合結束）；回傳當時的回合時間
+    choiceAt(want) { const id = M.active && M.active.id, r = M.active && M.active.round; while (M.active && M.active.id === id && M.active.round === r && M.renderInfo(b).clashTell !== want) this.step(); return M.active && M.active.round === r ? Math.round(M.active.t * 1000) / 1000 : null; },
+  };
+};
+await fresh();
+await page.evaluate(AI_KIT);
+const ai6 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, M = g.clashManager, ai = g.ai[1], I = g.input, out = {};
+  const F = TUNE.clashRps.feintAllowWindowSec, P = TUNE.trackA.ai;
+  out.tune = { F, P };
+  // 1 Debug 面板：選項＝三模式、切換即時生效並重置 AI
+  const sel = document.querySelector('#dAiMode');
+  out.select = { options: [...sel.options].map(o => o.value), initial: g.dbg.aiMode };
+  ai.clashKey = 'stale'; ai.diving = true; ai.hold.add('heavy');
+  AK.mode('PHANTOM');
+  out.select.after = { mode: g.dbg.aiMode, aiMode: ai.mode, reset: ai.clashKey === null && !ai.diving && ai.hold.size === 0 };
+  // 2 熱血真拼拳（照傾向）：高蓄力進場 → clashTellDelaySec 亮 POWER；玩家看到出 L 化勁贏 → AI 落後改 COUNTER；玩家出 J 破勢贏 → 決勝
+  out.brawler = { started: AK.clash() }; AK.mode('BRAWLER', 0);
+  out.brawler.r1At = AK.choiceAt('POWER');
+  AK.until(0.1); GB.tap('KeyL', 'block'); AK.until(F + 1 / 120);
+  out.brawler.r1 = { last: M.lastRound, plan: ai.clashLog.at(-1) && { tell: ai.clashLog.at(-1).tell, why: ai.clashLog.at(-1).why } };
+  out.brawler.r2At = AK.choiceAt('COUNTER');
+  out.brawler.r2plan = { tell: ai.clashPlan.tell, why: ai.clashPlan.why };
+  AK.until(0.1); GB.tap('KeyJ', 'light');
+  const id2 = M.active && M.active.id; for (let i = 0; i < 80 && M.active && M.active.id === id2; i++) AK.step();
+  out.brawler.end = { last: M.last && { winner: M.last.winner, decisive: M.last.decisive, choices: M.last.rounds.map(r => r.choices) }, active: !!M.active };
+  // 3 鬼魅真拼拳（假動作）：先亮傾向 POWER，phantomFeintAtSec 換成 SPEED；玩家照第一眼出 L 化勁 → 被騙、AI 贏這回合
+  out.phantom = { started: AK.clash() }; AK.mode('PHANTOM', 0);
+  out.phantom.tellAt = AK.choiceAt('POWER');
+  AK.until(0.1); GB.tap('KeyL', 'block');
+  out.phantom.feintAt = AK.choiceAt('SPEED');
+  AK.until(F + 1 / 120);
+  out.phantom.r1 = M.lastRound; out.phantom.plan = { tell: ai.clashPlan.tell, feint: ai.clashPlan.feint, why: ai.clashPlan.why };
+  M.cancel('test');
+  // 4 木樁：拼拳不選招（玩家每回合出 J，交鋒窗到才結算、玩家贏）
+  out.dummy = { started: AK.clash() }; AK.mode('DUMMY'); const log0 = ai.clashLog.length;
+  for (let r = 0; r < 3 && M.active; r++) { AK.until(0.1); GB.tap('KeyJ', 'light'); const id = M.active.id, rd = M.active.round; while (M.active && M.active.id === id && M.active.round === rd) AK.step(); }
+  out.dummy.clash = { last: M.last && { winner: M.last.winner, decisive: M.last.decisive, ai: M.last.rounds.map(r => r.choices[1]), reasons: M.last.rounds.map(r => r.reason) }, planned: ai.clashLog.length - log0 };
+  for (let i = 0; i < 60; i++) AK.step();
+  return out;
+});
+// 5 木樁：站著 4 秒不出招不移動；被打飛還是會受身（新頁面）
+await fresh();
+await page.evaluate(AI_KIT);
+ai6.dummyIdle = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, ai = g.ai[1], presses = [];
+  const press = ai.press; ai.press = function (x) { presses.push([b.launched ? 'launched' : b.state, x]); return press.apply(this, arguments); };
+  AK.place(3000, 3100); AK.mode('DUMMY'); const x0 = b.x;
+  let moved = false; for (let i = 0; i < 480; i++) { AK.step(); if (b.move) moved = true; }
+  const idle = { presses: presses.length, attacked: moved, dx: Math.round(Math.abs(b.x - x0)), sm: b.sm.state, hold: ai.hold.size };
+  // 在空中被往下打飛、高速砸向地面：落地前會按 L 受身（跟其他模式同一段）
+  b.y -= 220; b.onGround = false;
+  Combat.applyHit(g, a, b, { dmg: 10, kb: 1100, dirX: 0.35, dirY: 0.95, hs: 0.05, grade: 2, tier: 0, melee: true });
+  const seen = new Set(); for (let i = 0; i < 240; i++) { AK.step(); seen.add(b.sm.state); }
+  ai.press = press;
+  return { idle, launchedPresses: presses.filter(p => p[0] === 'launched').map(p => p[1]), seen: [...seen] };
+});
+// 6 熱血：玩家在遠處按住 K 蓄力 → AI 撿腳邊的石頭朝玩家丟、砸斷蓄力（新頁面，練習場原本的道具先收掉）
+await fresh();
+await page.evaluate(AI_KIT);
+ai6.rock = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, ai = g.ai[1], B = g.worldBridge, calls = [], acts = [], rockHits = [];
+  for (const q of g.debris.items) q.on = false;
+  const orig = {}; for (const k of ['pickupDebris', 'spawnThrownDebris']) { const f = orig[k] = B[k]; B[k] = function (...args) { const r = f.apply(this, args); calls.push({ k, r, by: args[1] }); return r; }; }
+  const take = a.takeDebris; a.takeDebris = function (d) { rockHits.push({ t: Math.round(g.time * 1000), owner: d.owner === b ? 'AI' : d.owner ? 'other' : null, state: a.state, sm: a.sm.state }); return take.apply(this, arguments); };
+  AK.place(3000, 3320); AK.mode('BRAWLER', 0.99);
+  const d = g.debris.interactable({ x: b.x - 10, y: b.y - 12, w: 17, h: 17, sleep: true, mat: 2 });
+  g.input.setSource('KeyK', 'heavy', true, GB.ts);
+  const t0 = g.time; let charging = 0;
+  for (let i = 0; i < 180 && !rockHits.length; i++) { AK.step(); if (a.state === 'chargeHeavy') charging++; if (ai.act && acts.at(-1) !== ai.act) acts.push(ai.act); }
+  for (let i = 0; i < 3; i++) AK.step();
+  const after = { state: a.state, sm: a.sm.state };
+  g.input.setSource('KeyK', 'heavy', false, GB.ts);
+  Object.assign(B, orig); a.takeDebris = take;
+  return { acts, calls, rockHits, chargingSec: Math.round(charging / 120 * 1000) / 1000, sec: Math.round((g.time - t0) * 1000) / 1000, after, rockWasPicked: calls.some(c => c.k === 'pickupDebris' && c.r && c.by === 1) };
+});
+// 7 鬼魅：中距離起跳＋二段跳到頭上 S＋K 下砸（meteor）
+await fresh();
+await page.evaluate(AI_KIT);
+ai6.dive = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, ai = g.ai[1], acts = [], sms = [];
+  AK.place(3000, 3230); AK.mode('PHANTOM', 0.99);
+  let meteor = null;
+  for (let i = 0; i < 300 && !meteor; i++) {
+    AK.step();
+    if (ai.act && acts.at(-1) !== ai.act) acts.push(ai.act);
+    if (sms.at(-1) !== b.sm.state) sms.push(b.sm.state);
+    if (b.move && b.move.id === 'meteor') meteor = { above: Math.round(a.y - b.y), dx: Math.round(Math.abs(b.x - a.x)), onGround: b.onGround };
+  }
+  return { acts, sms, meteor };
+});
+// 8 鬼魅：貼身 Q 在玩家背後立牆，接 K 把人打進牆
+await fresh();
+await page.evaluate(AI_KIT);
+ai6.wall = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, ai = g.ai[1], acts = [], hits = [];
+  const apply = Combat.applyHit; Combat.applyHit = function (g_, att, def, h) { if (att === b && def === a) hits.push({ t: Math.round(g.time * 1000), move: b.move && b.move.id, wallSolid: !!(g.summons[1].at(-1) && g.summons[1].at(-1).solid) }); return apply.apply(this, arguments); };
+  AK.place(3000, 3000 + TUNE.trackA.ai.phantomWallGapPx - 4); AK.mode('PHANTOM', 0.99);
+  const n0 = g.summons[1].length; let wall = null;
+  for (let i = 0; i < 160 && !hits.length; i++) {
+    AK.step(); if (ai.act && acts.at(-1) !== ai.act) acts.push(ai.act);
+    if (!wall && g.summons[1].length > n0) {
+      const cells = g.summons[1].at(-1).cells, xs = cells.map(i => i % C.COLS * C.CELL), body = a.body();
+      wall = { t: Math.round(g.time * 1000), n: cells.length, behind: Math.max(...xs) + C.CELL <= body.x, side: Math.sign(xs[0] - a.x) * -Math.sign(b.x - a.x), gapToBack: Math.round(body.x - Math.max(...xs) - C.CELL), cells };
+    }
+  }
+  // 打中之後：人撞上牆（嵌牆或把牆撞壞），不會穿過牆飛到另一邊
+  const seen = new Set(); let minX = a.x;
+  for (let i = 0; i < 40; i++) { AK.step(); seen.add(a.sm.state); minX = Math.min(minX, a.x); }
+  Combat.applyHit = apply;
+  if (wall) { wall.broken = wall.cells.filter(i => !g.world.mat[i]).length; wall.left = Math.min(...wall.cells.map(i => i % C.COLS * C.CELL)); wall.right = wall.left + 3 * C.CELL; delete wall.cells; }
+  return { acts, wall, hits, seen: [...seen], minX: Math.round(minX) };
+});
+// 9 鬼魅：玩家按住 L 防禦 → E 抓人（破防）→ 攜帶中 Shift 往最近的牆拖（CarryDashDrag）
+await fresh();
+await page.evaluate(AI_KIT);
+ai6.guard = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, ai = g.ai[1], acts = [], pairs = [];
+  AK.place(3000, 3050); g.input.setSource('KeyL', 'block', true, GB.ts); AK.mode('PHANTOM', 0.99);
+  let guarding = false;
+  for (let i = 0; i < 140; i++) {
+    AK.step(); if (a.sm.state === 'Guard') guarding = true;
+    if (ai.act && acts.at(-1) !== ai.act) acts.push(ai.act);
+    const p = b.sm.state + '/' + a.sm.state; if (pairs.at(-1) !== p) pairs.push(p);
+  }
+  g.input.setSource('KeyL', 'block', false, GB.ts);
+  for (let i = 0; i < 200; i++) AK.step();
+  return { acts, pairs, guarding, clean: { holder: b.grabTarget === null, victim: a.grabbedBy === null, ghost: a.ghost } };
+});
+const A6 = ai6, P6 = A6.tune.P, T6 = (t, at) => t !== null && t >= at - 1e-9 && t <= at + 2 / 120;
+check(A6.select.options.join() === 'BRAWLER,PHANTOM,DUMMY' && A6.select.initial === 'BRAWLER' && A6.select.after.mode === 'PHANTOM' && A6.select.after.aiMode === 'PHANTOM' && A6.select.after.reset,
+  'Debug「AI 模式」：三個選項、預設熱血對轟，切換即時生效並重置 AI', A6.select);
+const BR = A6.brawler;
+check(BR.started && T6(BR.r1At, P6.clashTellDelaySec) && BR.r1.plan.tell === 'POWER' && BR.r1.plan.why === 'highCharge' && BR.r1.last.winner === 0 && BR.r1.last.choices.join() === 'COUNTER,POWER',
+  '熱血真拼拳：高蓄力進場 0.06 秒就亮剛拳（K），玩家看到出化勁（L）贏下第 1 回合', BR);
+check(T6(BR.r2At, P6.clashTellDelaySec) && BR.r2plan.tell === 'COUNTER' && BR.r2plan.why === 'behind' && BR.end.last && BR.end.last.winner === 0 && BR.end.last.decisive && JSON.stringify(BR.end.last.choices) === '[["COUNTER","POWER"],["SPEED","COUNTER"]]' && !BR.end.active,
+  '熱血落後就出化勁（看得懂）：玩家出破勢（J）剋它，拉到 +2 決勝', BR);
+const PH = A6.phantom;
+check(PH.started && T6(PH.tellAt, P6.clashTellDelaySec) && PH.feintAt !== null && PH.feintAt >= P6.phantomFeintAtSec - 1e-9 && PH.feintAt < A6.tune.F && PH.plan.tell === 'POWER' && PH.plan.feint === 'SPEED' && PH.r1.winner === 1 && PH.r1.feints[1] === true && PH.r1.choices.join() === 'COUNTER,SPEED',
+  '鬼魅真拼拳：先亮剛拳、0.14 秒換破勢（假動作），玩家照第一眼出化勁就被騙', PH);
+const DM = A6.dummy.clash;
+check(A6.dummy.started && DM.planned === 0 && DM.last && DM.last.winner === 0 && DM.last.decisive && DM.last.ai.every(c => c === null) && DM.last.reasons.every(r => r === 'timeout'),
+  '木樁拼拳不選招：玩家有選就在交鋒窗結束時贏', A6.dummy);
+const DI = A6.dummyIdle;
+check(DI.idle.presses === 0 && !DI.idle.attacked && DI.idle.dx <= 2 && DI.idle.hold === 0 && DI.launchedPresses.length >= 1 && DI.launchedPresses.every(x => x === 'block'),
+  '木樁：站 4 秒不出招不移動；被打飛還是會按 L 受身', DI);
+const RK = A6.rock, RH = RK.rockHits[0] || {};
+check(RK.acts.join().startsWith('pickRock,throwAtCharge') && RK.rockWasPicked && RK.calls.some(c => c.k === 'spawnThrownDebris' && c.r === true && c.by === 1) && RH.owner === 'AI' && RH.state === 'chargeHeavy' && RK.after.state !== 'chargeHeavy',
+  '熱血：玩家遠處蓄力 → AI 撿石頭（場景橋接）朝玩家丟，砸中、蓄力被打斷', RK);
+const DV = A6.dive;
+check(DV.acts.join().startsWith('leap,dive') && DV.sms.includes('Jump') && DV.sms.includes('DoubleJump') && DV.meteor && DV.meteor.above > 40 && DV.meteor.dx < P6.phantomDiveRangePx + 30 && !DV.meteor.onGround,
+  '鬼魅：中距離起跳＋二段跳到玩家頭上，S＋K 下砸（meteor）', DV);
+const WL = A6.wall;
+check(WL.acts[0] === 'wallSlam' && WL.wall && WL.wall.n === 27 && WL.wall.behind && WL.wall.side === 1 && WL.wall.gapToBack >= 0 && WL.wall.gapToBack <= 32 && WL.hits.length >= 1 && WL.hits[0].move === 'heavy' && WL.hits[0].wallSolid && WL.seen.includes('LaunchFly') && WL.minX - 14 > WL.wall.left && (WL.wall.broken > 0 || WL.seen.includes('WallEmbedded') || WL.minX - 14 >= WL.wall.right - 2),
+  '鬼魅：貼身 Q 在玩家背後立牆（不蓋到人、叫完站定），等牆長好才揮 K，把人打飛撞上牆（撞壞／嵌牆／擋住，沒穿到另一邊）', WL);
+const GD = A6.guard;
+check(GD.guarding && GD.acts[0] === 'guardGrab' && GD.pairs.includes('CarryOpponent/Grabbed') && GD.pairs.includes('CarryDashDrag/Grabbed') && GD.clean.holder && GD.clean.victim && !GD.clean.ghost,
+  '鬼魅：玩家防禦 → E 抓人破防、攜帶中 Shift 拖行（刷牆），最後雙方引用乾淨', GD);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, ai6, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

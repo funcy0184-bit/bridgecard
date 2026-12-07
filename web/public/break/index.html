@@ -268,6 +268,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
     <label>AI 開關 <input type="checkbox" id="dAi" checked></label>
     <label>敵人主動攻擊測試 <input type="checkbox" id="dAggro"></label>
     <label>AI 對 AI（P1 也交給 AI） <input type="checkbox" id="dAuto"></label>
+    <label>AI 模式 <select id="dAiMode"><option value="BRAWLER">熱血對轟</option><option value="PHANTOM">立體鬼魅</option><option value="DUMMY">木樁沙盒</option></select></label>
     <h4>資源</h4>
     <label>無限生命 <input type="checkbox" id="dHp"></label>
     <label>P1 戰勢 <input type="range" id="dPow1" min="0" max="100" step="1"></label>
@@ -320,6 +321,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
 <script src="src/combat/combat.js"></script>
 <script src="src/combat/shockwave.js"></script>
 <script src="src/core/clash-manager.js"></script>
+<script src="src/ai/ai-modes.js"></script>
 <script src="src/character/ai.js"></script>
 <script src="src/camera/game-camera.js"></script>
 <script src="src/render/renderer.js"></script>

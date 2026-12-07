@@ -404,6 +404,8 @@ class Fighter {
     this.setState(throwing ? 'throw' : 'pickup');
     return true;
   }
+  // 丟殘骸的出手速度（越重越慢、戰勢越高越快）；AI 估算拋物線也用這個（src/ai/ai-modes.js）
+  throwSpeed(d) { return clamp((990 + this.power * 7) / (1 + d.mass * 0.035), 590, 1590); }
   updateObject() {
     const action = this.objectAction, d = action.d, throwing = this.state === 'throw';
     this.vx *= 0.85;
@@ -411,8 +413,7 @@ class Fighter {
     this.objectAction = null; this.setState(this.onGround ? 'idle' : 'air');
     const B = this.g.worldBridge;
     if (throwing) {
-      const n = Math.hypot(action.x, action.y);
-      const speed = clamp((990 + this.power * 7) / (1 + d.mass * 0.035), 590, 1590);
+      const n = Math.hypot(action.x, action.y), speed = this.throwSpeed(d);
       // 橋接拒絕（殘骸卡在牆裡）＝留在手上，不後座、不出聲
       if (!B.spawnThrownDebris(action.id, this.idx, { x: action.x / n * speed, y: action.y / n * speed })) return;
       this.vx -= action.x / n * Math.min(145, 22 + d.mass * 8);

@@ -49,7 +49,7 @@ class Game {
       Object.assign(this.input.bindings, this.settings.bindings);
     }
     this.sfx.setVol(this.settings.vol);
-    this.dbg = { ai: true, aggro: false, auto: false, infHp: false, hit: false, phys: false };
+    this.dbg = { ai: true, aggro: false, auto: false, infHp: false, hit: false, phys: false, aiMode: 'BRAWLER' };   // aiMode：V4.4 AI 三模式（src/ai/ai-modes.js）
     this.clashManager = new ClashManager(this);   // V4.3 中央拼拳仲裁（src/core/clash-manager.js）
     this.bus = new EventBus();   // V4.3：Track A 派發、Track B 訂閱（事件名稱與欄位見 src/core/contracts.js）
     this.tune = TUNE;            // V4.3：config/v43-tuning.json（開機時已讀好、已凍結）
@@ -603,6 +603,7 @@ class Game {
     for (const [id, key] of [['dAi', 'ai'], ['dAggro', 'aggro'], ['dAuto', 'auto'], ['dHp', 'infHp'], ['dHit', 'hit'], ['dPhys', 'phys']]) {
       $('#' + id).checked = g.dbg[key]; $('#' + id).onchange = e => { g.dbg[key] = e.target.checked; g.canvas.focus(); };
     }
+    $('#dAiMode').value = g.dbg.aiMode; $('#dAiMode').onchange = e => { g.dbg.aiMode = e.target.value; for (const ai of g.ai) ai.reset(); g.canvas.focus(); };   // V4.4 AI 模式即時切換
     $('#dPow1').oninput = e => { g.fighters[0].power = +e.target.value; }; $('#dPow2').oninput = e => { g.fighters[1].power = +e.target.value; };
     $('#dClash').onclick = () => { g.debugClash(); g.canvas.focus(); };
     $('#dRush').onclick = () => { g.debugClash('jab'); g.canvas.focus(); };
