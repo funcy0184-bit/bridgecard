@@ -4,7 +4,7 @@
     "baseForce": 3000,
     "hitstopFrames": 8,
     "cameraShake": 1.0,
-    "wallKineticDecay": 0.30,
+    "wallKineticDecay": 0.3,
     "wallBreakThreshold": 900
   },
   "mobility": {
@@ -27,5 +27,120 @@
   },
   "clash": {
     "freezeDurationSec": 0.35
+  },
+  "trackB": {
+    "width": 6400,
+    "height": 1920,
+    "groundY": 1500,
+    "cellSize": 64,
+    "fixedStep": 0.008333333333333333,
+    "maxSteps": 12,
+    "gravity": 2400,
+    "maxSpeed": 5200,
+    "wallHp": 900,
+    "floorHp": 650,
+    "lowRatio": 0.25,
+    "mediumRatio": 0.55,
+    "bounceRetention": 0.55,
+    "scrapeDamagePerSec": 180,
+    "outlineSec": 0.5,
+    "skeletonSec": 0.75,
+    "restoreBudget": 8,
+    "summonPreludeSec": 0.25,
+    "summonIntervalSec": 0.65,
+    "summonOffset": 144,
+    "platformRise": 128,
+    "platformLift": 900,
+    "debrisLimit": 96,
+    "particleLimit": 320,
+    "waveLimit": 24,
+    "debrisSize": 28,
+    "debrisSleepSpeed": 55,
+    "debrisSleepSec": 0.35,
+    "debrisRestitution": 0.24,
+    "debrisFriction": 0.72,
+    "hopMinSize": 24,
+    "pickupRadius": 110,
+    "pickupBaseMass": 2.5,
+    "pickupMaxMass": 18,
+    "offscreenMargin": 220,
+    "particleLife": 0.6,
+    "particlesPerImpact": 10,
+    "chargeRadius": 260,
+    "chargePulseSec": 0.2,
+    "chargeDamagePerSec": 100,
+    "chargeLiftHeight": 100,
+    "chargeSpring": 12,
+    "chargeDamping": 5,
+    "chargeFieldTimeout": 0.15,
+    "chargeMidMomentum": 0.35,
+    "chargeHighMomentum": 0.75,
+    "pressureImpulse": 55,
+    "impactRadius": 160,
+    "clashRadius": 450,
+    "cameraFollow": 8,
+    "cameraZoomFollow": 5,
+    "cameraPad": 220,
+    "cameraMinZoom": 0.3,
+    "cameraMaxZoom": 1.2,
+    "cameraLeadSec": 0.09,
+    "cameraLeadMax": 200,
+    "cameraShakePixels": 16,
+    "cameraShakeDecay": 9,
+    "audioVolume": 0.18,
+    "audioIntervalSec": 0.08,
+    "audioDurationSec": 0.24,
+    "eventHistoryLimit": 256,
+    "city": [
+      {
+        "x": 256,
+        "width": 320,
+        "floors": 5
+      },
+      {
+        "x": 896,
+        "width": 448,
+        "floors": 8
+      },
+      {
+        "x": 1728,
+        "width": 256,
+        "floors": 3
+      },
+      {
+        "x": 2368,
+        "width": 384,
+        "floors": 6
+      },
+      {
+        "x": 3840,
+        "width": 320,
+        "floors": 4
+      },
+      {
+        "x": 4608,
+        "width": 448,
+        "floors": 9
+      },
+      {
+        "x": 5504,
+        "width": 256,
+        "floors": 3
+      }
+    ],
+    "debrisSeeds": [
+      {
+        "x": 3170,
+        "size": 28
+      },
+      {
+        "x": 3320,
+        "size": 56
+      },
+      {
+        "x": 3660,
+        "size": 40
+      }
+    ]
   }
 }

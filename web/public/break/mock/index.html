@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V4.3 Track B 場景驗證</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111720;color:#e4e8ed;font:15px system-ui,sans-serif}
+header{padding:16px 20px;border-bottom:1px solid #3a444f}h1{font-size:21px;margin:0 0 8px}p{margin:5px 0;color:#bac3cf}
+main{display:grid;grid-template-columns:minmax(0,1fr) 280px;height:calc(100dvh - 100px)}
+canvas{display:block;width:100%;height:100%;touch-action:none;background:#171e28}
+aside{padding:16px;overflow:auto;background:#202832}button{width:100%;padding:10px;margin:4px 0;border:1px solid #697889;border-radius:5px;background:#303d4d;color:#fff;cursor:pointer}
+button:hover{background:#435368}label{display:block;margin:15px 0}input{width:100%}output{display:block;font-size:13px;white-space:pre-wrap;margin-top:18px;color:#c9e3dd}
+@media(max-width:700px){main{grid-template-columns:1fr;height:auto}canvas{height:55dvh}aside{display:grid;grid-template-columns:1fr 1fr;gap:5px}output{grid-column:1/-1}header{padding:12px}}
+</style>
+</head>
+<body>
+<header><h1>V4.3 城市破壞驗證</h1><p>點擊場景選擇撞擊點。紅／藍色方塊模擬角色，所有操作透過共用事件介面。</p></header>
+<main><canvas id="scene" aria-label="可點選撞擊位置的城市場景"></canvas><aside>
+<button data-action="impact">定向撞擊 IMPACT_EVENT</button>
+<button data-action="clash">對拳衝擊波 CLASH_SHOCKWAVE</button>
+<button data-action="scrape">貼牆刮擦 GRAB_DRAG_SCRAPE</button>
+<button data-action="WALL">前方厚牆 Q</button>
+<button data-action="PLATFORM_LOW">腳下高台 S＋Q</button>
+<button data-action="PLATFORM_AIR">空中平台 W＋Q</button>
+<button data-action="charge">開始／停止蓄力 CHARGE_TICK</button>
+<button data-action="break">打斷蓄力 CHARGE_BROKEN</button>
+<button data-action="occupy">移動角色到選定位置</button>
+<button data-action="lab">三面牆驗證場</button>
+<label>撞擊動能 <input id="force" type="range" min="100" max="6000" step="50" value="3000"><span id="forceValue">3000</span></label>
+<label>戰勢 <input id="momentum" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+<output id="status" aria-live="polite">載入設定中</output>
+</aside></main>
+<script type="module" src="./mock.js"></script>
+</body>
+</html>
