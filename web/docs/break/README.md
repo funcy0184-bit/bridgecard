@@ -43,6 +43,20 @@ node web/scripts/break-smoke.mjs
 
 需要支援內建 WebSocket 的 Node.js。使用 `BREAK_CHROMIUM_CDP` 指定其他 CDP 端點，或用第一個參數指定其他測試網址。可用 `BREAK_BASELINE_URL` 指向基線，核對原版能載入。
 
+V4.3 Track A（核心戰鬥、狀態機、抓投、拼拳、取消窗口）另外有三組測試，都在 `web/` 目錄執行，灰盒測試同樣需要靜態伺服器（根目錄 `web/public`，預設 `http://127.0.0.1:4173/`）：
+
+```sh
+npx vitest run
+node scripts/break-v43-greybox.mjs
+node --test scripts/break-track-b.test.mjs
+```
+
+- `vitest`：合約、EventBus、狀態機、重量、抓投、拼拳、取消／戰勢的純邏輯單元測試（`test/break-v43-*.test.mjs`）。
+- `break-v43-greybox.mjs`：用內建 Playwright Chromium 開真的遊戲，假時鐘逐步推進，驗證頓幀緩衝、抓投強制清理、嵌牆宿主銷毀、拼拳同步進出、取消表與 K 長短按等；任何一項失敗就以非零結束碼結束。
+- `break-track-b.test.mjs`：Track B（場景）與 Track A 事件的對接測試。
+
+規格與施工紀錄見 [V4.3 Track A 實作計畫](V43-TRACK-A-PLAN.md)。
+
 - [戰鬥規則與平衡參數](GAME_DESIGN.md)
 - [實作進度、驗證與待辦](PROGRESS.md)
 - [變更紀錄](CHANGELOG.md)

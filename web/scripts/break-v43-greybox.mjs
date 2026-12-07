@@ -1,4 +1,4 @@
-// 斷界之拳 V4.3 Track A 灰盒測試：在真遊戲裡用假時鐘逐畫面推進，驗證狀態機、頓幀緩衝等規則
+// 斷界之拳 V4.3 Track A 灰盒測試：在真遊戲裡用假時鐘逐畫面推進，驗證狀態機、頓幀緩衝、抓投防卡死、嵌牆宿主、拼拳同步、取消窗口與 K 長短按
 // 用法：node scripts/break-v43-greybox.mjs [網址]（預設 http://127.0.0.1:4173/break/，靜態伺服器根目錄是 web/public）
 // 每個情境都有斷言，任何一項失敗就以非零結束碼結束
 import assert from 'node:assert/strict';
