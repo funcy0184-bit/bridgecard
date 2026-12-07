@@ -1,0 +1,64 @@
+{
+  "version": "V4.4-UNIFIED-MASTER",
+  "impact": {
+    "baseForce": 3000,
+    "cameraShake": 1.0,
+    "wallKineticDecay": 0.30,
+    "wallBreakThreshold": 900,
+    "hitstopFrames": {
+      "light": 3,
+      "heavy": 8,
+      "chargeMid": 12,
+      "finisherMax": 20
+    }
+  },
+  "mobility": {
+    "moveSpeedMultiplier": 1.4,
+    "momentumInheritance": 0.45,
+    "inputBufferMs": 135,
+    "coyoteTimeMs": 80,
+    "jumpBufferMs": 100,
+    "upAttackLightLift": 1.35,
+    "upAttackHeavyLift": 2.5,
+    "upAttackApexHangSec": 0.15
+  },
+  "chargeAndShockwave": {
+    "chargeHoldThresholdSec": 0.15,
+    "maxChargeMultiplier": 2.6,
+    "shockwaveMidThreshold": 0.50,
+    "shockwaveHeavyThreshold": 0.80
+  },
+  "grabAndEmbed": {
+    "grabStartupFrames": 5,
+    "carryDurationSec": 1.2,
+    "carryExtendedDurationSec": 1.5,
+    "grabImmunitySec": 0.5,
+    "wallEmbedMaxSec": 0.75
+  },
+  "clashRps": {
+    "maxRounds": 3,
+    "winAdvantageTarget": 2,
+    "roundWindowsSec": [0.45, 0.40, 0.35],
+    "feintAllowWindowSec": 0.20
+  },
+  "worldAndSummon": {
+    "regenDelaySec": 12,
+    "maxSummonedWallsPerPlayer": 3,
+    "freshWallFragileSec": 0.4,
+    "pillarCollapseWarningSec": 0.8
+  },
+  "trackA": {
+    "hitstun": { "baseSec": 0.14, "perKnockbackSec": 0.00034, "maxSec": 1.5 },
+    "hitstop": { "midChargeLevel": 0.5, "fullChargeFrames": 16, "counterMultiplier": 1.35, "maxFrames": 16 },
+    "parry": { "hitstopSec": 0.13, "slowmoScale": 0.35, "slowmoSec": 0.28 },
+    "movementV1": { "walk": 300, "run": 640, "dash": 1350, "airDash": 1150, "accel": 5600 },
+    "jumpSquatSec": 0.05,
+    "knockbackInheritance": 0.32,
+    "grab": { "anchorX": 36, "anchorY": 16, "releaseVx": 240, "releaseVy": -180, "rayStepPx": 4, "embedPopVx": 230, "dragScrapeForce": 1300 },
+    "clash": { "freezeDurationSec": 0.35, "winRatio": 1.15, "recoilPushVx": 420, "launchVy": 1200, "circleOffsetPx": 56, "circleInvulnSec": 0.08, "circleDashSec": 0.14, "fallbackDodgeVx": 900 },
+    "charge": { "chargeTimeSec": 0.85 },
+    "dive": { "refFallPx": 480, "maxBonus": 0.8 },
+    "cancel": { "whiffChainFraction": 0.75, "throwRecoverySec": 0.12 },
+    "momentum": { "softCapFrom": 75, "softCapMinScale": 0.35, "passiveDecayPerSec": 0.4, "passiveDistancePx": 500, "stage1": 50, "stage2": 75 }
+  }
+}

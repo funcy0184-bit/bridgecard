@@ -1,0 +1,115 @@
+# 斷界之拳 V4.4 Track A 實作計畫：統一操作、RPS 拼拳、衝擊波、升空上勾、AI 與臨界擊潰
+
+開發分支：`claude/determined-einstein-n3nn2w`（接在 V4.3 Track A 之後）。正式站 `feature/web-online-v1` 要製作人同意才合併，先備份、只快轉。
+Track B（GPT：作畫級角色動畫、動態城市破壞、抽柱塌樓、再生、Q 召喚實體、VFX／鏡頭）目前沒有 V4.4 分支，最後一版是 `combat-foundation-v3.1`（30ea156，已合進來）。Track A 先定契約，Track B 照契約接。
+
+---
+
+## 0. 跟現有專案對齊的結論
+
+| 項目 | 規格寫法 | 現況 | 做法 |
+|---|---|---|---|
+| 調校檔 | 一律讀 `config/v44-master-tuning.json` | Track A、Track B 都讀 `config/v43-tuning.json`；Track B 的載入器在 `src/world/events.js`（禁區） | 新增 v44 主檔＝製作人給的原值，原封不動，再加 `trackA` 區段放 Track A 內部數值。Track A 全部改讀 v44；v43 檔留給 Track B，等 GPT 自己搬（不動禁區） |
+| 契約 | `src/core/v44-master-contract.ts` 或 `.js` | 專案是不打包的一般 `<script>`；V4.3 合約在 `src/core/contracts.js`（全域 `V43C`） | 用 `.js`，全域 `V44`。V4.3 的事件、欄位、牆面回傳格式全部沿用（`V44` 包住 `V43C`），只加新的 |
+| 名單外的檔案 | 沒寫 | `game.js`、`index.html`、`src/core/{tuning,config,contracts}.js` 是 V4.3 Track A 的接線；`src/render/renderer.js` 畫血條、集氣條和角色 | **製作人決定**：前幾支照 V4.3 只做最小接線；renderer.js 只做兩件事：拿掉血條和集氣條（紅線），加上角色／特效渲染插槽的掛勾 |
+| AI 位置 | `src/ai/` | `src/character/ai.js` | 新的三種模式放 `src/ai/`；舊的 AIController 搬過去當「熱血對轟」的底 |
+| 拼拳 | RPS 3 回合 | V4.3：K 比力量、Space 脫離、方向＋L 繞背 | 照 V4.4 整個換掉（規格明確改掉的行為，smoke「Space exits clash upward」那條要照新規則改） |
+| 主狀態 | Tier 4 叫 `DashOmni`，Tier 3 多 `AttackUpLight`／`AttackUpHeavy` | V4.3 叫 `Dash`，上勾算 `AttackNormal`／`AttackHeavy` | 改名、拆出來（測試裡的 `'Dash'` 跟著改，commit 說明） |
+
+## 1. 先看歷史版本（紅線 1）
+
+V4.3 已經把第一版（8c7ac05）的重量找回來了（計畫書 `V43-TRACK-A-PLAN.md` 第 1 節）：招式的 `st／ac／rc` 跟第一版完全一樣、受擊硬直回到第一版曲線、彈反定格回到第一版、移動＝第一版 × 1.4。V4.4 不動任何招式的前搖／判定／收招。
+
+V4.4 改的是**頓幀分層**，改成調校檔直接給的幀數：
+
+| 層 | V4.3（實測） | V4.4 | 來源 |
+|---|---|---|---|
+| 輕擊（J 類） | 招式 `hs`，約 2.7～3 | **3** | `impact.hitstopFrames.light` |
+| 重擊（K 短按、下踩、投擲） | 約 6～7 | **8** | `impact.hitstopFrames.heavy` |
+| 中段蓄力（chargeLevel 0.5） | 約 9.7 | **12** | `impact.hitstopFrames.chargeMid` |
+| 滿蓄 | 14＋擊退加成，上限 16 | **16** | `trackA.hitstop.fullChargeFrames`（**製作人決定**：滿蓄 16，20 只給終結） |
+| 終結（拼拳決勝、臨界終結） | 沒有 | **20** | `impact.hitstopFrames.finisherMax` |
+
+反擊 ×1.35 照第一版保留（非終結上限 16）；V4.3 自己加的「擊退越大多停幾幀」拿掉，讓分層乾淨。
+
+## 2. 檔案與權限
+
+- 可以改／新增：`src/core/v44-master-contract.js`、`src/core/event-bus.js`、`src/input/`、`src/character/`、`src/combat/`、`src/ai/`、`src/core/clash-manager.js`
+- 最小接線（製作人同意）：`game.js`、`index.html`、`src/core/tuning.js`、`src/core/config.js`；`src/render/renderer.js` 只拿掉血條／集氣條＋插槽掛勾
+- 不碰：`src/world/`、`src/destruction/`、`src/vfx/`、`src/camera/`、`src/audio/`、`src/fx/`、`config/v43-tuning.json`
+
+## 3. 共用契約 `src/core/v44-master-contract.js`（全域 `V44`）
+
+1. **`CharacterRenderState`**：每個角色每步輸出一份（`fighter.renderState()`），欄位固定 21 個：`id, x, y, vx, vy, facing, aimAngle, animState, stateTime, stateNormalized, chargeLevel, damageLevel, isHitstop, hitstopTier, hitstopJitter, squashX, squashY, battleMomentum, clashRound, clashAdvantage, clashTell`。`animState` 只能是 31 個 `CharacterAnimState` 之一（規格寫 30 個，實際列了 31 個，全部收）。`V44.make.renderState` 建構＋驗證。
+2. **EventBus 事件**：V4.3 的 7 個角色端事件＋場景端 10 個照舊，新增 `SHOCKWAVE_SPAWN`、`FINISHER_TRIGGER`（欄位見合約檔）。EventBus 改用 `V44` 驗證。
+3. **`IWorldPhysicsBridge`**：`resolveWallCollision, checkPlatformGround, raycastSafeRelease, queryNearestDebris, pickupDebris, spawnThrownDebris, isBlockAlive`。Track A 只透過這七個方法問場景；預設實作 `GridWorldBridge`（`src/combat/world-bridge.js`）包住現在的格子世界跟殘骸系統，GPT 的實作好了用 `g.setWorldBridge(bridge)` 換掉，`V44.validateBridge` 檢查方法齊不齊。
+4. **渲染插槽**：`V44.registerCharacterRenderer(fn)`／`V44.registerVfxRenderer(fn)`。沒註冊＝用現在的程序骨架角色與特效（佔位）；註冊了，renderer 每個角色改呼叫 `fn(ctx, renderState, view)`。
+
+## 4. 模組設計
+
+### 4.1 雙層狀態機與 6 條防互卡鐵律
+沿用 V4.3 的 `TryChangeState`（priority 數字越小越優先、exit → apply → enter、切換中再切換排隊）。V4.4 主狀態表改到 `V44.STATE_TIER`：`Dash` → `DashOmni`，新增 `AttackUpLight`（W+J）、`AttackUpHeavy`（W+K）。6 條鐵律＝V4.3 抓投的 4 條（被抓關剛體掛錨點、放人走安全射線、只在 Carry exit 解綁＋雙向心跳、嵌牆監聽宿主）＋拼拳雙方同步進出（心跳）＋起身 0.5 秒 GrabImmunity。
+
+### 4.2 立體機動（C1）
+- 土狼時間 80 ms、跳躍緩衝 100 ms（`mobility.coyoteTimeMs／jumpBufferMs`，取代現在的 85 ms 和通用 135 ms）
+- 可變跳高：上升中放開 Space，垂直速度乘 `trackA.mobility.jumpCutScale`
+- 空中水平加速度、反向煞車另外給（`trackA.mobility.airAccel／airBrake`）；著地零硬直
+- `DashOmni`：地面／空中八方向；衝刺中可被跳、攻擊、反向衝刺取消
+- 方向＋L：方向鍵放開後 `trackA.mobility.dodgeDirGraceFrames`（3 幀）內按 L 仍算閃避；超過算格擋（避免煞車按 L 誤閃）。實作是記住最後一個方向與放開時間
+
+### 4.3 升空上勾（C2）
+- W+J（`AttackUpLight`）：攻擊者起跳到約 1.35 倍身高（88 px × 1.35）＋微幅前推；命中把對手送到同高度
+- W+K（`AttackUpHeavy`）：起跳 2.5 倍身高 ×（1＋蓄力 × `trackA.upAttack.chargeLiftBonus`）；頂點 0.15 秒重力減半；空中可再抬升一次，落地重置
+
+### 4.4 蓄力衝擊波（C3）
+放開 K：`chargeLevel ≥ 0.5` 發 MEDIUM、`≥ 0.8` 發 HEAVY，方向看 W/A/S/D（沒按＝面向）。衝擊波是 Track A 的實體：每步前進、掃角色（擊退＋傷害）、碰牆透過橋接 `resolveWallCollision`（MEDIUM 撞第一道牆停下並留裂痕，HEAVY 可以貫穿 `pierceBlocks` 道）。發射時送 `SHOCKWAVE_SPAWN`，給 GPT 畫。
+
+### 4.5 E 抓投擴充（C4）
+V4.3 的仲裁／攜帶／拖行／四條鐵律保留。新增：方向＋E 八方向猛擲（S+E 灌籃、W+E 高拋，落點可接 K 全壘打）、K 零距離爆轟（已有，改用新頓幀層）、攜帶超時被抓的人爆氣彈開（雙方推開，不是無聲放手）、殘骸改走橋接 `queryNearestDebris／pickupDebris／spawnThrownDebris`。
+
+### 4.6 RPS 拼拳（C5）
+雙方重擊／蓄力／衝刺攻擊判定同一步重疊 → `ClashManager.begin` 雙方同步進 `ClashFreeze`，最多 3 回合：
+- 每回合交鋒窗 0.45 → 0.40 → 0.35 秒；K＝POWER、J＝SPEED、L＝COUNTER；K 贏 J、J 贏 L、L 贏 K
+- 選了就寫進 `clashTell`（給 GPT 畫架勢）；前 0.20 秒可以改一次（假動作），之後鎖定；沒選＝視為輸給有選的一方，兩邊都沒選＝平手
+- 平手：送 `CLASH_SHOCKWAVE`（雙方總力），拉鋸值不變，直接下一回合
+- 單回合勝：拉鋸 +1，短頓幀把輸的一方震退、贏的逼近，接著下一回合
+- 決勝（拉鋸到 +2 或第 3 回合贏）：20 幀終結、`FINISHER_TRIGGER`、轟飛穿牆；第 3 回合平手＝雙方 ClashRecoil 結束
+- 輕擊互碰維持第一版的連打對碰（規格沒有涵蓋）
+
+### 4.7 AI 三模式（C6）
+`src/ai/`：木樁沙盒（只受擊、不反擊、會受身）、熱血對轟（主動拼拳、丟殘骸打斷蓄力）、立體鬼魅（跳高處下砸、Q 立牆反彈、破防 E 抓人刷牆）。Debug 面板即時切換。拼拳傾向固定可讀：蓄力高偏 K、落後一輪偏 L、平手後偏 J；選擇提早寫進 `clashTell`。
+
+### 4.8 臨界擊潰／無限沙盒（C7）
+- **製作人決定**：「對戰」＝臨界擊潰，終結後 3 秒雙方歸位、damageLevel 歸零，直接開下一局，畫面角落記勝場；「練習場」＝無限沙盒（永遠不倒）
+- `damageLevel` 0～1 輸出給視覺端（沿用內部受創累積，不畫血條）；到 1 進臨界，臨界中吃滿蓄（≥ 0.8）、灌籃、拼拳決勝 → 終結貫穿（`FINISHER_TRIGGER`），其他攻擊不會打倒
+
+## 5. 施工順序
+
+| 步驟 | 內容 | 驗收 | 狀態 |
+|---|---|---|---|
+| C0 | 計畫書、`V44` 契約、v44 主調校檔、Track A 改讀 v44、頓幀分層 3／8／12／16／20、預設場景橋接 `GridWorldBridge` | 契約單元測試、既有測試全過（頓幀數字照新分層改） | ✅ vitest 388、灰盒 82、smoke、Track B 14 |
+| C1 | 立體機動 | 單元＋灰盒（土狼、緩衝、短跳／長跳、八方向衝刺取消、閃避寬容） | |
+| C2 | 升空上勾 | 灰盒（升空高度、頂點滯空、空中抬升一次） | |
+| C3 | 蓄力衝擊波 | 單元＋灰盒（門檻、方向、貫穿、事件） | |
+| C4 | E 抓投擴充 | 灰盒（八方向、灌籃、高拋、超時爆氣、橋接） | |
+| C5 | RPS 拼拳 | 單元（克制表、假動作、拉鋸、三回合）＋灰盒（同步進出、決勝終結） | |
+| C6 | AI 三模式 | 灰盒（模式切換、傾向統計可讀） | |
+| C7 | 臨界擊潰／無限沙盒、拿掉血條集氣條 | 灰盒（臨界不倒、終結、3 秒下一局） | |
+| C8 | 收尾：RenderState 全欄位、全套測試、文件 | smoke、灰盒、vitest、Track B | |
+
+### C0 做了什麼
+
+- `src/core/v44-master-contract.js`（全域 `V44`）：31 個動畫狀態、21 欄 `CharacterRenderState`、`SHOCKWAVE_SPAWN`／`FINISHER_TRIGGER`、RPS 勝負表 `clashOutcome`、場景橋接 7 個方法、渲染插槽、V4.4 主狀態表、主調校檔驗證。
+- `src/combat/world-bridge.js`：`GridWorldBridge`，用現有格子世界與殘骸系統的公開方法實作 7 個橋接方法（不改 `src/world/`）；`BTL.worldBridge` 預設用它，Track B 好了呼叫 `BTL.setWorldBridge(bridge)` 換掉（缺方法不換）。
+- Track A 全部改讀 `config/v44-master-tuning.json`（V4.3 檔留給 Track B 的 `src/world/events.js`，等 GPT 搬）。
+- 規格改掉的斷言：`Dash` → `DashOmni`、頓幀分層改 3／8／12／16（上限 20 留給終結）、調校路徑 `chargeAndGrab` → `grabAndEmbed`、`tapMaxSec` → `chargeHoldThresholdSec`（數值都一樣）。
+
+## 6. 測試原則
+
+不刪既有測試、不放寬斷言、沒跑的不能說通過。規格明確改掉的行為（拼拳規則、`Dash` 改名、頓幀分層數字）才改對應斷言，並在 commit 說明寫清楚。手感由製作人實測，模擬不能取代真機。
+
+## 7. 製作人已決定（2026-12-07）
+
+1. 名單外檔案：接線最小改；renderer.js 只拿掉血條和集氣條，加渲染插槽掛勾。
+2. 對戰＝臨界擊潰，終結後 3 秒自動下一局（角落記勝場）；練習場＝無限沙盒。
+3. 滿蓄頓幀 16，20 幀只給終結。

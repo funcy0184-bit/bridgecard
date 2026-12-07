@@ -113,7 +113,7 @@ const Combat = {
   applyHit(g, att, def, h) {
     if (def.invuln > 0 || (def.state === 'ko' && !def.launched)) return 'none';
     // V4.3：Tier 0（被抓、嵌牆、拼拳凍結、K.O.）擋下一般命中；先問狀態機，才不會扣了血卻切不了狀態
-    if (!def.sm.canInterrupt(V43C.TIER.STUN)) return 'none';
+    if (!def.sm.canInterrupt(V44.TIER.STUN)) return 'none';
     const n = Math.hypot(h.dirX, h.dirY) || 1, dx = h.dirX / n, dy = h.dirY / n;
     const tier = h.tier !== undefined ? h.tier : att ? att.tier : 0;
     const px = h.px !== undefined ? h.px : def.x, py = h.py !== undefined ? h.py : def.y - 44;

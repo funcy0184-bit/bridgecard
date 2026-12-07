@@ -1,7 +1,7 @@
 'use strict';
 // =====================================================================
-// V4.3 EventBus（Track A）：Track A 派發、Track B 訂閱的唯一管道
-//   - 只接受 contracts.js 定義的事件名稱（Track A 發的 7 種＋Track B 發的 10 種）；內容每次都用合約驗證
+// V4.3／V4.4 EventBus（Track A）：Track A 派發、Track B 訂閱的唯一管道（合約：V44，包住 V4.3 的 V43C）
+//   - 只接受合約定義的事件名稱（V4.4：Track A 發的 9 種＋Track B 發的 10 種）；內容每次都用合約驗證
 //   - Track A 發的事件內容不合格就不送出（我們自己的錯，當場抓）；Track B 發的只記錄、照樣送出（不擋場景內部流程）
 //   - 跟 Track B 的 EventBus 介面相容（on 回傳取消訂閱、emit 同步），可以直接注入 new TrackB({ bus })
 //   - 同步派發；每個監聽者各自包 try/catch：特效那邊出錯不會讓戰鬥邏輯停住，錯誤照樣印到 console 讓測試抓到
@@ -15,7 +15,8 @@ class EventBus {
     this.count = Object.create(null); this.last = Object.create(null);
     this.problems = []; this.errors = [];
   }
-  static known(name) { return Object.prototype.hasOwnProperty.call(V43C.ALL_EVENTS, name); }
+  static get contract() { return typeof V44 !== 'undefined' ? V44 : V43C; }
+  static known(name) { return Object.prototype.hasOwnProperty.call(EventBus.contract.ALL_EVENTS, name); }
   // 訂閱：回傳取消訂閱用的函式
   on(name, fn) {
     if (!EventBus.known(name)) throw new Error(`EventBus：沒有這個事件 ${name}（合約見 src/core/contracts.js）`);
@@ -30,8 +31,8 @@ class EventBus {
   emit(name, payload) {
     if (!EventBus.known(name)) { this.report(`沒有這個事件 ${name}`); return false; }
     if (this.validate) {
-      const bad = V43C.validate(name, payload);
-      if (bad.length) { this.report(bad.join('；')); if (V43C.EVENT_ORIGIN[name] === 'A') return false; }
+      const K = EventBus.contract, bad = K.validate(name, payload);
+      if (bad.length) { this.report(bad.join('；')); if (K.EVENT_ORIGIN[name] === 'A') return false; }
     }
     if (this.depth >= this.maxDepth) { this.report(`${name} 事件連鎖超過 ${this.maxDepth} 層，已擋下`); return false; }
     this.count[name] = (this.count[name] || 0) + 1; this.last[name] = payload;

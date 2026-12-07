@@ -75,7 +75,7 @@ const Cancel = {
   canSummon(f) {
     if (f.ko || f.grabbedBy) return false;
     const s = f.sm.state;
-    if (V43C.STATE_TIER[s] === V43C.TIER.FREE || CARRY_STATES.has(s)) return true;
+    if (V44.STATE_TIER[s] === V44.TIER.FREE || CARRY_STATES.has(s)) return true;
     return f.state === 'attack' && !!f.move && Cancel.targets(f.move).has('Q');
   },
   summonKind(f) {

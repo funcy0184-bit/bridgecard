@@ -46,7 +46,7 @@ class Fighter {
   set state(s) { this.setState(s, 'force'); }
   setState(s, why = 'self') {
     const next = primaryOf(s, this);
-    const ok = this.sm.TryChangeState(next, V43C.STATE_TIER[next], {
+    const ok = this.sm.TryChangeState(next, V44.STATE_TIER[next], {
       reason: why, legacy: s, reenter: why === 'external' && s === this._st,
       apply: () => { if (s !== 'hitstun') this.chargeBroken = false; if (this._st !== s) { this._st = s; this.stT = 0; } },
     });
@@ -57,7 +57,7 @@ class Fighter {
   syncState() {
     if (this.sm.busy) return;
     const p = primaryOf(this._st, this);
-    if (p !== this.sm.state) this.sm.TryChangeState(p, V43C.STATE_TIER[p], { reason: 'self', legacy: this._st });
+    if (p !== this.sm.state) this.sm.TryChangeState(p, V44.STATE_TIER[p], { reason: 'self', legacy: this._st });
   }
   faceOpp() { const o = this.opp; if (o && Math.abs(o.x - this.x) > 6) this.facing = sgn(o.x - this.x); }
   body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
@@ -435,7 +435,7 @@ class Fighter {
     if (!this.grabTarget) return;
     if (!this.sm.busy && CARRY_STATES.has(this.sm.state)) {
       const p = primaryOf(this._st, { vy: this.vy, airJumps: this.airJumps, move: this.move });
-      this.sm.TryChangeState(p, V43C.STATE_TIER[p], { reason: 'self', legacy: this._st });
+      this.sm.TryChangeState(p, V44.STATE_TIER[p], { reason: 'self', legacy: this._st });
     }
     if (this.grabTarget) Grab.unbind(this);   // 不在攜帶中（不一致）或正在 exit 裡：直接解綁
   }
@@ -445,7 +445,7 @@ class Fighter {
     this.releaseGrab();
     const force = (punch ? 1800 : 1400) + this.power * 13 + Math.hypot(this.vx, this.vy) * 0.3;
     Combat.applyHit(this.g, this, o, { dmg: punch ? 95 : 65, kb: force, dirX: x || (!y ? this.facing : 0),
-      dirY: y || -0.18, hs: 0.11, grade: 2, tier: this.tier, unblockable: true });
+      dirY: y || -0.18, hs: 0.11, heavy: true, grade: 2, tier: this.tier, unblockable: true });   // 投擲算重擊層頓幀
     o.grabSafe = this.g.time + Grab.immunitySec(); Momentum.gain(this, 3);
     this.move = null; this.setState('throw');   // ThrowRelease：收招中只能接 K 或 Dash
   }
@@ -472,8 +472,8 @@ class Fighter {
       return;
     }
     this.chargeTime += dt;
-    // V4.3：蓄力曲線沿用現行的連續成長（常數 C.CHARGE.TIME 來自調校檔）；短按（< tapMaxSec）＝普通重擊，長按才算蓄力
-    const T = TUNE.trackA.charge, holding = this.chargeTime >= T.tapMaxSec, cap = C.CHARGE.CAP[this.tier];
+    // V4.3：蓄力曲線沿用現行的連續成長（常數 C.CHARGE.TIME 來自調校檔）；短按（< chargeHoldThresholdSec）＝普通重擊，長按才算蓄力
+    const holding = this.chargeTime >= TUNE.chargeAndShockwave.chargeHoldThresholdSec, cap = C.CHARGE.CAP[this.tier];
     this.charge = cap * this.chargeTime / (C.CHARGE.TIME + this.chargeTime);
     if (holding) {
       this.aura = Math.max(this.aura, this.charge);

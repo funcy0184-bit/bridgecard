@@ -5,12 +5,12 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const src = f => readFileSync(new URL(`../public/break/src/core/${f}`, import.meta.url), "utf8");
-const tuningJson = readFileSync(new URL("../public/break/config/v43-tuning.json", import.meta.url), "utf8");
+const tuningJson = readFileSync(new URL("../public/break/config/v44-master-tuning.json", import.meta.url), "utf8");
 
 function load({ fetchImpl } = {}) {
   const errors = [];
   const ctx = vm.createContext({ console: { error: (...a) => errors.push(a.map(String).join(" ")), log() {} }, fetch: fetchImpl });
-  for (const f of ["contracts.js", "event-bus.js", "tuning.js"]) vm.runInContext(src(f), ctx, { filename: f });
+  for (const f of ["contracts.js", "v44-master-contract.js", "event-bus.js", "tuning.js"]) vm.runInContext(src(f), ctx, { filename: f });
   // class／let／const 宣告在全域詞法範圍，不是 ctx 的屬性，要在同一個環境裡取出來
   return { ctx, errors, V43C: ctx.V43C, EventBus: vm.runInContext("EventBus", ctx), Tuning: vm.runInContext("Tuning", ctx), TUNE: () => vm.runInContext("TUNE", ctx) };
 }

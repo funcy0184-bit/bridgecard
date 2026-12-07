@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const read = p => readFileSync(new URL(`../public/break/${p}`, import.meta.url), "utf8");
-const tuning = JSON.parse(read("config/v43-tuning.json"));
+const tuning = JSON.parse(read("config/v44-master-tuning.json"));
 function load() {
   const ctx = vm.createContext({ console: { error() {}, log() {} } });
-  for (const f of ["src/core/contracts.js", "src/core/event-bus.js", "src/core/tuning.js", "src/core/config.js", "src/core/util.js",
+  for (const f of ["src/core/contracts.js", "src/core/v44-master-contract.js", "src/core/event-bus.js", "src/core/tuning.js", "src/core/config.js", "src/core/util.js",
     "src/character/state-machine.js", "src/combat/grab.js"]) vm.runInContext(read(f), ctx, { filename: f });
   const get = n => vm.runInContext(n, ctx);
   get("Tuning").use(tuning);

@@ -1,5 +1,5 @@
 // 斷界之拳 V4.3：雙層狀態機（src/character/state-machine.js）單元測試
-// 跟瀏覽器一樣依序執行 contracts → event-bus → state-machine，在同一個全域裡測
+// 跟瀏覽器一樣依序執行 contracts → v44-master-contract → event-bus → state-machine，在同一個全域裡測（主狀態表照 V4.4：V44.STATE_TIER）
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -8,9 +8,9 @@ const read = p => readFileSync(new URL(`../public/break/src/${p}`, import.meta.u
 function load() {
   const errors = [];
   const ctx = vm.createContext({ console: { error: (...a) => errors.push(a.map(String).join(" ")), log() {} } });
-  for (const f of ["core/contracts.js", "core/event-bus.js", "character/state-machine.js"]) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of ["core/contracts.js", "core/v44-master-contract.js", "core/event-bus.js", "character/state-machine.js"]) vm.runInContext(read(f), ctx, { filename: f });
   const get = n => vm.runInContext(n, ctx);
-  return { V43C: ctx.V43C, StateMachine: get("StateMachine"), primaryOf: get("primaryOf"), HOOKS: get("FIGHTER_STATE_HOOKS"), EventBus: get("EventBus"), LEGACY: get("LEGACY_PRIMARY"), errors };
+  return { V43C: ctx.V44, StateMachine: get("StateMachine"), primaryOf: get("primaryOf"), HOOKS: get("FIGHTER_STATE_HOOKS"), EventBus: get("EventBus"), LEGACY: get("LEGACY_PRIMARY"), errors };
 }
 const env = load();
 const { V43C, StateMachine } = env;
@@ -49,7 +49,7 @@ describe("TryChangeState 優先權規則", () => {
 
   it("自己結束／取消窗口一律可以切；KO 之後只有重新開局能改", () => {
     expect(at("Hitstun").TryChangeState("Idle", 4, { reason: "self" })).toBe(true);
-    expect(at("AttackNormal").TryChangeState("Dash", 4, { reason: "cancel" })).toBe(true);
+    expect(at("AttackNormal").TryChangeState("DashOmni", 4, { reason: "cancel" })).toBe(true);
     const ko = at("KO");
     for (const reason of ["external", "self", "cancel"]) expect(ko.TryChangeState("Idle", 4, { reason })).toBe(false);
     expect(ko.TryChangeState("Idle", 4, { reason: "force" })).toBe(true);
@@ -70,8 +70,8 @@ describe("OnExit → OnEnter 一定成對、順序固定", () => {
 
   it("exit → apply → enter", () => {
     const { log, sm } = traced();
-    sm.TryChangeState("Dash", 4, { reason: "self", apply: () => log.push("apply") });
-    expect(log).toEqual(["exit Idle→Dash", "apply", "enter Dash←Idle"]);
+    sm.TryChangeState("DashOmni", 4, { reason: "self", apply: () => log.push("apply") });
+    expect(log).toEqual(["exit Idle→DashOmni", "apply", "enter DashOmni←Idle"]);
     expect(sm.t).toBe(0);
   });
 

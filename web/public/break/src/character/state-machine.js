@@ -1,8 +1,8 @@
 'use strict';
 // =====================================================================
-// V4.3 雙層狀態機（Track A）
+// V4.3／V4.4 雙層狀態機（Track A）
 //
-// 主狀態（V43C.STATE_TIER 的 26 個＋KO）只能經由唯一入口 TryChangeState(next, priority, opts) 切換：
+// 主狀態（V44.STATE_TIER 的 28 個＋KO；V4.4 把 Dash 改名 DashOmni、多 AttackUpLight／AttackUpHeavy）只能經由唯一入口 TryChangeState(next, priority, opts) 切換：
 //   規則 1 外部打斷（被打、被抓、拼拳）：priority ≤ 目前層級才成立（數字越小越優先）
 //   規則 2 自己結束或取消窗口（reason 'self'／'cancel'）：一律可以切
 //   規則 3 目前在 Tier 0：只能自己結束，或被另一個 Tier 0 取代（規則 1 自然做到：只有 priority 0 ≤ 0）
@@ -14,7 +14,7 @@
 // 載入：一般 <script>（全域多出 StateMachine、primaryOf、FIGHTER_STATE_HOOKS）；需要先載入 contracts.js
 // =====================================================================
 class StateMachine {
-  constructor({ initial = 'Idle', tierOf = s => V43C.STATE_TIER[s], hooks = {}, owner = null, historyLimit = 40 } = {}) {
+  constructor({ initial = 'Idle', tierOf = s => V44.STATE_TIER[s], hooks = {}, owner = null, historyLimit = 40 } = {}) {
     if (tierOf(initial) === undefined) throw new Error(`StateMachine：沒有這個狀態 ${initial}`);
     this.tierOf = tierOf; this.hooks = hooks; this.owner = owner; this.historyLimit = historyLimit;
     this.state = initial; this.t = 0; this.busy = false; this.queue = [];
@@ -68,7 +68,7 @@ class StateMachine {
 // ---------- 現有 27 個字串狀態 → V4.3 主狀態（計畫書 3.1 對照表） ----------
 const LEGACY_PRIMARY = Object.freeze({
   idle: 'Idle', crouch: 'Idle', walk: 'Run', run: 'Run', air: 'AirFall',
-  dash: 'Dash', chase: 'Dash', dodge: 'Dodge',
+  dash: 'DashOmni', chase: 'DashOmni', dodge: 'Dodge',
   attack: 'AttackNormal', chargeHeavy: 'ChargeHold',
   block: 'Guard', blockstun: 'Guard', parry: 'Guard',
   grabStart: 'GrabStartup', pickup: 'GrabStartup', throw: 'ThrowRelease', held: 'Grabbed',
@@ -77,6 +77,7 @@ const LEGACY_PRIMARY = Object.freeze({
   clashFreeze: 'ClashFreeze', clash: 'ClashRecoil', recoil: 'ClashRecoil', ko: 'KO',
 });
 const HEAVY_MOVES = new Set(['heavy', 'heavyUp', 'slam']);
+const UP_MOVES = Object.freeze({ upper: 'AttackUpLight', heavyUp: 'AttackUpHeavy' });   // W+J／W+K
 const DIVE_MOVES = new Set(['stomp', 'meteor']);   // 空中 S+J／S+K
 // 依角色當下的情況決定主狀態（空中上升／下降、哪一招、手上有沒有抓人）
 function primaryOf(legacy, f = {}) {
@@ -86,10 +87,10 @@ function primaryOf(legacy, f = {}) {
   else if (legacy === 'hitstun' && f.chargeBroken) p = 'ChargeBroken';   // 蓄力中被打斷的硬直
   else if (legacy === 'attack') {
     const id = f.move?.id;
-    p = DIVE_MOVES.has(id) ? 'AttackDiveSmash' : HEAVY_MOVES.has(id) || f.move?.charge > 0 ? 'AttackHeavy' : 'AttackNormal';
+    p = DIVE_MOVES.has(id) ? 'AttackDiveSmash' : UP_MOVES[id] || (HEAVY_MOVES.has(id) || f.move?.charge > 0 ? 'AttackHeavy' : 'AttackNormal');
   }
   // 抓著人：Tier 2 以下（防禦、攻擊、機動）都算攜帶中；被打、被抓、拼拳時舊流程會先放手
-  if (f.grabTarget && V43C.STATE_TIER[p] >= V43C.TIER.GRAB_GUARD) p = f.grabDrag && legacy === 'dash' ? 'CarryDashDrag' : 'CarryOpponent';
+  if (f.grabTarget && V44.STATE_TIER[p] >= V44.TIER.GRAB_GUARD) p = f.grabDrag && legacy === 'dash' ? 'CarryDashDrag' : 'CarryOpponent';
   return p;
 }
 
@@ -103,7 +104,7 @@ function carryExit(f, to) {
 const FIGHTER_STATE_HOOKS = {
   ChargeHold: {
     exit(f, to) {
-      if (to === 'AttackHeavy' || to === 'AttackDiveSmash' || to === 'AttackNormal') return;   // 放開 K 出招：正常結束
+      if (to === 'AttackHeavy' || to === 'AttackUpHeavy' || to === 'AttackDiveSmash' || to === 'AttackNormal') return;   // 放開 K 出招：正常結束
       const bus = f.g && f.g.bus;      // 被打、被抓、閃避脫離、取消：浮空碎石全數墜落
       if (bus) bus.emit(V43C.EVENTS.CHARGE_BROKEN, V43C.make.chargeBroken({ sourceId: f.idx, position: { x: f.x, y: f.y } }));
     },

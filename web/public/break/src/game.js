@@ -54,6 +54,7 @@ class Game {
     this.bus = new EventBus();   // V4.3：Track A 派發、Track B 訂閱（事件名稱與欄位見 src/core/contracts.js）
     this.tune = TUNE;            // V4.3：config/v43-tuning.json（開機時已讀好、已凍結）
     this.world = new World(this); this.props = new Props(this);
+    this.worldBridge = new GridWorldBridge(this);   // V4.4：Track A 問場景只走 IWorldPhysicsBridge（src/combat/world-bridge.js）；Track B 好了用 setWorldBridge 換
     this.particles = new Particles(C.POOL.PARTICLES); this.debris = new DebrisSys(this, C.POOL.DEBRIS); this.decals = new Decals(C.POOL.DECALS);
     this.fx = new FX(this); this.cam = new Camera(this); this.objectHits = [];
     this.fighters = [new Fighter(this, 0, 'A'), new Fighter(this, 1, 'B')];
@@ -300,6 +301,12 @@ class Game {
     this.particles.update(dt, this); this.decals.update(dt); this.fx.update(dt);
     if (this.step % C.DESTRUCT.STRUCT_EVERY === 0) this.world.updateStructure();
     for (const f of this.fighters) { const t = f.tier; if (t > f.lastTier) this.tierUp(f, t); f.lastTier = t; }
+  }
+  // V4.4：換掉場景橋接（Track B 的實作）；7 個方法缺一個就不換，回傳缺的方法名單
+  setWorldBridge(b) {
+    const missing = V44.validateBridge(b);
+    if (missing.length) { console.warn('[BTL] setWorldBridge：橋接缺方法，沿用原本的', missing); return missing; }
+    this.worldBridge = b; return [];
   }
   clearLine(x, y, tx, ty) {
     const steps = Math.ceil(Math.hypot(tx - x, ty - y) / (C.CELL / 2));

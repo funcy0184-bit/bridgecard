@@ -12,18 +12,18 @@
 //     沒人脫離就比力量：贏的打中對方、平手雙方 ClashRecoil 並送 CLASH_SHOCKWAVE（雙方總力）
 //   - 防單邊凍結：任何一方被別的原因帶離 ClashFreeze（重新開局、測試指定），另一方同一步一起放開；
 //     每步心跳確認雙方都還在 ClashFreeze
-// 數值：clash.freezeDurationSec（共用）＋ trackA.clash
+// 數值：trackA.clash（V4.4 過渡期；C5 改成 clashRps）
 // 載入：一般 <script>（全域多出 ClashManager）；執行時需要 V43C、TUNE、Combat、Grab
 // =====================================================================
 class ClashManager {
-  static KEYS = ['winRatio', 'recoilPushVx', 'launchVy', 'circleOffsetPx', 'circleInvulnSec', 'circleDashSec', 'fallbackDodgeVx'];
+  static KEYS = ['freezeDurationSec', 'winRatio', 'recoilPushVx', 'launchVy', 'circleOffsetPx', 'circleInvulnSec', 'circleDashSec', 'fallbackDodgeVx'];
   static validate(t) {
     const a = t && t.trackA && t.trackA.clash, bad = [];
     for (const k of ClashManager.KEYS) if (!a || typeof a[k] !== 'number' || !Number.isFinite(a[k])) bad.push(`缺數值 trackA.clash.${k}`);
     return bad;
   }
   constructor(g) { this.g = g; this.active = null; this.seq = 0; this.busy = false; this.log = []; }
-  get freezeSec() { return TUNE.clash.freezeDurationSec; }
+  get freezeSec() { return TUNE.trackA.clash.freezeDurationSec; }   // 過渡：C5 換成 clashRps 的每回合交鋒窗
   get P() { return TUNE.trackA.clash; }
   reset() { this.active = null; this.busy = false; }
   side(f) { return this.active ? this.active.sides.find(s => s.f === f) || null : null; }

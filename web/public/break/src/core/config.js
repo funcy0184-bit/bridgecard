@@ -17,7 +17,7 @@ const C = {
   },
   HP: 3000,
   CITY: { REGEN_WAIT: 15, REGEN_STEP: 0.08, SUMMON_WAIT: 0.35, SUMMON_GAP: 0.65, LIMIT: 3 },
-  IMPACT: { INHERIT: 0.32, LOSS: 0.16, GRAB_RANGE: 64 },   // INHERIT 開機時改成 trackA.knockbackInheritance、另加 INHERIT_EVENT＝mobility.momentumInheritance（weight.js）；抓取數值在 chargeAndGrab（grab.js）
+  IMPACT: { INHERIT: 0.32, LOSS: 0.16, GRAB_RANGE: 64 },   // INHERIT 開機時改成 trackA.knockbackInheritance、另加 INHERIT_EVENT＝mobility.momentumInheritance（weight.js）；抓取數值在 grabAndEmbed（grab.js）
 
   CHASE: { COOLDOWN: 0.09, SPEED: 3300, TIME: 0.52, MIN_GAP: 58, REACH: 56, LEAD: 0.064 },
   DEFENSE: { PERFECT: 0.065, COUNTER: 0.010, RETRY: 0.32, MICRO_RANGE: 105, MICRO_T: 0.09, DODGE_T: 0.14 },

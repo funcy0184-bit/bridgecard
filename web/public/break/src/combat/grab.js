@@ -1,7 +1,7 @@
 'use strict';
 // =====================================================================
 // V4.3 物理抓投（Track A）：E 仲裁、攜帶、拖行、放人、嵌牆宿主
-// 數值全部來自 config/v43-tuning.json（chargeAndGrab 共用區段＋trackA.grab）
+// 數值全部來自 config/v44-master-tuning.json（grabAndEmbed 共用區段＋trackA.grab）
 //
 // 防卡死四鐵律
 //   1 被抓的人關掉碰撞（ghost）、每步釘在持有者的錨點上，不跑自己的物理
@@ -26,13 +26,13 @@ const Grab = {
     return bad;
   },
   P(t = TUNE) { return t.trackA.grab; },
-  startupSec(t = TUNE) { return t.chargeAndGrab.grabStartupFrames / 60; },
-  immunitySec(t = TUNE) { return t.chargeAndGrab.grabImmunitySec; },
+  startupSec(t = TUNE) { return t.grabAndEmbed.grabStartupFrames / 60; },
+  immunitySec(t = TUNE) { return t.grabAndEmbed.grabImmunitySec; },
   carrySec(victimLegacy, t = TUNE) {
-    const G = t.chargeAndGrab;
+    const G = t.grabAndEmbed;
     return Grab.EXTENDED.has(victimLegacy) ? G.carryExtendedDurationSec : G.carryDurationSec;
   },
-  embedMaxSec(t = TUNE) { return t.chargeAndGrab.wallEmbedMaxSec; },
+  embedMaxSec(t = TUNE) { return t.grabAndEmbed.wallEmbedMaxSec; },
 
   // ---------- E 仲裁：抓人 ----------
   // 抓得到：沒倒、沒被抓、過了抓取免疫、在範圍內

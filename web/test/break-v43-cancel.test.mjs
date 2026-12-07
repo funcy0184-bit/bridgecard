@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const read = p => readFileSync(new URL(`../public/break/${p}`, import.meta.url), "utf8");
-const tuning = JSON.parse(read("config/v43-tuning.json"));
+const tuning = JSON.parse(read("config/v44-master-tuning.json"));
 function load() {
   const ctx = vm.createContext({ console: { error() {}, log() {} } });
-  for (const f of ["src/core/contracts.js", "src/core/event-bus.js", "src/core/tuning.js", "src/core/config.js", "src/core/util.js",
+  for (const f of ["src/core/contracts.js", "src/core/v44-master-contract.js", "src/core/event-bus.js", "src/core/tuning.js", "src/core/config.js", "src/core/util.js",
     "src/character/state-machine.js", "src/combat/weight.js", "src/combat/grab.js", "src/combat/momentum.js", "src/combat/cancel.js"]) vm.runInContext(read(f), ctx, { filename: f });
   const get = n => vm.runInContext(n, ctx);
   get("Tuning").use(tuning);
@@ -49,7 +49,7 @@ describe("數值來源", () => {
     Tuning.use(tuning);
   });
   it("A7 的重量鍵：蓄力常數、短按門檻、俯衝加成、擊退動能都從調校檔來", () => {
-    for (const [sec, key] of [["charge", "chargeTimeSec"], ["charge", "tapMaxSec"], ["dive", "refFallPx"], ["dive", "maxBonus"]]) {
+    for (const [sec, key] of [["charge", "chargeTimeSec"], ["dive", "refFallPx"], ["dive", "maxBonus"]]) {
       const t = clone(); delete t.trackA[sec][key];
       expect(Weight.validate(t)).toEqual([`缺數值 trackA.${sec}.${key}`]);
     }
@@ -57,7 +57,7 @@ describe("數值來源", () => {
     expect(Weight.validate(t)).toEqual(["缺數值 trackA.knockbackInheritance"]);
     Weight.apply(C, TUNE);
     expect(C.CHARGE.TIME).toBe(tuning.trackA.charge.chargeTimeSec);
-    expect(C.CHARGE.KB).toBe(tuning.chargeAndGrab.maxChargeMultiplier);
+    expect(C.CHARGE.KB).toBe(tuning.chargeAndShockwave.maxChargeMultiplier);
     expect(C.IMPACT.INHERIT).toBe(tuning.trackA.knockbackInheritance);
     expect(C.IMPACT.INHERIT_EVENT).toBe(tuning.mobility.momentumInheritance);
   });
@@ -138,7 +138,7 @@ describe("Cancel.run：照順序試，沒輪到的指令留在緩衝", () => {
 describe("Q：只送 SUMMON_REQUEST", () => {
   const withState = (sm, extra = {}) => fighter(input({ press: { summon: {} }, ...extra.input }), { sm: { state: sm }, ...extra.f });
   it("自由機動、攜帶中可以；受擊、被抓、防禦、蓄力中不行", () => {
-    for (const s of ["Idle", "Run", "Dash", "AirFall", "CarryOpponent", "CarryDashDrag"]) expect(Cancel.canSummon(withState(s)), s).toBe(true);
+    for (const s of ["Idle", "Run", "DashOmni", "AirFall", "CarryOpponent", "CarryDashDrag"]) expect(Cancel.canSummon(withState(s)), s).toBe(true);
     for (const s of ["Hitstun", "LaunchFly", "Guard", "ChargeHold", "GrabStartup", "ClashFreeze", "WallEmbedded"]) expect(Cancel.canSummon(withState(s)), s).toBe(false);
     expect(Cancel.canSummon(withState("Idle", { f: { grabbedBy: {} } }))).toBe(false);
     expect(Cancel.canSummon(withState("Idle", { f: { ko: true } }))).toBe(false);

@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const read = p => readFileSync(new URL(`../public/break/${p}`, import.meta.url), "utf8");
-const tuning = JSON.parse(read("config/v43-tuning.json"));
+const tuning = JSON.parse(read("config/v44-master-tuning.json"));
 function load() {
   const ctx = vm.createContext({ console: { error() {}, log() {} } });
-  for (const f of ["src/core/contracts.js", "src/core/event-bus.js", "src/core/tuning.js", "src/core/config.js", "src/core/util.js",
+  for (const f of ["src/core/contracts.js", "src/core/v44-master-contract.js", "src/core/event-bus.js", "src/core/tuning.js", "src/core/config.js", "src/core/util.js",
     "src/character/state-machine.js", "src/combat/grab.js", "src/core/clash-manager.js"]) vm.runInContext(read(f), ctx, { filename: f });
   // 角色戰鬥的部分用替身：力量＝招式 pw、擊退＝招式 kb、命中記在被打的人身上
   vm.runInContext("var Combat = { strength: (f, m) => m.pw, moveData: (f, m) => ({ kb: m.kb, from: f.idx }), applyHit: (g, a, d, h) => { d.hits.push(h); return 'hit'; } };", ctx);
@@ -16,7 +16,7 @@ function load() {
   return { C: get("C"), ClashManager: get("ClashManager"), StateMachine: get("StateMachine"), HOOKS: get("FIGHTER_STATE_HOOKS"), primaryOf: get("primaryOf"), EventBus: get("EventBus"), Tuning: get("Tuning"), V43C: ctx.V43C };
 }
 const { C, ClashManager, StateMachine, HOOKS, primaryOf, EventBus, Tuning, V43C } = load();
-const FREEZE = tuning.clash.freezeDurationSec, DT = 1 / 120;
+const FREEZE = tuning.trackA.clash.freezeDurationSec, DT = 1 / 120;
 
 function fighter(idx, g, x, pw = 10, kb = 2000) {
   const f = { idx, g, x, y: 1600, w: C.F.W, h: C.F.H, vx: 0, vy: 0, facing: idx ? -1 : 1, onGround: true, invuln: 0, dashT: 0, hits: [], _st: "attack", move: { id: "heavy", charge: 0.9, pw, kb } };
@@ -36,7 +36,7 @@ const frozen = (...fs) => fs.map(f => f.sm.state === "ClashFreeze");
 const run = (M, g, seconds) => { for (let t = 0; t < seconds - 1e-9; t += DT) { g.step++; M.update(DT); } };
 
 describe("數值來源", () => {
-  it("凍結時間＝clash.freezeDurationSec；trackA.clash 少一個鍵就不開打", () => {
+  it("凍結時間＝trackA.clash.freezeDurationSec（V4.4 過渡）；trackA.clash 少一個鍵就不開打", () => {
     expect(new ClashManager({}).freezeSec).toBe(0.35);
     expect(ClashManager.validate(tuning)).toEqual([]);
     const t = JSON.parse(JSON.stringify(tuning)); delete t.trackA.clash.winRatio;

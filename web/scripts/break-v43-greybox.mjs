@@ -122,7 +122,9 @@ check(weight.F.walk === 420 && weight.F.run === 896 && Math.round(weight.F.dash)
 check(weight.HITSTUN.BASE === 0.14 && weight.HITSTUN.PER_KB === 0.00034 && weight.HITSTUN.MAX === 1.5, '受擊硬直恢復第一版曲線', weight.HITSTUN);
 check(weight.buffer.ms === 135 && weight.buffer.aiSteps === 16, '玩家緩衝 135 ms、AI 佇列換算 16 步', weight.buffer);
 const fr = weight.frames;
-check(fr.jab >= 2 && fr.jab <= 4 && fr.heavy >= 5 && fr.heavy <= 8 && fr.heavyMid >= 8 && fr.heavyMid <= 11 && fr.heavyFull >= 12 && fr.heavyFull <= 16, '頓幀分層：普通拳 2～4、重擊 5～8、中階蓄力 8～11、滿蓄 12～16 幀', fr);
+const near = (v, t) => Math.abs(v - t) <= 0.5;
+// V4.4 規格改了頓幀分層（3／8／12／滿蓄 16，20 只給終結），斷言跟著規格改
+check(fr.jab >= 3 && fr.jab < 8 && near(fr.heavy, 8) && near(fr.heavyMid, 12) && near(fr.heavyFull, 16) && Math.round(weight.max * 60) === 20, 'V4.4 頓幀分層：普通拳 3 起、重擊 8、中階蓄力 12、滿蓄 16、上限 20（留給終結）', { ...fr, max: weight.max * 60 });
 check(Math.abs(weight.event - fr.heavyFull) < 0.2, 'IMPACT_EVENT.hitstopFrames 跟實際停的幀數一致', { event: weight.event, applied: fr.heavyFull });
 
 // ---------------- A5 抓投防卡死 ----------------
@@ -176,7 +178,7 @@ const carry = await page.evaluate(() => {
     while (g.fighters[0].grabTarget && g.time - t0 < 3) GK.step();
     return { bound, sec: Math.round((g.time - t0) * 1000) / 1000, ...GK.clean() };
   };
-  return { normal: measure(null), guard: measure('block'), tune: { base: TUNE.chargeAndGrab.carryDurationSec, ext: TUNE.chargeAndGrab.carryExtendedDurationSec } };
+  return { normal: measure(null), guard: measure('block'), tune: { base: TUNE.grabAndEmbed.carryDurationSec, ext: TUNE.grabAndEmbed.carryExtendedDurationSec } };
 });
 check(carry.normal.bound && Math.abs(carry.normal.sec - carry.tune.base) <= 2 / 120 && GK_OK(carry.normal), '攜帶時間到自動放手：一般 1.2 秒', carry.normal);
 check(carry.guard.bound && Math.abs(carry.guard.sec - carry.tune.ext) <= 2 / 120 && GK_OK(carry.guard), '攜帶時間到自動放手：破防 1.5 秒', carry.guard);
@@ -257,7 +259,7 @@ const embed = await page.evaluate(() => {
   out.invalidated.pop = popOut();
   // 3 什麼都沒發生：最多 wallEmbedMaxSec 就離開
   out.timeout = embedB(); const t0 = g.time; out.timeout.pop = popOut(); out.timeout.sec = Math.round((g.time - t0) * 1000) / 1000;
-  out.timeout.max = TUNE.chargeAndGrab.wallEmbedMaxSec;
+  out.timeout.max = TUNE.grabAndEmbed.wallEmbedMaxSec;
   // 4 拉牆：嵌牆中被抓 → 攜帶 1.5 秒、宿主引用在 WallEmbedded exit 清掉
   out.pull = embedB(); a.x = b.x - 40; a.y = b.y; a.facing = 1;
   a.setState('grabStart'); a.stT = 1; a.finishGrab();
@@ -297,7 +299,7 @@ const clash = await page.evaluate(() => {
   const g = BTL, [a, b] = g.fighters, M = g.clashManager, out = {}, shocks = [];
   const off = g.bus.on('CLASH_SHOCKWAVE', e => shocks.push(e)); const problems0 = g.bus.problems.length;
   // 1 沒人輸入：時間到雙方同一步離開
-  out.idle = { ...CK.setup() }; out.idle.run = CK.until(); out.idle.freeze = TUNE.clash.freezeDurationSec;
+  out.idle = { ...CK.setup() }; out.idle.run = CK.until(); out.idle.freeze = TUNE.trackA.clash.freezeDurationSec;
   // 2 雙方都按 K、力量一樣：平手 → 雙方 ClashRecoil＋CLASH_SHOCKWAVE（雙方總力）
   out.tie = { ...CK.setup() }; const n0 = shocks.length; GB.tap('KeyK', 'heavy'); M.record(b, 'heavy'); CK.step();
   out.tie.run = { a: a.sm.state, b: b.sm.state, active: !!M.active, last: M.last, shock: shocks.slice(n0) };
@@ -383,10 +385,10 @@ const cancel = await page.evaluate(() => {
 });
 const cancelled = r => !r.same && r.state !== 'attack';
 check(cancel.jK.phase === 'CancelWindow' && cancel.jK.sm === 'ChargeHold', 'J 命中：取消窗口內按 K 進蓄力', cancel.jK);
-check(cancelled(cancel.jJump) && cancelled(cancel.jDash) && cancel.jDash.sm === 'Dash' && cancel.jDodge.sm === 'Dodge' && cancel.jGrab.sm === 'GrabStartup', 'J 命中：Jump／Dash／方向＋L 閃避／E 抓都能取消', { jJump: cancel.jJump, jDash: cancel.jDash, jDodge: cancel.jDodge, jGrab: cancel.jGrab });
+check(cancelled(cancel.jJump) && cancelled(cancel.jDash) && cancel.jDash.sm === 'DashOmni' && cancel.jDodge.sm === 'Dodge' && cancel.jGrab.sm === 'GrabStartup', 'J 命中：Jump／Dash／方向＋L 閃避／E 抓都能取消', { jJump: cancel.jJump, jDash: cancel.jDash, jDodge: cancel.jDodge, jGrab: cancel.jGrab });
 check(cancel.jBlock.same && cancel.jBlock.state === 'attack', 'J 命中：單按 L（格擋）不是取消選項', cancel.jBlock);
 check(cancel.kJ.same && cancel.kGrab.same && cancel.kJ.phase === 'CancelWindow', 'K 命中：J、E 不能取消', { kJ: cancel.kJ, kGrab: cancel.kGrab });
-check(cancel.kDash.sm === 'Dash' && cancelled(cancel.kJump), 'K 命中：Dash、Jump 可以取消', { kDash: cancel.kDash, kJump: cancel.kJump });
+check(cancel.kDash.sm === 'DashOmni' && cancelled(cancel.kJump), 'K 命中：Dash、Jump 可以取消', { kDash: cancel.kDash, kJump: cancel.kJump });
 check(cancel.kWhiff.same && cancel.kWhiff.phase === 'Recovery' && cancel.kWhiff.state === 'attack', 'K 揮空：收招中按 Dash 不能提前取消', cancel.kWhiff);
 check(cancel.jWhiffPhase === 'CancelWindow' && cancel.jWhiffDash.same && cancel.jWhiffChain.kind === 'J' && !!cancel.jWhiffChain.move && !cancel.jWhiffChain.same, 'J 揮空：收招前段只能接 J 連段，Dash 不行', cancel);
 
@@ -402,7 +404,7 @@ const throwRel = await page.evaluate(() => {
   return out;
 });
 check(throwRel.enter.sm === 'ThrowRelease' && throwRel.j.state === 'throw' && !throwRel.j.move, '投出對手 → ThrowRelease；按 J 不能取消', throwRel);
-check(throwRel.k.sm === 'ChargeHold' && throwRel.dash.sm === 'Dash', 'ThrowRelease：K、Dash 可以取消', throwRel);
+check(throwRel.k.sm === 'ChargeHold' && throwRel.dash.sm === 'DashOmni', 'ThrowRelease：K、Dash 可以取消', throwRel);
 check(Math.abs(throwRel.recover.sec - throwRel.recover.max) <= 2 / 120 && throwRel.recover.sm !== 'ThrowRelease', 'ThrowRelease 時間到回中立', throwRel.recover);
 
 // K 短按＝普通重擊（不送 CHARGE_TICK）；長按＝每步 CHARGE_TICK，放開帶蓄力出招
@@ -416,7 +418,7 @@ const charge = await page.evaluate(() => {
   const p0 = g.bus.problems.length;
   MV.held('KeyK', 'heavy', true); MV.steps(60); out.holdSm = a.sm.state; const lvl = a.charge, lastHeld = g.step;
   MV.held('KeyK', 'heavy', false); MV.step();
-  out.hold = { move: a.move && a.move.id, charge: a.move && a.move.charge, lvl, ticks: ticks.length, tapSteps: Math.ceil(TUNE.trackA.charge.tapMaxSec * 120),
+  out.hold = { move: a.move && a.move.id, charge: a.move && a.move.charge, lvl, ticks: ticks.length, tapSteps: Math.ceil(TUNE.chargeAndShockwave.chargeHoldThresholdSec * 120),
     everyStep: ticks.every((e, i) => i === 0 || e.step === ticks[i - 1].step + 1), lastOnRelease: ticks.at(-1) && ticks.at(-1).step === lastHeld + 1, lastTick: ticks.at(-1) && ticks.at(-1).step, lastHeld,
     rising: ticks.every((e, i) => i === 0 || e.chargeLevel >= ticks[i - 1].chargeLevel), momentum: ticks.at(-1) && ticks.at(-1).battleMomentum, problems: g.bus.problems.slice(p0) };
   off();
@@ -479,9 +481,41 @@ const summon = await page.evaluate(() => {
   return out;
 });
 check(summon.wall.kind === 'WALL' && summon.low.kind === 'PLATFORM_LOW' && summon.air.kind === 'PLATFORM_AIR' && summon.wall.n === 1 && /^A-summon-/.test(summon.wall.requestId), 'Q／S+Q／W+Q 送 SUMMON_REQUEST（WALL／PLATFORM_LOW／PLATFORM_AIR）', summon);
-check(summon.wall.before === summon.wall.after && summon.dashBefore === 'Dash' && summon.dash.sm === 'Dash' && summon.dash.n === 1, 'Q 不打斷目前動作（待機、衝刺中都一樣）', summon);
+check(summon.wall.before === summon.wall.after && summon.dashBefore === 'DashOmni' && summon.dash.sm === 'DashOmni' && summon.dash.n === 1, 'Q 不打斷目前動作（待機、衝刺中都一樣）', summon);
 check(summon.stunned.sm === 'Hitstun' && summon.stunned.n === 0, '受擊硬直中按 Q 不送', summon.stunned);
+
+// ===================== V4.4 C0：合約與場景橋接在真遊戲裡接好 =====================
+await fresh();
+const v44 = await page.evaluate(() => {
+  const g = BTL, [a] = g.fighters, br = g.worldBridge, out = {};
+  out.contract = typeof V44 !== 'undefined' && V44.VERSION;
+  out.tuning = g.tune.version;
+  out.bridgeOk = V44.validateBridge(br).length === 0 && br instanceof GridWorldBridge;
+  // 腳下就是地面：checkPlatformGround 拿到的表面跟角色站的高度一樣
+  GB.place(3000, 3600); for (let i = 0; i < 30; i++) GB.frame();   // 站穩
+  out.onGround = a.onGround;
+  const gr = br.checkPlatformGround({ x: a.x - a.w / 2, y: a.y - a.h, w: a.w, h: a.h });
+  out.ground = gr && { y: gr.y, feet: a.y, alive: br.isBlockAlive(gr.hostBlockId) };
+  // 安全射線：往地底下拉會停在地面上、blocked
+  const ray = br.raycastSafeRelease({ x: a.x, y: a.y }, { x: a.x, y: a.y + 200 }, { w: a.w, h: a.h });
+  out.ray = { y: ray.y, feet: a.y, blocked: ray.blocked };
+  // 空中撞空氣：CLEAR
+  out.air = br.resolveWallCollision({ x: a.x, y: a.y - 400, w: 20, h: 20 }, 1500, { x: 1, y: 0 }).kind;
+  // 換橋接：缺方法不換，齊全才換
+  const missing = g.setWorldBridge({ isBlockAlive() { return true; } });
+  out.rejected = missing.length === 6 && g.worldBridge === br;
+  const fake = Object.fromEntries(V44.WORLD_BRIDGE_METHODS.map(k => [k, br[k].bind(br)]));
+  out.swapped = g.setWorldBridge(fake).length === 0 && g.worldBridge === fake;
+  g.setWorldBridge(br);
+  out.slots = V44.characterRenderer === null && V44.vfxRenderer === null;
+  out.problems = g.bus.problems.length;
+  return out;
+});
+check(v44.contract === 'V4.4-UNIFIED-MASTER' && v44.tuning === 'V4.4-UNIFIED-MASTER', 'V4.4：合約與主調校檔都載入了', v44);
+check(v44.bridgeOk && v44.ground && Math.abs(v44.ground.y - v44.ground.feet) < 1 && v44.ground.alive, 'V4.4：預設場景橋接接上格子世界（腳下地面、宿主方塊活著）', v44.ground);
+check(v44.ray.blocked && v44.ray.y <= v44.ray.feet + 1 && v44.air === 'CLEAR', 'V4.4：安全射線不會把人放進地裡、空中撞擊回 CLEAR', { ray: v44.ray, air: v44.air });
+check(v44.rejected && v44.swapped && v44.slots && v44.problems === 0, 'V4.4：setWorldBridge 缺方法不換、齊全才換；渲染插槽預設空的', v44);
 
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
