@@ -43,7 +43,7 @@ V4.4 改的是**頓幀分層**，改成調校檔直接給的幀數：
 1. **`CharacterRenderState`**：每個角色每步輸出一份（`fighter.renderState()`），欄位固定 21 個：`id, x, y, vx, vy, facing, aimAngle, animState, stateTime, stateNormalized, chargeLevel, damageLevel, isHitstop, hitstopTier, hitstopJitter, squashX, squashY, battleMomentum, clashRound, clashAdvantage, clashTell`。`animState` 只能是 31 個 `CharacterAnimState` 之一（規格寫 30 個，實際列了 31 個，全部收）。`V44.make.renderState` 建構＋驗證。
 2. **EventBus 事件**：V4.3 的 7 個角色端事件＋場景端 10 個照舊，新增 `SHOCKWAVE_SPAWN`、`FINISHER_TRIGGER`（欄位見合約檔）。EventBus 改用 `V44` 驗證。
 3. **`IWorldPhysicsBridge`**：`resolveWallCollision, checkPlatformGround, raycastSafeRelease, queryNearestDebris, pickupDebris, spawnThrownDebris, isBlockAlive`。Track A 只透過這七個方法問場景；預設實作 `GridWorldBridge`（`src/combat/world-bridge.js`）包住現在的格子世界跟殘骸系統，GPT 的實作好了用 `g.setWorldBridge(bridge)` 換掉，`V44.validateBridge` 檢查方法齊不齊。
-4. **渲染插槽**：`V44.registerCharacterRenderer(fn)`／`V44.registerVfxRenderer(fn)`。沒註冊＝用現在的程序骨架角色與特效（佔位）；註冊了，renderer 每個角色改呼叫 `fn(ctx, renderState, view)`。
+4. **渲染插槽**：`V44.registerCharacterRenderer(fn)`／`V44.registerVfxRenderer(fn)`。沒註冊＝用現在的程序骨架角色與特效（佔位）；註冊了，renderer 每個角色改呼叫 `fn(ctx, renderState, view)`（細節見 4.9）。
 
 ## 4. 模組設計
 
@@ -94,6 +94,31 @@ V4.3 的仲裁／攜帶／拖行／四條鐵律保留。新增：方向＋E 八�
 - 「吃」＝打中：被擋下不算。滿蓄跟 C3 的 HEAVY 衝擊波同一個門檻（`chargeAndShockwave.shockwaveHeavyThreshold`），近身或衝擊波打中都算
 - 終結種類：滿蓄 `CRITICAL_CHARGE`、灌籃 `CRITICAL_DUNK`、拼拳決勝 `CRITICAL_CLASH`（對手沒在臨界時照舊是 `CLASH_DECISIVE`，不會 KO）
 
+### 4.9 CharacterRenderState＋渲染插槽（C8）
+`src/character/render-state.js`（全域 `RenderState`）；`fighter.renderState()` 每次呼叫算一份、凍結後交出去。數值：`trackA.render`。
+- **animState**：照主狀態機（`sm.state`）對到 31 個動畫狀態，31 個都走得到。特別的幾個：
+  - `Jump`／`WallJump` → `JUMP_RISE`，`AirFall` → `JUMP_FALL`
+  - `KO`：倒在地上 → `KNOCKDOWN`，還在飛 → `LAUNCH_FLY`（KO 沒有自己的動畫狀態）
+  - `ClashFreeze`：滑行中的勝負姿勢 → `CLASH_WIN_PUSH`／`CLASH_LOSE_STAGGER`；選了招 → `CLASH_TELL_*`（假動作改招會跟著換）；還沒選 → `CLASH_IDLE`
+  - `ClashRecoil`（互相彈開、同時互抓）→ `CLASH_LOSE_STAGGER`（雙方都是被彈開的那個）
+- **stateTime**＝主狀態的時間；**stateNormalized**（0～1）：
+  - 有終點的狀態：已過 ÷（已過＋剩下），例如硬直、衝刺、閃避、攜帶（持有者跟被抓者同一個進度）
+  - 招式：招式時間 ÷ 全長；蓄力：蓄力等級；跑步：步伐循環相位；起跳：離頂點多近；下落：落速 ÷ 最大落速
+  - 一直維持的狀態（待機、架盾、滑牆）：進狀態後 `holdRampSec`（0.25 秒）內 0 → 1
+- **chargeLevel**：蓄力中＝蓄力等級；出招中＝這招的蓄力等級；其他 0。**damageLevel**＝C7 的受創累積；**battleMomentum**＝隱藏戰勢。
+- **頓幀**：
+  - `isHitstop`＝現在在頓幀。
+  - `hitstopTier` 照這次頓幀分層：命中用 `Weight.hitstopTier`（輕 LIGHT、重 HEAVY、蓄力 CHARGE_MID／CHARGE_FULL、終結 FINISHER）；其他來源照秒數換算 3／8／12／16／20 幀；沒在頓幀＝NONE。
+  - `hitstopJitter`＝抖動振幅（px，`hitstopJitterPx` 依層 1.5／3／4.5／6／9），被打的人全量、另一方 × 0.5；方向、亂數由畫面決定。
+- **squashX／squashY**（面積守恆，X＝1／Y）：起跳、下落照垂直速度拉長（最多 `stretchMax` 0.18）；落地 `landSquashSec`（0.12 秒）內照落地速度壓扁（最多 `landSquashMax` 0.22）；空中出招、被打飛不拉。
+- **aimAngle**：世界座標角度（atan2，Y 向下）：出招用招式記下的方向，平常用正在按的方向，沒按＝面向。
+- **clashRound／clashAdvantage／clashTell**：`clashManager.renderInfo`（C5）。
+- **渲染插槽**（renderer 只加掛勾）：
+  - 角色：每個角色呼叫 `fn(ctx, renderState, view)`；`ctx` 已經是世界座標（跟骨架角色同一層），`view`＝`{ x0, y0, scale, time, fighter }`。回傳 `true`＝畫好了、不畫骨架；回傳 `false` 或沒註冊＝畫骨架（佔位）。
+  - 特效：每張圖在世界特效之後呼叫一次 `fn(ctx, view)`（`fighter`＝null）。註冊了特效插槽，臨界終結的佔位字「終結！！」就不畫（C7）。
+  - 插槽丟錯：記一次錯誤、把它拔掉改回佔位，畫面不會當掉；同一張圖後面的角色直接畫骨架，不會再叫壞掉的插槽。
+  - 衝擊定格（`drawImpact`）的黑白剪影還是用骨架畫，沒有走插槽。
+
 ## 5. 施工順序
 
 | 步驟 | 內容 | 驗收 | 狀態 |
@@ -106,7 +131,25 @@ V4.3 的仲裁／攜帶／拖行／四條鐵律保留。新增：方向＋E 八�
 | C5 | RPS 拼拳 | 單元（克制表、假動作、拉鋸、三回合）＋灰盒（同步進出、決勝終結） | ✅ vitest 449、灰盒 131、smoke 79、Track B 14 |
 | C6 | AI 三模式 | 單元（傾向、優先順序、偏離、假動作統計）＋灰盒（模式切換、真拼拳、丟石頭、下砸、立牆、破防抓人） | ✅ vitest 462、灰盒 141、smoke 79、Track B 14 |
 | C7 | 臨界擊潰／無限沙盒、拿掉血條集氣條 | 單元（damageLevel、進臨界、三種終結、沙盒）＋灰盒（臨界不倒、擋下不算、終結、3 秒下一局、勝場） | ✅ vitest 475、灰盒 149、smoke 79、Track B 14 |
-| C8 | 收尾：RenderState 全欄位、渲染插槽接線、全套測試、文件 | smoke、灰盒、vitest、Track B | |
+| C8 | 收尾：RenderState 全欄位、渲染插槽接線、全套測試、文件 | 單元（31 個動畫狀態、21 個欄位驗證、頓幀層、壓扁拉伸、進度）＋灰盒（AI 互打每步驗證、真命中頓幀層、跳躍、蓄力、拼拳、攜帶、插槽） | ✅ vitest 491、灰盒 160、smoke 79、Track B 14 |
+
+### C8 做了什麼
+
+- 新檔 `src/character/render-state.js`（全域 `RenderState`，`index.html` 在 `fighter.js` 後面載入），對照與欄位算法見 4.9。`Fighter.renderState()` 回傳凍結的 21 個欄位。
+- 為了算欄位，Track A 多記三個值（都不影響手感）：
+  - `Fighter.landAt`／`landSp`：落地時間與速度（壓扁用）
+  - `Fighter.grabAt`：抓到人的時間（攜帶進度用）
+  - `g.hitstop(t, tier, target)`：多記這次頓幀是哪一層、打到誰。停多久跟以前一樣（取較長的那個）；`Combat.applyHit` 把 `Weight.hitstopTier` 跟被打的人傳進去。
+- 渲染插槽接線（renderer 只加掛勾，見 4.9）。灰盒抓到一個 bug：插槽在第一個角色丟錯被拔掉後，同一張圖的第二個角色還是叫了舊的插槽（迴圈前先存了一份）。改成每個角色重新讀一次。
+- 數值：`trackA.render`（`holdRampSec`、`hitstopJitterPx`、`hitstopJitterOtherScale`、`stretchMax`、`stretchSpeed`、`landSquashMax`、`landSquashSpeed`、`landSquashSec`），有驗證，缺了不開打。
+- smoke 偶發的滑鼠題（「Real right mouse press starts charge」）：
+  - 這次沒重現：單獨重跑 25 次；全套 smoke 跑 2 次（一次新開瀏覽器、一次沿用同一個瀏覽器多開分頁），都全過。
+  - 斷言沒改。失敗時改成把當下狀態（分頁在不在前景、有沒有焦點、模式、角色狀態）一起印出來，下次再閃就知道原因。
+- 驗證：
+  - vitest 491（新增 16）
+  - 灰盒 160（新增 11）：AI 互打 25 秒共 6000 筆渲染狀態全部過合約驗證（看到 19 種動畫狀態）；輕拳 LIGHT、重擊 HEAVY、臨界終結 FINISHER；跳躍拉長 → 落地壓扁 → 回 1；蓄力；瞄準；拼拳架勢與勝負姿勢；攜帶；插槽三種情況
+  - Track B 14；smoke 79（跑 2 次都全過）
+- **待製作人實測**：抖動、壓扁拉伸的幅度要等 GPT 的作畫角色接上插槽才看得到（骨架佔位不吃這些欄位）。
 
 ### C7 做了什麼
 

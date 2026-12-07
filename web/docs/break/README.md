@@ -55,11 +55,13 @@ node scripts/break-v43-greybox.mjs
 node --test scripts/break-track-b.test.mjs
 ```
 
-- `vitest`：合約、EventBus、狀態機、重量、抓投、拼拳、取消／戰勢的純邏輯單元測試（`test/break-v43-*.test.mjs`）；V4.4 主合約、主調校檔、預設場景橋接、立體機動、升空上勾、蓄力衝擊波、E 抓投擴充、AI 三模式、臨界擊潰在 `test/break-v44-*.test.mjs`。
-- `break-v43-greybox.mjs`：用內建 Playwright Chromium 開真的遊戲，假時鐘逐步推進，驗證頓幀緩衝、抓投強制清理、嵌牆宿主銷毀、拼拳同步進出、取消表與 K 長短按、AI 三模式（真拼拳、丟石頭、下砸、立牆、破防抓人）、臨界擊潰（沙盒不倒、三種終結、3 秒下一局）等；任何一項失敗就以非零結束碼結束。
+- `vitest`：合約、EventBus、狀態機、重量、抓投、拼拳、取消／戰勢的純邏輯單元測試（`test/break-v43-*.test.mjs`）；V4.4 主合約、主調校檔、預設場景橋接、立體機動、升空上勾、蓄力衝擊波、E 抓投擴充、AI 三模式、臨界擊潰、角色渲染狀態（CharacterRenderState）在 `test/break-v44-*.test.mjs`。
+- `break-v43-greybox.mjs`：用內建 Playwright Chromium 開真的遊戲，假時鐘逐步推進，驗證頓幀緩衝、抓投強制清理、嵌牆宿主銷毀、拼拳同步進出、取消表與 K 長短按、AI 三模式（真拼拳、丟石頭、下砸、立牆、破防抓人）、臨界擊潰（沙盒不倒、三種終結、3 秒下一局）、角色渲染狀態（AI 互打每一步過合約驗證、頓幀層、壓扁拉伸、拼拳姿勢）與渲染插槽等；任何一項失敗就以非零結束碼結束。
 - `break-track-b.test.mjs`：Track B（場景）與 Track A 事件的對接測試。
 
-規格與施工紀錄見 [V4.3 Track A 實作計畫](V43-TRACK-A-PLAN.md)。
+規格與施工紀錄見 [V4.3 Track A 實作計畫](V43-TRACK-A-PLAN.md)、[V4.4 Track A 實作計畫](V44-TRACK-A-PLAN.md)。
+
+給作畫端（Track B）：每個角色的 `fighter.renderState()` 回傳 21 個欄位的 `CharacterRenderState`（31 種動畫狀態）。用 `V44.registerCharacterRenderer(fn)` 註冊角色繪圖、`V44.registerVfxRenderer(fn)` 註冊特效；沒註冊就畫現在的骨架佔位。欄位算法與插槽規則見 V4.4 計畫 4.9。
 
 - [戰鬥規則與平衡參數](GAME_DESIGN.md)
 - [實作進度、驗證與待辦](PROGRESS.md)

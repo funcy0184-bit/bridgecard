@@ -1230,6 +1230,134 @@ check(R7.dunk.fins.join() === 'CRITICAL_DUNK' && R7.dunk.ko && R7.dunk.mode === 
 check(R7.clash.started && R7.clash.fins.join() === 'CRITICAL_CLASH' && R7.clash.lastKind === 'CRITICAL_CLASH' && R7.clash.ko && R7.clash.mode === 'ko',
   '臨界中輸掉拼拳決勝：CRITICAL_CLASH 終結（事件只送一次）、KO', R7.clash);
 
+// ===================== V4.4 C8：CharacterRenderState＋渲染插槽 =====================
+// 21 個欄位每一步都過合約驗證；頓幀層照命中分層、抖動被打的人全量；跳躍拉長、落地壓扁；拼拳架勢／勝負姿勢；攜帶／被抓；插槽（角色、特效）接線與出錯保護
+await fresh();
+await page.evaluate(GRAB_KIT);
+await page.evaluate(CRIT_KIT);
+const rs8 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, M = g.clashManager, I = g.input, out = {};
+  const rs = f => f.renderState();
+  const bad = [], seen = new Set();
+  let samples = 0;
+  const audit = () => { for (const f of g.fighters) { const s = rs(f); samples++; seen.add(s.animState);
+    const p = V44.validateRenderState(s); if (Object.keys(s).length !== 21 || !Object.isFrozen(s)) p.push('欄位數或凍結不對');
+    if (p.length && bad.length < 5) bad.push({ idx: f.idx, sm: f.sm.state, st: f.state, p }); } };
+  // 1 雙方都交給 AI 打 25 秒（模擬時間），每一步兩個人的渲染狀態都驗一次
+  GB.arena(); g.dbg.auto = true; g.dbg.ai = true; g.matchMode = V44.MATCH_MODE.SANDBOX;
+  for (let i = 0; i < 25 * 120; i++) { GB.frame(); audit(); }
+  out.soak = { samples, bad, seen: [...seen].sort() };
+  g.dbg.auto = false; g.dbg.ai = false; GB.arena();
+  // 2 頓幀層：輕拳命中 → LIGHT（被打的全量抖、出手的一半）；頓幀結束 → NONE
+  const hitWith = (id, o) => { CR.place(); a.startMove(id, o); for (let k = 0; k < 60 && !(a.move && a.move.hitAny); k++) CR.step(); return { def: rs(b), att: rs(a), sec: g.hitstopT }; };
+  const J = hitWith('jab');
+  out.jab = { tier: J.def.hitstopTier, on: J.def.isHitstop, defJ: J.def.hitstopJitter, attJ: J.att.hitstopJitter, attTier: J.att.hitstopTier, frames: Math.round(J.sec * 60), anim: J.def.animState };
+  CR.step(); out.jab.after = { on: rs(b).isHitstop, tier: rs(b).hitstopTier, j: rs(b).hitstopJitter };
+  const H = hitWith('heavy');
+  out.heavy = { tier: H.def.hitstopTier, frames: Math.round(H.sec * 60), defJ: H.def.hitstopJitter };
+  // 臨界中吃滿蓄 → FINISHER（20 幀、抖最大）
+  CR.rule('CRITICAL'); CR.place(); b.hp = 0; const full = CR.fullCharge();
+  out.fin = { ...full, tier: rs(b).hitstopTier, j: rs(b).hitstopJitter, ko: b.ko, anim: rs(b).animState, dl: rs(b).damageLevel };
+  GB.arena();
+  // 3 跳躍：起跳拉長（JUMP_RISE）→ 下落（JUMP_FALL）→ 落地當下壓扁、landSquashSec 後回 1
+  CR.place(3000, 3600); I.setSource('Space', 'jump', true, GB.ts);
+  const jump = { rise: null, fall: null, land: null, back: null, path: [] };
+  for (let i = 0; i < 240; i++) {
+    CR.step(); const s = rs(a);
+    if (jump.path[jump.path.length - 1] !== s.animState) jump.path.push(s.animState);
+    if (!jump.rise && s.animState === 'JUMP_RISE') jump.rise = { sy: s.squashY, sx: s.squashX, n: s.stateNormalized };
+    if (!jump.fall && s.animState === 'JUMP_FALL' && s.vy > 600) jump.fall = { sy: s.squashY, n: s.stateNormalized };
+    if (jump.rise && !jump.land && a.onGround) { jump.land = { sy: s.squashY, sx: s.squashX, anim: s.animState, sp: Math.round(a.landSp) }; break; }
+  }
+  I.setSource('Space', 'jump', false, GB.ts);
+  for (let i = 0; i < Math.ceil(TUNE.trackA.render.landSquashSec * 120) + 2; i++) CR.step();
+  jump.back = { sy: rs(a).squashY, sx: rs(a).squashX };
+  out.jump = jump;
+  // 4 蓄力：按住 K → CHARGE_HOLD，chargeLevel＝蓄力等級、stateNormalized 跟著走；放開 → ATTACK_HEAVY，進度一路往上
+  CR.place(3000, 3600); I.setSource('KeyK', 'heavy', true, GB.ts); CR.steps(90);
+  const c1 = rs(a); out.charge = { anim: c1.animState, level: c1.chargeLevel, expect: a.charge / C.CHARGE.CAP[a.tier], norm: c1.stateNormalized, aim: c1.aimAngle };
+  I.setSource('KeyK', 'heavy', false, GB.ts); const prog = [];
+  for (let i = 0; i < 80 && a.state !== 'attack'; i++) CR.step();
+  for (let i = 0; i < 80 && a.state === 'attack'; i++) { const s = rs(a); prog.push({ a: s.animState, n: s.stateNormalized, c: s.chargeLevel, m: a.move.level }); CR.step(); }
+  out.charge.attack = { anims: [...new Set(prog.map(p => p.a))], mono: prog.every((p, i) => !i || p.n >= prog[i - 1].n), first: prog[0], last: prog[prog.length - 1], n: prog.length };
+  // 5 瞄準角：按住 A → 朝左（π）；按住 W → 朝上（−π／2）；沒按 → 面向
+  CR.place(3000, 3600); a.facing = 1; out.aim = { none: rs(a).aimAngle };
+  I.setSource('KeyA', 'left', true, GB.ts); out.aim.left = rs(a).aimAngle; I.setSource('KeyA', 'left', false, GB.ts);
+  I.setSource('KeyW', 'up', true, GB.ts); out.aim.up = rs(a).aimAngle; I.setSource('KeyW', 'up', false, GB.ts);
+  // 6 拼拳：進場 CLASH_IDLE（回合 1、拉鋸 0）；B 選 COUNTER → CLASH_TELL_COUNTER；A 用 J 選 SPEED；這回合 A 贏 → 滑行中 WIN_PUSH／LOSE_STAGGER、拉鋸 +1／−1
+  GB.arena(); GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
+  a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
+  for (let i = 0; i < 40 && !M.active; i++) CR.step();
+  const pick = f => { const s = rs(f); return { anim: s.animState, round: s.clashRound, adv: s.clashAdvantage, tell: s.clashTell, n: s.stateNormalized }; };
+  out.clash = { start: [pick(a), pick(b)] };
+  M.record(b, 'COUNTER'); out.clash.bTell = pick(b);
+  GB.tap('KeyJ', 'light'); CR.step(); out.clash.aTell = pick(a);
+  const poses = [[], []];
+  for (let i = 0; i < 160 && M.active && M.active.round === 1; i++) CR.step();
+  for (let i = 0; i < 160 && M.active; i++) { for (const f of [a, b]) { const p = pick(f); if (poses[f.idx][poses[f.idx].length - 1]?.anim !== p.anim) poses[f.idx].push(p); } if (M.active.round > 1 && rs(a).animState !== 'CLASH_WIN_PUSH') break; CR.step(); }
+  out.clash.poses = poses;
+  // 7 攜帶／被抓：CARRY_MOVE ↔ GRABBED，同一個進度、越抓越接近 1；按 Shift 拖行 → CARRY_DASH_DRAG
+  GB.arena(); GK.bind(); const g1 = [rs(a), rs(b)]; CR.steps(30); const g2 = [rs(a), rs(b)];
+  out.grab = { a: g1[0].animState, b: g1[1].animState, n1: [g1[0].stateNormalized, g1[1].stateNormalized], n2: [g2[0].stateNormalized, g2[1].stateNormalized] };
+  I.setSource('KeyD', 'right', true, GB.ts); GB.tap('ShiftLeft', 'dash'); CR.step(); out.grab.drag = rs(a).animState; I.setSource('KeyD', 'right', false, GB.ts);
+  return out;
+});
+// 8 渲染插槽：真的畫一張圖（renderer.draw），看插槽有沒有被叫到、拿到什麼、回傳 true／false／丟錯的結果
+const slot8 = await page.evaluate(() => {
+  const g = BTL, R = g.renderer, out = {};
+  GB.arena(); GB.place(3000, 3200);
+  const orig = R.drawFighterFull; let skeleton = 0;
+  R.drawFighterFull = function (...x) { skeleton++; return orig.apply(this, x); };
+  const calls = [], vfx = [];
+  const draw = () => { skeleton = 0; calls.length = 0; vfx.length = 0; R.draw(1 / 60); };
+  out.none = (draw(), { skeleton, calls: calls.length, slot: V44.characterRenderer });
+  let ret = true;
+  V44.registerCharacterRenderer((ctx, s, view) => { calls.push({ id: s.id, ok: V44.validateRenderState(s).length === 0 && Object.isFrozen(s), view: Object.keys(view).sort().join(), fighter: view.fighter === g.fighters[s.id], scale: view.scale > 0, time: view.time === g.time, ctx: typeof ctx.fillRect }); return ret; });
+  V44.registerVfxRenderer((ctx, view) => { vfx.push({ fighter: view.fighter, keys: Object.keys(view).sort().join() }); });
+  draw(); out.yes = { skeleton, calls: calls.map(c => ({ ...c })), vfx: vfx.map(v => ({ ...v })) };
+  ret = false; draw(); out.no = { skeleton, calls: calls.length, vfx: vfx.length };
+  // 插槽丟錯：記一次錯誤、拔掉改回骨架；下一張照常
+  const errs = [], ce = console.error; console.error = (...x) => errs.push(String(x[0]));
+  V44.registerCharacterRenderer(() => { throw new Error('壞掉的插槽'); });
+  V44.registerVfxRenderer(() => { throw new Error('壞掉的特效'); });
+  try { draw(); out.throws = { skeleton, errs: [...errs], charSlot: V44.characterRenderer, vfxSlot: V44.vfxRenderer }; draw(); out.throws.next = { skeleton, errs: errs.length }; }
+  finally { console.error = ce; R.drawFighterFull = orig; V44.registerCharacterRenderer(null); V44.registerVfxRenderer(null); }
+  return out;
+});
+const S8 = rs8.soak, ALL31 = await page.evaluate(() => Object.keys(V44.ANIM_STATES).length);
+check(S8.samples >= 6000 && S8.bad.length === 0 && S8.seen.length >= 8,
+  'CharacterRenderState：雙方交給 AI 打 25 秒，每一步兩人 21 個欄位都過合約驗證（凍結、範圍、列舉）', { samples: S8.samples, bad: S8.bad, seen: S8.seen, of: ALL31 });
+const JB = rs8.jab, T8 = await page.evaluate(() => TUNE.trackA.render), JX = T8.hitstopJitterPx;
+check(JB.on && JB.tier === 'LIGHT' && JB.attTier === 'LIGHT' && JB.defJ === JX.LIGHT && JB.attJ === JX.LIGHT * T8.hitstopJitterOtherScale && JB.anim === 'HITSTUN' && !JB.after.on && JB.after.tier === 'NONE' && JB.after.j === 0,
+  '頓幀層：輕拳命中 LIGHT（被打的人全量抖、出手的一半），頓幀結束回 NONE', JB);
+check(rs8.heavy.tier === 'HEAVY' && rs8.heavy.defJ === JX.HEAVY, '頓幀層：重擊命中 HEAVY', rs8.heavy);
+check(rs8.fin.tier === 'FINISHER' && rs8.fin.j === JX.FINISHER && rs8.fin.hitstopFrames === 20 && rs8.fin.ko && rs8.fin.dl === 1,
+  '頓幀層：臨界終結 FINISHER（20 幀、抖最大），damageLevel 1', rs8.fin);
+const JP = rs8.jump;
+check(JP.rise && JP.rise.sy > 1 && Math.abs(JP.rise.sx * JP.rise.sy - 1) < 1e-9 && JP.fall && JP.fall.sy > 1 && JP.land && JP.land.sy < 1 && JP.land.sp > 0 && JP.back.sy === 1 && JP.back.sx === 1 &&
+  JP.path.indexOf('JUMP_RISE') >= 0 && JP.path.indexOf('JUMP_FALL') > JP.path.indexOf('JUMP_RISE'),
+  '跳躍：起跳 JUMP_RISE 拉長 → 下落 JUMP_FALL → 落地當下壓扁（面積守恆），之後回 1', JP);
+const CH = rs8.charge;
+check(CH.anim === 'CHARGE_HOLD' && Math.abs(CH.level - CH.expect) < 1e-9 && CH.level > 0 && CH.norm === CH.level && CH.attack.anims.join() === 'ATTACK_HEAVY' && CH.attack.mono && CH.attack.n > 5 && CH.attack.last.n > 0.9 && CH.attack.first.c === CH.attack.first.m && CH.attack.first.c >= CH.level,
+  '蓄力：按住 K＝CHARGE_HOLD（chargeLevel＝蓄力等級）；放開＝ATTACK_HEAVY，進度一路往上、chargeLevel＝這招的蓄力等級', CH);
+const AM = rs8.aim;
+check(AM.none === 0 && Math.abs(AM.left - Math.PI) < 1e-9 && Math.abs(AM.up + Math.PI / 2) < 1e-9, 'aimAngle：沒按＝面向、按 A＝π、按 W＝−π／2（世界座標、Y 向下）', AM);
+const CL8 = rs8.clash, P0 = CL8.poses[0], P1 = CL8.poses[1];
+check(CL8.start.every(s => s.anim === 'CLASH_IDLE' && s.round === 1 && s.adv === 0 && s.tell === null) && CL8.bTell.anim === 'CLASH_TELL_COUNTER' && CL8.bTell.tell === 'COUNTER' &&
+  CL8.aTell.anim === 'CLASH_TELL_SPEED' && CL8.aTell.tell === 'SPEED' &&
+  P0.some(p => p.anim === 'CLASH_WIN_PUSH' && p.adv === 1 && p.round === 2) && P1.some(p => p.anim === 'CLASH_LOSE_STAGGER' && p.adv === -1 && p.round === 2),
+  '拼拳：進場 CLASH_IDLE（回合 1）→ 選招 CLASH_TELL_*（clashTell）→ 這回合贏的 CLASH_WIN_PUSH（拉鋸 +1）、輸的 CLASH_LOSE_STAGGER（−1）', CL8);
+const GR8 = rs8.grab;
+check(GR8.a === 'CARRY_MOVE' && GR8.b === 'GRABBED' && Math.abs(GR8.n1[0] - GR8.n1[1]) < 1e-9 && GR8.n2[0] > GR8.n1[0] && Math.abs(GR8.n2[0] - GR8.n2[1]) < 1e-9 && GR8.drag === 'CARRY_DASH_DRAG',
+  '攜帶：持有者 CARRY_MOVE、被抓者 GRABBED，同一個攜帶進度；Shift 拖行＝CARRY_DASH_DRAG', GR8);
+check(slot8.none.skeleton === 2 && slot8.none.calls === 0 && slot8.none.slot === null &&
+  slot8.yes.skeleton === 0 && slot8.yes.calls.length === 2 && slot8.yes.calls.every(c => c.ok && c.fighter && c.scale && c.time && c.view === 'fighter,scale,time,x0,y0' && c.ctx === 'function') &&
+  slot8.yes.calls.map(c => c.id).sort().join() === '0,1' && slot8.yes.vfx.length === 1 && slot8.yes.vfx[0].fighter === null && slot8.yes.vfx[0].keys === 'fighter,scale,time,x0,y0' &&
+  slot8.no.skeleton === 2 && slot8.no.calls === 2 && slot8.no.vfx === 1,
+  '渲染插槽：沒註冊＝骨架；角色插槽回 true＝不畫骨架（拿到合法的渲染狀態＋view）、回 false＝照畫骨架；特效插槽每張圖叫一次', slot8);
+check(slot8.throws.skeleton === 2 && slot8.throws.errs.length === 2 && slot8.throws.charSlot === null && slot8.throws.vfxSlot === null && slot8.throws.next.skeleton === 2 && slot8.throws.next.errs === 2,
+  '渲染插槽丟錯：各記一次錯誤、拔掉改回骨架，下一張照常（畫面不當掉）', slot8.throws);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, ai6, crit7, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

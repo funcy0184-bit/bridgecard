@@ -374,17 +374,21 @@ try {
     BTL.start('practice'); BTL.mode = 'fight'; BTL.inputLock = false; BTL.dbg.auto = false;
   });
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'right', x: 250, y: 210, buttons: 2, clickCount: 1 });
-  assert(await evaluate(() => {
+  // 偶發失敗時把當下狀態一起印出來（斷言不變）：分頁在不在前景、有沒有焦點、模式、角色狀態
+  const mouseState = () => { const f = BTL.fighters[0]; return { state: f.state, sm: f.sm.state, mode: BTL.mode, lock: BTL.inputLock, hidden: document.hidden, focus: document.hasFocus(), heavy: BTL.input.held ? BTL.input.held('heavy') : null }; };
+  const pressed = await evaluate(probe => {
     BTL.combatStamp = performance.now();
     BTL.tick(1 / 120);
-    return BTL.fighters[0].state === 'chargeHeavy';
-  }), 'Real right mouse press starts charge');
+    return { ok: BTL.fighters[0].state === 'chargeHeavy', at: (0, eval)(probe)() };
+  }, mouseState.toString());
+  assert(pressed.ok, 'Real right mouse press starts charge ' + JSON.stringify(pressed.at));
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'right', x: 250, y: 210, buttons: 0, clickCount: 1 });
-  assert(await evaluate(() => {
+  const released = await evaluate(probe => {
     BTL.combatStamp = performance.now();
     BTL.tick(1 / 120);
-    return BTL.fighters[0].move?.d.charge;
-  }), 'Real right mouse release starts heavy attack');
+    return { ok: !!BTL.fighters[0].move?.d.charge, at: (0, eval)(probe)() };
+  }, mouseState.toString());
+  assert(released.ok, 'Real right mouse release starts heavy attack ' + JSON.stringify(released.at));
   console.log('Desktop CDP mouse input passes press and release');
   const mobile = new URL(target); mobile.searchParams.set('touch', '1');
   await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });

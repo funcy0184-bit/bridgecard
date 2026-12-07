@@ -155,7 +155,7 @@ const Combat = {
     def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
     // V4.3 分層頓幀（src/combat/weight.js）：實際停的時間跟 IMPACT_EVENT.hitstopFrames 一致
     const hitstop = Weight.hitstopSec(h, counter, kb);
-    g.hitstop(hitstop);
+    g.hitstop(hitstop, Weight.hitstopTier(h), def.idx);   // 頓幀層給畫面（CharacterRenderState.hitstopTier）
     const event = ImpactEvent.create(att, px, py, dx, dy, kb, def.kbTier, h.inheritedSpeed || 0, hitstop);
     g.lastImpactEvent = event; ImpactEvent.emit(g, event, def.idx);
     if (fin && !h.clashDecisive) Critical.trigger(g, att, def, fin.kind, event);   // 拼拳決勝的 FINISHER_TRIGGER 由 ClashManager 送

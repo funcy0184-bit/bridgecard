@@ -60,6 +60,8 @@
       "brawlerThrowMinGapPx": 150, "brawlerHeavyChance": 0.35, "brawlerChargeSec": 0.6, "phantomDiveMinGapPx": 120, "phantomDiveMaxGapPx": 340,
       "phantomDiveRangePx": 60, "phantomWallGapPx": 70, "phantomScrapeScanPx": 400 },
     "critical": { "finisherKbScale": 1.8, "finisherMinTier": 4, "nextRoundSec": 3 },
+    "render": { "holdRampSec": 0.25, "hitstopJitterPx": { "LIGHT": 1.5, "HEAVY": 3, "CHARGE_MID": 4.5, "CHARGE_FULL": 6, "FINISHER": 9 }, "hitstopJitterOtherScale": 0.5,
+      "stretchMax": 0.18, "stretchSpeed": 2000, "landSquashMax": 0.22, "landSquashSpeed": 1600, "landSquashSec": 0.12 },
     "clash": { "recoilPushVx": 420, "roundKnockVx": 520, "roundAdvanceVx": 400, "roundSlideDecel": 2400, "finisherKbScale": 1.8, "finisherMinTier": 4 },
     "charge": { "chargeTimeSec": 0.85 },
     "dive": { "refFallPx": 480, "maxBonus": 0.8 },

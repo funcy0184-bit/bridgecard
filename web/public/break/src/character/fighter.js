@@ -34,7 +34,7 @@ class Fighter {
     this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
     this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false; this.ghost = false; this.embedHost = null; this.tossedBy = null; this.tossUntil = 0;
-    this.airTop = this.y; this.chargeBroken = false;
+    this.airTop = this.y; this.chargeBroken = false; this.landAt = -Infinity; this.landSp = 0; this.grabAt = 0;   // V4.4 C8：落地壓扁、攜帶進度（render-state.js）
     this.jumpCutArmed = false; this.wallSlide = false; this.wallJumpLock = 0; this.wallJumpFrom = 0; this.dashDir = 0; this.dashAir = false; this.dashReversed = false;   // V4.4 立體機動（mobility.js）
     this.upLifts = UpAttack.P().airLifts; this.upRise = null; this.apexHang = 0;   // V4.4 升空上勾（up-attack.js）
     this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
@@ -406,6 +406,8 @@ class Fighter {
   }
   // V4.4 戰損等級 0～1（不畫血條，交給視覺端；src/combat/critical.js）
   get damageLevel() { return Critical.damageLevel(this); }
+  // V4.4 CharacterRenderState（21 個欄位，凍結）：Track B 只看這個畫角色（src/character/render-state.js）
+  renderState() { return RenderState.build(this); }
   // 丟殘骸的出手速度（越重越慢、戰勢越高越快）；AI 估算拋物線也用這個（src/ai/ai-modes.js）
   throwSpeed(d) { return clamp((990 + this.power * 7) / (1 + d.mass * 0.035), 590, 1590); }
   updateObject() {
@@ -434,7 +436,7 @@ class Fighter {
       g.fx.ring((this.x + o.x) / 2, this.y - 45, 4, 65, 0.2, '#fff', 3); return;
     }
     if (o.invuln > 0 || !Grab.grabbable(this, o) || !g.clearLine(this.x, this.y - 44, o.x, o.y - 44)) return;
-    this.grabUntil = g.time + Grab.carrySec(o.state);   // 一般 1.2 秒；破防／拉牆 1.5 秒
+    this.grabAt = g.time; this.grabUntil = g.time + Grab.carrySec(o.state);   // 一般 1.2 秒；破防／拉牆 1.5 秒
     o.dropObject(); o.releaseGrab(); o.move = null; o.charge = o.aura = 0; o.launched = false;
     o.grabbedBy = this; this.grabTarget = o;
     if (!o.setState('held', 'external')) { o.grabbedBy = null; this.grabTarget = null; return; }   // 被狀態機擋下就不成立
@@ -643,6 +645,7 @@ class Fighter {
   land(sp) {
     if (this.launched) { this.groundImpact(sp); return; }
     if (this.kbFrom) this.grabSafe = Math.max(this.grabSafe, this.g.time + Grab.immunitySec());
+    if (!this.wasGround) { this.landAt = this.g.time; this.landSp = sp; }   // 給畫面的落地壓扁（CharacterRenderState.squashY）
     this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1; UpAttack.landed(this);   // V4.4：空中抬升次數重置
     // V4.4 著地零硬直＝找回第一版（8c7ac05）：落地、空中衝刺碰地、空中招碰地都當步回待機
     if (this.state === 'air' || this.state === 'dash' && this.dashAir) { this.setState('idle'); if (sp > 900) this.g.dustFX(this.x, this.y, 5, 0.5); }

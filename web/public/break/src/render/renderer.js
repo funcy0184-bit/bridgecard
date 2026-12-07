@@ -73,9 +73,12 @@ class Renderer {
     g.props.drawCars(ctx, v, null);
     for (const f of g.fighters) this.drawShadow(ctx, f);
     const order = g.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
-    for (const i of order) this.drawFighterFull(ctx, g.fighters[i]);
+    // V4.4 渲染插槽（Track B）：註冊了角色繪圖就先交給它，回傳 true＝畫好了；沒註冊或回傳 false＝畫現在的骨架（佔位）
+    //   每個角色都重新讀一次插槽：前一個角色畫到出錯被拔掉，後面的直接改畫骨架，不會再叫壞掉的插槽
+    for (const i of order) { const f = g.fighters[i], fn = V44.characterRenderer; if (!(fn && this.slot('character', fn, ctx, f.renderState(), this.slotView(v, f)))) this.drawFighterFull(ctx, f); }
     g.particles.draw(ctx, v, null);
     g.fx.drawWorld(ctx);
+    if (V44.vfxRenderer) this.slot('vfx', V44.vfxRenderer, ctx, this.slotView(v, null));
     if (g.dbg.phys) this.drawPhys(ctx, v);
     if (g.dbg.hit) this.drawHit(ctx);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -86,6 +89,18 @@ class Renderer {
     this.drawScreen(ctx, W, H);
     if (g.showHud) this.drawHUD(ctx, v, W, H);
     this.drawBanner(ctx, W, H);
+  }
+  // 插槽拿到的 ctx 已經是世界座標（1 單位＝世界 1 px，跟骨架角色同一層）；view＝{ x0, y0, scale, time, fighter }（特效插槽 fighter＝null）
+  slotView(v, f) { return { x0: v.x0, y0: v.y0, scale: v.scale, time: this.g.time, fighter: f }; }
+  // 插槽丟錯：記一次、把它拔掉改回佔位，不讓整個畫面當掉
+  slot(kind, fn, ctx, ...args) {
+    ctx.save();
+    try { return fn(ctx, ...args) === true; }
+    catch (e) {
+      console.error(`V4.4 ${kind} 渲染插槽出錯，先改回佔位畫法`, e);
+      if (kind === 'character') V44.registerCharacterRenderer(null); else V44.registerVfxRenderer(null);
+      return false;
+    } finally { ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
   }
   drawSky(ctx, v, W, H, dt) {
     const g = this.g, pw = Math.max(g.fighters[0].power, g.fighters[1].power) / 100, s = v.scale;

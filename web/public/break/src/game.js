@@ -343,7 +343,12 @@ class Game {
     const push = (f, s) => { const nx = f.x + s, ex = nx + sgn(s) * C.F.W / 2; if (w.solidAt(ex, f.y - 8) || w.solidAt(ex, f.y - C.F.H + 6)) return false; f.x = nx; return true; };
     if (!push(a, -d * ov / 2)) push(b, d * ov); else if (!push(b, d * ov / 2)) push(a, -d * ov / 2);
   }
-  hitstop(t) { this.hitstopT = Math.max(this.hitstopT, Math.min(C.HITSTOP_MAX, t)); }
+  // tier／target 只給畫面用（CharacterRenderState.hitstopTier／hitstopJitter，src/character/render-state.js）；停多久跟以前一樣取較長的那個
+  hitstop(t, tier = null, target = -1) {
+    const s = Math.min(C.HITSTOP_MAX, t);
+    if (s >= this.hitstopT) { this.hitstopSec = s; this.hitstopTier = tier; this.hitstopTarget = target; }
+    this.hitstopT = Math.max(this.hitstopT, s);
+  }
   slowmo(scale, dur) { if (this.slowT <= 0 || scale < this.slowScale) this.slowScale = scale; this.slowT = Math.max(this.slowT, dur); }
   tierUp(f, t) {
     f.aura = 1.2; this.sfx.power(t); this.fx.ring(f.x, f.y - 50, 10, 160, 0.5, TIER_COL[t] === '#ffffff' ? f.ch.color : TIER_COL[t], 6); this.fx.flashScreen(0.12, f.ch.color);
