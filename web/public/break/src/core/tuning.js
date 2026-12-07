@@ -8,10 +8,11 @@
 let TUNE = null;
 const Tuning = {
   url: 'config/v43-tuning.json',
+  validators: [],   // 各模組自己區段的驗證（例如 Track A 的 trackA 區段，見 src/combat/weight.js）
   freeze(o) { if (o && typeof o === 'object') { for (const v of Object.values(o)) this.freeze(v); Object.freeze(o); } return o; },
   // 直接用一份物件（測試、Debug 用）；一樣要通過驗證
   use(t) {
-    const bad = V43C.validateTuning(t);
+    const bad = [...V43C.validateTuning(t), ...this.validators.flatMap(v => v(t))];
     if (bad.length) throw new Error('調校檔有問題：' + bad.join('、'));
     TUNE = this.freeze(JSON.parse(JSON.stringify(t)));
     return TUNE;

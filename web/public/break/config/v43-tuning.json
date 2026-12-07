@@ -28,6 +28,35 @@
   "clash": {
     "freezeDurationSec": 0.35
   },
+  "trackA": {
+    "hitstun": {
+      "baseSec": 0.14,
+      "perKnockbackSec": 0.00034,
+      "maxSec": 1.5
+    },
+    "hitstop": {
+      "fullChargeFrames": 14,
+      "midChargeLevel": 0.5,
+      "counterMultiplier": 1.35,
+      "knockbackBonusFrames": 2.4,
+      "knockbackForFullBonus": 3200,
+      "defaultFrames": 3.6,
+      "maxFrames": 16
+    },
+    "parry": {
+      "hitstopSec": 0.13,
+      "slowmoScale": 0.35,
+      "slowmoSec": 0.28
+    },
+    "movementV1": {
+      "walk": 300,
+      "run": 640,
+      "dash": 1350,
+      "airDash": 1150,
+      "accel": 5600
+    },
+    "jumpSquatSec": 0.05
+  },
   "trackB": {
     "width": 6400,
     "height": 1920,

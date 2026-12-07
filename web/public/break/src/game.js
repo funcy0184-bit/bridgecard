@@ -32,6 +32,7 @@ class Quality {
 }
 class Game {
   constructor() {
+    Weight.apply(C, TUNE);   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
     this.canvas = $('#game'); this.W = 1280; this.H = 720;
     this.input = new Input(); this.sfx = new Sfx();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.input.clear(); });
@@ -207,39 +208,47 @@ class Game {
   saveSettings() { try { localStorage.setItem('btl.settings', JSON.stringify(this.settings)); } catch (e) { /* 存不了就算了 */ } }
 
   // ---------------- 主迴圈 ----------------
+  // 一個畫面的模擬推進（從 frame 拆出來，灰盒測試可以用假時鐘直接驅動）：回傳這次跑了幾個模擬步
+  // 頓幀＝動作時鐘停住（不跑模擬步），真實時間照走：特效、鏡頭、流程、輸入緩衝的老化都用 real
+  advance(real, ts) {
+    let n = 0;
+    this.fx.updateReal(real);
+    const frozen = Math.min(real, this.hitstopT);
+    this.hitstopT -= frozen;
+    if (real > frozen) {
+      let sc = this.dbg.slow ? 0.35 : 1;
+      if (this.slowT > 0) { this.slowT -= real; sc = Math.min(sc, this.slowScale); }
+      else this.slowScale = 1;
+      this.acc += (real - frozen) * sc;
+      const t0 = performance.now();
+      try {
+        while (this.acc >= C.DT && n < C.MAX_STEPS) {
+          this.combatStepMs = C.DT * 1000 / sc;
+          this.combatStamp = ts - (this.acc - C.DT) * 1000 / sc;
+          this.tick(C.DT);
+          this.acc -= C.DT; n++;
+          if (this.hitstopT > 0) { this.acc = 0; break; }
+        }
+      }
+      catch (e) { console.error(e); this.acc = 0; }   // 單一步出錯不要讓整個遊戲凍住；錯誤照樣印出來給測試抓
+      if (n) this.simMs = lerp(this.simMs || 0, performance.now() - t0, 0.1);
+      this.actionDeltaTime = n * C.DT;
+      if (n >= C.MAX_STEPS) this.acc = 0;
+    }
+    this.cam.update(real); this.flow(real);
+    return n;
+  }
   frame(ts) {
     const real = Math.min(0.1, Math.max(0, (ts - this.last) / 1000)); this.last = ts;
     this.frames++; this.fpsT += real; if (this.fpsT >= 0.5) { this.fps = this.frames / this.fpsT; this.frames = 0; this.fpsT = 0; }
     let n = 0;
+    // V4.3 雙時鐘：unscaledDeltaTime＝真實時間（UI、鏡頭、輸入緩衝照走）；actionDeltaTime＝這一畫面動作實際前進的時間（頓幀中為 0）
+    this.unscaledDeltaTime = real; this.actionDeltaTime = 0;
     // 手機直拿：遊戲先停住（畫面上有「請轉橫向」提示），手指狀態全部放開
     const portrait = this.pad.on && innerHeight > innerWidth && this.mode !== 'title' && this.mode !== 'result';
     if (portrait && !this.wasPortrait) { this.pad.releaseAll(); this.input.clear(); }
     this.wasPortrait = portrait;
-    if (!this.paused && !portrait) {
-      this.fx.updateReal(real);
-      const frozen = Math.min(real, this.hitstopT);
-      this.hitstopT -= frozen;
-      if (real > frozen) {
-        let sc = this.dbg.slow ? 0.35 : 1;
-        if (this.slowT > 0) { this.slowT -= real; sc = Math.min(sc, this.slowScale); }
-        else this.slowScale = 1;
-        this.acc += (real - frozen) * sc;
-        const t0 = performance.now();
-        try {
-          while (this.acc >= C.DT && n < C.MAX_STEPS) {
-            this.combatStepMs = C.DT * 1000 / sc;
-            this.combatStamp = ts - (this.acc - C.DT) * 1000 / sc;
-            this.tick(C.DT);
-            this.acc -= C.DT; n++;
-            if (this.hitstopT > 0) { this.acc = 0; break; }
-          }
-        }
-        catch (e) { console.error(e); this.acc = 0; }   // 單一步出錯不要讓整個遊戲凍住；錯誤照樣印出來給測試抓
-        if (n) this.simMs = lerp(this.simMs || 0, performance.now() - t0, 0.1);
-        if (n >= C.MAX_STEPS) this.acc = 0;
-      }
-      this.cam.update(real); this.flow(real);
-    }
+    if (!this.paused && !portrait) n = this.advance(real, ts);
     this.stepsLast = n;
     if (this.pad.active && this.playMode !== 'watch') this.pad.frame(this.fighters[0]);
     const t1 = performance.now();
@@ -308,7 +317,7 @@ class Game {
     const push = (f, s) => { const nx = f.x + s, ex = nx + sgn(s) * C.F.W / 2; if (w.solidAt(ex, f.y - 8) || w.solidAt(ex, f.y - C.F.H + 6)) return false; f.x = nx; return true; };
     if (!push(a, -d * ov / 2)) push(b, d * ov); else if (!push(b, d * ov / 2)) push(a, -d * ov / 2);
   }
-  hitstop(t) { this.hitstopT = Math.max(this.hitstopT, Math.min(0.26, t)); }
+  hitstop(t) { this.hitstopT = Math.max(this.hitstopT, Math.min(C.HITSTOP_MAX, t)); }
   slowmo(scale, dur) { if (this.slowT <= 0 || scale < this.slowScale) this.slowScale = scale; this.slowT = Math.max(this.slowT, dur); }
   tierUp(f, t) {
     f.aura = 1.2; this.sfx.power(t); this.fx.ring(f.x, f.y - 50, 10, 160, 0.5, TIER_COL[t] === '#ffffff' ? f.ch.color : TIER_COL[t], 6); this.fx.flashScreen(0.12, f.ch.color);
@@ -469,7 +478,6 @@ class Game {
     if (grade >= 2) this.sfx.rumble(clamp(kb / 3200, 0.2, 1), 0.24);
     if (h.impact > 0) this.sfx.rumble(h.impact, 0.10 + h.impact * 0.14);
     this.sfx.hit(Math.min(4, grade + (counter ? 1 : 0) + (kb > 2500 ? 1 : 0)));
-    this.hitstop((h.hs || 0.06) + (h.charge ? 0 : p * 0.02));
     this.cam.shake(0.16 + grade * 0.16 + p * 0.45, dx, dy); this.cam.punch = Math.max(this.cam.punch, grade * 0.35 + p);
     const nS = 6 + grade * 7;
     for (let k = 0; k < nS; k++) { const a = Math.atan2(dy, dx) + rnd(-0.7, 0.7), s = rnd(300, 900 + grade * 300); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * s, Math.sin(a) * s, rnd(0.08, 0.22 + grade * 0.04), 1.5 + grade * 0.5, k % 3 ? '#ffffff' : col); }
@@ -494,7 +502,7 @@ class Game {
     if (kb > 800) this.fx.text(px, py - 50, '擋', 28, '#bfe3ff', 0.45);
   }
   parryFX(def, att, px, py) {
-    this.sfx.parry(); this.hitstop(0.055); this.slowmo(0.7, 0.10); this.cam.shake(0.3);
+    this.sfx.parry(); this.cam.shake(0.3);   // 彈反的頓幀與慢動作在 Combat.parry（第一版數值）
     this.fx.ring(px, py, 8, 120, 0.3, '#ffffff', 5); this.fx.ring(px, py, 8, 80, 0.25, '#7ff3ff', 4); this.fx.flashScreen(0.14, '#e8fbff');
     this.fx.text(px, py - 70, '彈反！', 36, '#7ff3ff', 0.8, { rot: -0.06 });
     for (let k = 0; k < 16; k++) { const a = rnd(Math.PI * 2); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * rnd(300, 800), Math.sin(a) * rnd(300, 800), rnd(0.15, 0.3), 2, '#ffffff'); }

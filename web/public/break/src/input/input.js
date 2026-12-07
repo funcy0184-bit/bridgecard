@@ -10,6 +10,7 @@ const KEYMAP = {
 class Input {
   constructor() {
     this.bindings = { ...KEYMAP }; this.sources = new Map(); this.key = new Set(); this.pad = new Set(); this.q = []; this.step = 0; this.capture = false; this.hooks = [];
+    this.stamp = 0; this.bufferMs = TUNE.mobility.inputBufferMs;   // V4.3：緩衝用真實時間（毫秒）計，頓幀中照樣老化
     this.device = 'key'; this.tapA = null; this.tapT = -9; this.runDir = null;
     addEventListener('keydown', e => {
       for (const fn of this.hooks) if (fn(e) === false) return;
@@ -47,6 +48,9 @@ class Input {
   }
   push(a, stamp = performance.now()) {
     if (stamp > performance.timeOrigin) stamp -= performance.timeOrigin;
+    // 因果：還沒處理的按鍵不可能早於「已經模擬過的最後一刻」。正式遊戲裡模擬只落後真實時間不到一步，這行不會生效；
+    // 測試直接呼叫 tick 讓模擬時鐘跑在真實時間前面時，按鍵算在目前的模擬時刻，緩衝才會照 135 ms 正常計時
+    stamp = Math.max(stamp, this.stamp);
     const x = Number(this.has('right')) - Number(this.has('left'));
     const y = Number(this.has('down')) - Number(this.has('up'));
     this.q.push({ a, s: this.step, stamp, x, y }); if (this.q.length > 64) this.q.shift(); }
@@ -63,7 +67,7 @@ class Input {
     else { this.pad.delete(a); if (a === this.runDir) this.runDir = null; }
   }
   padPress(a) { this.device = 'touch'; this.push(a); }
-  prune() { const lim = this.step - C.BUFFER; if (this.q.length && this.q[0].s < lim) this.q = this.q.filter(p => p.s >= lim); }
+  prune() { const lim = this.stamp - this.bufferMs; if (this.q.length && this.q[0].stamp < lim) this.q = this.q.filter(p => p.stamp >= lim); }
   clear() {
     this.sources.clear(); this.key.clear(); this.pad.clear(); this.q.length = 0;
     this.runDir = null; this.tapA = null; this.push('abort');
@@ -74,8 +78,9 @@ class HumanCtrl {
   get touch() { return this.in.device === 'touch'; }
   held(a) { return this.in.has(a); }
   pressed(a, consume = true) {
-    const q = this.in.q, lim = this.in.step - C.BUFFER;
-    for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim && (a === 'abort' || q[i].stamp <= this.in.stamp)) return consume ? q.splice(i, 1)[0] : q[i];
+    // 有效＝在這一步之前按的（a 之外的未來輸入留給下一步），而且不超過緩衝時間；同一招取最舊的那筆
+    const q = this.in.q, now = this.in.stamp, lim = now - this.in.bufferMs;
+    for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].stamp >= lim && (a === 'abort' || q[i].stamp <= now)) return consume ? q.splice(i, 1)[0] : q[i];
     return false;
   }
   dirX() { return (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0); }

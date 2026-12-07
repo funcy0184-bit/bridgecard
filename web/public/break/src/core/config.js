@@ -6,14 +6,14 @@
 const C = {
   VIEW_H: 720,                 // 鏡頭縮放 1 時，畫面垂直看得到的世界高度
   DT: 1 / 120, MAX_STEPS: 14,  // 固定時間步長物理
-  BUFFER: 24,                  // 按鍵緩衝（步數）：Hit Stop／慢動作期間按的鍵不會掉
+  BUFFER: 24,                  // AI 指令佇列（步數）；V4.3 開機時由 Weight.apply 依 mobility.inputBufferMs 換算覆寫。玩家的緩衝改用真實時間（input.js）
   CELL: 16, COLS: 400, ROWS: 110, GROUND: 80, CHUNK: 16, STOREY: 7,
   GRAVITY: 2700, MAX_FALL: 2000, CEIL_Y: -1000, EDGE: 40,
   F: {
     W: 28, H: 88, CROUCH_H: 58, WALK: 420, RUN: 840, ACCEL: 6800, AIR_ACCEL: 2800, FRICTION: 4600,
     JUMP: 1030, AIR_JUMP: 930, FAST_FALL: 1650, DASH: 1600, DASH_T: 0.16, DASH_CD: 0.18,
     AIR_DASH: 1500, AIR_DASH_T: 0.15, STEP_UP: 18,
-    JUMP_SQUAT: 0.025,
+    JUMP_SQUAT: 0.025,          // V4.3：WALK／RUN／DASH／AIR_DASH／ACCEL／JUMP_SQUAT 開機時由 Weight.apply 用調校檔覆寫（第一版 × 1.4）
   },
   HP: 3000,
   CITY: { REGEN_WAIT: 15, REGEN_STEP: 0.08, SUMMON_WAIT: 0.35, SUMMON_GAP: 0.65, LIMIT: 3 },
@@ -23,7 +23,7 @@ const C = {
   DEFENSE: { PERFECT: 0.065, COUNTER: 0.010, RETRY: 0.32, MICRO_RANGE: 105, MICRO_T: 0.09, DODGE_T: 0.14 },
   CONTROL: { COYOTE: 0.085, IMPACT_SPEED: 800, IMPACT_DAMAGE: 0.045, IMPACT_MAX: 105 },
   PICKUP: { MAX: 24, RANGE: 85, BASE_MASS: 2.5, MAX_MASS: 18 },
-  HITSTUN: { BASE: 0.09, PER_KB: 0.00016, MAX: 0.46 },
+  HITSTUN: { BASE: 0.09, PER_KB: 0.00016, MAX: 0.46 },   // V4.3：開機時由 Weight.apply 換成第一版曲線（trackA.hitstun）
   LAUNCH_KB: 700,              // 擊飛速度超過這個值就進入「擊飛」狀態（會撞壞東西）
   MAX_KB: 5200,
   LOW_HP_KB: 0.85,             // 累積傷害越多飛越遠：滿傷時 +85%（乘上招式的 kbg）

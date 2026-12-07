@@ -97,7 +97,7 @@ const Combat = {
     return {
       dmg: d.dmg * (1 + C.CHARGE.DMG * ch) * C.POWER.DMG[tier],
       kb: d.kb * (1 + C.CHARGE.KB * ch) * C.POWER.KB[tier] + m.inheritedSpeed * C.IMPACT.INHERIT, kbg: d.kbg,
-      dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.charge ? 0.085 + ch * 0.17 : d.hs,
+      dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.hs, chargeMove: !!d.charge, dive: DIVE_MOVES.has(d.id),
       grade: Math.min(4, d.grade + (ch > 0.8 ? 1 : 0) + (tier >= 3 && d.grade >= 2 ? 1 : 0)),
       guard: d.guard * (1 + ch * 1.6), gain: d.gain * (1 + ch), px, py, tier,
       pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT,
@@ -143,7 +143,10 @@ const Combat = {
     // 擊飛
     def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0;
     def.kbTier = Math.max(tier, Math.floor((h.charge || 0) * 4)); def.kbFrom = att;
-    const event = ImpactEvent.create(att, px, py, dx, dy, kb, def.kbTier, h.inheritedSpeed || 0, h.hs || 0.05);
+    // V4.3 分層頓幀（src/combat/weight.js）：實際停的時間跟 IMPACT_EVENT.hitstopFrames 一致
+    const hitstop = Weight.hitstopSec(h, counter, kb);
+    g.hitstop(hitstop);
+    const event = ImpactEvent.create(att, px, py, dx, dy, kb, def.kbTier, h.inheritedSpeed || 0, hitstop);
     g.lastImpactEvent = event; ImpactEvent.emit(g, event, def.idx);
     def.grabbedBy?.releaseGrab(); def.releaseGrab(); def.aura = 0;
     def.vx = event.direction.x * event.baseForce; def.vy = event.direction.y * event.baseForce;
@@ -179,6 +182,7 @@ const Combat = {
     def.setState('parry'); def.stT = 0; def.vx = 0; def.blockStart = -Infinity; def.lastDefense = '極限反制'; def.stats.parries++;
     def.power += C.POWER.PARRY;
     att.move = null; att.charge = 0; att.setState('recoil', 'external'); att.vx = -att.facing * 420; if (!att.onGround) att.vy = -200;
+    const P = TUNE.trackA.parry; g.hitstop(P.hitstopSec); g.slowmo(P.slowmoScale, P.slowmoSec);   // 第一版的彈反定格
     g.parryFX(def, att, px, py);
   },
   clash(g, a, b, ha, hb) {
