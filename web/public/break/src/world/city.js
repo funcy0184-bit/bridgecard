@@ -117,16 +117,23 @@ export class City {
       if (!b.solid) {
         if (b.state !== 'REGENERATING') continue;
         const t = this.config.trackB, age = this.time - b.ready;
-        ctx.strokeStyle = '#81a9af'; ctx.globalAlpha = 0.3; ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = this.config.visual.regenColor; ctx.lineWidth = 1; ctx.globalAlpha = 0.45; ctx.strokeRect(b.x, b.y, b.w, b.h);
         if (age > t.outlineSec) {
           const progress = Math.min(1, (age - t.outlineSec) / t.skeletonSec);
           ctx.beginPath(); ctx.moveTo(b.x, b.y + b.h); ctx.lineTo(b.x, b.y + b.h * (1 - progress));
           ctx.moveTo(b.x + b.w, b.y + b.h); ctx.lineTo(b.x + b.w, b.y + b.h * (1 - progress)); ctx.stroke();
+          const scanY = b.y + b.h * (1 - progress);
+          ctx.globalAlpha = 0.6; ctx.fillStyle = this.config.visual.regenColor;
+          ctx.fillRect(b.x, scanY, b.w, 2);
+          ctx.globalAlpha = 0.09; ctx.fillRect(b.x, scanY, b.w, b.h * progress);
         }
         ctx.globalAlpha = 1; continue;
       }
       ctx.fillStyle = b.bedrock ? '#1c2027' : b.permanent ? '#454951' : '#607581';
       ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = b.permanent ? '#68717b' : '#9cb6c4';
+      ctx.fillRect(b.x, b.y, b.w, 2);
+      ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fillRect(b.x + b.w - 3, b.y + 2, 3, b.h - 2);
       ctx.strokeStyle = '#252a32'; ctx.strokeRect(b.x, b.y, b.w, b.h);
       if (b.hp < b.maxHp) {
         ctx.strokeStyle = '#151820'; ctx.lineWidth = 2;
