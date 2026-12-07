@@ -120,6 +120,7 @@ const FIGHTER_STATE_HOOKS = {
     },
   },
   WallEmbedded: { exit(f) { f.embedHost = null; } },   // 鐵律 4：宿主引用只活在嵌牆期間
+  ClashFreeze: { exit(f) { const M = f.g && f.g.clashManager; if (M) M.onExit(f); } },   // 防單邊凍結：被別的原因帶離，另一方同一步一起放開
   CarryOpponent: { exit: carryExit },
   CarryDashDrag: { exit: carryExit },
 };

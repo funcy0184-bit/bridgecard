@@ -143,6 +143,13 @@
 - 每步在所有角色更新完之後統一檢查攻擊框重疊（重擊／蓄力／衝刺攻擊），重疊就在**同一步**把兩人一起切進 `ClashFreeze`（`freezeDurationSec` 0.35 秒），不會一邊先凍。
 - 凍結中每人只記第一個有效輸入：按住 K（比力量，平手雙退並派發 `CLASH_SHOCKWAVE`，力量取總和）、`方向＋L`（繞背）、`Space／Shift`（借力拉空）。
 - 時間到由 ClashManager 一次結算兩邊，同一步一起離開。
+- 實作（A6）：`src/core/clash-manager.js`（全域 `ClashManager`，`g.clashManager`），數值來自 `clash.freezeDurationSec`＋`trackA.clash`。
+  - 進場：`Combat.clash` 判定大力對碰（力量和 ≥ 7，沿用原門檻）就呼叫 `begin`，雙方同一次呼叫進 `ClashFreeze`；任一方進不去（例如 KO）兩邊都不凍。
+  - 輸入：角色在 `clashFreeze` 只負責 `record`，不再自己計時。脫離（Space／Shift）與繞背（方向＋L）**立刻**結算，保留原本「按了馬上走」的手感（smoke「Space exits clash upward before resolution」照舊通過）；雙方都按 K 也立刻結算；只有一方按 K 就等 0.35 秒到，按的那方贏。
+  - 結算：有人脫離／繞背時，已經按 K 的一方揮空進 `ClashRecoil`；沒人脫離就比力量（只有一方按 K＝那方贏；否則差距超過 `winRatio` 1.15 才分勝負，沿用原本的 1.15），平手雙方 `ClashRecoil`＋`CLASH_SHOCKWAVE`（`totalForce`＝雙方招式擊退力總和）。結算由 ClashManager 自己切狀態（reason `self`），最後保底檢查雙方都已離開。
+  - 繞背：落在對方背後 `circleOffsetPx`（56 px），轉身面向對方的背、`circleInvulnSec` 無敵；背後被牆擋就縮短距離（`Grab.boxClear` 檢查），完全沒位置就往後閃。
+  - 防單邊凍結：`ClashFreeze.exit` hook 通知 ClashManager，一方被別的原因帶離另一方同一步放開；`Combat.step` 開頭的 `update` 每步心跳；角色在 `clashFreeze` 卻沒有對應拼拳就自己脫離（舊版這種情況會永久卡住）。
+  - 行為變化：沒人輸入且力量接近時，舊版雙方回中立，現在雙方 `ClashRecoil` 並送 `CLASH_SHOCKWAVE`；方向＋L 從「往輸入方向閃」改成繞背。
 
 ---
 
@@ -156,7 +163,7 @@
 | A3 | 狀態機閘門：27 個字串狀態對應到 V4.3 主狀態，`TryChangeState` 接管所有切換 | 嵌牆／被抓／拼拳凍結中不再吃一般命中；同時互抓改為雙方 ClashRecoil | ✅ 已完成：狀態機 17 項、AI 對戰 60 秒灰盒（主狀態與舊狀態零不一致、零單邊抓握引用）、smoke |
 | A4 | 雙時鐘＋ 135 ms 緩衝、恢復第一版受擊硬直與頓幀分層 | 手感改變（回到第一版重量） | ✅ 已完成：重量單元測試 8 項；灰盒 `scripts/break-v43-greybox.mjs`（頓幀中不出招、結束後第一步消費、超過 135 ms 過期、分層幀數實測 2.9／6.7／9.7／16）；smoke 79 項 |
 | A5 | 抓投重寫（仲裁、攜帶、拖行、投擲、四條防卡死） | 是 | ✅ 已完成：抓投單元測試 17 項；灰盒新增 25 項（持有者被打／KO、被抓者被強制改狀態、兩種單邊引用、卡住的 held、攜帶 1.2／1.5 秒、牆內放人＋牆邊投擲、拖行事件、宿主被打掉／收到 BLOCK_INVALIDATED／0.75 秒到時、拉牆）；smoke 79 項 |
-| A6 | ClashManager | 是 | 雙邊同步進出灰盒測試 |
+| A6 | ClashManager | 是 | ✅ 已完成：拼拳單元測試 13 項（vitest 338/338）；灰盒新增 16 項（雙方同一步進場 ×7、0.35 秒同步離開、K 平手＋震波、單方 K 獲勝、Space 脫離＋K 揮空、繞背、強制帶離、心跳不同步、孤兒凍結）；smoke 79 項 |
 | A7 | 取消窗口、動能繼承、俯衝重砸、K 長短按、隱藏戰勢 | 是 | smoke ＋製作人實測 |
 
 ---

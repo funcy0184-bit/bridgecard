@@ -64,6 +64,15 @@
       "rayStepPx": 4,
       "embedPopVx": 230,
       "dragScrapeForce": 1300
+    },
+    "clash": {
+      "winRatio": 1.15,
+      "recoilPushVx": 420,
+      "launchVy": 1200,
+      "circleOffsetPx": 56,
+      "circleInvulnSec": 0.08,
+      "circleDashSec": 0.14,
+      "fallbackDodgeVx": 900
     }
   },
   "trackB": {

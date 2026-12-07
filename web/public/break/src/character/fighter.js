@@ -164,26 +164,12 @@ class Fighter {
         } else if (Grab.embedOver(this)) Grab.popOut(this);   // 時間到或宿主被打掉 → AirFall
         break;
       case 'clashFreeze': {
-        const defend = c.pressed('block', false);
-        if (defend && c.dirX()) {
-          c.pressed('block'); this.clashMove = null; this.vx = c.dirX() * 900;
-          this.invuln = 0.08; this.dashT = 0.14; this.setState('dodge'); break;
-        }
-        if (c.pressed('jump') || c.pressed('dash')) {
-          this.clashMove = null; this.vy = -1200; this.onGround = false; this.setState('air'); break;
-        }
-        if (this.stT >= 0.35 && this.clashMove) {
-          const opponent = this.opp, move = this.clashMove; this.clashMove = null;
-          this.setState(this.onGround ? 'idle' : 'air');
-          if (opponent.clashMove) {
-            const other = opponent.clashMove; opponent.clashMove = null;
-            const sa = Combat.strength(this, move), sb = Combat.strength(opponent, other);
-            opponent.setState(opponent.onGround ? 'idle' : 'air');   // 雙方的拼拳凍結同一刻結束（ClashFreeze 自己的計時到了）
-            this.vx = -this.facing * 420; opponent.vx = -opponent.facing * 420;
-            if (sa > sb * 1.15) Combat.applyHit(this.g, this, opponent, Combat.moveData(this, move, opponent.x, opponent.y - 44));
-            else if (sb > sa * 1.15) Combat.applyHit(this.g, opponent, this, Combat.moveData(opponent, other, this.x, this.y - 44));
-          }
-        }
+        // V4.3 中央拼拳仲裁（src/core/clash-manager.js）：這裡只記輸入，計時與結算都在 ClashManager，雙方同一步進出
+        const M = this.g.clashManager;
+        if (!M.isFrozen(this)) { this.clashMove = null; this.setState(this.onGround ? 'idle' : 'air'); break; }   // 沒有對應的拼拳：自己脫離
+        if (c.pressed('block', false) && c.dirX()) { c.pressed('block'); M.record(this, 'circle', c.dirX()); break; }
+        if (c.pressed('jump') || c.pressed('dash')) { M.record(this, 'launch'); break; }
+        if (c.pressed('heavy')) M.record(this, 'heavy');
         break;
       }
       case 'clash':

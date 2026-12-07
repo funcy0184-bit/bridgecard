@@ -41,6 +41,7 @@ const ImpactEvent = {
 
 const Combat = {
   step(g, dt) {
+    if (g.clashManager) g.clashManager.update(dt);   // 拼拳凍結的計時／心跳（雙方同一步結算）
     const [a, b] = g.fighters, ha = a.hitbox(), hb = b.hitbox();
     if (ha && hb && !a.move.clashed && !b.move.clashed && !a.move.hitAny && !b.move.hitAny && overlap(ha, hb) &&
         g.clearLine(a.x, ha.y + ha.h / 2, b.x, hb.y + hb.h / 2)) {
@@ -205,10 +206,7 @@ const Combat = {
       g.rushClashFX(x, y, a, b);
       return;
     }
-    if (sa + sb >= 7) {
-      for (const f of [a, b]) {
-        f.clashMove = f.move; f.move = null; f.vx = f.vy = 0; f.setState('clashFreeze', 'external');
-      }
+    if (sa + sb >= 7 && g.clashManager.begin(a, b, { x, y })) {   // 大力對碰：交給中央拼拳仲裁，雙方同一步凍結
       g.clashFX(x, y, sa + sb, a, b, true, null);
       return;
     }

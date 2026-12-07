@@ -270,6 +270,68 @@ check(embed.invalidated.otherBlockIgnored && embed.invalidated.wallStillSolid &&
 check(embed.timeout.pop.to === 'AirFall' && embed.timeout.sec >= embed.timeout.max - 2 / 120 && embed.timeout.sec <= embed.timeout.max + 2 / 120, '嵌牆時間到（0.75 秒）彈出成 AirFall', embed.timeout);
 check(embed.pull.after.victim === 'Grabbed' && embed.pull.after.holder === 'CarryOpponent' && Math.abs(embed.pull.after.carry - 1.5) < 1e-6 && embed.pull.after.hostRef === null, '拉牆：嵌牆中被抓攜帶 1.5 秒、宿主引用清掉', embed.pull);
 
+// ---------------- A6 中央拼拳仲裁：雙方同一步進出 ClashFreeze ----------------
+await fresh();
+await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, M = g.clashManager;
+  window.CK = {
+    frozen: f => f.sm.state === 'ClashFreeze',
+    step() { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); },
+    // 真的對碰：雙方滿戰勢、蓄力重擊互打，推進到進入凍結；回傳進場那一步雙方的狀態
+    setup() {
+      GB.place(3000, 3072); a.facing = 1; b.facing = -1; a.power = b.power = 100;
+      a.startMove('heavy', { charge: 0.9 }); b.startMove('heavy', { charge: 0.9 });
+      const trace = [];
+      for (let i = 0; i < 40 && !M.active; i++) { this.step(); trace.push([this.frozen(a), this.frozen(b)]); }
+      return { started: !!M.active, enteredTogether: trace.every(([x, y]) => x === y), both: this.frozen(a) && this.frozen(b), id: M.active && M.active.id };
+    },
+    // 推進直到雙方都離開凍結；回傳有沒有出現單邊凍結的步、凍結持續多久
+    until(maxSteps = 120) {
+      let oneSided = 0, n = 0; const t0 = g.time;
+      while ((this.frozen(a) || this.frozen(b)) && n < maxSteps) { this.step(); n++; if (this.frozen(a) !== this.frozen(b)) oneSided++; }
+      return { oneSided, steps: n, sec: Math.round((g.time - t0) * 1000) / 1000, a: a.sm.state, b: b.sm.state, active: !!M.active, last: M.last };
+    },
+  };
+});
+const clash = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, M = g.clashManager, out = {}, shocks = [];
+  const off = g.bus.on('CLASH_SHOCKWAVE', e => shocks.push(e)); const problems0 = g.bus.problems.length;
+  // 1 沒人輸入：時間到雙方同一步離開
+  out.idle = { ...CK.setup() }; out.idle.run = CK.until(); out.idle.freeze = TUNE.clash.freezeDurationSec;
+  // 2 雙方都按 K、力量一樣：平手 → 雙方 ClashRecoil＋CLASH_SHOCKWAVE（雙方總力）
+  out.tie = { ...CK.setup() }; const n0 = shocks.length; GB.tap('KeyK', 'heavy'); M.record(b, 'heavy'); CK.step();
+  out.tie.run = { a: a.sm.state, b: b.sm.state, active: !!M.active, last: M.last, shock: shocks.slice(n0) };
+  // 3 只有 A 按 K：時間到 A 贏，B 被打
+  out.kWin = { ...CK.setup() }; const hpB = b.hp; GB.tap('KeyK', 'heavy'); out.kWin.run = CK.until(); out.kWin.bHit = b.hp < hpB;
+  // 4 A 按 Space：立刻往上脫離，B 同一步放開；B 先按的 K 揮空進 ClashRecoil
+  out.launch = { ...CK.setup() }; M.record(b, 'heavy'); CK.step(); out.launch.stillFrozen = CK.frozen(a) && CK.frozen(b);
+  GB.tap('Space', 'jump'); CK.step(); out.launch.run = { a: a.sm.state, vy: a.vy, b: b.sm.state, active: !!M.active, last: M.last };
+  // 5 A 方向＋L：繞到 B 背後、轉身面向 B 的背；B 沒輸入就放回中立
+  out.circle = { ...CK.setup() }; const side0 = Math.sign(b.x - a.x);
+  g.input.setSource('KeyD', 'right', true, GB.ts); GB.tap('KeyL', 'block'); CK.step(); g.input.setSource('KeyD', 'right', false, GB.ts);
+  out.circle.run = { a: a.sm.state, b: b.sm.state, behind: Math.sign(b.x - a.x) === -side0, facesB: a.facing === Math.sign(b.x - a.x), bBack: b.facing !== Math.sign(a.x - b.x), invuln: a.invuln > 0, active: !!M.active, last: M.last };
+  // 6 一方被強制帶離（重新開局／測試指定）：另一方同一步放開
+  out.forced = { ...CK.setup() }; b.setState('idle', 'force'); out.forced.run = { a: a.sm.state, b: b.sm.state, active: !!M.active };
+  // 7 心跳：一方的狀態機被直接改掉（不跑 hook），下一步另一方也放開
+  out.desync = { ...CK.setup() }; b.sm.reset('Idle'); b._st = 'idle'; CK.step(); out.desync.run = { a: a.sm.state, b: b.sm.state, active: !!M.active, log: M.log.at(-1) };
+  // 8 沒有對應拼拳的 clashFreeze：下一步自己脫離
+  GB.place(3000, 3400); a.setState('clashFreeze', 'force'); CK.step(); out.stray = { a: a.sm.state };
+  off();
+  out.problems = g.bus.problems.slice(problems0);
+  return out;
+});
+for (const k of ['idle', 'tie', 'kWin', 'launch', 'circle', 'forced', 'desync']) check(clash[k].started && clash[k].enteredTogether && clash[k].both, `拼拳同步進場：雙方同一步進 ClashFreeze（${k}）`, clash[k]);
+check(clash.idle.run.oneSided === 0 && !clash.idle.run.active && Math.abs(clash.idle.run.sec - clash.idle.freeze) <= 2 / 120 && clash.idle.run.a !== 'ClashFreeze' && clash.idle.run.b !== 'ClashFreeze', '沒人輸入：凍結 0.35 秒後雙方同一步離開', clash.idle);
+const tieShock = clash.tie.run.shock[0] || {};
+check(clash.tie.run.a === 'ClashRecoil' && clash.tie.run.b === 'ClashRecoil' && clash.tie.run.last.tie && !clash.tie.run.active, '雙方都按 K、力量相同：同一步雙方 ClashRecoil', clash.tie.run);
+check(clash.tie.run.shock.length === 1 && tieShock.totalForce > 0 && Number.isFinite(tieShock.position.x) && clash.problems.length === 0, '平手送一次 CLASH_SHOCKWAVE（雙方總力），欄位符合合約', { shock: clash.tie.run.shock, problems: clash.problems });
+check(clash.kWin.run.oneSided === 0 && clash.kWin.run.last.winner === 0 && clash.kWin.bHit, '只有一方按 K：時間到那方贏、對方被打，雙方同一步離開', clash.kWin);
+check(clash.launch.stillFrozen && clash.launch.run.a !== 'ClashFreeze' && clash.launch.run.vy < -900 && clash.launch.run.b === 'ClashRecoil' && !clash.launch.run.active, 'Space 立刻往上脫離；對方同一步放開，先按的 K 揮空進 ClashRecoil', clash.launch);
+check(clash.circle.run.a === 'Dodge' && clash.circle.run.behind && clash.circle.run.facesB && clash.circle.run.bBack && clash.circle.run.invuln && clash.circle.run.b !== 'ClashFreeze' && !clash.circle.run.active, '方向＋L：繞到對方背後、對方同一步放開', clash.circle);
+check(clash.forced.run.a !== 'ClashFreeze' && clash.forced.run.b === 'Idle' && !clash.forced.run.active, '一方被強制帶離凍結：另一方同一步放開', clash.forced);
+check(clash.desync.run.a !== 'ClashFreeze' && !clash.desync.run.active && clash.desync.run.log && clash.desync.run.log.reason === 'desync', '心跳：一方狀態不同步，下一步另一方也放開', clash.desync);
+check(clash.stray.a !== 'ClashFreeze', '沒有對應拼拳的 ClashFreeze 下一步自己脫離', clash.stray);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash } }, null, 2));
