@@ -125,6 +125,151 @@ const fr = weight.frames;
 check(fr.jab >= 2 && fr.jab <= 4 && fr.heavy >= 5 && fr.heavy <= 8 && fr.heavyMid >= 8 && fr.heavyMid <= 11 && fr.heavyFull >= 12 && fr.heavyFull <= 16, '頓幀分層：普通拳 2～4、重擊 5～8、中階蓄力 8～11、滿蓄 12～16 幀', fr);
 check(Math.abs(weight.event - fr.heavyFull) < 0.2, 'IMPACT_EVENT.hitstopFrames 跟實際停的幀數一致', { event: weight.event, applied: fr.heavyFull });
 
+// ---------------- A5 抓投防卡死 ----------------
+// 共用：在頁面裡建立抓握、一步一步推進、檢查雙方乾淨
+const GRAB_KIT = () => {
+  const g = BTL, [a, b] = g.fighters;
+  window.GK = {
+    step() { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); },
+    steps(n) { for (let i = 0; i < n; i++) this.step(); },
+    bind(victimState = null, ax = 3000, bx = 3040) {
+      GB.place(ax, bx); a.facing = 1; b.facing = -1;
+      if (victimState) b.state = victimState;
+      a.setState('grabStart'); a.stT = 1; a.finishGrab();
+      return a.grabTarget === b && b.grabbedBy === a && b.sm.state === 'Grabbed' && CARRY_STATES.has(a.sm.state) && b.ghost === true;
+    },
+    clean() {
+      return { holderRef: a.grabTarget === null, victimRef: b.grabbedBy === null, ghost: b.ghost, victim: b.sm.state, holder: a.sm.state,
+        consistent: primaryOf(a.state, a) === a.sm.state && primaryOf(b.state, b) === b.sm.state };
+    },
+  };
+};
+await fresh();
+await page.evaluate(GRAB_KIT);
+const cleanup = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {};
+  const hit = (att, def, dmg = 10) => Combat.applyHit(g, att, def, { dmg, kb: 600, dirX: -1, dirY: 0, hs: 0.05, grade: 1, tier: 0, melee: true });
+  // 1 持有者被打：Carry exit 解綁
+  out.holderHit = { bound: GK.bind() }; hit(b, a); Object.assign(out.holderHit, GK.clean()); GK.steps(30); out.holderHit.after = GK.clean();
+  // 2 持有者被打到 KO
+  out.holderKO = { bound: GK.bind() }; a.hp = 1; hit(b, a, 50); Object.assign(out.holderKO, GK.clean(), { ko: a.ko });
+  // 3 被抓者被強制改狀態（重新開局／測試直接指定）：Grabbed exit → 持有者自己離開攜帶
+  out.victimForced = { bound: GK.bind() }; b.setState('idle', 'force'); Object.assign(out.victimForced, GK.clean());
+  // 4 持有者那邊的引用壞掉（模擬程式錯誤）：被抓者的心跳下一步自己脫離
+  out.holderLost = { bound: GK.bind() }; a.grabTarget = null; a.syncState(); GK.step(); Object.assign(out.holderLost, GK.clean());
+  // 5 被抓者那邊的引用壞掉：持有者的心跳下一步放手、被抓者跟著脫離
+  out.victimLost = { bound: GK.bind() }; b.grabbedBy = null; GK.step(); Object.assign(out.victimLost, GK.clean(), { victimClear: b.overlapCells().length === 0 });
+  // 6 舊字串狀態卡在 held 卻沒有持有者：下一步自己脫離
+  GB.place(3000, 3400); b.state = 'held'; GK.step(); out.strayHeld = { state: b.state, sm: b.sm.state };
+  return out;
+});
+for (const [k, v] of Object.entries(cleanup)) if (k !== 'strayHeld') check(v.bound !== false && GK_OK(v), `抓投強制清理：${k}`, v);
+function GK_OK(c) { const x = c.after || c; return x.holderRef && x.victimRef && !x.ghost && x.victim !== 'Grabbed' && !['CarryOpponent', 'CarryDashDrag'].includes(x.holder) && x.consistent && c.holderRef && c.victimRef; }
+check(cleanup.holderKO.ko, '持有者 KO 時一併放手', cleanup.holderKO);
+check(cleanup.victimLost.victimClear, '單邊引用脫離後被抓者不在牆裡', cleanup.victimLost);
+check(cleanup.strayHeld.state !== 'held' && cleanup.strayHeld.sm !== 'Grabbed', '沒有持有者的 held 狀態下一步自己脫離', cleanup.strayHeld);
+
+// 攜帶時間：一般 1.2 秒、破防 1.5 秒（時間到雙方引用一起清掉）
+const carry = await page.evaluate(() => {
+  const g = BTL, measure = state => {
+    const bound = GK.bind(state), t0 = g.time;
+    while (g.fighters[0].grabTarget && g.time - t0 < 3) GK.step();
+    return { bound, sec: Math.round((g.time - t0) * 1000) / 1000, ...GK.clean() };
+  };
+  return { normal: measure(null), guard: measure('block'), tune: { base: TUNE.chargeAndGrab.carryDurationSec, ext: TUNE.chargeAndGrab.carryExtendedDurationSec } };
+});
+check(carry.normal.bound && Math.abs(carry.normal.sec - carry.tune.base) <= 2 / 120 && GK_OK(carry.normal), '攜帶時間到自動放手：一般 1.2 秒', carry.normal);
+check(carry.guard.bound && Math.abs(carry.guard.sec - carry.tune.ext) <= 2 / 120 && GK_OK(carry.guard), '攜帶時間到自動放手：破防 1.5 秒', carry.guard);
+
+// 鐵律 2：錨點在牆裡時放人，安全射線把人留在牆外、速度背離牆面
+const wallRelease = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {};
+  const wallUp = () => {
+    const col = Math.ceil((a.x + a.w / 2 + 1) / C.CELL), row = Math.floor((a.y - 1) / C.CELL);   // 牆從持有者右緣外開始
+    for (let c = col; c < col + 3; c++) for (let r = row - 9; r <= row; r++) g.world.place(c, r, 1);
+    out.clearWall = () => { for (let c = col; c < col + 3; c++) for (let r = row - 9; r <= row; r++) g.world.destroyIdx(r * C.COLS + c); };
+    return col * C.CELL;
+  };
+  out.bound = GK.bind(); const wallX = wallUp(); GK.step();
+  out.pinnedInWall = b.overlapCells().length > 0;         // 被抓期間關碰撞，錨點可以在牆裡
+  out.ghost = b.ghost;
+  a.releaseGrab();
+  out.release = { clear: b.overlapCells().length === 0, x: b.x, wallX, rightEdge: b.x + b.w / 2, vxAway: b.vx < 0, ...GK.clean() };
+  GK.steps(40);
+  out.after = { clear: b.overlapCells().length === 0, rightEdge: b.x + b.w / 2, sm: b.sm.state };
+  // 同一個位置往上丟：一樣不會卡進牆
+  out.clearWall(); out.boundThrow = GK.bind(); wallUp(); GK.step();   // 拆掉牆、同一個位置重抓再蓋牆
+  a.throwFighter(); out.thrown = { clear: b.overlapCells().length === 0, launched: b.launched, ...GK.clean() };
+  return out;
+});
+check(wallRelease.bound && wallRelease.pinnedInWall && wallRelease.ghost, '被抓期間關掉碰撞、釘在錨點（錨點在牆裡也照釘）', wallRelease);
+check(wallRelease.release.clear && wallRelease.release.rightEdge <= wallRelease.release.wallX + 1e-6 && wallRelease.release.vxAway && GK_OK(wallRelease.release), '錨點在牆裡放人：沿射線退到牆外、速度背離牆面', wallRelease.release);
+check(wallRelease.after.clear && wallRelease.after.rightEdge <= wallRelease.release.wallX + 1e-6, '放開後 40 步仍在牆外，沒卡進牆', wallRelease.after);
+check(wallRelease.boundThrow && wallRelease.thrown.clear && wallRelease.thrown.launched && GK_OK(wallRelease.thrown), '牆邊投擲：被丟的人不在牆裡、雙方乾淨', wallRelease.thrown);
+
+// 衝刺拖行：每步送 GRAB_DRAG_SCRAPE，衝刺結束自動投出
+await fresh();
+await page.evaluate(GRAB_KIT);
+const drag = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, got = [];
+  const off = g.bus.on('GRAB_DRAG_SCRAPE', e => got.push(e));
+  const bound = GK.bind(null, 2400, 2440), problems0 = g.bus.problems.length, hp0 = b.hp;
+  a.grabDrag = true; a.doDash(1); a.syncState();
+  const dragState = a.sm.state; let steps = 0;
+  while (a.grabTarget && steps < 120) { GK.step(); steps++; }
+  off();
+  const e = got[0] || {};
+  return { bound, dragState, steps, events: got.length, sample: e, newProblems: g.bus.problems.slice(problems0),
+    fieldsOk: e.sourceId === 0 && e.entityId === 1 && e.dt === C.DT && e.direction && e.direction.x === 1 && e.direction.y === 0 && Number.isFinite(e.position.x) && Number.isFinite(e.speed),
+    thrown: b.hp < hp0 && ['LaunchFly', 'Hitstun', 'WallEmbedded'].includes(b.sm.state), ...GK.clean() };   // 投出去可能直接撞牆嵌住
+});
+check(drag.bound && drag.dragState === 'CarryDashDrag', '攜帶中 Shift：進入 CarryDashDrag', drag);
+check(drag.events >= 5 && drag.fieldsOk && drag.newProblems.length === 0, '拖行每步送 GRAB_DRAG_SCRAPE，欄位符合合約', drag);
+check(drag.thrown && GK_OK(drag), '拖行結束自動投出（扣血、擊飛或撞牆）、雙方引用乾淨', drag);
+
+// ---------------- A5 嵌牆宿主（鐵律 4） ----------------
+await fresh();
+await page.evaluate(GRAB_KIT);
+const embed = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {};
+  const embedB = () => {
+    GB.place(2400, 3000);
+    const col = Math.floor((b.x + 32) / C.CELL), row = Math.floor((b.y - 1) / C.CELL);
+    for (let c = col; c < col + 2; c++) for (let r = row - 6; r <= row; r++) g.world.place(c, r, 1);
+    Object.assign(b, { vx: 1020, vy: 0, onGround: false, launched: true, launchT: 0, hitstun: 0.5, state: 'launched' });
+    for (let i = 0; i < 30 && b.state !== 'embedded'; i++) GK.step();
+    return { embedded: b.sm.state === 'WallEmbedded', host: b.embedHost && b.embedHost.id, cell: b.wallCell, embedTime: b.embedTime };
+  };
+  const popOut = () => {
+    let n = 0; while (b.sm.state === 'WallEmbedded' && n < 200) { GK.step(); n++; }
+    const h = b.sm.history.filter(x => x.ok && x.from === 'WallEmbedded').at(-1);
+    return { steps: n, to: h && h.to, sm: b.sm.state, hostRef: b.embedHost, stT: b.stT };
+  };
+  // 1 宿主格子被打掉 → 下一步離開
+  out.destroyed = embedB(); GK.step(); out.destroyed.stillIn = b.sm.state === 'WallEmbedded';
+  g.world.destroyIdx(b.wallCell); out.destroyed.pop = popOut();
+  // 2 收到 BLOCK_INVALIDATED（Track B 的方塊失效）→ 下一步離開；別的方塊失效不受影響
+  out.invalidated = embedB(); GK.step();
+  g.bus.emit('BLOCK_INVALIDATED', { hostBlockId: 'cell:999999', revision: 1 }); GK.step();
+  out.invalidated.otherBlockIgnored = b.sm.state === 'WallEmbedded';
+  g.bus.emit('BLOCK_INVALIDATED', { hostBlockId: b.embedHost.id, revision: 1 });
+  out.invalidated.wallStillSolid = !!g.world.mat[b.wallCell];
+  out.invalidated.pop = popOut();
+  // 3 什麼都沒發生：最多 wallEmbedMaxSec 就離開
+  out.timeout = embedB(); const t0 = g.time; out.timeout.pop = popOut(); out.timeout.sec = Math.round((g.time - t0) * 1000) / 1000;
+  out.timeout.max = TUNE.chargeAndGrab.wallEmbedMaxSec;
+  // 4 拉牆：嵌牆中被抓 → 攜帶 1.5 秒、宿主引用在 WallEmbedded exit 清掉
+  out.pull = embedB(); a.x = b.x - 40; a.y = b.y; a.facing = 1;
+  a.setState('grabStart'); a.stT = 1; a.finishGrab();
+  out.pull.after = { victim: b.sm.state, holder: a.sm.state, carry: Math.round((a.grabUntil - g.time) * 1000) / 1000, hostRef: b.embedHost };
+  return out;
+});
+for (const k of ['destroyed', 'invalidated', 'timeout', 'pull']) check(embed[k].embedded && embed[k].host === `cell:${embed[k].cell}` && embed[k].embedTime === 0.75, `嵌牆記住宿主、上限 0.75 秒（${k}）`, embed[k]);
+check(embed.destroyed.stillIn && embed.destroyed.pop.steps <= 1 && embed.destroyed.pop.to === 'AirFall' && embed.destroyed.pop.hostRef === null, '宿主格子被打掉：下一步彈出成 AirFall', embed.destroyed);
+check(embed.invalidated.otherBlockIgnored && embed.invalidated.wallStillSolid && embed.invalidated.pop.steps <= 1 && embed.invalidated.pop.to === 'AirFall', '收到宿主的 BLOCK_INVALIDATED：牆還在也下一步彈出成 AirFall', embed.invalidated);
+check(embed.timeout.pop.to === 'AirFall' && embed.timeout.sec >= embed.timeout.max - 2 / 120 && embed.timeout.sec <= embed.timeout.max + 2 / 120, '嵌牆時間到（0.75 秒）彈出成 AirFall', embed.timeout);
+check(embed.pull.after.victim === 'Grabbed' && embed.pull.after.holder === 'CarryOpponent' && Math.abs(embed.pull.after.carry - 1.5) < 1e-6 && embed.pull.after.hostRef === null, '拉牆：嵌牆中被抓攜帶 1.5 秒、宿主引用清掉', embed.pull);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { sm, live, edgeIn, stale, edgeOut, plain, weight } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed } }, null, 2));

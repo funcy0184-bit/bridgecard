@@ -1,0 +1,158 @@
+'use strict';
+// =====================================================================
+// V4.3 物理抓投（Track A）：E 仲裁、攜帶、拖行、放人、嵌牆宿主
+// 數值全部來自 config/v43-tuning.json（chargeAndGrab 共用區段＋trackA.grab）
+//
+// 防卡死四鐵律
+//   1 被抓的人關掉碰撞（ghost）、每步釘在持有者的錨點上，不跑自己的物理
+//   2 放人之前從持有者往錨點打一條安全射線：錨點在牆裡就沿射線退回最後一個空的位置，放開的速度改成背離牆面
+//   3 解綁只在持有者的 Carry OnExit 做（releaseGrab 在狀態機切換中才真的解綁）；
+//     雙向心跳：每步持有者確認對方還是 Grabbed 且指向自己、被抓者確認持有者還在攜帶且指向自己，任何一邊不對就自己脫離
+//   4 嵌牆記住宿主方塊（embedHost）＋上限 wallEmbedMaxSec：宿主被打掉（舊格子變空，或收到 BLOCK_INVALIDATED）或時間到 → 下一步彈出成 AirFall
+//
+// 載入：一般 <script>（全域多出 Grab、CARRY_STATES）；需要 contracts.js、tuning.js、config.js、util.js
+// =====================================================================
+const CARRY_STATES = new Set(['CarryOpponent', 'CarryDashDrag']);
+const Grab = {
+  KEYS: ['anchorX', 'anchorY', 'releaseVx', 'releaseVy', 'rayStepPx', 'embedPopVx', 'dragScrapeForce'],
+  // 抓到這些狀態的人＝破防／拉牆，攜帶時間用 carryExtendedDurationSec
+  EXTENDED: new Set(['block', 'blockstun', 'parry', 'embedded']),
+  // 同時有好幾個可以抓的目標時，優先抓防禦中、受擊中、嵌牆中的
+  PREFER: new Set(['Guard', 'Hitstun', 'WallEmbedded']),
+
+  validate(t) {
+    const a = t && t.trackA && t.trackA.grab, bad = [];
+    for (const k of Grab.KEYS) if (!a || typeof a[k] !== 'number' || !Number.isFinite(a[k])) bad.push(`缺數值 trackA.grab.${k}`);
+    return bad;
+  },
+  P(t = TUNE) { return t.trackA.grab; },
+  startupSec(t = TUNE) { return t.chargeAndGrab.grabStartupFrames / 60; },
+  immunitySec(t = TUNE) { return t.chargeAndGrab.grabImmunitySec; },
+  carrySec(victimLegacy, t = TUNE) {
+    const G = t.chargeAndGrab;
+    return Grab.EXTENDED.has(victimLegacy) ? G.carryExtendedDurationSec : G.carryDurationSec;
+  },
+  embedMaxSec(t = TUNE) { return t.chargeAndGrab.wallEmbedMaxSec; },
+
+  // ---------- E 仲裁：抓人 ----------
+  // 抓得到：沒倒、沒被抓、過了抓取免疫、在範圍內
+  grabbable(h, o) {
+    return !!o && o !== h && !o.ko && !o.grabbedBy && h.g.time >= o.grabSafe && Math.hypot(o.x - h.x, o.y - h.y) < C.IMPACT.GRAB_RANGE;
+  },
+  // 從候選人裡挑一個：先挑防禦／受擊／嵌牆的，再挑最近的
+  pick(h, list) {
+    let best = null, bestKey = Infinity;
+    for (const o of list) {
+      if (!Grab.grabbable(h, o)) continue;
+      const key = (Grab.PREFER.has(o.sm.state) ? 0 : 1e6) + Math.hypot(o.x - h.x, o.y - h.y);
+      if (key < bestKey) { best = o; bestKey = key; }
+    }
+    return best;
+  },
+
+  // ---------- 鐵律 1：錨點 ----------
+  anchor(h, t = TUNE) { const P = Grab.P(t); return { x: h.x + h.facing * P.anchorX, y: h.y - P.anchorY }; },
+  pin(v) {
+    const h = v.grabbedBy, a = Grab.anchor(h);
+    v.x = a.x; v.y = a.y; v.vx = h.vx; v.vy = h.vy;
+  },
+
+  // ---------- 鐵律 2：安全射線 ----------
+  // 角色的碰撞盒（腳底中心 x、y，寬 bw、高 bh）有沒有碰到實心格子（地圖外算實心），跟 Fighter.overlapCells 同一套算法
+  boxClear(world, x, y, bw, bh) {
+    const cs = C.CELL;
+    const c0 = Math.floor((x - bw / 2) / cs), c1 = Math.floor((x + bw / 2 - 0.001) / cs);
+    const r0 = Math.floor((y - bh) / cs), r1 = Math.floor((y - 0.001) / cs);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (world.solidCell(c, r)) return false;
+    return true;
+  },
+  // 從持有者腳底往錨點走，碰到牆就停，回傳最後一個空的位置；blocked＝錨點那頭有牆
+  safeReleasePoint(h, v, t = TUNE) {
+    const w = h.g.world, a = Grab.anchor(h, t), step = Grab.P(t).rayStepPx;
+    const n = Math.max(1, Math.ceil(Math.hypot(a.x - h.x, a.y - h.y) / step));
+    let best = null;
+    for (let i = 0; i <= n; i++) {
+      const x = lerp(h.x, a.x, i / n), y = lerp(h.y, a.y, i / n);
+      if (!Grab.boxClear(w, x, y, v.w, v.h)) return { x: best ? best.x : h.x, y: best ? best.y : h.y, blocked: true };
+      best = { x, y };
+    }
+    return { x: best.x, y: best.y, blocked: false };
+  },
+  // 放人：位置走安全射線，速度往前上方；錨點那頭有牆就改成背離牆面
+  place(v, h, t = TUNE) {
+    const P = Grab.P(t), p = Grab.safeReleasePoint(h, v, t);
+    v.x = p.x; v.y = p.y; v.vx = (p.blocked ? -h.facing : h.facing) * P.releaseVx; v.vy = P.releaseVy; v.onGround = false;
+    return p;
+  },
+
+  // ---------- 鐵律 3：解綁（只在 Carry OnExit 經由 Fighter.releaseGrab 呼叫） ----------
+  unbind(h) {
+    const v = h.grabTarget;
+    h.grabTarget = null; h.grabDrag = false;
+    if (!v) return;
+    if (v.grabbedBy === h) v.grabbedBy = null;
+    if (v.grabbedBy) return;                          // 已經在別人手上：不動它
+    v.grabSafe = Math.max(v.grabSafe || 0, h.g.time + Grab.immunitySec());
+    if (!v.sm || v.sm.state !== 'Grabbed') return;
+    Grab.place(v, h);                                 // 對方自己正在離開 Grabbed（busy）也一樣放到安全位置
+    if (!v.sm.busy) v.setState('air');                // Grabbed 自己結束（exit 會把碰撞打開）
+  },
+  // 雙向心跳：每步開頭呼叫。回傳 true＝這個角色合法地被抓著（這一步只釘在錨點上）
+  heartbeat(f) {
+    const v = f.grabTarget;
+    if (v && (v.grabbedBy !== f || v.sm.state !== 'Grabbed' || v.ko || f.ko || !CARRY_STATES.has(f.sm.state))) f.releaseGrab();
+    const h = f.grabbedBy;
+    if (h) {
+      if (h.grabTarget === f && CARRY_STATES.has(h.sm.state) && f.sm.state === 'Grabbed') return true;
+      Grab.orphan(f);
+    } else if (f.sm.state === 'Grabbed' || f.state === 'held') Grab.orphan(f);
+    return false;
+  },
+  // 被抓的人發現持有者已經不抓了（單邊引用）：自己脫離
+  orphan(f) {
+    const h = f.grabbedBy;
+    f.grabbedBy = null; f.grabSafe = Math.max(f.grabSafe || 0, f.g.time + Grab.immunitySec());
+    if (h) Grab.place(f, h);
+    if (f.sm.state === 'Grabbed' || f.state === 'held') { f.onGround = false; f.setState('air'); }
+    f.ghost = false;
+  },
+
+  // ---------- 衝刺拖行：每步刮地，送 GRAB_DRAG_SCRAPE 給場景 ----------
+  dragScrape(h) {
+    const g = h.g, v = h.grabTarget, P = Grab.P();
+    const cells = v.overlapCells().slice();
+    if (cells.length) ImpactEvent.terrain(g, ImpactEvent.create(h, v.x, v.y, h.facing, 0, P.dragScrapeForce, h.tier), cells.filter(i => i >= 0));
+    g.decals.skid(v.x, h.y, 24, h.facing); g.dustFX(v.x, h.y, 1);
+    if (!cells.length && !h.onGround) return null;
+    const e = V43C.make.grabDragScrape({ sourceId: h.idx, entityId: v.idx, dt: C.DT, speed: Math.abs(h.vx),
+      position: { x: v.x, y: cells.length ? v.y - v.h / 2 : h.y }, direction: { x: h.facing, y: 0 } });
+    if (g.bus) g.bus.emit(V43C.EVENTS.GRAB_DRAG_SCRAPE, e);
+    return e;
+  },
+
+  // ---------- 鐵律 4：嵌牆宿主 ----------
+  // host：{ hostBlockId, revision, cell }（舊格子世界用格子編號當宿主；接上 Track B 後用 ResolveWallCollision 回傳的 EMBED 結果）
+  embed(f, { hostBlockId, revision = null, cell = -1, normal, maxDuration = Grab.embedMaxSec() }) {
+    f.wallCell = cell; f.wallNormal = normal;
+    f.embedTime = Math.min(maxDuration, Grab.embedMaxSec());
+    f.embedHost = { id: hostBlockId, revision, cell, gone: false };
+    f.vx = f.vy = 0; f.launched = false;
+    return f.setState('embedded');
+  },
+  // BLOCK_INVALIDATED（Track B）：宿主方塊失效 → 標記，下一步彈出
+  onBlockInvalidated(f, e) {
+    const host = f.embedHost;
+    if (host && e && e.hostBlockId === host.id && (host.revision == null || e.revision >= host.revision)) host.gone = true;
+  },
+  // 該不該離開嵌牆：時間到（上限 wallEmbedMaxSec）或宿主沒了
+  embedOver(f) {
+    const host = f.embedHost;
+    return f.stT >= Math.min(f.embedTime, Grab.embedMaxSec()) || !!(host && host.gone) || !f.g.world.mat[f.wallCell];
+  },
+  // 彈出成 AirFall（背離牆面，不往上跳）
+  popOut(f) {
+    f.vx = f.wallNormal * Grab.P().embedPopVx; f.vy = 0; f.onGround = false;
+    f.setState('air');
+  },
+};
+if (typeof Tuning !== 'undefined') Tuning.validators.push(Grab.validate);

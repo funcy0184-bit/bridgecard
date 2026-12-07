@@ -130,6 +130,13 @@
   2. 放開前從抓取者中心往錨點打一條射線；錨點在牆裡就沿法線退到牆外的安全點才恢復碰撞。
   3. 解綁只寫在 `CarryOpponent.OnExit()`／`CarryDashDrag.OnExit()`；`Grabbed` 每步檢查抓取者還在不在攜帶狀態（雙向心跳），不在就自己脫離。
   4. `WallEmbedded` 記住宿主牆塊，每步問場景 `isBlockIntact(hostBlockId)`；牆塊碎了或滿 `wallEmbedMaxSec`（0.75 秒）當步彈出轉 `AirFall`。
+- 實作（A5）：`src/combat/grab.js`（全域 `Grab`、`CARRY_STATES`），數值來自 `chargeAndGrab` 共用區段＋`trackA.grab`（錨點、放開速度、射線步長、彈出速度、拖行刮地力道），少一個鍵就不開打。
+  - 鐵律 1：`Grabbed.enter` 設 `ghost = true`、`exit` 關掉；被抓期間每步 `Grab.pin` 釘在錨點，不跑自己的物理。接上 Track B 時 `getActors` 要略過 `ghost` 的角色。
+  - 鐵律 2：`Grab.safeReleasePoint` 從持有者腳底往錨點每 4 px 取樣碰撞盒，碰到實心就停在前一個空位（不會穿過薄牆），放開速度改成背離牆面。
+  - 鐵律 3：`Fighter.releaseGrab()` 平常呼叫＝請狀態機離開攜帶，`Carry` 的 exit hook 再回頭呼叫它，這時狀態機在切換中才真的 `Grab.unbind`；`Grabbed.exit` 不直接改持有者，而是叫持有者 `releaseGrab()`。`Grab.heartbeat` 每步開頭雙向確認，任何一邊對不上（含舊字串卡在 `held`）當步自己脫離。
+  - 鐵律 4：舊格子世界以 `cell:<格子編號>` 當宿主 id，每步看格子還在不在；同時訂閱 `BLOCK_INVALIDATED`（id 相同且版本不舊才算），接上 Track B 後改用 `ResolveWallCollision` 回傳的 `EMBED` 結果呼叫 `Grab.embed`。彈出是背離牆面、`vy = 0`，所以進 `AirFall` 不是 `Jump`。宿主引用在 `WallEmbedded.exit` 清掉。
+  - 衝刺拖行：`Grab.dragScrape` 在被拖的人碰到牆或持有者著地時每步送 `GRAB_DRAG_SCRAPE`（`sourceId`、`entityId`、接觸點、方向、`dt`、速度）。
+  - 行為變化：攜帶 1 → 1.2 秒；嵌牆 0.19 → 0.75 秒（有時間拉牆）；嵌牆彈出不再小跳。
 
 ### 3.6 中央拼拳仲裁（`src/core/clash-manager.js`）
 
@@ -148,7 +155,7 @@
 | A2 | EventBus、讀調校檔、把現有 `ImpactEvent` 改成派發 `IMPACT_EVENT` | 無（Track B 還沒訂閱時保留現有直接呼叫） | ✅ 已完成（23d6ea2）：EventBus 9 項、合約 12 項、對接 Track B 7 項、smoke |
 | A3 | 狀態機閘門：27 個字串狀態對應到 V4.3 主狀態，`TryChangeState` 接管所有切換 | 嵌牆／被抓／拼拳凍結中不再吃一般命中；同時互抓改為雙方 ClashRecoil | ✅ 已完成：狀態機 17 項、AI 對戰 60 秒灰盒（主狀態與舊狀態零不一致、零單邊抓握引用）、smoke |
 | A4 | 雙時鐘＋ 135 ms 緩衝、恢復第一版受擊硬直與頓幀分層 | 手感改變（回到第一版重量） | ✅ 已完成：重量單元測試 8 項；灰盒 `scripts/break-v43-greybox.mjs`（頓幀中不出招、結束後第一步消費、超過 135 ms 過期、分層幀數實測 2.9／6.7／9.7／16）；smoke 79 項 |
-| A5 | 抓投重寫（仲裁、攜帶、拖行、投擲、四條防卡死） | 是 | 抓握強制清理、嵌牆宿主銷毀脫離灰盒測試 |
+| A5 | 抓投重寫（仲裁、攜帶、拖行、投擲、四條防卡死） | 是 | ✅ 已完成：抓投單元測試 17 項；灰盒新增 25 項（持有者被打／KO、被抓者被強制改狀態、兩種單邊引用、卡住的 held、攜帶 1.2／1.5 秒、牆內放人＋牆邊投擲、拖行事件、宿主被打掉／收到 BLOCK_INVALIDATED／0.75 秒到時、拉牆）；smoke 79 項 |
 | A6 | ClashManager | 是 | 雙邊同步進出灰盒測試 |
 | A7 | 取消窗口、動能繼承、俯衝重砸、K 長短按、隱藏戰勢 | 是 | smoke ＋製作人實測 |
 

@@ -93,6 +93,8 @@ function primaryOf(legacy, f = {}) {
 }
 
 // ---------- 角色的 exit／enter（清理只在 exit 做） ----------
+// 防卡死鐵律 3：解綁只在持有者的 Carry OnExit 做。Fighter.releaseGrab 在狀態機切換中（busy）才真的解綁，
+// 平常呼叫則是請狀態機離開攜帶，再由這個 exit 回頭解綁（src/combat/grab.js）
 function carryExit(f, to) {
   if (to === 'CarryOpponent' || to === 'CarryDashDrag') return;
   if (f.grabTarget) f.releaseGrab();     // 不管怎麼離開攜帶，手上的人一定放掉，不會留下單邊引用
@@ -106,11 +108,18 @@ const FIGHTER_STATE_HOOKS = {
     },
   },
   Grabbed: {
+    enter(f) { f.ghost = true; },      // 鐵律 1：被抓期間關掉碰撞，只釘在持有者的錨點上
     exit(f) {                          // 防卡死：不管被什麼方式帶離 Grabbed，雙方的抓握引用都清乾淨
+      f.ghost = false;
       const h = f.grabbedBy;
-      if (h) { f.grabbedBy = null; if (h.grabTarget === f) { h.grabTarget = null; h.grabDrag = false; } if (h.syncState) h.syncState(); }
+      if (!h) return;
+      f.grabbedBy = null;
+      // 持有者那邊交給它自己的 Carry exit 解綁；不是完整角色（沒有 releaseGrab）就直接清引用
+      if (h.grabTarget === f) { if (typeof h.releaseGrab === 'function') h.releaseGrab(); else { h.grabTarget = null; h.grabDrag = false; } }
+      if (h.syncState) h.syncState();
     },
   },
+  WallEmbedded: { exit(f) { f.embedHost = null; } },   // 鐵律 4：宿主引用只活在嵌牆期間
   CarryOpponent: { exit: carryExit },
   CarryDashDrag: { exit: carryExit },
 };

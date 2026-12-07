@@ -13,6 +13,7 @@ function normAng(a) { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a
 class Fighter {
   constructor(g, idx, charId) { this.g = g; this.idx = idx; this.J = {}; this.after = []; this.trail = []; this._cells = []; this.ext = { x: 0, y: 0 }; this.ctrl = NULL_CTRL; this.c = NULL_CTRL;
     this._st = 'idle'; this.sm = new StateMachine({ initial: 'Idle', hooks: FIGHTER_STATE_HOOKS, owner: this });   // V4.3 雙層狀態機
+    if (g.bus) g.bus.on('BLOCK_INVALIDATED', e => Grab.onBlockInvalidated(this, e));   // 嵌牆宿主被打掉（防卡死鐵律 4）
     this.setChar(charId); }  // this.c 先給空控制器：第一次 update 之前被呼叫 startMove 也不會讀到 undefined
   setChar(id) { this.ch = CHARS[id]; this.charId = id; }
   get tier() { return tierOf(this.power); }
@@ -32,7 +33,7 @@ class Fighter {
     this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.impactCd = 0; this.skidT = 0;
     this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
-    this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false;
+    this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false; this.ghost = false; this.embedHost = null;
     this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
     this.solve(); this.initTails();
@@ -88,11 +89,8 @@ class Fighter {
     if (!this.c.held('block')) this.defenseSeen = false;
     const sp = (this.launched || this.state === 'embedded') && this.c.pressed('block');
     if (sp) this.defenseSeen = true;
-    if (this.grabbedBy) {
-      const holder = this.grabbedBy;
-      this.x = holder.x + holder.facing * 36; this.y = holder.y - 16;
-      this.vx = holder.vx; this.vy = holder.vy; this.animate(dt); this.syncState(); return;
-    }
+    // 抓投雙向心跳（src/combat/grab.js）：合法被抓＝只釘在錨點上；任何單邊引用當步自己脫離
+    if (Grab.heartbeat(this)) { Grab.pin(this); this.animate(dt); this.syncState(); return; }
     if (this.grabTarget) {
       if (g.time >= this.grabUntil) this.releaseGrab();
       else if (this.c.pressed('object')) this.throwFighter();
@@ -102,10 +100,7 @@ class Fighter {
     if (!this.ko && !this.grabbedBy && this.c.pressed('summon')) g.summon(this);
     this.think(dt, sp);
     if (this.grabTarget && this.grabDrag) {
-      const victim = this.grabTarget;
-      const cells = victim.overlapCells().slice();
-      if (cells.length) ImpactEvent.terrain(g, ImpactEvent.create(this, victim.x, victim.y, this.facing, 0, 1300, this.tier), cells.filter(i => i >= 0));
-      g.decals.skid(victim.x, this.y, 24, this.facing); g.dustFX(victim.x, this.y, 1);
+      Grab.dragScrape(this);              // 刮地＋GRAB_DRAG_SCRAPE
       if (this.state !== 'dash') this.throwFighter();
     }
     this.physics(dt);
@@ -131,7 +126,7 @@ class Fighter {
       case 'attack': this.updateMove(dt); break;
       case 'chargeHeavy': this.updateCharge(dt); break;
       case 'grabStart':
-        if (this.stT >= C.IMPACT.GRAB_START) this.finishGrab();
+        if (this.stT >= Grab.startupSec()) this.finishGrab();
         break;
       case 'pickup': case 'throw': this.updateObject(); break;
       case 'block':
@@ -166,9 +161,7 @@ class Fighter {
         if (sp) {
           this.techInputTime = this.g.time; this.tryTech('wall');
           this.vx = this.wallNormal * 260;
-        } else if (this.stT >= this.embedTime || !this.g.world.mat[this.wallCell]) {
-          this.vx = this.wallNormal * 230; this.vy = -170; this.setState('air');
-        }
+        } else if (Grab.embedOver(this)) Grab.popOut(this);   // 時間到或宿主被打掉 → AirFall
         break;
       case 'clashFreeze': {
         const defend = c.pressed('block', false);
@@ -200,7 +193,7 @@ class Fighter {
       case 'knockdown':
         if (this.stT >= C.KNOCKDOWN_T && !this.ko) { this.setState('getup'); this.invuln = C.GETUP_T + 0.12; }
         break;
-      case 'getup': if (this.stT >= C.GETUP_T) { this.grabSafe = this.g.time + 0.5; this.combo = 0; this.setState('idle'); } break;
+      case 'getup': if (this.stT >= C.GETUP_T) { this.grabSafe = this.g.time + Grab.immunitySec(); this.combo = 0; this.setState('idle'); } break;
       case 'tech': if (this.stT >= 0.10) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); } break;
       case 'parry': if (this.stT > 0.05 && this.actions()) break; if (this.stT >= 0.2) this.setState(this.onGround ? 'idle' : 'air'); break;
       case 'recoil': if (this.stT >= 0.17) this.setState(this.onGround ? 'idle' : 'air'); break;
@@ -398,9 +391,8 @@ class Fighter {
   }
   // 觸控是按住超過門檻才進蓄力，門檻那段時間直接算進蓄力量，手感跟鍵盤一致
   beginObject(edge) {
-    const enemy = this.opp;
-    if (!this.carried && !enemy.ko && !enemy.grabbedBy && this.g.time >= enemy.grabSafe &&
-        Math.hypot(enemy.x - this.x, enemy.y - this.y) < C.IMPACT.GRAB_RANGE) {
+    // E 仲裁：手上有殘骸＝丟；空手＝先抓附近的人（優先防禦／受擊／嵌牆中的）；沒人可抓才撿殘骸
+    if (!this.carried && Grab.pick(this, this.g.fighters)) {
       this.move = null; this.setState('grabStart'); this.flash = 0.08; return true;
     }
     const d = this.carried || this.g.debris.nearest(this);
@@ -441,22 +433,22 @@ class Fighter {
       this.setState('recoil'); o.setState('recoil', 'external'); this.vx = -this.facing * 240; o.vx = -o.facing * 240;
       g.fx.ring((this.x + o.x) / 2, this.y - 45, 4, 65, 0.2, '#fff', 3); return;
     }
-    if (o.invuln > 0 || o.ko || o.grabbedBy || g.time < o.grabSafe ||
-        Math.hypot(o.x - this.x, o.y - this.y) > C.IMPACT.GRAB_RANGE ||
-        !g.clearLine(this.x, this.y - 44, o.x, o.y - 44)) return;
-    this.grabUntil = g.time + (['block', 'blockstun', 'embedded'].includes(o.state) ? C.IMPACT.HOLD_GUARD : C.IMPACT.HOLD);
+    if (o.invuln > 0 || !Grab.grabbable(this, o) || !g.clearLine(this.x, this.y - 44, o.x, o.y - 44)) return;
+    this.grabUntil = g.time + Grab.carrySec(o.state);   // 一般 1.2 秒；破防／拉牆 1.5 秒
     o.dropObject(); o.releaseGrab(); o.move = null; o.charge = o.aura = 0; o.launched = false;
     o.grabbedBy = this; this.grabTarget = o;
     if (!o.setState('held', 'external')) { o.grabbedBy = null; this.grabTarget = null; return; }   // 被狀態機擋下就不成立
     this.syncState();
   }
+  // 放開手上的人（防卡死鐵律 3）：平常呼叫＝請狀態機離開攜帶，由 Carry exit 回頭呼叫這裡；
+  // 狀態機切換中（busy，就是 Carry exit 本身）才真的解綁：雙方引用清掉、對方走安全射線放到牆外、Grabbed 自己結束
   releaseGrab() {
-    const o = this.grabTarget;
-    if (!o) return;
-    o.grabbedBy = null; o.grabSafe = this.g.time + 0.5;
-    o.x = this.x; o.y = this.y; o.vx = this.facing * 240; o.vy = -180; o.setState('air'); o.onGround = false;   // 被放開＝Grabbed 自己結束
-    this.grabTarget = null; this.grabDrag = false;
-    this.syncState();
+    if (!this.grabTarget) return;
+    if (!this.sm.busy && CARRY_STATES.has(this.sm.state)) {
+      const p = primaryOf(this._st, { vy: this.vy, airJumps: this.airJumps, move: this.move });
+      this.sm.TryChangeState(p, V43C.STATE_TIER[p], { reason: 'self', legacy: this._st });
+    }
+    if (this.grabTarget) Grab.unbind(this);   // 不在攜帶中（不一致）或正在 exit 裡：直接解綁
   }
   throwFighter(punch = false) {
     const o = this.grabTarget; if (!o) return;
@@ -465,7 +457,7 @@ class Fighter {
     const force = (punch ? 1800 : 1400) + this.power * 13 + Math.hypot(this.vx, this.vy) * 0.3;
     Combat.applyHit(this.g, this, o, { dmg: punch ? 95 : 65, kb: force, dirX: x || (!y ? this.facing : 0),
       dirY: y || -0.18, hs: 0.11, grade: 2, tier: this.tier, unblockable: true });
-    o.grabSafe = this.g.time + 0.5; this.power += 3;
+    o.grabSafe = this.g.time + Grab.immunitySec(); this.power += 3;
   }
   dropObject() {
     if (this.objectAction) { this.objectAction.d.reserved = null; this.objectAction = null; }
@@ -608,8 +600,7 @@ class Fighter {
       if (teched) return;
       const wall = cells.find(i => i >= 0 && w.mat[i] && w.mat[i] !== M.BEDROCK);
       if (!this.ko && wall !== undefined && sp > 820 && sp < 1700) {
-        this.wallCell = wall; this.wallNormal = -dir; this.embedTime = 0.19;
-        this.vx = this.vy = 0; this.launched = false; this.setState('embedded');
+        Grab.embed(this, { hostBlockId: `cell:${wall}`, cell: wall, normal: -dir });   // 記住宿主格子，最多 wallEmbedMaxSec
         this.g.splatFX(this, this.x + dir * this.w / 2, this.y - this.h / 2, sp, dir, 0);
         return;
       }
@@ -639,7 +630,7 @@ class Fighter {
   }
   land(sp) {
     if (this.launched) { this.groundImpact(sp); return; }
-    if (this.kbFrom) this.grabSafe = Math.max(this.grabSafe, this.g.time + 0.5);
+    if (this.kbFrom) this.grabSafe = Math.max(this.grabSafe, this.g.time + Grab.immunitySec());
     this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1;
     if (this.state === 'air') { this.setState('idle'); if (sp > 900) this.g.dustFX(this.x, this.y, 5, 0.5); }
     else if (this.state === 'attack' && this.move?.d.air && sp > 420) this.g.dustFX(this.x, this.y, 6, 0.65);
