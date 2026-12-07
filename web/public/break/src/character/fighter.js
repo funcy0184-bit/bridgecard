@@ -197,7 +197,8 @@ class Fighter {
     this.defenseSeen = true;
     const x = edge?.x ?? c.dirX(), y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
     if (edge && (x || y)) {
-      const micro = y > 0 && Math.hypot(this.x - this.opp.x, this.y - this.opp.y) < C.DEFENSE.MICRO_RANGE;
+      // L 優先序（定稿 04）：擊飛中按 L＝受身（update 先吃掉）→ 近身「地面」S+L＝微閃避 → 方向＋L＝閃避 → 原地 L＝彈反／格擋
+      const micro = y > 0 && this.onGround && Math.hypot(this.x - this.opp.x, this.y - this.opp.y) < C.DEFENSE.MICRO_RANGE;
       if (this.cd.DASH > 0 || (!this.onGround && this.airDash <= 0)) return false;
       c.pressed('block'); this.dropObject(); this.move = null;
       if (!this.onGround) this.airDash--;

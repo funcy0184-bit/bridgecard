@@ -1249,6 +1249,47 @@ const regrab = await page.evaluate(() => {
 check(regrab.immunityLeft <= 0 && regrab.immunityLater <= 0 && regrab.after.target && regrab.after.b === 'Grabbed',
   '回歸：被打過、已經站穩的對手，抓取免疫不會每步重設，真的按 E 抓得到', regrab);
 
+// ===================== V4.4 定稿 D1：彈反 80 ms、L 優先序、抓取前搖可被 J 打斷 =====================
+await fresh();
+const d1 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, I = g.input, out = { window: Math.round(C.DEFENSE.COUNTER * 1000), perfect: Math.round(C.DEFENSE.PERFECT * 1000) };
+  const setup = () => { GB.place(3000, 3060); a.facing = 1; b.facing = -1; b.invuln = 0; a.invuln = 0; GB.run(g.input.bufferMs + 10); };
+  // 先量木樁的快攻幾毫秒後打到人（玩家不防）
+  // 用重擊（前搖夠長），才量得到「打到前 120 ms 就按著」
+  setup(); const t0 = GB.ts, hp0 = a.hp; b.startMove('heavy');
+  while (a.hp === hp0 && GB.ts - t0 < 800) GB.frame();
+  out.hitMs = Math.round(GB.ts - t0);
+  // 在打到前 leadMs 按下 L（真的按鍵，按住）
+  const guard = leadMs => {
+    setup(); const p0 = a.stats.parries, t = GB.ts; b.startMove('heavy'); let pressed = false;
+    for (let i = 0; i < 200 && b.move; i++) { if (!pressed && GB.ts - t >= out.hitMs - leadMs) { I.setSource('KeyL', 'block', true, GB.ts); pressed = true; } GB.frame(); }
+    const r = { lead: leadMs, parry: a.stats.parries - p0, defense: a.lastDefense, delayMs: Math.round(a.lastGuardDelta * 1000) };
+    I.setSource('KeyL', 'block', false, GB.ts); GB.run(300); return r;
+  };
+  out.at40 = guard(40); out.at70 = guard(70); out.at120 = guard(120);
+  // L 優先序：近身地面 S+L＝微閃避；近身但在空中 S+L＝一般閃避（往下）；方向＋L＝閃避；原地 L＝格擋
+  const press = (keys) => { for (const [code, act] of keys) I.setSource(code, act, true, GB.ts); GB.frame(); GB.tap('KeyL', 'block'); GB.frame(); const r = { state: a.state, micro: !!a.microDodge }; for (const [code, act] of keys) I.setSource(code, act, false, GB.ts); GB.run(400); return r; };
+  setup(); out.groundSL = press([['KeyS', 'down']]);
+  setup(); a.y -= 120; a.onGround = false; a.vy = 0; a.setState('air'); out.airSL = press([['KeyS', 'down']]);
+  setup(); out.dL = press([['KeyA', 'left']]);
+  setup(); GB.tap('KeyL', 'block'); GB.frame(); out.L = { state: a.state }; GB.run(300);
+  // 擊飛中按 L：先算受身準備（不會變成閃避或格擋）
+  setup(); Combat.applyHit(g, b, a, { dmg: 10, kb: 1400, dirX: -1, dirY: -0.6, hs: 0.03, grade: 1, tier: 0, melee: true }); GB.run(60);
+  I.setSource('KeyA', 'left', true, GB.ts); GB.tap('KeyL', 'block'); GB.frame(); I.setSource('KeyA', 'left', false, GB.ts);
+  out.launchedL = { state: a.state, techArmed: a.techLock > 0 };
+  // 抓取前搖可被 J 打斷：玩家按 E 同一刻木樁出快攻（快攻 0.07 秒出判定，比抓取前搖 5 幀＝0.083 秒早）
+  GB.arena(); GB.place(3000, 3040); a.facing = 1; b.facing = -1; GB.run(g.input.bufferMs + 10);
+  b.startMove('jab'); GB.tap('KeyE', 'object'); GB.run(400);
+  out.grabCut = { a: a.sm.state, b: b.sm.state, target: !!a.grabTarget, hit: a.combo > 0 || a.state === 'hitstun' || C.HP - a.hp > 0 };
+  return out;
+});
+check(d1.window === 80 && d1.perfect === 80, 'D1：彈反窗口 80 ms（彈反＝完美格擋，合併成一個）', d1);
+check(d1.at40.parry === 1 && d1.at70.parry === 1 && d1.at120.parry === 0 && /格擋/.test(d1.at120.defense),
+  'D1：被打前 40／70 ms 按 L＝彈反；120 ms 前就按著＝普通格擋', { hitMs: d1.hitMs, at40: d1.at40, at70: d1.at70, at120: d1.at120 });
+check(d1.groundSL.state === 'dodge' && d1.groundSL.micro && d1.airSL.state === 'dodge' && !d1.airSL.micro && d1.dL.state === 'dodge' && !d1.dL.micro && d1.L.state === 'block' && d1.launchedL.state === 'launched' && d1.launchedL.techArmed,
+  'D1：L 優先序——擊飛中＝受身、近身地面 S+L＝微閃避（空中不算）、方向＋L＝閃避、原地 L＝格擋', d1);
+check(!d1.grabCut.target && d1.grabCut.b !== 'Grabbed' && d1.grabCut.hit, 'D1：抓取 5 幀前搖中被快攻打到＝抓取取消', d1.grabCut);
+
 // ===================== V4.4 C8：CharacterRenderState＋渲染插槽 =====================
 // 21 個欄位每一步都過合約驗證；頓幀層照命中分層、抖動被打的人全量；跳躍拉長、落地壓扁；拼拳架勢／勝負姿勢；攜帶／被抓；插槽（角色、特效）接線與出錯保護
 await fresh();

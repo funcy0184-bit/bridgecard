@@ -50,7 +50,7 @@
   "trackA": {
     "hitstun": { "baseSec": 0.14, "perKnockbackSec": 0.00034, "maxSec": 1.5 },
     "hitstop": { "midChargeLevel": 0.5, "fullChargeFrames": 16, "counterMultiplier": 1.35, "maxFrames": 16 },
-    "parry": { "hitstopSec": 0.13, "slowmoScale": 0.35, "slowmoSec": 0.28 },
+    "parry": { "hitstopSec": 0.13, "slowmoScale": 0.35, "slowmoSec": 0.28, "windowSec": 0.08 },
     "movementV1": { "walk": 300, "run": 640, "dash": 1350, "airDash": 1150, "accel": 5600 },
     "jumpSquatSec": 0.05,
     "knockbackInheritance": 0.32,

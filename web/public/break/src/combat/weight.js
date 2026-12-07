@@ -18,7 +18,7 @@ const Weight = {
   KEYS: {
     hitstun: ['baseSec', 'perKnockbackSec', 'maxSec'],
     hitstop: ['midChargeLevel', 'fullChargeFrames', 'counterMultiplier', 'maxFrames'],
-    parry: ['hitstopSec', 'slowmoScale', 'slowmoSec'],
+    parry: ['hitstopSec', 'slowmoScale', 'slowmoSec', 'windowSec'],
     movementV1: ['walk', 'run', 'dash', 'airDash', 'accel'],
     charge: ['chargeTimeSec'],
     dive: ['refFallPx', 'maxBonus'],
@@ -47,6 +47,8 @@ const Weight = {
     c.IMPACT.INHERIT = a.knockbackInheritance; c.IMPACT.INHERIT_EVENT = t.mobility.momentumInheritance;
     // V4.4 立體機動：土狼時間、AI 的跳躍緩衝步數（玩家的跳躍緩衝用真實時間，見 input.js）
     c.CONTROL.COYOTE = t.mobility.coyoteTimeMs / 1000;
+    // V4.4 定稿 04：彈反窗口 80 ms（合併以前的 10 ms 彈反＋65 ms 完美格擋）；按下 L 後這段時間內被近戰打到＝彈反，其他（殘骸、衝擊波）＝完美格擋
+    c.DEFENSE.PERFECT = c.DEFENSE.COUNTER = a.parry.windowSec;
     c.JUMP_BUFFER = Math.round(t.mobility.jumpBufferMs / 1000 / c.DT);
     return c;
   },

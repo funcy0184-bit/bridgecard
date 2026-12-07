@@ -106,13 +106,17 @@ try {
     ok(a.state === 'dash' && !a.invuln, 'Shift rush has no invulnerability');
     reset(50);
     attack(b, 'jab'); key('KeyL'); g.input.q.at(-1).stamp = g.combatStamp + 2; steps(1);
-    ok(a.stats.parries === 1 && b.state === 'recoil', 'Extreme counter in a 10 ms timing window');
+    ok(a.stats.parries === 1 && b.state === 'recoil', 'Extreme counter when L lands right at contact');
     const lock = a.parryLock;
     key('KeyL', true, true); steps(1);
     ok(a.parryLock < lock, 'Keyboard repeat cannot refresh defense timing');
     reset(50);
+    // V4.4 定稿 2-3：原本「10 ms 彈反＋65 ms 精準格擋」合併成 80 ms 彈反，按住超過 80 ms＝普通格擋
     key('KeyL'); steps(5); attack(b, 'jab'); steps(1);
-    ok(a.lastDefense === '精準格擋' && a.state === 'blockstun', 'Precise block outside extreme counter window');
+    ok(a.stats.parries === 1 && a.lastDefense === '極限反制' && b.state === 'recoil', 'L about 42 ms before the hit is inside the 80 ms parry window');
+    key('KeyL', false); reset(50);
+    key('KeyL'); steps(12); attack(b, 'jab'); steps(1);
+    ok(a.stats.parries === 0 && a.lastDefense === '格擋' && a.state === 'blockstun', 'L held over 80 ms before the hit is a plain block');
     reset(50);
     key('KeyL'); steps(14); attack(b, 'jab'); steps(1);
     ok(a.lastDefense === '格擋' && a.state === 'blockstun' && a.vx < 0, 'Ordinary block retains physical push');
