@@ -332,6 +332,156 @@ check(clash.forced.run.a !== 'ClashFreeze' && clash.forced.run.b === 'Idle' && !
 check(clash.desync.run.a !== 'ClashFreeze' && !clash.desync.run.active && clash.desync.run.log && clash.desync.run.log.reason === 'desync', '心跳：一方狀態不同步，下一步另一方也放開', clash.desync);
 check(clash.stray.a !== 'ClashFreeze', '沒有對應拼拳的 ClashFreeze 下一步自己脫離', clash.stray);
 
+// ---------------- A7 取消窗口、K 長短按、ChargeBroken、俯衝重砸、戰勢、Q ----------------
+await fresh();
+await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters;
+  window.MV = {
+    // GB.place 會 input.clear()（模擬失焦，塞一個 abort 進緩衝）；等緩衝過期再開始，免得第一次蓄力被它打斷
+    place(ax, bx) { GB.place(ax, bx); GB.run(g.input.bufferMs + 10); },
+    step() { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); },
+    steps(n) { for (let i = 0; i < n; i++) this.step(); },
+    // A 出招打中 B（B 站著不動），推進到命中那一步；回傳命中時的招式
+    hitWith(id, o = {}) {
+      MV.place(3000, 3040); a.facing = 1; b.facing = -1; b.invuln = 0;
+      a.startMove(id, o);
+      for (let i = 0; i < 60 && a.move && !a.move.hitAny; i++) this.step();
+      return a.move && a.move.hitAny ? a.move : null;
+    },
+    // A 出招打空（B 很遠），推進到判定結束
+    whiff(id) {
+      MV.place(3000, 3600); a.facing = 1;
+      a.startMove(id);
+      const m = a.move; while (a.move === m && m.t < m.d.st + m.d.ac) this.step();
+      return a.move === m ? m : null;
+    },
+    held(code, action, on) { g.input.setSource(code, action, on, GB.ts); },
+  };
+});
+const cancel = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {};
+  const after = (setup, press) => { const m = setup(); const before = { id: m && m.id, phase: m && Cancel.phase(m) }; press(); MV.step(); return { ...before, state: a.state, sm: a.sm.state, move: a.move && a.move.id, same: a.move === m }; };
+  // J 命中 → K／Jump／Dash／Dodge／Grab 都能取消；單按 L 不行
+  out.jK = after(() => MV.hitWith('jab'), () => GB.tap('KeyK', 'heavy'));
+  out.jJump = after(() => MV.hitWith('jab'), () => GB.tap('Space', 'jump'));
+  out.jDash = after(() => MV.hitWith('jab'), () => GB.tap('ShiftLeft', 'dash'));
+  out.jDodge = after(() => MV.hitWith('jab'), () => { MV.held('KeyA', 'left', true); GB.tap('KeyL', 'block'); });
+  MV.held('KeyA', 'left', false);
+  out.jGrab = after(() => MV.hitWith('jab'), () => GB.tap('KeyE', 'object'));
+  out.jBlock = after(() => MV.hitWith('jab'), () => GB.tap('KeyL', 'block'));
+  // K 命中 → 只有 Dash／Jump（J、E 都不行）
+  out.kJ = after(() => MV.hitWith('heavy'), () => GB.tap('KeyJ', 'light'));
+  out.kGrab = after(() => MV.hitWith('heavy'), () => GB.tap('KeyE', 'object'));
+  out.kDash = after(() => MV.hitWith('heavy'), () => GB.tap('ShiftLeft', 'dash'));
+  out.kJump = after(() => MV.hitWith('heavy'), () => GB.tap('Space', 'jump'));
+  // K 揮空：收招中按 Dash 不會提前取消，整段收招跑完
+  { const m = MV.whiff('heavy'); GB.tap('ShiftLeft', 'dash'); MV.step(); out.kWhiff = { phase: Cancel.phase(m), same: a.move === m, state: a.state }; }
+  // J 揮空：收招前段可以接 J 連段，Dash 不行
+  { const m = MV.whiff('jab'); MV.step(); out.jWhiffPhase = Cancel.phase(m); GB.tap('ShiftLeft', 'dash'); MV.step(); out.jWhiffDash = { same: a.move === m, state: a.state };
+    GB.tap('KeyJ', 'light'); MV.step(); out.jWhiffChain = { move: a.move && a.move.id, kind: a.move && Cancel.kind(a.move), same: a.move === m }; }
+  return out;
+});
+const cancelled = r => !r.same && r.state !== 'attack';
+check(cancel.jK.phase === 'CancelWindow' && cancel.jK.sm === 'ChargeHold', 'J 命中：取消窗口內按 K 進蓄力', cancel.jK);
+check(cancelled(cancel.jJump) && cancelled(cancel.jDash) && cancel.jDash.sm === 'Dash' && cancel.jDodge.sm === 'Dodge' && cancel.jGrab.sm === 'GrabStartup', 'J 命中：Jump／Dash／方向＋L 閃避／E 抓都能取消', { jJump: cancel.jJump, jDash: cancel.jDash, jDodge: cancel.jDodge, jGrab: cancel.jGrab });
+check(cancel.jBlock.same && cancel.jBlock.state === 'attack', 'J 命中：單按 L（格擋）不是取消選項', cancel.jBlock);
+check(cancel.kJ.same && cancel.kGrab.same && cancel.kJ.phase === 'CancelWindow', 'K 命中：J、E 不能取消', { kJ: cancel.kJ, kGrab: cancel.kGrab });
+check(cancel.kDash.sm === 'Dash' && cancelled(cancel.kJump), 'K 命中：Dash、Jump 可以取消', { kDash: cancel.kDash, kJump: cancel.kJump });
+check(cancel.kWhiff.same && cancel.kWhiff.phase === 'Recovery' && cancel.kWhiff.state === 'attack', 'K 揮空：收招中按 Dash 不能提前取消', cancel.kWhiff);
+check(cancel.jWhiffPhase === 'CancelWindow' && cancel.jWhiffDash.same && cancel.jWhiffChain.kind === 'J' && !!cancel.jWhiffChain.move && !cancel.jWhiffChain.same, 'J 揮空：收招前段只能接 J 連段，Dash 不行', cancel);
+
+// ThrowRelease：投出對手後只收 K 或 Dash，時間到回中立
+await page.evaluate(GRAB_KIT);
+const throwRel = await page.evaluate(() => {
+  const g = BTL, [a] = g.fighters, out = {};
+  const thrown = () => { GK.bind(); a.throwFighter(); return { state: a.state, sm: a.sm.state }; };
+  out.enter = thrown(); GB.tap('KeyJ', 'light'); MV.step(); out.j = { state: a.state, move: a.move && a.move.id };
+  thrown(); GB.tap('KeyK', 'heavy'); MV.step(); out.k = { sm: a.sm.state };
+  thrown(); GB.tap('ShiftLeft', 'dash'); MV.step(); out.dash = { sm: a.sm.state };
+  thrown(); const t0 = g.time; while (a.state === 'throw' && g.time - t0 < 1) MV.step(); out.recover = { sec: Math.round((g.time - t0) * 1000) / 1000, sm: a.sm.state, max: TUNE.trackA.cancel.throwRecoverySec };
+  return out;
+});
+check(throwRel.enter.sm === 'ThrowRelease' && throwRel.j.state === 'throw' && !throwRel.j.move, '投出對手 → ThrowRelease；按 J 不能取消', throwRel);
+check(throwRel.k.sm === 'ChargeHold' && throwRel.dash.sm === 'Dash', 'ThrowRelease：K、Dash 可以取消', throwRel);
+check(Math.abs(throwRel.recover.sec - throwRel.recover.max) <= 2 / 120 && throwRel.recover.sm !== 'ThrowRelease', 'ThrowRelease 時間到回中立', throwRel.recover);
+
+// K 短按＝普通重擊（不送 CHARGE_TICK）；長按＝每步 CHARGE_TICK，放開帶蓄力出招
+const charge = await page.evaluate(() => {
+  const g = BTL, [a] = g.fighters, ticks = [], out = {};
+  const off = g.bus.on('CHARGE_TICK', e => ticks.push({ ...e, step: g.step }));
+  MV.place(3000, 3600); a.power = 40;
+  MV.held('KeyK', 'heavy', true); MV.steps(10); MV.held('KeyK', 'heavy', false); MV.step();
+  out.tap = { move: a.move && a.move.id, charge: a.move && a.move.charge, ticks: ticks.length };
+  MV.place(3000, 3600); a.power = 40; ticks.length = 0;
+  const p0 = g.bus.problems.length;
+  MV.held('KeyK', 'heavy', true); MV.steps(60); out.holdSm = a.sm.state; const lvl = a.charge, lastHeld = g.step;
+  MV.held('KeyK', 'heavy', false); MV.step();
+  out.hold = { move: a.move && a.move.id, charge: a.move && a.move.charge, lvl, ticks: ticks.length, tapSteps: Math.ceil(TUNE.trackA.charge.tapMaxSec * 120),
+    everyStep: ticks.every((e, i) => i === 0 || e.step === ticks[i - 1].step + 1), lastOnRelease: ticks.at(-1) && ticks.at(-1).step === lastHeld + 1, lastTick: ticks.at(-1) && ticks.at(-1).step, lastHeld,
+    rising: ticks.every((e, i) => i === 0 || e.chargeLevel >= ticks[i - 1].chargeLevel), momentum: ticks.at(-1) && ticks.at(-1).battleMomentum, problems: g.bus.problems.slice(p0) };
+  off();
+  return out;
+});
+check(charge.tap.move === 'heavy' && charge.tap.charge === 0 && charge.tap.ticks === 0, 'K 短按（< 0.15 秒）＝普通重擊、蓄力 0、不送 CHARGE_TICK', charge.tap);
+check(charge.holdSm === 'ChargeHold' && charge.hold.move === 'heavy' && charge.hold.charge > 0.2 && charge.hold.everyStep && charge.hold.lastOnRelease && charge.hold.ticks >= 60 - charge.hold.tapSteps - 3 && charge.hold.ticks <= 60 - charge.hold.tapSteps + 1 && charge.hold.rising, 'K 長按：ChargeHold 每步送 CHARGE_TICK（不漏步、蓄力只增不減，放開那一步送最後一次），放開帶蓄力出招', charge.hold);
+check(Math.abs(charge.hold.momentum - 0.4) < 0.005 && charge.hold.problems.length === 0, 'CHARGE_TICK.battleMomentum＝出手者戰勢 ÷ 100，欄位符合合約', charge.hold);
+
+// 蓄力中被打 → ChargeBroken＋CHARGE_BROKEN（沒有霸體）；被抓 → Grabbed＋CHARGE_BROKEN
+const broken = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, got = [], out = {};
+  const off = g.bus.on('CHARGE_BROKEN', e => got.push(e));
+  MV.place(3000, 3040); a.facing = 1; b.facing = -1; a.invuln = 0;
+  MV.held('KeyK', 'heavy', true); MV.steps(30); out.charging = a.sm.state;
+  Combat.applyHit(g, b, a, { dmg: 20, kb: 200, dirX: 1, dirY: 0, hs: 0.04, grade: 0, tier: 0, melee: true });
+  out.hit = { sm: a.sm.state, state: a.state, events: got.length, sourceId: got[0] && got[0].sourceId };
+  MV.held('KeyK', 'heavy', false);
+  while (a.state === 'hitstun') MV.step();
+  out.after = { sm: a.sm.state, flag: a.chargeBroken };
+  MV.place(3000, 3040); a.facing = 1; got.length = 0;
+  a.enterChargeHeavy(); out.aCharging = a.sm.state;
+  b.setState('grabStart'); b.stT = 1; b.facing = -1; b.finishGrab();
+  out.grabbed = { sm: a.sm.state, events: got.length, sourceId: got[0] && got[0].sourceId };
+  off();
+  return out;
+});
+check(broken.charging === 'ChargeHold' && broken.hit.sm === 'ChargeBroken' && broken.hit.state === 'hitstun' && broken.hit.events === 1 && broken.hit.sourceId === 0, '蓄力中被打：ChargeBroken＋一次 CHARGE_BROKEN', broken);
+check(broken.after.sm !== 'ChargeBroken' && broken.after.flag === false, 'ChargeBroken 結束後旗標清掉、回到一般狀態', broken.after);
+check(broken.aCharging === 'ChargeHold' && broken.grabbed.sm === 'Grabbed' && broken.grabbed.events === 1 && broken.grabbed.sourceId === 0, '蓄力中被抓：Grabbed＋一次 CHARGE_BROKEN', broken.grabbed);
+
+// 俯衝重砸：從越高的地方摔下來，擊退越大；IMPACT_EVENT 帶出手者戰勢
+const dive = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, D = TUNE.trackA.dive;
+  const smash = fall => {
+    MV.place(3000, 3010); a.facing = 1; b.facing = -1; a.power = b.power = 30;
+    a.onGround = false; a.y = b.y - 30; a.vx = a.vy = 0; a.airTop = a.y - fall;
+    a.startMove('stomp'); let ev = null; const off = g.bus.on('IMPACT_EVENT', e => { if (e.entityId === 1 && !ev) ev = { ...e, atkPower: a.power }; });
+    for (let i = 0; i < 40 && !ev; i++) MV.step();
+    off(); return ev && { force: ev.baseForce, momentum: ev.battleMomentum, atkPower: ev.atkPower };
+  };
+  return { flat: smash(0), half: smash(D.refFallPx / 2), full: smash(D.refFallPx), over: smash(D.refFallPx * 2), maxBonus: D.maxBonus };
+});
+const ratio = (x, y) => x && y ? x.force / y.force : NaN;
+check(dive.flat && dive.half && dive.full && ratio(dive.half, dive.flat) > 1.2 && ratio(dive.full, dive.half) > 1.15, '俯衝重砸：墜落越高擊退越大', dive);
+check(Math.abs(ratio(dive.over, dive.full) - 1) < 0.02 && ratio(dive.full, dive.flat) < 1 + dive.maxBonus + 0.1, '俯衝重砸：加成到 refFallPx 封頂（最多 1＋maxBonus 倍）', dive);
+check(Math.abs(dive.flat.momentum - dive.flat.atkPower / 100) < 1e-9 && dive.flat.momentum > 0.3, 'IMPACT_EVENT.battleMomentum＝出手者送出當下的戰勢 ÷ 100（已含這一下的增加）', dive.flat);
+
+// Q：只送 SUMMON_REQUEST，不改主狀態；被打時不送（留在緩衝）
+const summon = await page.evaluate(() => {
+  const g = BTL, [a] = g.fighters, got = [], out = {};
+  const off = g.bus.on('SUMMON_REQUEST', e => got.push(e));
+  const press = (code, action, hold) => { MV.place(3000, 3600); got.length = 0; if (hold) MV.held(...hold, true); MV.step(); const before = a.sm.state; GB.tap(code, action); MV.step(); if (hold) MV.held(hold[0], hold[1], false); return { before, after: a.sm.state, kind: got[0] && got[0].kind, n: got.length, requestId: got[0] && got[0].requestId }; };
+  out.wall = press('KeyQ', 'summon');
+  out.low = press('KeyQ', 'summon', ['KeyS', 'down']);
+  out.air = press('KeyQ', 'summon', ['KeyW', 'up']);
+  MV.place(3000, 3600); got.length = 0; a.doDash(1); out.dashBefore = a.sm.state; GB.tap('KeyQ', 'summon'); MV.step(); out.dash = { sm: a.sm.state, n: got.length };
+  MV.place(3000, 3600); got.length = 0; a.hitstun = 0.5; a.setState('hitstun', 'external'); GB.tap('KeyQ', 'summon'); MV.step(); out.stunned = { sm: a.sm.state, n: got.length };
+  off(); out.problems = g.bus.problems.length;
+  return out;
+});
+check(summon.wall.kind === 'WALL' && summon.low.kind === 'PLATFORM_LOW' && summon.air.kind === 'PLATFORM_AIR' && summon.wall.n === 1 && /^A-summon-/.test(summon.wall.requestId), 'Q／S+Q／W+Q 送 SUMMON_REQUEST（WALL／PLATFORM_LOW／PLATFORM_AIR）', summon);
+check(summon.wall.before === summon.wall.after && summon.dashBefore === 'Dash' && summon.dash.sm === 'Dash' && summon.dash.n === 1, 'Q 不打斷目前動作（待機、衝刺中都一樣）', summon);
+check(summon.stunned.sm === 'Hitstun' && summon.stunned.n === 0, '受擊硬直中按 Q 不送', summon.stunned);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

@@ -56,6 +56,7 @@
       "accel": 5600
     },
     "jumpSquatSec": 0.05,
+    "knockbackInheritance": 0.32,
     "grab": {
       "anchorX": 36,
       "anchorY": 16,
@@ -73,6 +74,26 @@
       "circleInvulnSec": 0.08,
       "circleDashSec": 0.14,
       "fallbackDodgeVx": 900
+    },
+    "charge": {
+      "chargeTimeSec": 0.85,
+      "tapMaxSec": 0.15
+    },
+    "dive": {
+      "refFallPx": 480,
+      "maxBonus": 0.8
+    },
+    "cancel": {
+      "whiffChainFraction": 0.75,
+      "throwRecoverySec": 0.12
+    },
+    "momentum": {
+      "softCapFrom": 75,
+      "softCapMinScale": 0.35,
+      "passiveDecayPerSec": 0.4,
+      "passiveDistancePx": 500,
+      "stage1": 50,
+      "stage2": 75
     }
   },
   "trackB": {

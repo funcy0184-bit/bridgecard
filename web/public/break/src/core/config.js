@@ -17,7 +17,7 @@ const C = {
   },
   HP: 3000,
   CITY: { REGEN_WAIT: 15, REGEN_STEP: 0.08, SUMMON_WAIT: 0.35, SUMMON_GAP: 0.65, LIMIT: 3 },
-  IMPACT: { INHERIT: 0.32, LOSS: 0.16, GRAB_RANGE: 64 },   // 抓取啟動／攜帶時間／抓取免疫改由調校檔 chargeAndGrab 提供（src/combat/grab.js）
+  IMPACT: { INHERIT: 0.32, LOSS: 0.16, GRAB_RANGE: 64 },   // INHERIT 開機時改成 trackA.knockbackInheritance、另加 INHERIT_EVENT＝mobility.momentumInheritance（weight.js）；抓取數值在 chargeAndGrab（grab.js）
 
   CHASE: { COOLDOWN: 0.09, SPEED: 3300, TIME: 0.52, MIN_GAP: 58, REACH: 56, LEAD: 0.064 },
   DEFENSE: { PERFECT: 0.065, COUNTER: 0.010, RETRY: 0.32, MICRO_RANGE: 105, MICRO_T: 0.09, DODGE_T: 0.14 },
@@ -30,7 +30,7 @@ const C = {
   LAUNCH_DRAG: 0.75, LAUNCH_GRAV: 0.5, LAUNCH_GRAV_T: 0.35,
   TECH_WINDOW: 0.12, TECH_LOCK: 0.4, TECH_INV: 0.35,
   KNOCKDOWN_T: 0.24, GETUP_T: 0.12,
-  CHARGE: { TIME: 0.85, KB: 2.6, DMG: 1.15, ENV: 2.0, CAP: [0.88, 0.91, 0.94, 0.97, 1], COUNTER: 1.25 },
+  CHARGE: { TIME: 0.85, KB: 2.6, DMG: 1.15, ENV: 2.0, CAP: [0.88, 0.91, 0.94, 0.97, 1], COUNTER: 1.25 },   // TIME、KB 開機時由 weight.js 依調校檔改寫（trackA.charge.chargeTimeSec、maxChargeMultiplier）
   POWER: {
     TIERS: [0, 25, 50, 75, 100],
     NAMES: ['肉體格鬥', '力量提升', '超限解放', '天災級', '法則解放'],

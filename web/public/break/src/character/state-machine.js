@@ -83,6 +83,7 @@ function primaryOf(legacy, f = {}) {
   let p = LEGACY_PRIMARY[legacy];
   if (!p) throw new Error(`primaryOf：沒有這個舊狀態 ${legacy}`);
   if (legacy === 'air') p = f.vy < 0 ? (f.airJumps === 0 ? 'DoubleJump' : 'Jump') : 'AirFall';
+  else if (legacy === 'hitstun' && f.chargeBroken) p = 'ChargeBroken';   // 蓄力中被打斷的硬直
   else if (legacy === 'attack') {
     const id = f.move?.id;
     p = DIVE_MOVES.has(id) ? 'AttackDiveSmash' : HEAVY_MOVES.has(id) || f.move?.charge > 0 ? 'AttackHeavy' : 'AttackNormal';

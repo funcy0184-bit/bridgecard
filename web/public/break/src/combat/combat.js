@@ -25,7 +25,7 @@ const ImpactEvent = {
   },
   // V4.3：把內部的撞擊資料轉成合約格式送上 EventBus（Track B 的破壞／鏡頭／粒子都從這裡接）
   //   entityId：打到人＝對方編號；打到地形／殘骸＝不附。一次撞擊只送一次，eventId 讓 Track B 去重
-  //   battleMomentum：內部 0～100，合約是 0～1
+  //   battleMomentum：出手者的戰勢，內部 0～100，合約是 0～1
   seq: 0,
   emit(g, e, entityId = null) {
     if (!g.bus) return;
@@ -34,7 +34,7 @@ const ImpactEvent = {
       direction: e.direction, baseForce: e.baseForce,
       inheritedSpeed: Math.max(0, e.inheritedSpeed || 0), penetration: e.penetration,
       hitstopFrames: clamp(e.hitstopFrames, 0, 60), cameraImpulse: e.cameraImpulse,
-      battleMomentum: g.momentum ? clamp(g.momentum.value / 100, 0, 1) : 0,
+      battleMomentum: Momentum.normalized(g.fighters && e.sourceId != null ? g.fighters[e.sourceId] : null),   // 出手者的隱藏戰勢（src/combat/momentum.js）
     }));
   },
 };
@@ -95,13 +95,16 @@ const Combat = {
   },
   moveData(att, m, px, py) {
     const d = m.d, ch = m.charge, tier = att.tier, r = d.ang * DEG;
+    // 俯衝重砸（空中 S＋J／K）：從這次騰空的最高點算墜落高度，最多加 trackA.dive.maxBonus 倍擊退（角度本來就幾乎垂直）
+    const D = TUNE.trackA.dive, fall = DIVE_MOVES.has(d.id) ? Math.max(0, att.y - (m.fallFrom ?? att.y)) : 0;
+    const dive = 1 + clamp(fall / D.refFallPx, 0, 1) * D.maxBonus;
     return {
       dmg: d.dmg * (1 + C.CHARGE.DMG * ch) * C.POWER.DMG[tier],
-      kb: d.kb * (1 + C.CHARGE.KB * ch) * C.POWER.KB[tier] + m.inheritedSpeed * C.IMPACT.INHERIT, kbg: d.kbg,
+      kb: d.kb * (1 + C.CHARGE.KB * ch) * C.POWER.KB[tier] * dive + m.inheritedSpeed * C.IMPACT.INHERIT, kbg: d.kbg, fallHeight: fall,
       dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), hs: d.hs, chargeMove: !!d.charge, dive: DIVE_MOVES.has(d.id),
       grade: Math.min(4, d.grade + (ch > 0.8 ? 1 : 0) + (tier >= 3 && d.grade >= 2 ? 1 : 0)),
       guard: d.guard * (1 + ch * 1.6), gain: d.gain * (1 + ch), px, py, tier,
-      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT,
+      pw: this.strength(att, m), melee: true, moveId: d.id, charge: ch, inheritedSpeed: m.inheritedSpeed * C.IMPACT.INHERIT_EVENT,
     };
   },
   strength(f, m) {
@@ -129,6 +132,7 @@ const Combat = {
       return 'block';
     }
     let dmg = h.dmg, kb = h.kb;
+    const wasCharging = def.state === 'chargeHeavy';   // 蓄力中被打 → ChargeBroken（沒有霸體）
     const counter = h.counter ?? (def.state === 'chargeHeavy');
     if (counter) { dmg *= C.CHARGE.COUNTER; kb *= C.CHARGE.COUNTER; }
     dmg *= Math.max(0.42, 1 - def.combo * 0.065);
@@ -136,10 +140,10 @@ const Combat = {
     kb = Math.min(kb, C.MAX_KB);
     def.hp = Math.max(0, def.hp - dmg); def.combo++; def.flash = 0.1;
     if (att) {
-      att.power += (h.gain || 1) * C.POWER.RATE * C.POWER.DEALT * (counter ? 1.3 : 1);
+      Momentum.gain(att, (h.gain || 1) * C.POWER.RATE * C.POWER.DEALT * (counter ? 1.3 : 1));
       att.stats.dealt += dmg; att.comboDealt = def.combo;
     }
-    def.power += (h.gain || 1) * C.POWER.RATE * C.POWER.TAKEN;
+    Momentum.gain(def, (h.gain || 1) * C.POWER.RATE * C.POWER.TAKEN);
     if (def.hp <= 0 && !def.ko) { def.ko = true; kb = Math.max(kb, 1500); }
     // 擊飛
     def.dropObject(); def.move = null; def.charge = 0; def.hang = 0; def.trail.length = 0;
@@ -155,10 +159,10 @@ const Combat = {
     if (kb >= C.LAUNCH_KB || def.ko || (!def.onGround && kb > 360)) {
       def.launched = true; def.launchT = 0; def.bounces = 0; def.spin = 0; def.spinV = (dx >= 0 ? 1 : -1) * def.facing * rnd(7, 13) * Math.min(1.4, kb / 1500 + 0.3);
       if (dy < 0 || def.ko) def.onGround = false;
-      def.setState('launched', 'external'); def.stT = 0;
+      def.chargeBroken = false; def.setState('launched', 'external'); def.stT = 0;
     } else {
       if (def.onGround && dy > -0.35) def.vy = 0;
-      def.launched = false; def.setState('hitstun', 'external'); def.stT = 0;
+      def.chargeBroken = wasCharging; def.launched = false; def.setState('hitstun', 'external'); def.stT = 0;
     }
     if (att && Math.abs(def.x - att.x) > 4) def.facing = sgn(att.x - def.x);
     def.stats.maxKbTaken = Math.max(def.stats.maxKbTaken || 0, kb);
@@ -175,13 +179,13 @@ const Combat = {
     if (perfect) g.fx.text(px, py - 28, '精準格擋', 20, '#d4efff', 0.45);
     def.vx = sgn(dx || -def.facing) * Math.max(160, kb * C.GUARD.PUSH); if (!def.onGround) def.vy = Math.min(def.vy, -120);
     def.hitstun = Math.min(0.23, 0.05 + kb * 0.00007) * (perfect ? 0.55 : 1); def.setState('blockstun', 'external'); def.stT = 0;
-    if (att && !h.debris) { att.vx -= att.facing * Math.min(380, kb * 0.18); att.power += (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED; }
-    def.power += (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED;
+    if (att && !h.debris) { att.vx -= att.facing * Math.min(380, kb * 0.18); Momentum.gain(att, (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED); }
+    Momentum.gain(def, (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED);
     g.blockFX(def, px, py, kb, h);
   },
   parry(g, att, def, h, px, py) {
     def.setState('parry'); def.stT = 0; def.vx = 0; def.blockStart = -Infinity; def.lastDefense = '極限反制'; def.stats.parries++;
-    def.power += C.POWER.PARRY;
+    Momentum.gain(def, C.POWER.PARRY);
     att.move = null; att.charge = 0; att.setState('recoil', 'external'); att.vx = -att.facing * 420; if (!att.onGround) att.vy = -200;
     const P = TUNE.trackA.parry; g.hitstop(P.hitstopSec); g.slowmo(P.slowmoScale, P.slowmoSec);   // 第一版的彈反定格
     g.parryFX(def, att, px, py);
@@ -195,7 +199,7 @@ const Combat = {
     const ratio = Math.max(sa, sb) / Math.min(sa, sb);
     const dir = sgn(b.x - a.x);
     for (const [f, away] of [[a, -dir], [b, dir]]) {
-      f.power += C.POWER.CLASH; f.stats.clashes++;
+      Momentum.gain(f, C.POWER.CLASH); f.stats.clashes++;
       f.move.hitSet.add(f.opp);
       f.move.clashed = true;
       if (rush && ratio < C.CLASH.RUSH_RATIO) {

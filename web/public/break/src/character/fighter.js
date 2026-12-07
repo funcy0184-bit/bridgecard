@@ -34,6 +34,7 @@ class Fighter {
     this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
     this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false; this.ghost = false; this.embedHost = null;
+    this.airTop = this.y; this.chargeBroken = false;
     this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
     this.solve(); this.initTails();
@@ -47,7 +48,7 @@ class Fighter {
     const next = primaryOf(s, this);
     const ok = this.sm.TryChangeState(next, V43C.STATE_TIER[next], {
       reason: why, legacy: s, reenter: why === 'external' && s === this._st,
-      apply: () => { if (this._st !== s) { this._st = s; this.stT = 0; } },
+      apply: () => { if (s !== 'hitstun') this.chargeBroken = false; if (this._st !== s) { this._st = s; this.stT = 0; } },
     });
     if (ok && !LOCO.has(s)) this.jumpSq = 0;
     return ok;
@@ -81,8 +82,7 @@ class Fighter {
     for (const k of ['invuln', 'flash', 'techLock', 'hang', 'impactCd', 'vib', 'parryLock']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     this.stT += dt; this.sm.update(dt);
     if (g.dbg.infHp) this.hp = C.HP;
-    if (!this.move && !this.launched && this.state !== 'chargeHeavy' && Math.abs(this.x - this.opp.x) > 500) this.power -= dt * 0.4;
-    this.power = clamp(this.power, 0, 100);
+    Momentum.decay(this, dt);   // 隱藏戰勢的消極衰減（src/combat/momentum.js）
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * (this.combo ? 160 : 1100)) : this.hp;
     this.c = g.inputLock ? NULL_CTRL : this.ctrl;
     this.coyote = this.onGround ? C.CONTROL.COYOTE : Math.max(0, this.coyote - dt);
@@ -97,13 +97,14 @@ class Fighter {
       else if (this.c.pressed('heavy')) this.throwFighter(true);
       else if (this.c.pressed('dash')) { this.grabDrag = true; this.doDash(this.c.dirX()); }
     }
-    if (!this.ko && !this.grabbedBy && this.c.pressed('summon')) g.summon(this);
+    Cancel.trySummon(this);   // Q／S+Q／W+Q：只送 SUMMON_REQUEST，不改主狀態（src/combat/cancel.js）
     this.think(dt, sp);
     if (this.grabTarget && this.grabDrag) {
       Grab.dragScrape(this);              // 刮地＋GRAB_DRAG_SCRAPE
       if (this.state !== 'dash') this.throwFighter();
     }
     this.physics(dt);
+    this.airTop = this.onGround ? this.y : Math.min(this.airTop ?? this.y, this.y);   // 這次騰空的最高點（俯衝重砸算墜落高度）
     this.animate(dt);
     this.syncState();
   }
@@ -128,7 +129,7 @@ class Fighter {
       case 'grabStart':
         if (this.stT >= Grab.startupSec()) this.finishGrab();
         break;
-      case 'pickup': case 'throw': this.updateObject(); break;
+      case 'pickup': case 'throw': if (this.objectAction) this.updateObject(); else Cancel.updateThrowRecovery(this); break;   // 投出對手後的 ThrowRelease：只收 K／Dash
       case 'block':
         if (!c.held('block') && this.stT > C.DT) this.setState(this.onGround ? 'idle' : 'air');
         break;
@@ -331,7 +332,7 @@ class Fighter {
     if (dir) this.facing = dir;
     else this.faceOpp();
     this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false,
-      inheritedSpeed: Math.hypot(this.vx, this.vy), clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
+      inheritedSpeed: Math.hypot(this.vx, this.vy), fallFrom: this.airTop ?? this.y, clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
     this.setState('attack'); this.stT = 0; this.trail.length = 0;
   }
   updateMove(dt) {
@@ -341,8 +342,10 @@ class Fighter {
     m.t += dt;
     const A = d.st, B = A + d.ac, E = B + d.rc;
     if (!m.activeOn && m.t >= A) { m.activeOn = true; this.onActive(); if (this.move !== m) return; }
-    // Contact opens the next input immediately. Light misses can cancel after the active frames.
-    if ((m.hitAny || (!d.charge && m.t >= B)) && this.actions()) return;
+    // V4.3 取消窗口（src/combat/cancel.js）：J 命中／被擋可接 J／K／Dash／Grab／Jump／Dodge／Q；K 命中只接 Dash／Jump／Q；
+    // J 揮空只在收招前段接 J 連段；K 揮空不能提前取消
+    const cancels = Cancel.targets(m);
+    if (cancels.size && Cancel.run(this, cancels)) return;
     if (m.activeOn && m.t < B) {
       const hand = this.J[d.limb] || this.J.hn; if (hand) { this.trail.push({ x: hand.x, y: hand.y, t: this.g.time }); if (this.trail.length > 10) this.trail.shift(); }
 
@@ -443,7 +446,8 @@ class Fighter {
     const force = (punch ? 1800 : 1400) + this.power * 13 + Math.hypot(this.vx, this.vy) * 0.3;
     Combat.applyHit(this.g, this, o, { dmg: punch ? 95 : 65, kb: force, dirX: x || (!y ? this.facing : 0),
       dirY: y || -0.18, hs: 0.11, grade: 2, tier: this.tier, unblockable: true });
-    o.grabSafe = this.g.time + Grab.immunitySec(); this.power += 3;
+    o.grabSafe = this.g.time + Grab.immunitySec(); Momentum.gain(this, 3);
+    this.move = null; this.setState('throw');   // ThrowRelease：收招中只能接 K 或 Dash
   }
   dropObject() {
     if (this.objectAction) { this.objectAction.d.reserved = null; this.objectAction = null; }
@@ -468,16 +472,21 @@ class Fighter {
       return;
     }
     this.chargeTime += dt;
-    const cap = C.CHARGE.CAP[this.tier];
+    // V4.3：蓄力曲線沿用現行的連續成長（常數 C.CHARGE.TIME 來自調校檔）；短按（< tapMaxSec）＝普通重擊，長按才算蓄力
+    const T = TUNE.trackA.charge, holding = this.chargeTime >= T.tapMaxSec, cap = C.CHARGE.CAP[this.tier];
     this.charge = cap * this.chargeTime / (C.CHARGE.TIME + this.chargeTime);
-    this.aura = Math.max(this.aura, this.charge);
-    g.chargeFX(this, this.charge, dt);
+    if (holding) {
+      this.aura = Math.max(this.aura, this.charge);
+      g.chargeFX(this, this.charge, dt);
+      if (g.bus) g.bus.emit(V43C.EVENTS.CHARGE_TICK, V43C.make.chargeTick({ sourceId: this.idx, position: { x: this.x, y: this.y - this.h / 2 },
+        chargeLevel: this.charge, battleMomentum: Momentum.normalized(this) }));   // 每步更新場景的蓄力場
+    }
     const dir = c.dirX();
     if (dir) this.facing = dir;
     this.vx = approach(this.vx, dir * 72, 2400 * dt);
     if (!c.held('heavy')) {
       const id = c.held('up') ? 'heavyUp' : c.held('down') ? (this.onGround ? 'slam' : 'meteor') : 'heavy';
-      const charge = this.charge; this.charge = 0;
+      const charge = holding ? this.charge : 0; this.charge = 0;
       this.startMove(id, { charge });
     }
   }
