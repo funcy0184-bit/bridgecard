@@ -342,8 +342,10 @@ try {
     a.startMove('heavy',{charge:0.9}); b.startMove('heavy',{charge:0.9});
     steps(12);
     ok(a.state === 'clashFreeze' && b.state === 'clashFreeze', 'High force clash opens a real-time choice window');
-    key('Space'); steps(1);
-    ok(a.state === 'air' && a.vy < -900, 'Space exits clash upward before resolution');
+    // V4.4 規格把拼拳換成 RPS（K＝POWER、J＝SPEED、L＝COUNTER），V4.3 的「Space 往上脫離」拿掉了
+    key('Space'); steps(1); key('Space', false); key('KeyK'); steps(1); key('KeyK', false);
+    ok(a.state === 'clashFreeze' && g.clashManager.renderInfo(a).clashTell === 'POWER' && g.clashManager.renderInfo(a).clashRound === 1,
+      'RPS clash: Space no longer escapes, K shows the POWER stance');
     reset();
     g.dbg.ai = g.dbg.auto = g.dbg.infHp = true;
     const start = performance.now(); steps(9000); const ms = performance.now() - start;

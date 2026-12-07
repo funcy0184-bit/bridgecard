@@ -98,10 +98,31 @@ V4.3 的仲裁／攜帶／拖行／四條鐵律保留。新增：方向＋E 八�
 | C2 | 升空上勾 | 灰盒（升空高度、頂點滯空、空中抬升一次） | ✅ vitest 417、灰盒 107、smoke 79、Track B 14 |
 | C3 | 蓄力衝擊波 | 單元＋灰盒（門檻、方向、貫穿、事件） | ✅ vitest 434、灰盒 116、smoke 79、Track B 14 |
 | C4 | E 抓投擴充 | 灰盒（八方向、灌籃、高拋、超時爆氣、橋接） | ✅ vitest 446、灰盒 126、smoke 79、Track B 14 |
-| C5 | RPS 拼拳 | 單元（克制表、假動作、拉鋸、三回合）＋灰盒（同步進出、決勝終結） | |
+| C5 | RPS 拼拳 | 單元（克制表、假動作、拉鋸、三回合）＋灰盒（同步進出、決勝終結） | ✅ vitest 449、灰盒 131、smoke 79、Track B 14 |
 | C6 | AI 三模式 | 灰盒（模式切換、傾向統計可讀） | |
 | C7 | 臨界擊潰／無限沙盒、拿掉血條集氣條 | 灰盒（臨界不倒、終結、3 秒下一局） | |
 | C8 | 收尾：RenderState 全欄位、全套測試、文件 | smoke、灰盒、vitest、Track B | |
+
+### C5 做了什麼
+
+- `src/core/clash-manager.js` 整個換成 RPS 拉鋸（觸發條件不變：重擊／蓄力／衝刺攻擊同一步對碰、雙方力量和 ≥ 7）。進場、心跳、防單邊凍結的機制沿用 V4.3。
+  - 每回合交鋒窗 `clashRps.roundWindowsSec`（0.45 → 0.40 → 0.35 秒，動作時鐘；頓幀中不走）。灰盒：沒人輸入時三回合實際量到 0.45／0.40／0.35，總共 1.2 秒。
+  - K＝POWER、J＝SPEED、L＝COUNTER（方向不影響）。選了立刻寫進 `clashTell`；回合開始 `feintAllowWindowSec`（0.20 秒）內可以改一次，之後鎖定。還沒選的人到交鋒窗結束前都還能選——所以「先亮架勢的人可以假動作、最後才出的人可以看架勢反應」，而交鋒窗一回合比一回合短，越後面越難看完再反應。
+  - 結算時機：雙方都選了而且過了 0.20 秒（沒人還能改）就當下結算，不然等交鋒窗結束。沒選＝輸給有選的；都沒選＝平手。
+  - 平手：送 `CLASH_SHOCKWAVE`（雙方進場招式的擊退總和），拉鋸值不變，直接下一回合；現有的大對碰演出（`g.clashFX`，含周圍地形破壞）每次平手照放。第 3 回合還是平手＝雙方 ClashRecoil 結束（沒有終結）。
+  - 單回合勝：拉鋸 ±1、重擊層頓幀 8 幀；輸的往後滑 `roundKnockVx 520`、贏的往前逼近 `roundAdvanceVx 400`（凍結中以 `roundSlideDecel 2400` 減速）。灰盒量到輸的退 59 px、贏的進 35 px，間距 62 → 85。雙方留在 ClashFreeze，無縫進下一回合。
+  - 決勝（拉鋸到 ±2，或第 3 回合有人贏）：雙方同一步離開凍結，贏的用自己進場那一招打出終結——擊退 × `finisherKbScale 1.8`、穿透至少 `finisherMinTier 4`、`finisher` 旗標（20 幀頓幀，C0 已接好）、不能擋——並送 `FINISHER_TRIGGER`（`kind: CLASH_DECISIVE`）。灰盒：頓幀 20 幀、`IMPACT_EVENT.hitstopFrames` 20、穿透 4、被打的人以 5165 px/s 飛出去。
+- 給畫面：`clashManager.renderInfo(fighter)` → `clashRound`（1～3，沒在拼拳＝0）、`clashAdvantage`（自己的拉鋸值，雙方相反）、`clashTell`、`pose`（回合勝負後滑行中＝`WIN_PUSH`／`LOSE_STAGGER`）；C8 接進 `CharacterRenderState`。GPT 註冊特效插槽之前，架勢用頭上的佔位字（剛／破／化，紅／黃／藍）顯示，回合結果顯示「壓制／扳回／決勝！！」。
+- 照規格拿掉 V4.3 的「Space／Shift 往上脫離」和「方向＋L 繞背」（L 一律是 COUNTER）。`trackA.clash` 拿掉 `freezeDurationSec`、`winRatio`、`launchVy`、`circleOffsetPx`、`circleInvulnSec`、`circleDashSec`、`fallbackDodgeVx`，新增 `roundKnockVx`、`roundAdvanceVx`、`roundSlideDecel`、`finisherKbScale`、`finisherMinTier`（`recoilPushVx` 保留給第 3 回合平手）。
+- 改到的既有斷言（規格明確改掉的行為）：
+  - vitest `break-v43-clash.test.mjs`：同步進出、防單邊凍結的斷言不變；「K 比力量／只有一方按 K／Space 脫離／方向＋L 繞背」那幾題換成 RPS 的克制表、平手、只有一方選、提早結算、假動作、拿掉脫離繞背，另外新增決勝三題。
+  - 灰盒拼拳段：同上，脫離／繞背改成「Space、Shift 不離開凍結；方向＋L＝COUNTER」。
+  - smoke「Space exits clash upward before resolution」改成「RPS clash: Space no longer escapes, K shows the POWER stance」。
+- 操作說明：README 跟遊戲內說明各加一行拼拳（觸控：長按攻＝剛拳、點攻＝破勢、防＝化勁）。
+- **待製作人實測**：
+  - 觸控的剛拳要按住 0.14 秒才算（長按門檻），會吃掉一部分 0.20 秒的假動作時間。
+  - AI 在拼拳裡還不會選（C6 才加傾向），現在對 AI 拼拳只要隨便選一個就會連贏兩回合決勝。
+- 已知偶發：smoke 的「Real right mouse press starts charge」／「Real right mouse release starts heavy attack」今天大約 10 次裡失敗 2 次（各 1 次），其他次都過；這兩題用真的滑鼠事件，遊戲本身的畫面迴圈同時在跑（診斷版量到按下、放開都已經先被畫面迴圈處理掉），所以跟機器忙不忙有關。斷言沒改，C8 收尾前再追一次。
 
 ### C4 做了什麼
 
