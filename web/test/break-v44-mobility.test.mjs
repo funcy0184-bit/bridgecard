@@ -117,11 +117,11 @@ describe("DashOmni 八方向", () => {
     const up = Mobility.dashVector(f, -1, -1);
     expect(up.air).toBe(true); expect(up.x).toBeCloseTo(-Math.SQRT1_2); expect(up.y).toBeCloseTo(-Math.SQRT1_2);
   });
-  it("衝刺結束照第一版：空中 vx × 0.6、vy × 0.35；地面收到奔跑上限", () => {
+  it("衝刺結束依 trackA.dash.endCarryRatio（0.55）保留慣性、空中 vy × 0.35；地面按著衝刺＋方向無縫接奔跑", () => {
     const states = [];
     const f = { onGround: false, vx: 1000, vy: -1000, c: { held: () => false, dirX: () => 0 }, setState: s => states.push(s) };
     Mobility.dashEnd(f);
-    expect(f.vx).toBeCloseTo(600); expect(f.vy).toBeCloseTo(-350); expect(states).toEqual(["air"]);
+    expect(f.vx).toBeCloseTo(550); expect(f.vy).toBeCloseTo(-350); expect(states).toEqual(["air"]);
     const g = { onGround: true, vx: -1890, vy: 0, c: { held: a => a === "dash", dirX: () => -1 }, setState: s => states.push(s) };
     Mobility.dashEnd(g);
     expect(g.vx).toBe(-C.F.RUN); expect(states.at(-1)).toBe("run");

@@ -32,7 +32,7 @@ class Quality {
 }
 class Game {
   constructor() {
-    Weight.apply(C, TUNE); Jump.apply(C, TUNE); Juice.init(TUNE); Ricochet.apply(C, TUNE);   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
+    Weight.apply(C, TUNE); Jump.apply(C, TUNE); Mobility.apply(C, TUNE); Juice.init(TUNE); Ricochet.apply(C, TUNE);   // 物理參數表與路線 A：重量、跳躍、衝刺、O4 回饋、彈射單一真源寫進 C
     this.canvas = $('#game'); this.W = 1280; this.H = 720;
     this.input = new Input(); this.sfx = new Sfx();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.input.clear(); });
@@ -65,7 +65,7 @@ class Game {
     this.quality = new Quality(this); this.particles.keep = this.quality.L.part;
     this.pad = new TouchPad(this);
     if (matchMedia('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search)) this.pad.enable();
-    this.combatStamp = performance.now(); this.combatStepMs = C.DT * 1000; this.time = 0; this.step = 0; this.acc = 0; this.hitstopT = 0; this.slowT = 0; this.slowScale = 1; this.lastEnvTier = 0;
+    this.combatStamp = performance.now(); this.combatStepMs = C.DT * 1000; this.time = 0; this.step = 0; this.acc = 0; this.hitstopT = 0; this.postSlowPending = null; this.slowT = 0; this.slowScale = 1; this.lastEnvTier = 0;
     this.mode = 'title'; this.playMode = 'attract'; this.p1Char = 'A'; this.paused = false; this.inputLock = false; this.showHud = false;
     this.flowT = 0; this.fps = 60; this.frames = 0; this.fpsT = 0; this.stepsLast = 0; this.statT = 0; this.matchSeed = 1337;
     this.fxBudgetD = 0; this.fxBudgetP = 0;
@@ -169,7 +169,7 @@ class Game {
       this.debris.interactable({ x, y, w: size, h: size, mat: M.BRICK, sleep: true });
     }
     for (const ai of this.ai) ai.reset(); this.training.reset(); this.input.clear();
-    this.hitstopT = 0; this.slowT = 0; this.acc = 0; this.lastEnvTier = 0; this.winner = null;
+    this.hitstopT = 0; this.postSlowPending = null; this.slowT = 0; this.acc = 0; this.lastEnvTier = 0; this.winner = null;
     this.cam.focus = null; this.cam.focusT = 0; this.cam.tr = this.cam.punch = 0; this.cam.snap();
     if (mode === 'attract') { this.mode = 'title'; this.showHud = false; this.inputLock = false; this.dbg.ai = true; return; }
     if (mode === 'practice') this.dbg.ai = false; else if (mode === 'vs') this.dbg.ai = true;
@@ -225,7 +225,7 @@ class Game {
     a.reset(180 * 16, 1); b.reset(200 * 16, -1);
     this.clashManager.reset(); this.shockwaves.reset(); this.lastClash = null; this.lastRushClash = -Infinity;
     for (const ai of this.ai) ai.reset(); this.input.clear();
-    this.hitstopT = 0; this.slowT = 0; this.acc = 0; this.winner = null;
+    this.hitstopT = 0; this.postSlowPending = null; this.slowT = 0; this.acc = 0; this.winner = null;
     this.cam.focus = null; this.cam.focusT = 0; this.cam.snap();
     this.mode = 'intro'; this.flowT = 0; this.inputLock = true;
     this.fx.showBanner(`第 ${this.round} 戰`, `${a.ch.name} ${this.wins[0]} － ${this.wins[1]} ${b.ch.name}`, '#ff2236', 1.15);
@@ -259,6 +259,10 @@ class Game {
       if (n) this.simMs = lerp(this.simMs || 0, performance.now() - t0, 0.1);
       this.actionDeltaTime = n * C.DT;
       if (n >= C.MAX_STEPS) this.acc = 0;
+      if (n > 0 && this.hitstopT <= 0 && this.postSlowPending) {
+        const ps = this.postSlowPending; this.postSlowPending = null;
+        this.slowmo(ps.scale, ps.sec);
+      }
     }
     this.cam.update(real); this.flow(real); this.training.frame(real);
     return n;
@@ -354,6 +358,11 @@ class Game {
     const s = Math.min(C.HITSTOP_MAX, t);
     if (s >= this.hitstopT) { this.hitstopSec = s; this.hitstopTier = tier; this.hitstopTarget = target; }
     this.hitstopT = Math.max(this.hitstopT, s);
+    const frames = s * 60;
+    const ps = typeof Juice !== 'undefined' ? Juice.postSlowFor(frames) : null;
+    if (ps) this.postSlowPending = ps;
+    const vac = typeof Juice !== 'undefined' ? Juice.vacuumFor(frames) : null;
+    if (vac && this.sfx && this.sfx.vacuum) this.sfx.vacuum(vac.sec, vac.duckGain, Math.max(vac.sec, s));
   }
   slowmo(scale, dur) { if (this.slowT <= 0 || scale < this.slowScale) this.slowScale = scale; this.slowT = Math.max(this.slowT, dur); }
   tierUp(f, t) {
@@ -422,7 +431,7 @@ class Game {
     const p = clamp((sp - 400) / 2600, 0, 1), col = f.kbFrom ? f.kbFrom.ch.color : '#ffffff'; this.lastEnvTier = f.kbTier;
     if (this.fxBudgetP > 0) { this.fxBudgetP -= 6; for (let k = 0; k < 6; k++) this.particles.spawn(P.SPARK, x, y, dx * rnd(200, 800) + rnd(-300, 300), dy * rnd(200, 800) + rnd(-300, 200), rnd(0.1, 0.3), 2, k % 2 ? '#ffffff' : '#ffd27a'); }
     if (f.impactCd > 0) return; f.impactCd = 0.08;
-    this.sfx.crack(0.4 + p * 0.6); if (destroyed) this.sfx.hit(1 + p * 2.5);
+    this.sfx.crack(0.4 + p * 0.6); if (destroyed) { this.sfx.hit(1 + p * 2.5); if (this.sfx.wallBreak) this.sfx.wallBreak(0.45 + p * 0.55); }
     this.cam.shake(0.2 + p * 0.7, dx, dy, destroyed ? 'collapse' : Juice.wallKind(sp)); this.hitstop(destroyed ? 0.025 + p * 0.05 : 0.02);
     this.decals.radial(x, y, 40 + p * 120, { glow: f.kbTier >= 2 ? col : null });
     this.fx.ring(x, y, 6, 50 + p * 120, 0.28, '#ffffff', 3 + p * 4, { squash: dx ? 1.6 : 0.4 });
@@ -517,12 +526,18 @@ class Game {
     if (h.impact > 0) this.sfx.rumble(h.impact, 0.10 + h.impact * 0.14);
     this.sfx.hit(Math.min(4, grade + (counter ? 1 : 0) + (kb > 2500 ? 1 : 0)));
     this.cam.shake(0.16 + grade * 0.16 + p * 0.45, dx, dy, h.chargeMove || h.finisher ? 'charge' : null); this.cam.punch = Math.max(this.cam.punch, grade * 0.35 + p);
+    if (this.cam.kick) this.cam.kick(dx, dy, 0.35 + grade * 0.25 + p * 0.5);
+    const hsFrames = (this.hitstopSec || 0) * 60;
+    const mz = typeof Juice !== 'undefined' ? Juice.microZoomFor(hsFrames, !!(h.heavy || h.chargeMove || h.finisher || grade >= 2)) : null;
+    if (mz && this.cam.microZoom) this.cam.microZoom(mz.amount, mz.sec);
     const nS = 6 + grade * 7;
     for (let k = 0; k < nS; k++) { const a = Math.atan2(dy, dx) + rnd(-0.7, 0.7), s = rnd(300, 900 + grade * 300); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * s, Math.sin(a) * s, rnd(0.08, 0.22 + grade * 0.04), 1.5 + grade * 0.5, k % 3 ? '#ffffff' : col); }
     this.fx.ring(px, py, 6, 34 + grade * 26 + p * 70, 0.2, '#ffffff', 3 + grade);
     this.fx.ring(px, py, 10, 60 + grade * 40, 0.24, col, 4 + grade, { fan: 0.7, ang: Math.atan2(dy, dx), squash: 0.6 });
     if (grade >= 2) { this.fx.speed(px, py, 0.16 + grade * 0.08, grade); this.fx.distort(px, py, 60 + grade * 24, 0.25); }
-    if (grade >= 3 || kb > 2600 || (counter && grade >= 2)) this.fx.impactFrame(px, py, 0.06 + grade * 0.02);
+    const imp = typeof Juice !== 'undefined' ? Juice.impactFrameFor(hsFrames) : null;
+    if (imp) { this.fx.impactFrame(px, py, imp.dur); this.fx.speed(px, py, 0.22 + imp.dur, imp.power); }
+    else if (grade >= 3 || kb > 2600 || (counter && grade >= 2)) this.fx.impactFrame(px, py, 0.06 + grade * 0.02);
     if (grade >= 4) this.fx.flashScreen(0.3, col);
     const ono = ['啪', '砰', '轟', '轟隆', '崩'][Math.min(4, grade)];
     this.fx.text(px + rnd(-20, 20), py - 30 - grade * 6, ono, 20 + grade * 11 + p * 16, grade >= 3 ? col : '#ffffff', 0.5 + grade * 0.08);
