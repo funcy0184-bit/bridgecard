@@ -534,12 +534,14 @@ class Fighter {
     const energy = d.pickable ? this.g.debris.impactPower(d, sp) : sp * Math.sqrt(d.w * d.h) / 15000;
     const body = this.hurtbox();
     const impact = d.thrown ? clamp(Math.sqrt(energy) / 3, 0, 1) : 0;
-    this.g.objectHits.push({ att: d.owner || null, def: this, h: {
+    const h = {
       dmg: clamp(energy * 36, 7, 235), kb: clamp(Math.sqrt(energy) * (d.thrown ? 560 : 400), 160, 2350),
       kbg: 0.25, dirX: d.vx, dirY: d.vy - 85, hs: 0.032 + impact * 0.07, grade: d.thrown ? 1 + Math.floor(impact * 2) : energy > 3 ? 2 : 0,
       guard: clamp(5 + energy * 8, 5, 78), gain: 0.6, tier: d.tier, px: clamp(d.x, body.x, body.x + body.w),
       py: clamp(d.y, body.y, body.y + body.h), debris: true, impact,
-    } });
+    };
+    if (d.thrown && d.rally && typeof Rally !== 'undefined') Rally.stack(h, d.rally);   // D4 反抽過的殘骸：漏接＝疊層炸穿
+    this.g.objectHits.push({ att: d.owner || null, def: this, h });
   }
 
   // ---------------- 物理：掃掠碰撞 ----------------

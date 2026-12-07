@@ -41,7 +41,7 @@
 | D2 ✅ | 2-5 蓄力曲線（調校檔折線 curveSec／curveLevel；蓄力場挖地走舊曲線，速度不變）、2-6 頓幀五層（看蓄力等級，所以每個戰勢階都摸得到 20）。撞穿牆 10 幀屬 Track B |
 | P1 ✅ | 製作人物理參數表（`V44-PHYSICS-TUNING-SPEC.md`）：彈射 Ricochet、2.4 秒連續蓄力曲線、新頓幀，覆蓋 D2 的數字；對照與 Track B 交接見 `V44-PHYSICS-TUNING-IMPL.md` |
 | D3 ✅ | 2-1 物理拼拳＋2-11（拿掉 RPS）；拼拳頓幀用參數表 11 幀。數值在 `trackA.clash`；RenderState 三欄位意義改成：clashRound＝微時停中 1、clashAdvantage＝動能優勢 −1～1、clashTell＝POWER（硬頂）／SPEED（拉開）／null；AI 拼拳改成硬頂／拉開（2-12 的拼拳部分提前做） |
-| D4 | 2-2 反抽接力＋終結種類 |
+| D4 ✅ | 2-2 反抽接力：出招判定碰到對手的衝擊波／大殘骸（質量 ≥ 3）原路抽回，+25% 速度、每層 +35% 力道＋穿透 +1，最多 8 次；數值 `trackA.rally`（`src/combat/rally.js`）。終結種類沒有新增：反抽爆裂跟拼拳決勝同屬第 3 類 `CRITICAL_CLASH`（定稿 2-11），合約不用改 |
 | D5 | 2-7 蹬牆反殺、2-9 殘骸全壘打、2-10 殘骸踏板 |
 | D6 | 2-12 AI、全套測試、文件、遊玩規格更新 |
 

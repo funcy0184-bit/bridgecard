@@ -1438,6 +1438,64 @@ check(slot8.none.skeleton === 2 && slot8.none.calls === 0 && slot8.none.slot ===
 check(slot8.throws.skeleton === 2 && slot8.throws.errs.length === 2 && slot8.throws.charSlot === null && slot8.throws.vfxSlot === null && slot8.throws.next.skeleton === 2 && slot8.throws.next.errs === 2,
   '渲染插槽丟錯：各記一次錯誤、拔掉改回骨架，下一張照常（畫面不當掉）', slot8.throws);
 
+// ===================== V4.4 定稿 D4：反抽接力 Rally（真的出拳抽回去） =====================
+await fresh();
+const rally = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, out = {}, fins = [];
+  g.bus.on('FINISHER_TRIGGER', e => fins.push(e));
+  const R = TUNE.trackA.rally, step = () => { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); };
+  const stOf = id => a.ch.moves[id].st;
+  // B 對 A 發 MEDIUM 衝擊波；A 在「波到身前 ≈ 出招前搖時間」那一刻按 key（null＝不按）
+  const waveScene = (key, id) => {
+    GB.arena(); GB.place(3000, 3420); a.facing = 1; b.facing = -1; a.power = b.power = 0;
+    b.startMove('heavy', { charge: 0.6, level: 0.6, aim: { x: 0, y: 0, ground: true } });
+    let w = null, pressed = false, rallied = null; const hpA = a.hp, hpB = b.hp;
+    for (let i = 0; i < 240; i++) {
+      w = w || g.shockwaves.list[0];
+      if (w && key && !pressed && w.alive && Math.abs(w.x - a.x) - w.radius <= w.speed * stOf('jab') + 50) { GB.tap(key, id); pressed = true; }
+      step();
+      if (w && !rallied && w.rally) rallied = { owner: w.owner.idx, rally: w.rally, speed: Math.round(w.speed), dx: w.dx, travelled: Math.round(w.travelled) };
+      if (w && !w.alive) break;
+    }
+    return { spawned: !!w, speed0: w && Math.round(TUNE.trackA.shockwave.medium.speed), rallied, end: w && w.end, aHit: a.hp < hpA, bHit: b.hp < hpB, bLaunched: b.launched || b.state === 'hitstun', bTier: b.kbTier };
+  };
+  out.waveJ = waveScene('KeyJ', 'light');   // J＝jab（前搖 st）
+  out.waveNone = waveScene(null);
+  // 大殘骸：B 丟過來（橋接丟出、照真的投擲），A 按 J 抽回去 → 打中 B
+  const rockScene = (key, crit) => {
+    GB.arena(); if (crit) CR_RULE(); GB.place(3000, 3360); a.facing = 1; b.facing = -1;
+    for (const o of g.debris.items) { o.on = false; } g.debris.items.clear();   // 場上原本躺著的石頭會擋路（被丟的石頭撞到會彈回去），先清掉
+    const d = g.debris.interactable({ x: b.x - 30, y: b.y - 50, w: 30, h: 30, sleep: true, mat: 2 });
+    d.carrier = b; b.carried = d; d.sleep = false; const id = g.worldBridge.debrisId(d);
+    g.worldBridge.spawnThrownDebris(id, b.idx, { x: -1500, y: -60 });
+    if (crit) b.hp = 0;
+    let pressed = false, rallied = null; const hpA = a.hp, hpB = b.hp, f0 = fins.length, trace = [];
+    for (let i = 0; i < 200; i++) {
+      if (key && !pressed && d.on && Math.abs(d.x - a.x) <= Math.abs(d.vx) * stOf('jab') + 60) { GB.tap(key, 'light'); pressed = true; }
+      const vx0 = d.vx; step();
+      if (!rallied && d.rally) rallied = { owner: d.owner && d.owner.idx, rally: d.rally, vxBefore: Math.round(vx0), vx: Math.round(d.vx), tier: d.tier };
+      else if (rallied && trace.length < 40) trace.push([Math.round(d.x), Math.round(d.y), Math.round(d.vx), d.on, d.thrown, Math.round(b.x), b.state]);
+      if (rallied && (b.hp < hpB || b.ko)) break;
+    }
+    return { trace, mass: d.mass, rallied, aHit: a.hp < hpA, bHit: b.hp < hpB, bKo: b.ko, fins: fins.slice(f0).map(e => e.kind) };
+  };
+  const CR_RULE = () => { g.matchMode = V44.MATCH_MODE.CRITICAL; };
+  out.rockJ = rockScene('KeyJ');
+  out.rockNone = rockScene(null);
+  out.rockCrit = rockScene('KeyJ', true);
+  out.R = R;
+  return out;
+});
+const RW = rally.waveJ;
+check(RW.spawned && RW.rallied && RW.rallied.owner === 0 && RW.rallied.rally === 1 && RW.rallied.dx > 0 && Math.abs(RW.rallied.speed - RW.speed0 * rally.R.speedMul) <= 1 && !RW.aHit && RW.bHit && RW.end === 'HIT',
+  '反抽衝擊波：波到身前按 J，原路抽回（速度 +25%、歸 A），漏接的 B 被自己的波打中', RW);
+check(rally.waveNone.spawned && !rally.waveNone.rallied && rally.waveNone.aHit && !rally.waveNone.bHit, '沒按：照常被衝擊波打中，波不會回頭', rally.waveNone);
+const RJ = rally.rockJ;
+check(RJ.mass >= rally.R.debrisMinMass && RJ.rallied && RJ.rallied.owner === 0 && RJ.rallied.rally === 1 && Math.abs(RJ.rallied.vx + RJ.rallied.vxBefore * rally.R.speedMul) <= 1 && RJ.rallied.vx > 0 && !RJ.aHit && RJ.bHit,
+  '反抽大殘骸：丟過來的大石頭按 J 抽回去（速度 +25%），丟的人自己吃到', RJ);
+check(!rally.rockNone.rallied && rally.rockNone.aHit && !rally.rockNone.bHit, '沒按：照常被殘骸砸到', rally.rockNone);
+check(rally.rockCrit.rallied && rally.rockCrit.bKo && rally.rockCrit.fins.join() === 'CRITICAL_CLASH', '臨界中漏接反抽：反抽爆裂＝終結第 3 類 CRITICAL_CLASH、KO', rally.rockCrit);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

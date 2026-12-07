@@ -7,7 +7,7 @@
 //   CRITICAL：hp 打到 0 不會倒，進「臨界」（damageLevel 1）。臨界中只有三種命中會終結：
 //     1 吃滿蓄：招式蓄力等級 ≥ chargeAndShockwave.shockwaveHeavyThreshold（0.8，跟 HEAVY 衝擊波同一個門檻），近身或衝擊波都算 → CRITICAL_CHARGE
 //     2 灌籃（攜帶中 S＋E）→ CRITICAL_DUNK
-//     3 拼拳決勝 → CRITICAL_CLASH（決勝本來就是終結，事件由 ClashManager 送，kind 換成這個）
+//     3 拼拳決勝 → CRITICAL_CLASH（決勝本來就是終結，事件由 ClashManager 送，kind 換成這個）；漏接反抽（h.rally）也算這類（D4 反抽爆裂）
 //     終結貫穿：擊退 × finisherKbScale、穿透至少 finisherMinTier、finisher 旗標（20 幀頓幀），送 FINISHER_TRIGGER，然後 KO
 //     「吃」＝打中：被擋下來不算；其他攻擊（含撞牆、殘骸）照樣打得到，但打不倒
 //   終結後 nextRoundSec（3 秒）雙方歸位、damageLevel 歸零，直接開下一局，畫面角落記勝場（game.js nextRound）
@@ -42,7 +42,7 @@ const Critical = {
   announce(f) {
     const g = f.g; if (!g || !g.fx) return;
     if (g.fx.text) g.fx.text(f.x, f.y - f.h - 30, '臨界', 30, '#ff2236', 0.9, { rot: -0.04 });
-    if (g.fx.showBanner && g.mode === 'fight' && g.showHud) g.fx.showBanner('臨界！', `${f.ch.name}：再吃滿蓄重擊、灌籃或拼拳決勝就倒`, '#ff2236', 1.4);
+    if (g.fx.showBanner && g.mode === 'fight' && g.showHud) g.fx.showBanner('臨界！', `${f.ch.name}：再吃滿蓄重擊、灌籃、拼拳決勝或反抽爆裂就倒`, '#ff2236', 1.4);
   },
   // 這次命中是不是臨界終結：是 → { kind, h }（h 已套上終結貫穿），不是 → null
   //   要在「沒被擋下」之後才問（Combat.applyHit 的命中分支）；拼拳決勝的 h 已經在 ClashManager 套好貫穿
@@ -51,6 +51,7 @@ const Critical = {
     const K = V44.FINISHER_KIND;
     let kind = null;
     if (h.clashDecisive) kind = K.CRITICAL_CLASH;
+    else if (h.rally) kind = K.CRITICAL_CLASH;   // D4：反抽爆裂（漏接疊過層的波／殘骸）＝終結第 3 類（定稿 2-11：物理拼拳勝出／反抽爆裂）
     else if (h.dunk) kind = K.CRITICAL_DUNK;
     else if (h.chargeMove && (h.level || 0) >= TUNE.chargeAndShockwave.shockwaveHeavyThreshold - 1e-9) kind = K.CRITICAL_CHARGE;
     if (!kind) return null;

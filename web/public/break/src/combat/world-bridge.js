@@ -74,7 +74,7 @@ class GridWorldBridge {
     const d = this.debris(debrisId), f = this.g.fighters[holderId];
     if (!d || !f || d.carrier !== f) return false;
     if (this.g.debris.cells(d).length) return false;      // 殘骸卡在牆裡：不丟，留在手上
-    d.carrier = null; f.carried = null; d.owner = f; d.tier = f.tier;
+    d.carrier = null; f.carried = null; d.owner = f; d.tier = f.tier; d.rally = 0;
     d.vx = velocity.x; d.vy = velocity.y; d.thrown = true; d.hitT = 0; d.vr = 6 + d.mass * 0.4;
     return true;
   }

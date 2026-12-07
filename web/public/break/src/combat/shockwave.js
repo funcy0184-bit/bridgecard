@@ -82,6 +82,7 @@ const Shockwave = {
     h.dirX = w.dx; h.dirY = w.dy - Shockwave.P(t).liftY;
     h.dive = false; h.fallHeight = 0; h.inheritedSpeed = 0;
     h.melee = false; h.shockwave = w.tier; h.shockwaveId = w.id;
+    if (w.rally && typeof Rally !== 'undefined') Rally.stack(h, w.rally);   // D4 反抽過的波：力道、穿透疊層
     return h;
   },
 };

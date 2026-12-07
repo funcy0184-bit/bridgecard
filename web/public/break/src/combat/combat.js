@@ -66,6 +66,7 @@ const Combat = {
       h.evaded = def.invuln > 0;
       hits.push({ att, def, m, h });
     }
+    if (typeof Rally !== 'undefined') Rally.update(g);   // V4.4 D4 反抽接力：出招判定碰到對手的衝擊波／大型殘骸就原路抽回（src/combat/rally.js）
     if (g.shockwaves) g.shockwaves.update(dt);   // V4.4 C3：衝擊波在近身判定之後推進（共用已命中名單，同一步不會重複打）
     g.props.update(dt);
     g.debris.update(dt);

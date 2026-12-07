@@ -69,6 +69,7 @@
     "ricochet": { "pxScale": 0.88, "restitutionConcrete": 0.65, "restitutionSteel": 0.78, "restitutionGround": 0.72, "decayPerBounce": 0.78, "maxBounces": 3,
       "wallLiftVy": -229, "maxBounceSpeed": 792, "minBounceSpeed": 334, "maxGlobalSpeed": 2640, "techUnlockSpeed": 572, "techUnlockBounces": 2,
       "knockbackAirDragPerFrame": 0.008, "spinDegPerSpeed": 0.966, "wallImpactSpeedMin": 440, "wallImpactSpeedMax": 1628, "embedAfterBounces": 2 },
+    "rally": { "reachPx": 36, "speedMul": 1.25, "maxSpeed": 3600, "powerPerLayer": 0.35, "maxRallies": 8, "debrisMinMass": 3, "debrisLiftVy": -320, "hitstopFrames": 6 },
     "dive": { "refFallPx": 480, "maxBonus": 0.8 },
     "cancel": { "whiffChainFraction": 0.75, "throwRecoverySec": 0.12 },
     "mobility": { "jumpCutScale": 0.45, "airAccel": 5600, "airBrake": 11200, "airDrag": 500, "dashCancelMinSec": 0.035, "dodgeDirGraceFrames": 3, "wallSlideMaxFall": 260, "wallJumpVx": 660, "wallJumpLockSec": 0.14, "wallProbePx": 22 },
