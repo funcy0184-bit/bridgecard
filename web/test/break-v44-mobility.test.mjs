@@ -179,6 +179,21 @@ describe("輸入：跳躍緩衝 100 ms、方向＋L 閃避寬容", () => {
     I.setSource("KeyL", "block", true, 1134);
     expect(I.q.at(-1)).toMatchObject({ x: 1, y: 1 });
   });
+  it("系統取消（指標被取消、失焦清來源、觸控搖桿被系統收回）不算放開：沒有閃避寬容", () => {
+    const { I } = input();
+    I.setSource("KeyD", "right", true, 1000); I.setSource("KeyD", "right", false, 1010, true);
+    I.setSource("KeyL", "block", true, 1020);
+    expect(I.q.at(-1)).toMatchObject({ a: "block", x: 0 });
+    I.setSource("KeyL", "block", false, 1021);
+    I.setSource("MouseX", "left", true, 1030); I.clearSources("Mouse"); I.setSource("KeyL", "block", true, I.stamp);
+    expect(I.q.at(-1)).toMatchObject({ a: "block", x: 0 });
+    I.setSource("KeyL", "block", false, I.stamp);
+    I.padSet("right", true, 1040); I.padSet("right", false, undefined, true); I.padSet("block", true, I.stamp);
+    expect(I.q.at(-1)).toMatchObject({ a: "block", x: 0 });
+    I.padSet("block", false); I.padSet("left", true, 1050); I.padSet("left", false);   // 手指真的放開：照樣有寬容
+    I.padSet("block", true);
+    expect(I.q.at(-1)).toMatchObject({ a: "block", x: -1 });
+  });
   it("clear（失焦）清掉放開紀錄", () => {
     const { I } = input();
     I.setSource("KeyD", "right", true, 1000); I.setSource("KeyD", "right", false, 1010);

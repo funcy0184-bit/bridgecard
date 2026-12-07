@@ -61,6 +61,9 @@
     "cancel": { "whiffChainFraction": 0.75, "throwRecoverySec": 0.12 },
     "mobility": { "jumpCutScale": 0.45, "airAccel": 5600, "airBrake": 11200, "airDrag": 500, "dashCancelMinSec": 0.035, "dodgeDirGraceFrames": 3, "wallSlideMaxFall": 260, "wallJumpVx": 660, "wallJumpLockSec": 0.14, "wallProbePx": 22 },
     "upAttack": { "lightForwardVx": 220, "heavyChargeLiftBonus": 0.4, "airLifts": 1, "apexHangGravityScale": 0.5, "minCarryRisePx": 8 },
+    "shockwave": { "spawnOffsetPx": 40, "subStepPx": 16, "liftY": 0.22, "chargeBonus": 1, "wallBoxScale": 0.75, "pierceHitFloor": 0.35,
+      "medium": { "speed": 1500, "radius": 26, "maxRange": 520, "forceScale": 0.55, "dmgScale": 0.55, "kbScale": 0.6, "minTier": 0, "maxPierce": 0 },
+      "heavy": { "speed": 2100, "radius": 34, "maxRange": 1100, "forceScale": 1.4, "dmgScale": 0.8, "kbScale": 1.0, "minTier": 3, "maxPierce": 6 } },
     "momentum": { "softCapFrom": 75, "softCapMinScale": 0.35, "passiveDecayPerSec": 0.4, "passiveDistancePx": 500, "stage1": 50, "stage2": 75 }
   }
 }

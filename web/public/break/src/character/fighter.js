@@ -339,7 +339,7 @@ class Fighter {
     const dir = o.dir ?? this.c.dirX();
     if (dir) this.facing = dir;
     else this.faceOpp();
-    this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, hitSet: new Set(), hitAny: false,
+    this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, level: clamp(o.level ?? (o.charge || 0) / C.CHARGE.CAP[this.tier], 0, 1), aim: o.aim || null, hitSet: new Set(), hitAny: false,
       inheritedSpeed: Math.hypot(this.vx, this.vy), fallFrom: this.airTop ?? this.y, clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
     this.setState('attack'); this.stT = 0; this.trail.length = 0;
   }
@@ -374,6 +374,7 @@ class Fighter {
     if (d.id === 'meteor') this.vy = Math.max(this.vy, 260);
     g.sfx.whoosh(d.charge ? 0.55 + m.charge * 0.45 : 0.28);
     if (m.charge > 0.3) { const hb = this.hitbox(); if (hb) g.fx.ring(hb.x + hb.w / 2, hb.y + hb.h / 2, 8, 60 + m.charge * 80, 0.25, this.ch.color, 3 + m.charge * 3); }
+    if (d.charge && g.shockwaves) g.shockwaves.spawn(this, m);   // V4.4 C3：蓄到 0.5／0.8 另外發出 MEDIUM／HEAVY 衝擊波（src/combat/shockwave.js）
   }
   // 重攻擊／術式的判定框打到結構（直接打牆、打地板）
   envStrike() {
@@ -496,7 +497,9 @@ class Fighter {
     if (!c.held('heavy')) {
       const id = c.held('up') ? 'heavyUp' : c.held('down') ? (this.onGround ? 'slam' : 'meteor') : 'heavy';
       const charge = holding ? this.charge : 0; this.charge = 0;
-      this.startMove(id, { charge });
+      // V4.4 C3 衝擊波（shockwave.js）：蓄力等級＝蓄了自己上限的幾成（0.5 MEDIUM、0.8 HEAVY，每個戰勢階都一樣要蓄多久）；
+      // 方向＝放開當下按的 W/A/S/D，地面上往下不算
+      this.startMove(id, { charge, level: charge / cap, aim: { x: c.dirX(), y: Number(c.held('down')) - Number(c.held('up')), ground: this.onGround } });
     }
   }
   enterBlock(edge) {

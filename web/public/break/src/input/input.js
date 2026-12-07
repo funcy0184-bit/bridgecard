@@ -35,7 +35,8 @@ class Input {
     addEventListener('blur', () => this.clear());
   }
   has(a) { return this.key.has(a) || this.pad.has(a) || (a === 'dash' && this.runDir !== null && this.has(this.runDir)); }
-  setSource(code, action, on, stamp) {
+  // cancel：不是玩家自己放開（失焦、指標被系統取消）→ 不算「剛放開的方向」，不給閃避寬容
+  setSource(code, action, on, stamp, cancel = false) {
     if (on) {
       const was = this.has(action);
       this.sources.set(code, action); this.key.add(action);
@@ -43,11 +44,11 @@ class Input {
     } else {
       const old = this.sources.get(code);
       this.sources.delete(code);
-      if (![...this.sources.values()].includes(old)) { this.key.delete(old); if (!this.has(old)) this.released(old, stamp); }
+      if (![...this.sources.values()].includes(old)) { this.key.delete(old); if (!this.has(old)) this.released(old, stamp, cancel); }
     }
   }
   clearSources(prefix) {
-    for (const code of this.sources.keys()) if (code.startsWith(prefix)) this.setSource(code, null, false);
+    for (const code of this.sources.keys()) if (code.startsWith(prefix)) this.setSource(code, null, false, undefined, true);
   }
   push(a, stamp = performance.now()) {
     if (stamp > performance.timeOrigin) stamp -= performance.timeOrigin;
@@ -58,9 +59,10 @@ class Input {
     let y = Number(this.has('down')) - Number(this.has('up'));
     if (a === 'block') { if (!x) x = this.graceDir('right', 'left', stamp); if (!y) y = this.graceDir('down', 'up', stamp); }   // V4.4 閃避方向寬容
     this.q.push({ a, s: this.step, stamp, x, y }); if (this.q.length > 64) this.q.shift(); }
-  // 方向鍵放開的時間（跟按下事件同一套時間軸）
-  released(a, stamp = performance.now()) {
+  // 方向鍵放開的時間（跟按下事件同一套時間軸）；cancel＝系統取消，不算放開（清掉舊紀錄）
+  released(a, stamp = performance.now(), cancel = false) {
     if (a !== 'left' && a !== 'right' && a !== 'up' && a !== 'down') return;
+    if (cancel) { delete this.releasedAt[a]; return; }
     if (stamp > performance.timeOrigin) stamp -= performance.timeOrigin;
     this.releasedAt[a] = Math.max(stamp, this.stamp);
   }
@@ -78,10 +80,10 @@ class Input {
     else { this.tapA = a; this.tapT = now; }
   }
   // 觸控按鈕／搖桿：on＝按下（同時記一次「按下事件」）、off＝放開
-  padSet(a, on, stamp) {
+  padSet(a, on, stamp, cancel = false) {
     this.device = 'touch';
     if (on) { if (!this.pad.has(a)) { const was = this.has(a); this.pad.add(a); if (!was) this.push(a, stamp); } }
-    else { this.pad.delete(a); if (a === this.runDir) this.runDir = null; if (!this.has(a)) this.released(a); }
+    else { this.pad.delete(a); if (a === this.runDir) this.runDir = null; if (!this.has(a)) this.released(a, undefined, cancel); }
   }
   padPress(a) { this.device = 'touch'; this.push(a); }
   prune() { const lim = this.stamp - this.bufferMs; if (this.q.length && this.q[0].stamp < lim) this.q = this.q.filter(p => p.stamp >= lim); }

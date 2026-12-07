@@ -681,6 +681,104 @@ check(Math.abs(up.carryLight.aTop - up.carryLight.bTop) <= 14 && up.carryLight.b
 check(Math.abs(up.carryHeavy.aTop - up.carryHeavy.bTop) <= 14 && up.carryHeavy.bRise > 150, 'W+K 命中：對手被帶到跟出手者同一個高度', up.carryHeavy);
 check(JSON.stringify(up.frames) === JSON.stringify({ upper: [0.1, 0.08, 0.24], heavyUp: [0.08, 0.1, 0.32] }) && up.problems === 0, '升空上勾的前搖／判定／收招跟第一版一樣（沒有靠縮短出招假裝爽快）', up.frames);
 
+// ===================== V4.4 C3：蓄力衝擊波 =====================
+// 每個情境重新載入（召喚牆、打壞的牆、衝擊波都不會留到下一個情境）
+const waveScene = async fn => { await fresh(); return page.evaluate(fn); };
+const wave = {};
+// 1 真的按住 K：蓄力等級（蓄了上限的幾成）到 0.5／0.8 的時間，戰勢 0 跟高戰勢一樣；三秒後還在長、碰不到上限；放開 → 判定開始那一步發 HEAVY
+//   時間用蓄力自己的計時（模擬秒；升階演出的慢動作不算進去），按到等級 0.82 為止；兩種戰勢各自重新載入
+const holdScene = power => waveScene(new Function(`
+  const g = BTL, [a] = g.fighters, I = g.input, ev = [];
+  const hold = (code, action, on) => I.setSource(code, action, on, GB.ts);
+  g.bus.on('SHOCKWAVE_SPAWN', e => ev.push({ e, step: g.step }));
+  GB.place(3000, 4400); a.power = ${power};
+  hold('KeyK', 'heavy', true);
+  let mid = null, heavy = null, at3 = null; GB.frame(); GB.frame(); const cap = C.CHARGE.CAP[a.tier], tier = a.tier;
+  for (let i = 0; i < 120 * 8; i++) {
+    GB.frame(); if (i > 10 && a.state !== 'chargeHeavy') break;   // 剛改戰勢那一步會跳出蓄力一下，緩衝的 K 下一步又接回來
+    const lv = a.charge / cap, t = a.chargeTime;
+    if (mid === null && lv >= 0.5) mid = t; if (heavy === null && lv >= 0.8) heavy = t; if (at3 === null && t >= 3) at3 = a.charge;
+    if (lv >= 0.82 && t > 3.2) break;
+  }
+  const out = { tier, cap, mid, heavy, at3, end: a.charge, state: a.state };
+  const rel = g.step; hold('KeyK', 'heavy', false);
+  for (let i = 0; i < 40 && !ev.length; i++) GB.frame();
+  const e = ev[0];
+  return { ...out, T: C.CHARGE.TIME, n: ev.length, tierOut: e?.e.tier, dir: e?.e.direction, delaySteps: e ? e.step - rel : null,
+    stSteps: Math.round(a.ch.moves.heavy.st * 120), move: a.move?.id, problems: g.bus.problems.length, chargeLevel: e?.e.chargeLevel };
+`));
+wave.hold = await holdScene(0);
+wave.holdTop = await holdScene(100);
+// 2 方向：蓄到 MEDIUM 後按住 W＋D 放開 → W+K 升空上勾＋往右上的衝擊波
+wave.aim = await waveScene(() => {
+  const g = BTL, [a] = g.fighters, I = g.input, ev = [];
+  const hold = (code, action, on) => I.setSource(code, action, on, GB.ts);
+  g.bus.on('SHOCKWAVE_SPAWN', e => ev.push(e));
+  GB.place(3000, 4400); a.power = 0;
+  hold('KeyK', 'heavy', true); for (let i = 0; i < 120; i++) GB.frame();
+  const charge = a.charge;
+  hold('KeyW', 'up', true); hold('KeyD', 'right', true); GB.frame();
+  hold('KeyK', 'heavy', false); for (let i = 0; i < 40 && !ev.length; i++) GB.frame();
+  hold('KeyW', 'up', false); hold('KeyD', 'right', false);
+  return { charge, move: a.move?.id, tier: ev[0]?.tier, dir: ev[0]?.direction, n: ev.length };
+});
+// 3 MEDIUM 打人：離 400 px 的對手被打中、波散掉；IMPACT_EVENT 附對手編號
+wave.hit = await waveScene(() => {
+  const g = BTL, [a, b] = g.fighters, imp = [];
+  g.bus.on('IMPACT_EVENT', e => imp.push(e));
+  GB.place(3000, 3400); a.power = 0; const hp0 = b.hp;
+  a.startMove('heavy', { charge: 0.6, aim: { x: 0, y: 0, ground: true } });
+  let w = null, melee = null;
+  for (let i = 0; i < 120; i++) { GB.frame(); w = w || g.shockwaves.list[0]; if (w && !w.alive) break; }
+  return { end: w?.end, tier: w?.tier, hp: hp0 - b.hp, state: b.state, imp: imp.filter(e => e.entityId === 1).length, dist: 400 };
+});
+// 4 打到正在擋的人（玩家擋、木樁出招）：擋得住、就算擋在彈反時機也不會彈反（不是近身），出手者也不會被擋退
+wave.guard = await waveScene(() => {
+  const g = BTL, [a, b] = g.fighters, I = g.input;
+  GB.place(3000, 3400); b.power = 0;
+  b.startMove('heavy', { charge: 0.6, aim: { x: 0, y: 0, ground: true } });
+  let w = null, held = false;
+  for (let i = 0; i < 120; i++) {
+    if (w && !held && Math.abs(w.x - a.x) < 70) { I.setSource('KeyL', 'block', true, GB.ts); held = true; }
+    GB.frame(); w = w || g.shockwaves.list[0]; if (w && !w.alive) break;
+  }
+  const r = { end: w?.end, state: a.state, defense: a.lastDefense, bState: b.state, parries: a.stats.parries, hp: Math.round(C.HP - a.hp) };
+  I.setSource('KeyL', 'block', false, GB.ts);
+  return r;
+});
+// 5、6 撞牆：先在 3300 召喚一道混凝土牆（3 × 9 格），人退到 3100（近身拳碰不到牆，只看波）
+const wallShot = charge => waveScene(new Function(`
+  const g = BTL, [a, b] = g.fighters, imp = [];
+  const steps = n => { for (let i = 0; i < n; i++) GB.frame(); };
+  GB.place(3300, 4400); a.facing = 1; g.summonNext[0] = 0; g.summon(a); steps(120);
+  const q = g.summons[0].at(-1), cells = q.cells.slice(), wallX = Math.min(...cells.map(i => i % C.COLS)) * C.CELL;
+  a.reset(3100, 1); b.reset(4400, -1); g.acc = 0; steps(30); a.power = 0;
+  g.bus.on('IMPACT_EVENT', e => imp.push(e));
+  const before = cells.filter(i => g.world.mat[i]).length;
+  a.startMove('heavy', { charge: ${charge}, aim: { x: 0, y: 0, ground: true } });
+  let w = null; for (let i = 0; i < 160; i++) { GB.frame(); w = w || g.shockwaves.list[0]; if (w && !w.alive) break; }
+  return { solid: q.solid, before, alive: cells.filter(i => g.world.mat[i]).length, cracked: cells.filter(i => g.world.mat[i] && g.world.stage[i] > 0).length,
+    end: w?.end, x: w && Math.round(w.x), wallX, pierced: w?.pierced, energy: w && Math.round(w.energy), e0: w && Math.round(w.energy0),
+    wallImpacts: imp.filter(e => e.entityId === undefined).length, tier: a.tier };
+`));
+wave.medWall = await wallShot(0.6);
+wave.heavyWall = await wallShot(0.85);
+
+const WH = wave.hold, WT = wave.holdTop, nearT = (v, x, tol = 0.02) => v !== null && Math.abs(v - x) <= tol;
+check(WH.tier === 0 && WT.tier >= 3 && nearT(WH.mid, WH.T) && nearT(WT.mid, WH.T) && nearT(WH.heavy, 4 * WH.T) && nearT(WT.heavy, 4 * WH.T),
+  '蓄力等級（蓄了上限的幾成）：戰勢 0 跟高戰勢一樣，0.85 秒到 0.5（MEDIUM）、3.4 秒到 0.8（HEAVY）', { base: WH, top: WT });
+check(WH.end > WH.at3 && WH.end < WH.cap, '蓄力曲線照 V4.3：三秒後還在長、碰不到上限', WH);
+check(WH.n === 1 && WH.tierOut === 'HEAVY' && WH.dir.x === 1 && WH.dir.y === 0 && WH.chargeLevel >= 0.8 && WH.problems === 0 && WT.n === 1 && WT.tierOut === 'HEAVY',
+  '放開 K（等級 ≥ 0.8）發一次 SHOCKWAVE_SPAWN：HEAVY、沒按方向＝面向、欄位符合合約', { base: WH, top: WT });
+check(WH.move === 'heavy' && Math.abs(WH.delaySteps - WH.stSteps) <= 2, '衝擊波在招式判定開始那一步才出（前搖跟第一版一樣，沒有縮短）', { delay: WH.delaySteps, st: WH.stSteps });
+const WA = wave.aim;
+check(WA.n === 1 && WA.tier === 'MEDIUM' && WA.move === 'heavyUp' && Math.abs(WA.dir.x - Math.SQRT1_2) < 1e-6 && Math.abs(WA.dir.y + Math.SQRT1_2) < 1e-6, '蓄到 0.5～0.8 按 W＋D 放開：W+K 升空上勾＋往右上的 MEDIUM（八方向）', WA);
+check(wave.hit.end === 'HIT' && wave.hit.tier === 'MEDIUM' && wave.hit.hp > 0 && ['hitstun', 'launched'].includes(wave.hit.state) && wave.hit.imp === 1, 'MEDIUM 打中 400 px 外的對手：中段擊退、波撞到人就散', wave.hit);
+check(wave.guard.end === 'HIT' && wave.guard.state === 'blockstun' && /格擋/.test(wave.guard.defense) && wave.guard.parries === 0 && wave.guard.bState !== 'recoil', '衝擊波擋得住、不會被彈反、出手者不會被擋退', wave.guard);
+const MW = wave.medWall, HW = wave.heavyWall;
+check(MW.solid && MW.before === 27 && MW.end === 'WALL' && MW.x < MW.wallX + 16 && MW.alive === 27 && MW.cracked > 0 && MW.wallImpacts === 1, 'MEDIUM 撞混凝土牆（戰勢 0）：停在牆上、只打裂不打穿，送一次 IMPACT_EVENT', MW);
+check(HW.solid && HW.before === 27 && HW.pierced >= 1 && HW.x > HW.wallX + 3 * 16 && HW.alive < 27 && HW.energy < HW.e0 && HW.wallImpacts >= 1, 'HEAVY 空氣炮：貫穿混凝土牆、帶著剩下的能量繼續飛', HW);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

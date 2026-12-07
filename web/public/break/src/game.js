@@ -54,6 +54,7 @@ class Game {
     this.bus = new EventBus();   // V4.3：Track A 派發、Track B 訂閱（事件名稱與欄位見 src/core/contracts.js）
     this.tune = TUNE;            // V4.3：config/v43-tuning.json（開機時已讀好、已凍結）
     this.world = new World(this); this.props = new Props(this);
+    this.shockwaves = new ShockwaveSystem(this);   // V4.4 C3：蓄力衝擊波（src/combat/shockwave.js），由 Combat.step 推進
     this.worldBridge = new GridWorldBridge(this);   // V4.4：Track A 問場景只走 IWorldPhysicsBridge（src/combat/world-bridge.js）；Track B 好了用 setWorldBridge 換
     this.particles = new Particles(C.POOL.PARTICLES); this.debris = new DebrisSys(this, C.POOL.DEBRIS); this.decals = new Decals(C.POOL.DECALS);
     this.fx = new FX(this); this.cam = new Camera(this); this.objectHits = [];
@@ -152,7 +153,7 @@ class Game {
     this.cityOriginal = this.world.mat.slice(); this.cityPending = new Map(); this.summons = [[], []];
     this.summonNext = [0, 0]; this.cityClock = 0;
     for (const p of this.particles.a) p.on = false; for (const d of this.debris.a) d.on = false; this.debris.items.clear();
-    this.decals.list.length = 0; this.fx.reset(); this.lastClash = null; this.clashManager.reset(); this.lastRushClash = -Infinity; this.collapsedOnce = false; this.maxKbSeen = 0; this.objectHits.length = 0;
+    this.decals.list.length = 0; this.fx.reset(); this.lastClash = null; this.clashManager.reset(); this.shockwaves.reset(); this.lastRushClash = -Infinity; this.collapsedOnce = false; this.maxKbSeen = 0; this.objectHits.length = 0;
     const [a, b] = this.fighters, other = this.p1Char === 'A' ? 'B' : 'A';
     a.setChar(mode === 'attract' ? (Math.random() < 0.5 ? 'A' : 'B') : this.p1Char); b.setChar(mode === 'attract' ? (a.charId === 'A' ? 'B' : 'A') : other);
     a.reset(180 * 16, 1); b.reset(200 * 16, -1);

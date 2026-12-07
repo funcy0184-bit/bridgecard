@@ -66,6 +66,7 @@ const Combat = {
       h.evaded = def.invuln > 0;
       hits.push({ att, def, m, h });
     }
+    if (g.shockwaves) g.shockwaves.update(dt);   // V4.4 C3：衝擊波在近身判定之後推進（共用已命中名單，同一步不會重複打）
     g.props.update(dt);
     g.debris.update(dt);
     hits.push(...g.objectHits);
@@ -117,7 +118,7 @@ const Combat = {
     const n = Math.hypot(h.dirX, h.dirY) || 1, dx = h.dirX / n, dy = h.dirY / n;
     const tier = h.tier !== undefined ? h.tier : att ? att.tier : 0;
     const px = h.px !== undefined ? h.px : def.x, py = h.py !== undefined ? h.py : def.y - 44;
-    const from = h.debris ? px : att?.x;
+    const from = h.debris || h.shockwave ? px : att?.x;   // 殘骸、衝擊波：看從哪一邊撞上來
     const frontal = from === undefined || Math.abs(from - def.x) < 6 || sgn(from - def.x) === def.facing;
     const guarding = def.state === 'block' || def.state === 'blockstun';
     if (guarding && frontal && !h.unblockable && !(h.contactStamp < def.guardStamp)) {
@@ -180,7 +181,7 @@ const Combat = {
     if (perfect) g.fx.text(px, py - 28, '精準格擋', 20, '#d4efff', 0.45);
     def.vx = sgn(dx || -def.facing) * Math.max(160, kb * C.GUARD.PUSH); if (!def.onGround) def.vy = Math.min(def.vy, -120);
     def.hitstun = Math.min(0.23, 0.05 + kb * 0.00007) * (perfect ? 0.55 : 1); def.setState('blockstun', 'external'); def.stT = 0;
-    if (att && !h.debris) { att.vx -= att.facing * Math.min(380, kb * 0.18); Momentum.gain(att, (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED); }
+    if (att && !h.debris) { if (!h.shockwave) att.vx -= att.facing * Math.min(380, kb * 0.18); Momentum.gain(att, (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED); }
     Momentum.gain(def, (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED);
     g.blockFX(def, px, py, kb, h);
   },

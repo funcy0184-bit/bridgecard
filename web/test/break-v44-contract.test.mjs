@@ -219,7 +219,7 @@ function bridgeEnv() {
     inside: (c, r) => c >= 0 && c < C.COLS && r >= 0 && r < C.ROWS,
     solidCell(c, r) { if (r < 0) return false; if (c < 0 || c >= C.COLS || r >= C.ROWS) return true; return mat[r * C.COLS + c] !== 0; },
     surfaceY(x, y0) { const c = Math.floor(x / C.CELL); for (let r = Math.max(0, Math.floor(y0 / C.CELL)); r < C.ROWS; r++) if (this.solidCell(c, r)) return r * C.CELL; return this.H; },
-    impactCells(list, speed, tier, o) { this.calls.push({ list: [...list], speed, tier, o }); for (const i of list) if (speed > (tough.get(i) ?? 500)) mat[i] = 0; return { destroyed: 0, absorb: 0.2 }; },
+    impactCells(list, speed, tier, o) { this.calls.push({ list: [...list], speed, tier, o }); for (const i of list) if (speed > (tough.get(i) ?? 500)) mat[i] = 0; return { destroyed: 0, absorb: 150 }; },   // 跟真的 world.impactCells 一樣：absorb 是能量（打碎那幾格的 MATS.absorb 平均）
   };
   const items = [];
   const fighters = [{ idx: 0, x: 0, y: 0, carried: null, tier: 1 }, { idx: 1, x: 0, y: 0, carried: null, tier: 0 }];
@@ -234,7 +234,7 @@ describe("預設場景橋接 GridWorldBridge", () => {
     const { V, bridge } = bridgeEnv();
     expect(V.validateBridge(bridge)).toEqual([]);
   });
-  it("resolveWallCollision：沒牆＝CLEAR、打不穿＝STOP、打穿＝PENETRATE（剩下的能量照 wallKineticDecay 與吸收扣）", () => {
+  it("resolveWallCollision：沒牆＝CLEAR、打不穿＝STOP、打穿＝PENETRATE（剩下的能量 × (1 − wallKineticDecay) 再扣材質吸收）", () => {
     const { C, bridge, fill, world, TUNE } = bridgeEnv();
     const ent = { x: 50 * C.CELL, y: 50 * C.CELL, w: 20, h: 20, tier: 1 };
     const clear = bridge.resolveWallCollision(ent, 1200, { x: 1, y: 0 });
@@ -247,7 +247,7 @@ describe("預設場景橋接 GridWorldBridge", () => {
     const pen = bridge.resolveWallCollision(ent, 2000, { x: 3, y: 4 });
     expect(pen.kind).toBe("PENETRATE");
     expect(pen.hostBlockId).toMatch(/^cell:\d+$/);
-    expect(pen.kineticEnergy).toBeCloseTo(2000 * (1 - TUNE.impact.wallKineticDecay) * (1 - 0.2));
+    expect(pen.kineticEnergy).toBeCloseTo(2000 * (1 - TUNE.impact.wallKineticDecay) - 150);
     expect(pen.velocity.x / pen.velocity.y).toBeCloseTo(3 / 4);
     expect(world.calls.at(-1).o.dirX).toBeCloseTo(0.6);
   });

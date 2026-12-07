@@ -74,14 +74,15 @@ class TouchPad {
     }
     s.n = n; this.setDir(l, r, u, dn);
   }
-  stickUp(e) { if (e.pointerId !== this.st.id) return; this.stickRelease(); }
-  stickRelease() { this.st.id = null; this.setDir(false, false, false, false); this.restBase(); }
-  setDir(l, r, u, d) {
+  // 手指真的離開（pointerup）才算放開方向；系統取消／失去捕捉／切出 App 不給閃避方向寬容（V4.4）
+  stickUp(e) { if (e.pointerId !== this.st.id) return; this.stickRelease(e.type !== 'pointerup'); }
+  stickRelease(cancel = true) { this.st.id = null; this.setDir(false, false, false, false, cancel); this.restBase(); }
+  setDir(l, r, u, d, cancel = false) {
     const s = this.st, I = this.in, wasNeutral = !s.l && !s.r && !s.u && !s.d;
-    if (r !== s.r) { I.padSet('right', r); if (r && (wasNeutral || s.d && !s.l)) I.dirTap('right'); }
-    if (l !== s.l) { I.padSet('left', l); if (l && (wasNeutral || s.d && !s.r)) I.dirTap('left'); }
-    if (u !== s.u) I.padSet('up', u);
-    if (d !== s.d) I.padSet('down', d);
+    if (r !== s.r) { I.padSet('right', r, undefined, cancel); if (r && (wasNeutral || s.d && !s.l)) I.dirTap('right'); }
+    if (l !== s.l) { I.padSet('left', l, undefined, cancel); if (l && (wasNeutral || s.d && !s.r)) I.dirTap('left'); }
+    if (u !== s.u) I.padSet('up', u, undefined, cancel);
+    if (d !== s.d) I.padSet('down', d, undefined, cancel);
     s.l = l; s.r = r; s.u = u; s.d = d;
     this.base.dataset.dir = (u ? 'u' : d ? 'd' : '') + (l ? 'l' : r ? 'r' : '');
   }

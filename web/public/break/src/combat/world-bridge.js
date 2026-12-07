@@ -23,7 +23,7 @@ class GridWorldBridge {
   }
 
   // entity：{ x, y（中心）, w, h, tier?, owner?, mark? }；kineticEnergy：撞擊速度（px/s）；normal：前進方向
-  // 回傳格式同 V43C.wall：CLEAR（沒牆）、STOP（打不穿，留下裂痕）、PENETRATE（打穿，剩下的能量 × (1 − wallKineticDecay)）
+  // 回傳格式同 V43C.wall：CLEAR（沒牆）、STOP（打不穿，留下裂痕）、PENETRATE（打穿，剩下的能量 × (1 − wallKineticDecay) − 材質吸收）
   resolveWallCollision(entity, kineticEnergy, normal, hostBlockId) {
     const n = normal && (normal.x || normal.y) ? normal : { x: 1, y: 0 }, len = Math.hypot(n.x, n.y) || 1, dx = n.x / len, dy = n.y / len;
     const rect = { x: entity.x - entity.w / 2, y: entity.y - entity.h / 2, w: entity.w, h: entity.h };
@@ -33,7 +33,8 @@ class GridWorldBridge {
     const r = this.world.impactCells(cells, kineticEnergy, entity.tier || 0, { x: entity.x, y: entity.y, dirX: dx, dirY: dy, mark: entity.mark, mult: entity.mult });
     const cleared = cells.every(i => !this.world.mat[i]);
     if (!cleared || kineticEnergy < TUNE.impact.wallBreakThreshold) return V44.wall.stop();
-    const left = kineticEnergy * (1 - TUNE.impact.wallKineticDecay) * (1 - clamp(r.absorb || 0, 0, 0.9));
+    // 材質吸收：world.impactCells 回傳的 absorb 是能量（打碎那幾格的 MATS.absorb 平均，混凝土 150），跟 ImpactEvent.terrain 一樣直接扣
+    const left = Math.max(0, kineticEnergy * (1 - TUNE.impact.wallKineticDecay) - (r.absorb || 0));
     return V44.wall.penetrate(host, left, { x: dx * left, y: dy * left });
   }
   // 腳下最近的可站表面（從矩形底往下找）
