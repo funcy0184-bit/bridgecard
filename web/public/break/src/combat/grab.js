@@ -10,11 +10,19 @@
 //     雙向心跳：每步持有者確認對方還是 Grabbed 且指向自己、被抓者確認持有者還在攜帶且指向自己，任何一邊不對就自己脫離
 //   4 嵌牆記住宿主方塊（embedHost）＋上限 wallEmbedMaxSec：宿主被打掉（舊格子變空，或收到 BLOCK_INVALIDATED）或時間到 → 下一步彈出成 AirFall
 //
+// V4.4 擴充（C4）：攜帶中
+//   方向＋E：八方向猛擲（第一版的投擲力道：1400＋戰勢 × 13＋持有者速度 × 0.3）
+//   W＋E（只按上）：高拋——對手直直往上飛 tossRisePx，落回持有者面前；tossWindowSec 內持有者用 K 蓄力招（拳或衝擊波）
+//                  打到還在空中的他＝全壘打：擊退 × homeRunKbScale、角度固定往前上 homeRunAngleDeg、穿透至少 homeRunMinTier
+//   S＋E（只按下）：灌籃——往正下方砸，力道 × dunkKbScale，持有者離地越高越重（跟俯衝重砸同一套 trackA.dive）；命中標記 dunk（臨界擊潰用）
+//   K：零距離爆轟（第一版就有，重擊層頓幀 8 幀）
+//   攜帶時間到：對手爆氣彈開——對手往前彈 burstVx／burstVy，持有者往後退 burstRecoilVx 並短暫 ClashRecoil（不是無聲放手）
 // 載入：一般 <script>（全域多出 Grab、CARRY_STATES）；需要 contracts.js、tuning.js、config.js、util.js
 // =====================================================================
 const CARRY_STATES = new Set(['CarryOpponent', 'CarryDashDrag']);
 const Grab = {
-  KEYS: ['anchorX', 'anchorY', 'releaseVx', 'releaseVy', 'rayStepPx', 'embedPopVx', 'dragScrapeForce'],
+  KEYS: ['anchorX', 'anchorY', 'releaseVx', 'releaseVy', 'rayStepPx', 'embedPopVx', 'dragScrapeForce',
+    'tossRisePx', 'tossVx', 'tossWindowSec', 'homeRunKbScale', 'homeRunAngleDeg', 'homeRunMinTier', 'dunkKbScale', 'burstVx', 'burstVy', 'burstRecoilVx'],
   // 抓到這些狀態的人＝破防／拉牆，攜帶時間用 carryExtendedDurationSec
   EXTENDED: new Set(['block', 'blockstun', 'parry', 'embedded']),
   // 同時有好幾個可以抓的目標時，優先抓防禦中、受擊中、嵌牆中的
@@ -115,6 +123,47 @@ const Grab = {
     if (h) Grab.place(f, h);
     if (f.sm.state === 'Grabbed' || f.state === 'held') { f.onGround = false; f.setState('air'); }
     f.ghost = false;
+  },
+
+  // ---------- V4.4 投擲種類 ----------
+  // x／y：放開當下的方向（-1／0／1）；punch：K
+  throwKind(x, y, punch) {
+    if (punch) return 'BLAST';
+    if (!x && y < 0) return 'TOSS';
+    if (!x && y > 0) return 'DUNK';
+    return 'THROW';
+  },
+  // 高拋：對手直直往上（擊飛的步進反推，剛好升 tossRisePx），微微往前；記住是誰拋的
+  toss(h, v, t = TUNE) {
+    const P = Grab.P(t);
+    v.vx = h.facing * P.tossVx; v.vy = -UpAttack.launchVyFor(P.tossRisePx, true); v.onGround = false;
+    v.tossedBy = h; v.tossUntil = h.g.time + P.tossWindowSec;
+  },
+  // 灌籃的高度加成：持有者腳底離下面可站的地多高（問場景橋接），跟俯衝重砸同一套
+  dunkScale(h, t = TUNE) {
+    const ground = h.onGround ? null : h.g.worldBridge?.checkPlatformGround({ x: h.x - h.w / 2, y: h.y - h.h, w: h.w, h: h.h });
+    const fall = ground ? Math.max(0, ground.y - h.y) : 0, D = t.trackA.dive;
+    return Grab.P(t).dunkKbScale * (1 + clamp(fall / D.refFallPx, 0, 1) * D.maxBonus);
+  },
+  // 全壘打：被自己高拋、還在空中、還在時間內的對手吃到 K 蓄力招 → 回傳改過的命中資料（不是就回 null）
+  homeRun(att, def, h, t = TUNE) {
+    if (!att || !h.chargeMove || def.tossedBy !== att || def.onGround || att.g.time > def.tossUntil) return null;
+    const P = Grab.P(t), r = P.homeRunAngleDeg * Math.PI / 180;
+    def.tossedBy = null;
+    return { ...h, kb: h.kb * P.homeRunKbScale, dirX: Math.cos(r) * att.facing, dirY: -Math.sin(r), tier: Math.max(h.tier ?? att.tier, P.homeRunMinTier), homeRun: true };
+  },
+  // 攜帶時間到：對手爆氣彈開（雙方推開）
+  burst(h, t = TUNE) {
+    const v = h.grabTarget, P = Grab.P(t);
+    h.releaseGrab();
+    if (!v || v.grabbedBy) return false;
+    const dir = v.vx ? Math.sign(v.vx) : h.facing;     // 放人時已經照安全射線決定往前或背離牆（sgn(0) 會給 1，不能用）
+    v.vx = dir * P.burstVx; v.vy = P.burstVy; v.onGround = false;
+    h.vx = -dir * P.burstRecoilVx; h.move = null;
+    if (!h.ko) h.setState('recoil');
+    const fx = h.g.fx; if (fx) fx.ring((h.x + v.x) / 2, h.y - 50, 6, 90, 0.22, v.ch?.color || '#fff', 3);
+    if (h.g.sfx?.whoosh) h.g.sfx.whoosh(0.6);
+    return true;
   },
 
   // ---------- 衝刺拖行：每步刮地，送 GRAB_DRAG_SCRAPE 給場景 ----------

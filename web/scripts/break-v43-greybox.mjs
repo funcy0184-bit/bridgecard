@@ -779,6 +779,117 @@ const MW = wave.medWall, HW = wave.heavyWall;
 check(MW.solid && MW.before === 27 && MW.end === 'WALL' && MW.x < MW.wallX + 16 && MW.alive === 27 && MW.cracked > 0 && MW.wallImpacts === 1, 'MEDIUM 撞混凝土牆（戰勢 0）：停在牆上、只打裂不打穿，送一次 IMPACT_EVENT', MW);
 check(HW.solid && HW.before === 27 && HW.pierced >= 1 && HW.x > HW.wallX + 3 * 16 && HW.alive < 27 && HW.energy < HW.e0 && HW.wallImpacts >= 1, 'HEAVY 空氣炮：貫穿混凝土牆、帶著剩下的能量繼續飛', HW);
 
+// ===================== V4.4 C4：E 抓投擴充 =====================
+// 攜帶中：方向＋E 八方向猛擲、W＋E 高拋→K 全壘打、S＋E 灌籃（越高越重）、超時爆氣彈開；殘骸撿／丟走場景橋接
+await fresh();
+await page.evaluate(GRAB_KIT);
+const grab4 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, I = g.input, out = {}, kinds = [], homeRuns = [];
+  const KEY = { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS' };
+  const hold = (x, y, on) => {
+    if (x) I.setSource(x > 0 ? KEY.right : KEY.left, x > 0 ? 'right' : 'left', on, GB.ts);
+    if (y) I.setSource(y > 0 ? KEY.down : KEY.up, y > 0 ? 'down' : 'up', on, GB.ts);
+  };
+  // 只偷看、不改：每次投擲命中的種類與力道、每次全壘打改了什麼
+  const applyHit = Combat.applyHit, homeRun = Grab.homeRun;
+  Combat.applyHit = function (g_, att, def, h) { if (h.throwKind) kinds.push({ kind: h.throwKind, kb: h.kb, dunk: !!h.dunk }); return applyHit.apply(this, arguments); };
+  Grab.homeRun = function (att, def, h) { const r = homeRun.apply(this, arguments); if (r) homeRuns.push({ kb0: h.kb, kb: r.kb, tier0: h.tier ?? att.tier, tier: r.tier }); return r; };
+  const throwWith = (x, y) => { const bound = GK.bind(); a.vx = a.vy = 0; hold(x, y, true); a.throwFighter(); hold(x, y, false); return bound; };
+  // 1 八方向（加沒按方向）
+  out.dirs = [];
+  for (const [x, y] of [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1], [0, 0]]) {
+    const bound = throwWith(x, y), k = kinds.at(-1);
+    out.dirs.push({ x, y, bound, kind: k && k.kind, vx: Math.round(b.vx), vy: Math.round(b.vy), sm: a.sm.state, ...GK.clean() });
+    GK.steps(2);
+  }
+  // 2 灌籃：地上 vs 離地 300 px（持有者在空中）
+  const dunk = high => {
+    const bound = GK.bind(); a.vx = a.vy = 0;
+    if (high) { a.y -= high; a.onGround = false; }
+    hold(0, 1, true); a.throwFighter(); hold(0, 1, false);
+    const k = kinds.at(-1), r = { bound, kind: k.kind, flag: k.dunk, kb: Math.round(k.kb), vy: Math.round(b.vy), vx: Math.round(b.vx) };
+    GK.steps(90); return r;
+  };
+  out.dunkGround = dunk(0); out.dunkHigh = dunk(300);
+  out.dunkTune = { scale: TUNE.trackA.grab.dunkKbScale, ref: TUNE.trackA.dive.refFallPx, bonus: TUNE.trackA.dive.maxBonus };
+  // 3 高拋 → 原地按住 K → 對手掉回來時放開：全壘打
+  const toss = release => {
+    GK.bind(); const ground = a.y;
+    hold(0, -1, true); a.throwFighter(); hold(0, -1, false);
+    const r = { kind: kinds.at(-1).kind, tossedBy: b.tossedBy === a, vx: Math.round(b.vx), vy0: Math.round(b.vy), top: 0 };
+    I.setSource('KeyK', 'heavy', true, GB.ts);
+    for (let i = 0; i < release; i++) { GK.step(); r.top = Math.max(r.top, Math.round(ground - b.y)); }
+    r.sm = a.sm.state; I.setSource('KeyK', 'heavy', false, GB.ts);
+    const n0 = homeRuns.length, hp0 = b.hp;
+    for (let i = 0; i < 40 && homeRuns.length === n0; i++) GK.step();
+    Object.assign(r, { home: homeRuns.length > n0, hit: b.hp < hp0, airborneAtHit: !b.onGround, bvx: Math.round(b.vx), bvy: Math.round(b.vy), facing: a.facing, cleared: b.tossedBy === null });
+    GK.steps(200); return r;
+  };
+  out.tossHit = toss(100);           // 高拋後 0.83 秒放開 K：對手正掉回打擊區（窗口約 0.80～0.95 秒）
+  out.tossEarly = toss(40);          // 太早放：對手還在頭頂，揮空
+  out.homeRuns = homeRuns.slice();
+  out.tossTune = { rise: TUNE.trackA.grab.tossRisePx, kb: TUNE.trackA.grab.homeRunKbScale, deg: TUNE.trackA.grab.homeRunAngleDeg, tier: TUNE.trackA.grab.homeRunMinTier };
+  // 4 攜帶時間到：爆氣彈開（雙方推開，不是無聲放手）
+  {
+    const bound = GK.bind(), t0 = g.time;
+    while (a.grabTarget && g.time - t0 < 3) GK.step();
+    out.burst = { bound, sec: Math.round((g.time - t0) * 1000) / 1000, a: a.state, avx: Math.round(a.vx), bvx: Math.round(b.vx), bvy: Math.round(b.vy), gap0: Math.round(b.x - a.x), ...GK.clean() };
+    GK.steps(30); out.burst.gap30 = Math.round(b.x - a.x);
+  }
+  Combat.applyHit = applyHit; Grab.homeRun = homeRun;
+  return out;
+});
+// 5 殘骸：撿、丟都經過場景橋接；殘骸卡在牆裡時橋接拒絕＝留在手上（新頁面，避免前面情境留下的碎塊被撿走）
+await fresh();
+grab4.debris = await page.evaluate(() => {
+  const g = BTL, [a] = g.fighters, I = g.input, B = g.worldBridge, calls = [], orig = {};
+  for (const k of ['pickupDebris', 'spawnThrownDebris']) { const f = orig[k] = B[k]; B[k] = function (...args) { const r = f.apply(this, args); calls.push({ k, r }); return r; }; }
+  const step = () => { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); };
+  const tapE = (code, action) => { if (code) I.setSource(code, action, true, GB.ts); GB.tap('KeyE', 'object'); for (let i = 0; i < 22; i++) step(); if (code) I.setSource(code, action, false, GB.ts); };
+  const res = k => calls.filter(c => c.k === k).map(c => c.r);
+  // 練習場本來就擺著可撿的道具：先收掉，只留測試自己生的那塊
+  for (const q of g.debris.items) q.on = false;
+  // 持有者右緣剛好貼著第 188 格左邊（之後在那裡蓋牆，牆不碰人、只碰到手上的殘骸）
+  GB.place(188 * C.CELL - 0.5 - a.w / 2, 3800);
+  const d = g.debris.interactable({ x: a.x + 40, y: a.y - 12, w: 17, h: 17, sleep: true, mat: 2 });
+  tapE();
+  const out = { picked: a.carried === d && d.carrier === a, pickCalls: res('pickupDebris') };
+  tapE('KeyW', 'up');
+  out.thrown = { free: !a.carried && d.carrier === null && d.thrown && d.vy < 0 && d.owner === a, throwCalls: res('spawnThrownDebris') };
+  calls.length = 0; GB.place(188 * C.CELL - 0.5 - a.w / 2, 3800);
+  const d2 = g.debris.interactable({ x: a.x + 40, y: a.y - 12, w: 17, h: 17, sleep: true, mat: 2 });
+  tapE();
+  const row = Math.floor((a.y - 1) / C.CELL), cells = [];
+  for (let c = 188; c < 191; c++) for (let r = row - 9; r <= row; r++) { g.world.place(c, r, 1); cells.push(r * C.COLS + c); }
+  const overlap = g.debris.cells(d2).length;
+  tapE('KeyD', 'right');
+  out.stuck = { picked2: a.carried === d2, overlap, refused: res('spawnThrownDebris'), still: a.carried === d2 && d2.carrier === a && !d2.thrown, wallUp: cells.every(i => g.world.mat[i]) };
+  Object.assign(B, orig);
+  return out;
+});
+const D4 = grab4.dirs, dirOk = (r, kind, sx, sy) => r.bound && r.kind === kind && Math.sign(r.vx) === sx && Math.sign(r.vy) === sy && r.sm === 'ThrowRelease' && GK_OK(r);
+check(dirOk(D4[0], 'THROW', 1, -1) && dirOk(D4[1], 'THROW', -1, -1) && dirOk(D4[8], 'THROW', 1, -1) && D4[0].vx === -D4[1].vx,
+  '方向＋E：左右猛擲（沒按方向＝面向），對稱、雙方乾淨、進 ThrowRelease', D4);
+check(dirOk(D4[4], 'THROW', 1, -1) && dirOk(D4[5], 'THROW', -1, -1) && dirOk(D4[6], 'THROW', 1, 1) && dirOk(D4[7], 'THROW', -1, 1) && D4.slice(4, 8).every(r => Math.abs(Math.abs(r.vx) - Math.abs(r.vy)) <= 1),
+  '方向＋E：四個斜角猛擲，45 度', D4.slice(4, 8));
+check(D4[2].kind === 'TOSS' && D4[2].vy < -1000 && Math.abs(D4[2].vx) <= 40 && D4[3].kind === 'DUNK' && D4[3].vy > 0 && D4[3].vx === 0 && GK_OK(D4[2]) && GK_OK(D4[3]),
+  'W＋E＝高拋（直直往上）、S＋E＝灌籃（往正下方）', { toss: D4[2], dunk: D4[3] });
+const DG = grab4.dunkGround, DH = grab4.dunkHigh, dt4 = grab4.dunkTune;
+check(DG.kind === 'DUNK' && DG.flag && DH.flag && Math.abs(DH.kb / DG.kb - (1 + Math.min(300 / dt4.ref, 1) * dt4.bonus)) < 0.01 && DH.vy > DG.vy,
+  'S＋E 灌籃：離地越高越重（跟俯衝重砸同一套加成），命中標記 dunk', { ground: DG, high: DH, tune: dt4 });
+const TH = grab4.tossHit, TE = grab4.tossEarly, HR = grab4.homeRuns[0] || {}, tt4 = grab4.tossTune, ang4 = Math.atan2(-TH.bvy, TH.bvx * TH.facing) * 180 / Math.PI;
+check(TH.kind === 'TOSS' && TH.tossedBy && Math.abs(TH.top - tt4.rise) <= 24 && TH.sm === 'ChargeHold', 'W＋E 高拋：對手升到 tossRisePx、持有者可以原地按住 K 蓄力', TH);
+check(TH.home && TH.hit && TH.airborneAtHit && grab4.homeRuns.length === 1 && Math.abs(HR.kb / HR.kb0 - tt4.kb) < 1e-6 && HR.tier >= tt4.tier && Math.abs(ang4 - tt4.deg) <= 3 && TH.cleared,
+  '高拋後放開 K 打中掉回來的對手＝全壘打：擊退 × homeRunKbScale、往前上 32 度飛、穿透至少 Tier 3、一次性', { TH, HR, angle: Math.round(ang4 * 10) / 10 });
+check(!TE.home && !TE.hit, '太早放開 K（對手還在頭頂）：揮空，不會自動吸過去', TE);
+const BU = grab4.burst;
+check(BU.bound && BU.a === 'recoil' && BU.avx < 0 && BU.bvx > 0 && BU.bvy < 0 && BU.gap30 > BU.gap0 + 100 && GK_OK(BU),
+  '攜帶時間到：對手爆氣往前彈開、持有者往後退進 recoil，雙方引用乾淨', BU);
+const DB = grab4.debris;
+check(DB.picked && DB.pickCalls.length === 1 && DB.pickCalls[0] === true && DB.thrown.free && DB.thrown.throwCalls.length === 1 && DB.thrown.throwCalls[0] === true,
+  '殘骸撿起、往上丟都經過場景橋接（pickupDebris／spawnThrownDebris）', DB);
+check(DB.stuck.picked2 && DB.stuck.overlap > 0 && DB.stuck.wallUp && DB.stuck.refused.length >= 1 && DB.stuck.refused.every(r => r === false) && DB.stuck.still, '殘骸卡在牆裡：橋接拒絕丟出，留在手上', DB.stuck);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, up, wave, grab4, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

@@ -33,7 +33,7 @@ class Fighter {
     this.flash = 0; this.vib = 0; this.aura = 0; this.hang = 0; this.impactCd = 0; this.skidT = 0;
     this.parryLock = 0; this.coyote = 0; this.defenseSeen = false; this.wallCell = -1; this.chargeTime = 0; this.lastDefense = ''; this.lastGuardDelta = NaN; this.carried = null; this.objectAction = null;
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
-    this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false; this.ghost = false; this.embedHost = null;
+    this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false; this.ghost = false; this.embedHost = null; this.tossedBy = null; this.tossUntil = 0;
     this.airTop = this.y; this.chargeBroken = false;
     this.jumpCutArmed = false; this.wallSlide = false; this.wallJumpLock = 0; this.wallJumpFrom = 0; this.dashDir = 0; this.dashAir = false; this.dashReversed = false;   // V4.4 立體機動（mobility.js）
     this.upLifts = UpAttack.P().airLifts; this.upRise = null; this.apexHang = 0;   // V4.4 升空上勾（up-attack.js）
@@ -94,7 +94,7 @@ class Fighter {
     // 抓投雙向心跳（src/combat/grab.js）：合法被抓＝只釘在錨點上；任何單邊引用當步自己脫離
     if (Grab.heartbeat(this)) { Grab.pin(this); this.animate(dt); this.syncState(); return; }
     if (this.grabTarget) {
-      if (g.time >= this.grabUntil) this.releaseGrab();
+      if (g.time >= this.grabUntil) Grab.burst(this);   // V4.4：時間到對手爆氣彈開（grab.js）
       else if (this.c.pressed('object')) this.throwFighter();
       else if (this.c.pressed('heavy')) this.throwFighter(true);
       else if (this.c.pressed('dash')) { this.grabDrag = true; this.doDash(this.c.dirX(), 0); }   // 拖行只走水平
@@ -394,12 +394,13 @@ class Fighter {
     if (!this.carried && Grab.pick(this, this.g.fighters)) {
       this.move = null; this.setState('grabStart'); this.flash = 0.08; return true;
     }
-    const d = this.carried || this.g.debris.nearest(this);
+    // V4.4：撿／丟殘骸一律走場景橋接（worldBridge），不直接改殘骸物件
+    const B = this.g.worldBridge, d = this.carried || B.queryNearestDebris(this)?.ref;
     if (!d) return false;
     const throwing = this.carried === d, c = this.c;
     const x = edge?.x ?? c.dirX(), y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
     this.move = null;
-    this.objectAction = { d, x: x || (!y ? this.facing : 0), y };
+    this.objectAction = { d, id: B.debrisId(d), x: x || (!y ? this.facing : 0), y };
     if (!throwing) d.reserved = this;
     this.setState(throwing ? 'throw' : 'pickup');
     return true;
@@ -409,19 +410,17 @@ class Fighter {
     this.vx *= 0.85;
     if (this.stT < 0.035 + d.mass * 0.004) return;
     this.objectAction = null; this.setState(this.onGround ? 'idle' : 'air');
+    const B = this.g.worldBridge;
     if (throwing) {
       const n = Math.hypot(action.x, action.y);
       const speed = clamp((990 + this.power * 7) / (1 + d.mass * 0.035), 590, 1590);
-      d.carrier = null; this.carried = null; d.owner = this; d.tier = this.tier;
-      d.vx = action.x / n * speed; d.vy = action.y / n * speed;
-      d.thrown = true; d.hitT = 0; d.vr = 6 + d.mass * 0.4;
+      // 橋接拒絕（殘骸卡在牆裡）＝留在手上，不後座、不出聲
+      if (!B.spawnThrownDebris(action.id, this.idx, { x: action.x / n * speed, y: action.y / n * speed })) return;
       this.vx -= action.x / n * Math.min(145, 22 + d.mass * 8);
       this.g.sfx.whoosh(clamp(0.45 + d.mass * 0.05, 0.5, 1));
     } else {
       d.reserved = null;
-      if (d.on && this.g.debris.nearest(this) === d) {
-        d.carrier = this; d.sleep = false; d.vx = d.vy = 0; this.carried = d;
-      }
+      if (d.on && B.queryNearestDebris(this)?.ref === d) B.pickupDebris(action.id, this.idx);
     }
   }
   finishGrab() {
@@ -449,13 +448,16 @@ class Fighter {
     }
     if (this.grabTarget) Grab.unbind(this);   // 不在攜帶中（不一致）或正在 exit 裡：直接解綁
   }
+  // V4.4（grab.js）：方向＋E 八方向猛擲、W+E 高拋（接 K 全壘打）、S+E 灌籃（越高越重）、K 零距離爆轟；拖行結束也走這裡
   throwFighter(punch = false) {
     const o = this.grabTarget; if (!o) return;
-    const x = this.c.dirX(), y = Number(this.c.held('down')) - Number(this.c.held('up'));
+    const x = this.c.dirX(), y = Number(this.c.held('down')) - Number(this.c.held('up')), kind = Grab.throwKind(x, y, punch);
+    const dunk = kind === 'DUNK' ? Grab.dunkScale(this) : 1;   // 放手前量高度（持有者還在原位）
     this.releaseGrab();
-    const force = (punch ? 1800 : 1400) + this.power * 13 + Math.hypot(this.vx, this.vy) * 0.3;
-    Combat.applyHit(this.g, this, o, { dmg: punch ? 95 : 65, kb: force, dirX: x || (!y ? this.facing : 0),
-      dirY: y || -0.18, hs: 0.11, heavy: true, grade: 2, tier: this.tier, unblockable: true });   // 投擲算重擊層頓幀
+    const force = ((punch ? 1800 : 1400) + this.power * 13 + Math.hypot(this.vx, this.vy) * 0.3) * dunk;
+    const res = Combat.applyHit(this.g, this, o, { dmg: punch ? 95 : 65, kb: force, dirX: x || (!y ? this.facing : 0),
+      dirY: y || -0.18, hs: 0.11, heavy: true, grade: 2, tier: this.tier, unblockable: true, throwKind: kind, dunk: kind === 'DUNK' });   // 投擲算重擊層頓幀
+    if (kind === 'TOSS' && res === 'hit') Grab.toss(this, o);
     o.grabSafe = this.g.time + Grab.immunitySec(); Momentum.gain(this, 3);
     this.move = null; this.setState('throw');   // ThrowRelease：收招中只能接 K 或 Dash
   }
