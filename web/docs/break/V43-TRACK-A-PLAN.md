@@ -60,7 +60,7 @@
 | 10 | `src/character/fighter.js` | 08 鬥士 | **Track A** |
 | 11 | `src/combat/combat.js` | 09 ImpactEvent、命中、對碰 | **Track A** |
 | 12 | `src/character/ai.js` | 11 AI | **Track A** |
-| 13 | `src/camera/camera.js` | 12 鏡頭 | Track B |
+| 13 | `src/camera/game-camera.js`（Track B 的新鏡頭模組佔用 `camera.js`） | 12 鏡頭 | Track B |
 | 14 | `src/render/renderer.js` | 13 繪製、HUD | Track B |
 | 15 | `src/game.js` | 14 主迴圈、流程、Debug | 共用（Track A 只改雙時鐘與 ClashManager 呼叫） |
 
