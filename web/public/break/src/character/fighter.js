@@ -26,7 +26,7 @@ class Fighter {
     this.w = C.F.W; this.h = C.F.H;
     this.hp = C.HP; this.hpGhost = C.HP; this.power = 0;
     this._st = 'idle'; this.sm.reset('Idle'); this.stT = 0; this.move = null; this.charge = 0;
-    this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0; this.odKeep = 0;
+    this.hitstun = 0; this.launched = false; this.kbTier = 0; this.kbFrom = null; this.spin = 0; this.spinV = 0; this.rot = 0; this.bounces = 0; this.launchT = 0; this.odKeep = 0; this.knockdownT = undefined;
     this.invuln = 0; this.lastImpact = -Infinity;
     this.cd = { DASH: 0, CHASE: 0 }; this.jumpSq = 0; this.airJumps = 1; this.airDash = 1; this.dashT = 0;
     this.techLock = 0; this.techInputTime = -9; this.chargeCue = 0; this.chargeCueAt = -9; this.wallAt = -9; this.wallNormal = 0; this.blockStart = -Infinity; this.combo = 0; this.comboDealt = 0;
@@ -185,7 +185,7 @@ class Fighter {
         if (this.stT >= C.CLASH.RUSH_LOCK && !this.actions() && this.stT >= C.CLASH.RUSH_END) this.setState(this.onGround ? 'idle' : 'air');
         break;
       case 'knockdown':
-        if (this.stT >= C.KNOCKDOWN_T && !this.ko) { this.setState('getup'); this.invuln = C.GETUP_T + 0.12; }
+        if (this.stT >= (this.knockdownT ?? C.KNOCKDOWN_T) && !this.ko) { this.setState('getup'); this.invuln = C.GETUP_T + 0.12; }
         break;
       case 'getup': if (this.stT >= C.GETUP_T) { this.grabSafe = this.g.time + Grab.immunitySec(); this.combo = 0; this.setState('idle'); } break;
       case 'tech': if (this.stT >= 0.10) { this.combo = 0; this.setState(this.onGround ? 'idle' : 'air'); } break;
@@ -626,6 +626,7 @@ class Fighter {
     // 物理參數表 Ricochet（ricochet.js）：被打飛撞牆先彈（水泥 0.65／鋼骨 0.78，每次再 × 0.78，鎖 792 px/s，補向上初速）；
     // 彈射鏈打到第 embedAfterBounces 次以後才會嵌牆；彈不動（太慢或彈滿）＝貼牆掉下來
     if (this.launched && sp >= Ricochet.P().minBounceSpeed) {
+      this.lastWallSp = sp; this.lastWallT = this.g.time;   // 練習場 HUD：最後一次撞牆速度
       const teched = this.tryTech('wall', sp);
       this.impactDamage(sp, teched);
       if (teched) return;

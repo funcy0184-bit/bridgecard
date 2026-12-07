@@ -376,7 +376,7 @@ class Renderer {
       ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
       ctx.fillStyle = '#fff'; ctx.font = `700 11px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(Math.round(Math.hypot(f.x - v.cx, f.y - v.cy) / 10) + 'm', cx, cy + 26);
     }
-    if (g.mode === 'fight' && g.playMode === 'practice') { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('練習場：對手不出手（Debug 面板可開 AI）', W / 2, compact ? 66 + sf.t : H - 40); }
+    if (g.mode === 'fight' && g.playMode === 'practice') { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.font = `700 12px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText('練習場：訓練假人（Tab 換模式、R 重置；Debug 面板可開 AI）', W / 2, compact ? 66 + sf.t : H - 40); }
   }
   drawPanel(ctx, f, i, s, pw, W, compact) {
     const g = this.g, T = g.time, X = (x, w = 0) => (i ? W - x - w : x), top = 14 * s + g.safe.t, left = 16 * s + (i ? g.safe.r : g.safe.l);

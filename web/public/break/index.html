@@ -83,6 +83,7 @@ input[type=checkbox]{accent-color:var(--red);width:16px;height:16px}
 #dbgBody button:active{background:#2c2a35}
 #dbgStats{white-space:pre;color:#9fe0a8;margin:0;font:inherit}
 .bgrid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+#trainHud{position:fixed;left:10px;top:104px;z-index:12;font-size:12px;line-height:1.6;color:#d4cfdb;background:rgba(8,8,12,.74);padding:6px 10px;border:1px solid #2b2933;pointer-events:none;font-variant-numeric:tabular-nums}#trainHud b{color:#fff}#trainHud span{color:#8a8594;font-size:11px}body.touch #trainHud{display:none}
 #hint{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:12;font-size:12px;color:#d4cfdb;background:rgba(8,8,12,.74);padding:6px 12px;border:1px solid #2b2933;letter-spacing:.03em;transition:opacity .8s;pointer-events:none;white-space:nowrap}
 #hint.fade{opacity:0}
 #hint[hidden]{display:none!important}
@@ -296,6 +297,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
   </div>
 </div>
 
+<div id="trainHud" hidden></div>
 <div id="hint" hidden><span class="only-key">A/D 移動 · Space 跳 · J/K 攻擊 · L 防禦 · Shift 追擊 · E 抓取／投擲 · Q 召喚 · Esc 暫停</span><span class="only-touch">搖桿選方向 · 攻／防／跳／物</span></div>
 
 <!-- 遊戲程式依序載入（一般 script，共用全域；順序不能亂換）。各檔擁有者見 web/docs/break/V43-TRACK-A-PLAN.md -->
@@ -332,6 +334,7 @@ body:not(.touch) .only-touch{display:none!important}body.touch .only-key{display
 <script src="src/core/clash-manager.js"></script>
 <script src="src/ai/ai-modes.js"></script>
 <script src="src/character/ai.js"></script>
+<script src="src/training/dummy.js"></script>
 <script src="src/camera/game-camera.js"></script>
 <script src="src/render/renderer.js"></script>
 <script src="src/game.js"></script>

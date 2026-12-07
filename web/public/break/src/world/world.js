@@ -104,7 +104,7 @@ class World {
   countFloating() { this.connect(); let n = 0; for (let i = 0; i < this.N; i++) if (this.mat[i] && !this.vis[i]) n++; return n; }
   addBuilding(s, R) {
     const COLS = C.COLS, SH = C.STOREY, id = this.buildings.length + 1, c1 = s.c0 + s.w - 1, top = 79 - SH * s.n;
-    const b = { id, c0: s.c0, c1, n: s.n, style: s.style, top, st: [], collapsedFrom: 1e9, dirty: false, pal: BPAL[s.style](R), seed: (R() * 1e6) | 0 };
+    const b = { id, c0: s.c0, c1, n: s.n, style: s.style, door: s.door, top, st: [], collapsedFrom: 1e9, dirty: false, pal: BPAL[s.style](R), seed: (R() * 1e6) | 0 };
     const wallMat = s.style === 'brick' || s.style === 'shop' ? M.BRICK : M.CONCRETE;
     const set = (c, r, m) => { const i = r * COLS + c; this.mat[i] = m; this.bid[i] = id; };
     for (let k = 0; k < s.n; k++) {

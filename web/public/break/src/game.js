@@ -59,7 +59,7 @@ class Game {
     this.particles = new Particles(C.POOL.PARTICLES); this.debris = new DebrisSys(this, C.POOL.DEBRIS); this.decals = new Decals(C.POOL.DECALS);
     this.fx = new FX(this); this.cam = new Camera(this); this.objectHits = [];
     this.fighters = [new Fighter(this, 0, 'A'), new Fighter(this, 1, 'B')];
-    this.human = new HumanCtrl(this.input); this.ai = [new AIController(this, this.fighters[0]), new AIController(this, this.fighters[1])];
+    this.human = new HumanCtrl(this.input); this.ai = [new AIController(this, this.fighters[0]), new AIController(this, this.fighters[1])]; this.training = new TrainingDummy(this);
     this.renderer = new Renderer(this);
     this.safe = { t: 0, r: 0, b: 0, l: 0 }; this.viewH = 720;
     this.quality = new Quality(this); this.particles.keep = this.quality.L.part;
@@ -140,11 +140,8 @@ class Game {
   }
 
   // ---------------- 流程 ----------------
-  newMatch(mode) {
-    this.playMode = mode; this.matchSeed = 1337;
-    // V4.4 比賽規則（src/combat/critical.js）：練習場＝無限沙盒、其他＝臨界擊潰；Debug 面板可即時切換。勝場／局數每場重算
-    this.matchMode = mode === 'practice' ? V44.MATCH_MODE.SANDBOX : V44.MATCH_MODE.CRITICAL; this.wins = [0, 0]; this.round = 1;
-    const dm = $('#dMatch'); if (dm) dm.value = this.matchMode;
+  // 場地復原（大樓、道具、碎片、特效、拼拳、衝擊波）；newMatch 與練習場 R 重置共用
+  resetArena() {
     this.world.generate(this.matchSeed); this.props.generate(this.world);
     if (new URLSearchParams(location.search).has('lab')) {
       this.world.mat.fill(0); this.world.hp.fill(0); this.world.bid.fill(0); this.world.back.fill(0); this.world.buildings = [];
@@ -157,6 +154,13 @@ class Game {
     this.summonNext = [0, 0]; this.cityClock = 0;
     for (const p of this.particles.a) p.on = false; for (const d of this.debris.a) d.on = false; this.debris.items.clear();
     this.decals.list.length = 0; this.fx.reset(); this.lastClash = null; this.clashManager.reset(); this.shockwaves.reset(); this.lastRushClash = -Infinity; this.collapsedOnce = false; this.maxKbSeen = 0; this.objectHits.length = 0;
+  }
+  newMatch(mode) {
+    this.playMode = mode; this.matchSeed = 1337;
+    // V4.4 比賽規則（src/combat/critical.js）：練習場＝無限沙盒、其他＝臨界擊潰；Debug 面板可即時切換。勝場／局數每場重算
+    this.matchMode = mode === 'practice' ? V44.MATCH_MODE.SANDBOX : V44.MATCH_MODE.CRITICAL; this.wins = [0, 0]; this.round = 1;
+    const dm = $('#dMatch'); if (dm) dm.value = this.matchMode;
+    this.resetArena();
     const [a, b] = this.fighters, other = this.p1Char === 'A' ? 'B' : 'A';
     a.setChar(mode === 'attract' ? (Math.random() < 0.5 ? 'A' : 'B') : this.p1Char); b.setChar(mode === 'attract' ? (a.charId === 'A' ? 'B' : 'A') : other);
     a.reset(180 * 16, 1); b.reset(200 * 16, -1);
@@ -164,7 +168,7 @@ class Game {
       const x = a.x + offset, y = this.world.surfaceY(x, this.world.groundY - 140) - size * 0.4 - 0.2;
       this.debris.interactable({ x, y, w: size, h: size, mat: M.BRICK, sleep: true });
     }
-    for (const ai of this.ai) ai.reset(); this.input.clear();
+    for (const ai of this.ai) ai.reset(); this.training.reset(); this.input.clear();
     this.hitstopT = 0; this.slowT = 0; this.acc = 0; this.lastEnvTier = 0; this.winner = null;
     this.cam.focus = null; this.cam.focusT = 0; this.cam.tr = this.cam.punch = 0; this.cam.snap();
     if (mode === 'attract') { this.mode = 'title'; this.showHud = false; this.inputLock = false; this.dbg.ai = true; return; }
@@ -256,7 +260,7 @@ class Game {
       this.actionDeltaTime = n * C.DT;
       if (n >= C.MAX_STEPS) this.acc = 0;
     }
-    this.cam.update(real); this.flow(real);
+    this.cam.update(real); this.flow(real); this.training.frame(real);
     return n;
   }
   frame(ts) {
@@ -297,8 +301,10 @@ class Game {
     const QL = this.quality.L; this.fxBudgetD = Math.round(C.FX_BUDGET.DEBRIS * QL.deb); this.fxBudgetP = Math.round(C.FX_BUDGET.PARTICLES * QL.part);
     const [a, b] = this.fighters, watch = this.playMode === 'attract' || this.playMode === 'watch';
     a.ctrl = watch || this.dbg.auto ? this.ai[0] : this.human;
-    b.ctrl = watch || this.dbg.ai || this.dbg.action ? this.ai[1] : NULL_CTRL;
+    b.ctrl = watch || this.dbg.ai || this.dbg.action ? this.ai[1] : this.playMode === 'practice' ? this.training : NULL_CTRL;   // 練習場：訓練假人（src/training/dummy.js）
+    if (b.ctrl !== this.training) b.knockdownT = undefined;
     for (const f of this.fighters) if (f.ctrl instanceof AIController && !this.inputLock && this.mode !== 'ko' && this.mode !== 'result') f.ctrl.update(dt);
+    if (b.ctrl === this.training && !this.inputLock && this.mode === 'fight') this.training.update(dt);
     for (const f of this.fighters) {
       f.previousHitbox = f.hitbox();
       f.previousHurtbox = f.hurtbox();
@@ -661,6 +667,8 @@ class Game {
         if (!$('#pause').hidden) g.setPause(false); else if (['intro', 'fight', 'ko'].includes(g.mode)) g.setPause(true);
         e.preventDefault(); return false;
       }
+      // 練習場訓練假人：Tab／Y／R／T（沒被改鍵綁走的時候）
+      if (!inField && !e.repeat && !g.input.bindings[e.code] && g.training.key(e.code)) { e.preventDefault(); return false; }
       if (e.code === 'Backquote' && !$('#dbg').hidden) { $('#dbgTab').click(); e.preventDefault(); return false; }
       if (e.code === 'KeyH' && g.showHud && !g.paused) { const h = $('#hint'); h.hidden = false; h.classList.toggle('fade'); return false; }
       if (e.code === 'Enter' && !inField) {

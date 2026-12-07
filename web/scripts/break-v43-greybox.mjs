@@ -694,7 +694,8 @@ const up = await page.evaluate(() => {
     }
     return { rise: Math.round(r.a0 - r.aTop), bRise: Math.round(r.b0 - r.bTop), aTop: Math.round(r.aTop), bTop: Math.round(r.bTop), sms: [...r.sms], apexVy: r.apexVy, lift: r.lift, vxLift: r.vxLift, upLifts: a.upLifts };
   };
-  const place = (bx = 3900) => { GB.place(3000, bx); steps(20); };
+  // 前一個情境打飛的電線桿／路燈還在飛，會隨機砸中剛傳送過來的 A（原本就有的不穩定）：每個情境開始先把道具重新擺好（跟重開練習場一樣）
+  const place = (bx = 3900) => { g.props.generate(g.world); GB.place(3000, bx); steps(20); };
   const wj = () => { hold('KeyW', 'up', true); GB.tap('KeyJ', 'light'); GB.frame(); hold('KeyW', 'up', false); };
   const wk = () => { hold('KeyW', 'up', true); GB.tap('KeyK', 'heavy'); steps(3); hold('KeyW', 'up', false); };
 
@@ -1564,6 +1565,73 @@ check(o1.od9 === false, '蓄 0.9 不觸發 TRUE OVERDRIVE', o1.od9);
 check(o1.clash.last && o1.clash.last.kind === 'OVERDRIVE' && o1.clash.last.winner === 0 && !o1.clash.froze && o1.clash.bHit && o1.clash.bLaunched && o1.clash.bKeep === 1,
   '絕對拼拳優先：滿蓄對未滿蓄重擊＝直接打穿擊飛（不凍結），被打的人穿牆速度保留 1.0', o1.clash);
 
+// ===================== 手感精修 O2：訓練假人（真的按鍵） =====================
+await fresh();
+const o2 = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, T = g.training, out = {};
+  const step = () => { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); };
+  const key = code => { g.paused = false; dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true })); g.paused = true; };
+  const mode = m => { while (T.mode !== m) key('Tab'); };
+  out.ctrl = b.ctrl === T || (GB.frame(), b.ctrl === T);
+  // Tab 輪換、Y 切換
+  const seen = []; for (let i = 0; i < 4; i++) { seen.push(T.mode); key('Tab'); } out.cycle = { seen, back: T.mode };
+  key('KeyY'); out.y = T.counterCharged; key('KeyY');
+  // R：打壞大樓 → 復原；黃金位置（假人背後貼大樓）
+  const C0 = g.cityOriginal.slice(); for (let i = 0; i < g.world.N; i += 7) if (g.world.bid[i]) g.world.mat[i] = 0;
+  const broken = g.world.mat.some((m, i) => m !== C0[i]);
+  key('KeyR');
+  const behind = (() => { for (let x = b.x; x < b.x + 300; x += 8) { const c = Math.floor(x / C.CELL), r = Math.floor((b.y - 40) / C.CELL); if (g.world.bid[r * C.COLS + c] && g.world.mat[r * C.COLS + c]) return Math.round(x - b.x); } return null; })();
+  out.reset = { broken, restored: g.world.mat.every((m, i) => m === C0[i]), gap: Math.round(b.x - a.x), behind, aFace: a.facing, bFace: b.facing };
+  // T：空地上蓋一棟在假人背後
+  GB.place(3000, 3260); const nb = g.world.buildings.length; key('KeyT');
+  const nw = g.world.buildings.at(-1);
+  out.spawn = { added: g.world.buildings.length - nb, c0: nw && nw.c0 * C.CELL, bx: Math.round(b.x), cells: nw ? g.world.bid.reduce((n, id, i) => n + (id === nw.id && g.world.mat[i] ? 1 : 0), 0) : 0 };
+  // 1 COMBO：打倒在地躺 0.5 秒才起來；撞牆不受身
+  mode('COMBO'); GB.place(3000, 3260);
+  b.y -= 60; Object.assign(b, { vx: 0, vy: -200, launched: true, launchT: 1, hitstun: 1.2, onGround: false, bounces: 9, kbFrom: a }); b.setState('launched', 'force');   // 跟 debugBuilding 一樣的擊飛狀態，彈滿不再彈
+  let kd = null, up = null; const sts = []; for (let i = 0; i < 240 && up === null; i++) { step(); if (sts.at(-1) !== b.state) sts.push(b.state); if (b.state === 'knockdown' && kd === null) kd = g.time; if (kd !== null && b.state === 'getup') up = g.time; }
+  out.combo = { rest: up !== null && kd !== null ? Math.round((up - kd) * 100) / 100 : null, sts, kdT: b.knockdownT };
+  const wallShot = m => { mode(m); GB.place(3000, 3260); key('KeyR'); b.y -= 50; Object.assign(b, { vx: 500, vy: -40, launched: true, launchT: 1, hitstun: 1.2, onGround: false, bounces: 0, kbFrom: a, techInputTime: -9 }); b.setState('launched', 'force');
+    let teched = false; for (let i = 0; i < 120; i++) { step(); if (b.state === 'tech' || (b.invuln > 0 && !b.launched && b.state === 'air')) teched = true; if (b.onGround && !b.launched && i > 30) break; } return { teched, wall: Math.round(b.lastWallSp || 0) }; };
+  out.noTech = wallShot('COMBO');
+  // 2 TECH：一樣的撞牆會受身
+  out.tech = wallShot('TECH');
+  // HUD：撞牆速度有記到
+  // 3 GUARD：對手近身出拳 → 舉手防禦、沒被打到
+  mode('GUARD'); GB.place(3000, 3070); a.facing = 1; const hp3 = b.hp;
+  GB.tap('KeyJ', 'light'); let blocked = false; for (let i = 0; i < 60; i++) { step(); if (b.state === 'block' || b.state === 'blockstun') blocked = true; }
+  out.guard = { blocked, hit: b.hp < hp3 };
+  // 4 COUNTER（J）：對手出拳 → 同步出拳（招式對碰或打到）
+  mode('COUNTER'); T.counterCharged = false; GB.place(3000, 3080); a.facing = 1; g.lastClash = null;
+  a.startMove('heavy', { charge: 0, level: 0 }); let jab = false; const cs = []; for (let i = 0; i < 60; i++) { step(); const k = `${a.state}/${a.move && a.move.id}/${a.move && a.move.activeOn}|${b.state}/${b.move && b.move.id}`; if (cs.at(-1) !== k) cs.push(k); if (b.move && b.move.id === 'jab') jab = true; }
+  out.counterJ = { jab, clash: !!g.lastClash, cs, q: T.q.length, mode: T.mode, ctrl: b.ctrl === T };
+  // 4 COUNTER（蓄力 K）：對手按住 K 蓄力 → 假人也蓄；對手放開 → 假人也放
+  key('KeyY'); GB.place(3000, 3150); a.facing = 1; g.lastClash = null;
+  g.input.setSource('KeyK', 'heavy', true, GB.ts); let bCharge = false;
+  for (let i = 0; i < 100; i++) { step(); if (b.state === 'chargeHeavy') bCharge = true; }
+  g.input.setSource('KeyK', 'heavy', false, GB.ts); let bHeavy = false;
+  for (let i = 0; i < 60; i++) { step(); if (b.move && b.move.d && b.move.d.charge) bHeavy = true; }
+  out.counterK = { charged: T.counterCharged, bCharge, bHeavy, clash: !!g.lastClash };
+  // HUD：連段數、最高速度
+  mode('COMBO'); key('KeyR'); GB.place(3000, 3070); a.facing = 1;
+  GB.tap('KeyJ', 'light'); for (let i = 0; i < 40; i++) step();
+  const el = document.getElementById('trainHud'); T.frame(0.01);
+  out.hud = { shown: !el.hidden, combo: T.stat.combo, text: el.textContent.slice(0, 60) };
+  // 正式模式不經過假人
+  g.playMode = 'vs'; g.dbg.ai = false; step(); out.vs = b.ctrl !== T; g.playMode = 'practice';
+  return out;
+});
+check(o2.ctrl && o2.cycle.seen.join() === 'COMBO,TECH,GUARD,COUNTER' && o2.cycle.back === 'COMBO' && o2.y === true, '練習場 B＝訓練假人；Tab 輪換四模式、Y 切反擊類型', o2);
+check(o2.reset.broken && o2.reset.restored && o2.reset.gap === 260 && o2.reset.behind !== null && o2.reset.behind <= 120 && o2.reset.aFace === 1 && o2.reset.bFace === -1, 'R：大樓全部復原、黃金位置（相距 260、假人背後貼大樓）', o2.reset);
+check(o2.spawn.added === 1 && o2.spawn.c0 > o2.spawn.bx && o2.spawn.cells > 50, 'T：假人背後召喚一棟大樓', o2.spawn);
+check(o2.combo.rest !== null && Math.abs(o2.combo.rest - 0.5) <= 0.02, '連段沙包：倒地躺 0.5 秒才起身', o2.combo);
+check(!o2.noTech.teched && o2.noTech.wall > 0 && o2.tech.teched, '連段沙包撞牆不受身；自動受身模式一樣的撞牆會受身', { noTech: o2.noTech, tech: o2.tech });
+check(o2.guard.blocked && !o2.guard.hit, '自動防禦：對手近身出拳就舉手擋下', o2.guard);
+check(o2.counterJ.jab, '自動反擊（普通）：對手出招就同步出 J', o2.counterJ);
+check(o2.counterK.charged && o2.counterK.bCharge && o2.counterK.bHeavy, '自動反擊（蓄力）：對手蓄就跟著蓄、對手放就放', o2.counterK);
+check(o2.hud.shown && o2.hud.combo >= 1 && o2.hud.text.includes('連段'), '左上 HUD：顯示模式與連段數', o2.hud);
+check(o2.vs, '對戰模式 B 不經過訓練假人', o2.vs);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { o2, o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
