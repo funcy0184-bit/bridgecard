@@ -45,6 +45,9 @@ const Weight = {
     c.CHARGE.TIME = a.charge.chargeTimeSec; c.CHARGE.KB = t.chargeAndShockwave.maxChargeMultiplier;
     // 動能：IMPACT_EVENT.inheritedSpeed＝出招瞬間速度 × mobility.momentumInheritance（0.45）；擊退裡的動能加成維持現行 knockbackInheritance
     c.IMPACT.INHERIT = a.knockbackInheritance; c.IMPACT.INHERIT_EVENT = t.mobility.momentumInheritance;
+    // V4.4 立體機動：土狼時間、AI 的跳躍緩衝步數（玩家的跳躍緩衝用真實時間，見 input.js）
+    c.CONTROL.COYOTE = t.mobility.coyoteTimeMs / 1000;
+    c.JUMP_BUFFER = Math.round(t.mobility.jumpBufferMs / 1000 / c.DT);
     return c;
   },
   // 一次命中的頓幀（幀，60fps 基準）。h：Combat.moveData 的命中資料（或投擲、殘骸、衝擊波自己組的）；counter：是否反擊；kb：最終擊退（V4.4 不再用）

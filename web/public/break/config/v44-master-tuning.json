@@ -59,6 +59,7 @@
     "charge": { "chargeTimeSec": 0.85 },
     "dive": { "refFallPx": 480, "maxBonus": 0.8 },
     "cancel": { "whiffChainFraction": 0.75, "throwRecoverySec": 0.12 },
+    "mobility": { "jumpCutScale": 0.45, "airAccel": 5600, "airBrake": 11200, "airDrag": 500, "dashCancelMinSec": 0.035, "dodgeDirGraceFrames": 3, "wallSlideMaxFall": 260, "wallJumpVx": 660, "wallJumpLockSec": 0.14, "wallProbePx": 22 },
     "momentum": { "softCapFrom": 75, "softCapMinScale": 0.35, "passiveDecayPerSec": 0.4, "passiveDistancePx": 500, "stage1": 50, "stage2": 75 }
   }
 }

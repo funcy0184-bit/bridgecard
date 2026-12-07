@@ -6,7 +6,7 @@
 const C = {
   VIEW_H: 720,                 // 鏡頭縮放 1 時，畫面垂直看得到的世界高度
   DT: 1 / 120, MAX_STEPS: 14,  // 固定時間步長物理
-  BUFFER: 24,                  // AI 指令佇列（步數）；V4.3 開機時由 Weight.apply 依 mobility.inputBufferMs 換算覆寫。玩家的緩衝改用真實時間（input.js）
+  BUFFER: 24, JUMP_BUFFER: 12,                  // AI 指令佇列（步數）；V4.3 開機時由 Weight.apply 依 mobility.inputBufferMs 換算覆寫。玩家的緩衝改用真實時間（input.js）
   CELL: 16, COLS: 400, ROWS: 110, GROUND: 80, CHUNK: 16, STOREY: 7,
   GRAVITY: 2700, MAX_FALL: 2000, CEIL_Y: -1000, EDGE: 40,
   F: {

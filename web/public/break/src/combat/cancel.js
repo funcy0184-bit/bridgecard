@@ -62,7 +62,7 @@ const Cancel = {
   jump(f) {
     const F = C.F;
     if (f.onGround || f.coyote > 0) { f.move = null; f.setState('idle', 'cancel'); f.jumpSq = F.JUMP_SQUAT; return true; }
-    if (f.airJumps > 0) { f.airJumps--; f.move = null; f.vy = -F.AIR_JUMP; f.setState('air', 'cancel'); return true; }
+    if (f.airJumps > 0) { f.airJumps--; f.move = null; f.vy = -F.AIR_JUMP; f.setState('air', 'cancel'); if (typeof Mobility !== 'undefined') Mobility.arm(f); return true; }   // V4.4：二段跳也能放開 Space 截短
     return false;
   },
   // 投出對手後的收招：只收 K 或 Dash，時間到回中立

@@ -5,10 +5,11 @@
 // =====================================================================
 class AIController {
   constructor(g, f) { this.g = g; this.f = f; this.hold = new Set(); this.q = []; this.snaps = []; this.seq = []; this.think = 0.3; this.human = false; }
-  held(a) { return this.hold.has(a); }
-  pressed(a, consume = true) { const q = this.q, lim = this.g.step - C.BUFFER; for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim) return consume ? q.splice(i, 1)[0] : q[i]; return false; }
+  // V4.4 可變跳高：AI 按跳＝按住 jumpHoldSec（預設長按跳滿，跟改版前一樣）；之後的 AI 模式可以設 shortHop 改成短跳
+  held(a) { return this.hold.has(a) || (a === 'jump' && this.g.time < (this.jumpUntil || 0)); }
+  pressed(a, consume = true) { const q = this.q, lim = this.g.step - (a === 'jump' ? C.JUMP_BUFFER : C.BUFFER); for (let i = 0; i < q.length; i++) if (q[i].a === a && q[i].s >= lim) return consume ? q.splice(i, 1)[0] : q[i]; return false; }
   dirX() { return (this.hold.has('right') ? 1 : 0) - (this.hold.has('left') ? 1 : 0); }
-  press(a) { this.q.push({ a, s: this.g.step, stamp: this.g.combatStamp, x: this.dirX(), y: Number(this.held('down')) - Number(this.held('up')) }); if (this.q.length > 16) this.q.shift(); }
+  press(a) { if (a === 'jump') this.jumpUntil = this.g.time + (this.shortHop ? 0 : 0.5); this.q.push({ a, s: this.g.step, stamp: this.g.combatStamp, x: this.dirX(), y: Number(this.held('down')) - Number(this.held('up')) }); if (this.q.length > 16) this.q.shift(); }
   setDir(d) { this.hold.delete('left'); this.hold.delete('right'); if (d > 0) this.hold.add('right'); else if (d < 0) this.hold.add('left'); }
   after(t, fn) { this.seq.push({ t, fn }); }
   reset() { this.hold.clear(); this.q.length = 0; this.seq.length = 0; this.snaps.length = 0; this.think = 0.3; }

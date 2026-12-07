@@ -516,6 +516,113 @@ check(v44.bridgeOk && v44.ground && Math.abs(v44.ground.y - v44.ground.feet) < 1
 check(v44.ray.blocked && v44.ray.y <= v44.ray.feet + 1 && v44.air === 'CLEAR', 'V4.4：安全射線不會把人放進地裡、空中撞擊回 CLEAR', { ray: v44.ray, air: v44.air });
 check(v44.rejected && v44.swapped && v44.slots && v44.problems === 0, 'V4.4：setWorldBridge 缺方法不換、齊全才換；渲染插槽預設空的', v44);
 
+// ===================== V4.4 C1：立體機動 =====================
+await fresh();
+const mob = await page.evaluate(() => {
+  const g = BTL, [a] = g.fighters, I = g.input, F = C.F, P = TUNE.trackA.mobility, out = {};
+  const hold = (code, action, on) => I.setSource(code, action, on, GB.ts);
+  const steps = n => { for (let i = 0; i < n; i++) GB.frame(); };
+  const N = msec => Math.round(msec * 120 / 1000);
+  const place = () => { GB.place(3000, 3900); steps(20); return a.y; };
+  // 放到空中（腳底離地 up px、靜止、空中跳次數清零）
+  const air = up => { const y0 = place(); a.y = y0 - up; a.vx = 0; a.vy = 0; a.onGround = false; a.airJumps = 0; a.setState('air'); return y0; };
+
+  // 1 土狼時間 80 ms：離地 58 ms 按跳還跳得起來（起跳預備中不會過期）；100 ms 才按就不行
+  // 按住 Space（點一下會被可變跳高截短，這裡只看有沒有跳）
+  const coyote = after => { air(150); steps(N(after)); hold('Space', 'jump', true); steps(N(120)); const r = { vy: Math.round(a.vy), sm: a.sm.state }; hold('Space', 'jump', false); return r; };
+  out.coyote = { ok: coyote(58), late: coyote(100), sec: C.CONTROL.COYOTE };
+
+  // 2 跳躍緩衝 100 ms：落地前 75 ms 按＝落地就跳；125 ms 前按＝過期（一般指令的 135 ms 還沒過，證明跳是獨立的 100 ms）
+  air(150); let land = 0; while (!a.onGround && land < 200) { GB.frame(); land++; }
+  const buffered = early => { air(150); steps(land - N(early)); hold('Space', 'jump', true); steps(N(early) + N(120)); const r = { vy: Math.round(a.vy), y: Math.round(a.y), onGround: a.onGround }; hold('Space', 'jump', false); return r; };
+  out.jumpBuffer = { land, ok: buffered(75), late: buffered(125), ms: I.jumpBufferMs, general: I.bufferMs };
+
+  // 3 可變跳高：按住＝跳滿；點一下＝上升第一步就截斷
+  const apex = holdMs => {
+    const y0 = place(); hold('Space', 'jump', true); let top = y0, t = 0;
+    for (let i = 0; i < 160; i++) { GB.frame(); t += 1000 / 120; if (holdMs !== null && t >= holdMs) { hold('Space', 'jump', false); holdMs = null; } top = Math.min(top, a.y); if (i > 20 && a.onGround) break; }
+    hold('Space', 'jump', false); return Math.round(y0 - top);
+  };
+  out.jumpH = { full: apex(10000), tap: apex(1), mid: apex(150), theory: Math.round(F.JUMP * F.JUMP / (2 * C.GRAVITY)), cut: P.jumpCutScale };
+
+  // 4 空中水平：反向煞車 airBrake、同向加速 airAccel、沒按 airDrag
+  const rate = (vx0, code, action, n) => { air(400); a.vx = vx0; if (code) hold(code, action, true); steps(n); const v = a.vx; if (code) hold(code, action, false); return Math.round(Math.abs(v - vx0) / (n / 120)); };
+  out.air = { brake: rate(F.WALK, 'KeyA', 'left', 3), accel: rate(0, 'KeyD', 'right', 3), drag: rate(F.WALK, null, null, 12), P: { brake: P.airBrake, accel: P.airAccel, drag: P.airDrag } };
+
+  // 5 DashOmni 八方向
+  const dash = (keys, up) => {
+    if (up) air(up); else place();
+    a.airDash = 1; for (const [c, act] of keys) hold(c, act, true); GB.frame();
+    GB.tap('ShiftLeft', 'dash'); GB.frame();
+    const r = { sm: a.sm.state, vx: Math.round(a.vx), vy: Math.round(a.vy), onGround: a.onGround, air: a.dashAir };
+    for (const [c, act] of keys) hold(c, act, false);
+    return r;
+  };
+  out.dash = {
+    airUR: dash([['KeyW', 'up'], ['KeyD', 'right']], 300), groundUp: dash([['KeyW', 'up']]), groundDown: dash([['KeyS', 'down']]),
+    airDown: dash([['KeyS', 'down']], 300), speed: { ground: Math.round(F.DASH), air: Math.round(F.AIR_DASH) },
+  };
+  // 空中衝刺結束照第一版：vx × 0.6、vy × 0.35
+  air(500); a.airDash = 1; hold('KeyW', 'up', true); GB.tap('ShiftLeft', 'dash'); GB.frame(); hold('KeyW', 'up', false);
+  let before = null; for (let i = 0; i < 60 && a.state === 'dash'; i++) { before = { vx: a.vx, vy: a.vy }; GB.frame(); }
+  out.dashEnd = { before: before && { vx: Math.round(before.vx), vy: Math.round(before.vy) }, after: { vx: Math.round(a.vx), vy: Math.round(a.vy) }, sm: a.sm.state, grav: C.GRAVITY / 120 };
+
+  // 6 衝刺取消：跳（帶著衝刺速度起跳）、反向衝刺（一次）、攻擊
+  place(); GB.tap('ShiftLeft', 'dash'); steps(N(50)); GB.tap('Space', 'jump'); steps(N(80));
+  out.dashJump = { sm: a.sm.state, vx: Math.round(a.vx), vy: Math.round(a.vy), run: Math.round(F.RUN) };
+  place(); GB.tap('ShiftLeft', 'dash'); steps(N(50));
+  hold('KeyA', 'left', true); GB.tap('ShiftLeft', 'dash'); GB.frame(); hold('KeyA', 'left', false);
+  const rev1 = { sm: a.sm.state, vx: Math.round(a.vx), reversed: a.dashReversed };
+  steps(N(50)); hold('KeyD', 'right', true); GB.tap('ShiftLeft', 'dash'); GB.frame(); hold('KeyD', 'right', false);
+  out.dashReverse = { rev1, rev2: { vx: Math.round(a.vx), reversed: a.dashReversed } };
+  place(); GB.tap('ShiftLeft', 'dash'); steps(N(50)); GB.tap('KeyJ', 'light'); GB.frame();
+  out.dashAttack = { sm: a.sm.state, state: a.state };
+
+  // 7 著地零硬直：空中招碰地當步回待機
+  air(24); a.startMove('air'); let landed = null;
+  for (let i = 0; i < 60; i++) { GB.frame(); if (a.onGround) { landed = { state: a.state, move: a.move && a.move.id, sm: a.sm.state }; break; } }
+  out.landing = landed;
+
+  // 8 滑牆＋蹬牆跳：用 Q 召喚的實心牆
+  GB.place(3300, 3900); steps(20); a.facing = 1; g.summonNext[0] = 0; g.summon(a); steps(N(450));   // 3300 前方是空地（3000 前面有道具，召喚不出來）
+  const q = g.summons[0].at(-1), cols = q.cells.map(i => i % C.COLS), wallX = Math.min(...cols) * C.CELL;
+  const ground = a.y; a.x = wallX - a.w / 2 - 4; a.y = ground - 100; a.vx = 0; a.vy = 0; a.onGround = false; a.airJumps = 0; a.setState('air');
+  hold('KeyD', 'right', true); steps(24);
+  out.wall = { solid: q.cells.every(i => g.world.mat[i]), slide: a.wallSlide, sm: a.sm.state, vy: Math.round(a.vy), max: P.wallSlideMaxFall };
+  hold('Space', 'jump', true); GB.frame();
+  out.wallJump = { sm: a.sm.state, vx: Math.round(a.vx), vy: Math.round(a.vy), airJumps: a.airJumps };
+  steps(N(80)); out.wallJump.vxLater = Math.round(a.vx); hold('KeyD', 'right', false); hold('Space', 'jump', false);
+
+  // 9 方向＋L 閃避寬容：放開方向 2 幀內按 L 還是閃避；5 幀後按＝格擋
+  const graceL = afterFrames => {
+    place(); hold('KeyD', 'right', true); steps(10); hold('KeyD', 'right', false);
+    GB.ts += afterFrames * 1000 / 60; hold('KeyL', 'block', true); GB.frame();
+    const r = { sm: a.sm.state, state: a.state, vx: Math.round(a.vx) }; hold('KeyL', 'block', false); return r;
+  };
+  out.dodgeGrace = { in2: graceL(2), out5: graceL(5), frames: P.dodgeDirGraceFrames };
+  out.problems = g.bus.problems.length;
+  return out;
+});
+const M = mob;
+check(M.coyote.ok.vy < -500 && M.coyote.late.vy > 0 && Math.abs(M.coyote.sec - 0.08) < 1e-9, 'V4.4 土狼時間 80 ms：離地 58 ms 還能跳、100 ms 不行', M.coyote);
+check(M.jumpBuffer.ok.vy < -500 && M.jumpBuffer.late.onGround && M.jumpBuffer.late.vy === 0 && M.jumpBuffer.ms === 100 && M.jumpBuffer.general === 135, 'V4.4 跳躍緩衝 100 ms：落地前 75 ms 按會跳、125 ms 前按過期（一般指令仍是 135 ms）', M.jumpBuffer);
+check(Math.abs(M.jumpH.full - M.jumpH.theory) <= M.jumpH.theory * 0.1 && M.jumpH.tap < M.jumpH.full * 0.4 && M.jumpH.mid > M.jumpH.tap && M.jumpH.mid < M.jumpH.full, 'V4.4 可變跳高：按住跳滿、點一下短跳、按一半介於中間', M.jumpH);
+check(Math.abs(M.air.brake - M.air.P.brake) <= M.air.P.brake * 0.05 && Math.abs(M.air.accel - M.air.P.accel) <= M.air.P.accel * 0.05 && Math.abs(M.air.drag - M.air.P.drag) <= M.air.P.drag * 0.05, 'V4.4 空中：反向高煞車、同向高加速、沒按慢慢減速（數值照調校檔）', M.air);
+const D = M.dash, close = (x, y) => Math.abs(x - y) <= Math.max(2, Math.abs(y) * 0.02);
+check(D.airUR.sm === 'DashOmni' && D.airUR.vx > 0 && D.airUR.vy < 0 && close(Math.hypot(D.airUR.vx, D.airUR.vy), D.speed.air) && close(D.airUR.vx, -D.airUR.vy), '空中 W+D+Shift：右上 45° 衝刺、速度＝空中衝刺', D.airUR);
+check(D.groundUp.sm === 'DashOmni' && !D.groundUp.onGround && D.groundUp.vy < -D.speed.air * 0.9 && D.groundUp.air, '地面 W+Shift：直接離地往上衝', D.groundUp);
+check(D.groundDown.sm === 'DashOmni' && D.groundDown.onGround && D.groundDown.vy === 0 && close(Math.abs(D.groundDown.vx), D.speed.ground), '地面 S+Shift：維持水平衝刺', D.groundDown);
+check(D.airDown.vy > 0 && D.airDown.vx === 0 && close(D.airDown.vy, D.speed.air), '空中 S+Shift：往下衝', D.airDown);
+check(M.dashEnd.before && close(M.dashEnd.after.vy, M.dashEnd.before.vy * 0.35 + M.dashEnd.grav) && M.dashEnd.sm !== 'DashOmni', '空中衝刺結束找回第一版：vy × 0.35（不會往上衝太高）', M.dashEnd);
+check(M.dashJump.vy < 0 && M.dashJump.vx > M.dashJump.run && M.dashJump.sm !== 'DashOmni', '衝刺中按 Space 取消成跳躍，起跳帶著衝刺速度', M.dashJump);
+check(M.dashReverse.rev1.sm === 'DashOmni' && M.dashReverse.rev1.vx < 0 && M.dashReverse.rev1.reversed && M.dashReverse.rev2.vx < 0, '衝刺中反向衝刺取消，一次衝刺只能反向一次', M.dashReverse);
+check(M.dashAttack.state === 'attack', '衝刺中按 J 取消成攻擊', M.dashAttack);
+check(M.landing && M.landing.state === 'idle' && M.landing.move === null && M.landing.sm === 'Idle', '著地零硬直：空中招碰地當步回待機（找回第一版）', M.landing);
+check(M.wall.solid && M.wall.slide && M.wall.sm === 'WallSlide' && M.wall.vy > 0 && M.wall.vy <= M.wall.max, '貼牆往牆按＝WallSlide，下落速度有上限', M.wall);
+check(M.wallJump.sm === 'WallJump' && M.wallJump.vx < -600 && M.wallJump.vy < -900 && M.wallJump.airJumps === 1 && M.wallJump.vxLater < -500, '蹬牆跳：往外彈、恢復二段跳，剛蹬完繼續按牆也不會黏回去', M.wallJump);
+check(M.dodgeGrace.in2.sm === 'Dodge' && M.dodgeGrace.in2.vx > 0 && M.dodgeGrace.out5.sm === 'Guard', '方向＋L 閃避寬容：放開方向 2 幀內按 L 仍是閃避，5 幀後是格擋', M.dodgeGrace);
+check(M.problems === 0, 'C1 全程事件內容都符合合約', M.problems);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { v44, mob, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

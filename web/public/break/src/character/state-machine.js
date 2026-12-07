@@ -83,7 +83,7 @@ const DIVE_MOVES = new Set(['stomp', 'meteor']);   // 空中 S+J／S+K
 function primaryOf(legacy, f = {}) {
   let p = LEGACY_PRIMARY[legacy];
   if (!p) throw new Error(`primaryOf：沒有這個舊狀態 ${legacy}`);
-  if (legacy === 'air') p = f.vy < 0 ? (f.airJumps === 0 ? 'DoubleJump' : 'Jump') : 'AirFall';
+  if (legacy === 'air') p = f.wallSlide ? 'WallSlide' : f.wallJumpLock > 0 && f.vy < 0 ? 'WallJump' : f.vy < 0 ? (f.airJumps === 0 ? 'DoubleJump' : 'Jump') : 'AirFall';   // V4.4：滑牆、蹬牆跳
   else if (legacy === 'hitstun' && f.chargeBroken) p = 'ChargeBroken';   // 蓄力中被打斷的硬直
   else if (legacy === 'attack') {
     const id = f.move?.id;
