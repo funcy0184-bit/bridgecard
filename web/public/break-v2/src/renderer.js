@@ -5,6 +5,25 @@
 // =====================================================================
 const FONT = '"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
 
+// 地葬操岩系（EARTH）集中視覺特效參數（純視覺層，方便隨時微調）
+const EARTH_VFX_CONFIG = {
+  crossFlashSec: 0.14,          // 鎖定十字閃光總秒數
+  crossFlashPeakSec: 0.04,      // 瞬間膨脹至最大秒數
+  crossFlashTiltRad: (12 * Math.PI) / 180, // 12° 動漫手繪傾角
+  veinHoverOuter: 'rgba(244,185,56,0.52)', // 一般懸浮裂紋外暈（琥珀金）
+  veinHoverCore: '#ffe28a',                // 一般懸浮裂紋核心
+  veinHoverRim: 'rgba(255,224,130,0.45)',  // 懸浮浮石可踩／可反彈細輪廓光
+  veinOverloadOuter: 'rgba(255,122,28,0.88)', // 齊射／過載破城槌裂紋高飽和橘金外暈
+  veinOverloadCore: '#ffffff',                // 過載裂紋純白核心
+  rockLitFace: '#8c7e6e',       // 賽璐珞受光面
+  rockDarkFace: '#3e352e',      // 賽璐珞斜切暗面
+  rockOutline: '#09090d',       // 高對比深色粗外框
+  trailMaxLen: 12,              // 氣流拖尾歷史點數（10 ~ 14）
+  machConeMinSpeed: 1200,       // 俯衝超過此速度顯示破風音爆罩
+  satelliteCountMin: 2,
+  satelliteCountMax: 3,
+};
+
 class Renderer {
   constructor(g) {
     this.g = g;
@@ -326,72 +345,283 @@ class Renderer {
   }
 
   drawProjectiles(ctx) {
-    const T = this.g.time;
+    const T = this.g.time, V = EARTH_VFX_CONFIG;
     for (const p of this.g.abilities.projectiles) {
-      // 軟鎖定短促彎曲氣流拖尾（避免雜亂粒子）
-      if (p.locked && p.homingT > 0 && p.trail && p.trail.length >= 2) {
+      const sp = Math.hypot(p.vx || 0, p.vy || 0);
+      const isOverload = !!(p.isOverloaded || p.isBatteringRam || p.barrageArmed);
+      const isHoming = p.stoneMode === 'POP_HOMING' || p.stoneMode === 'AIR_HOMING';
+      const trail = p.trailHistory || p.trail;
+
+      // 1. 漸細彎曲氣流拖尾（Ribbon）與直射破風雙細線
+      if (trail && trail.length >= 2 && p.stoneMode !== 'HOVER') {
+        if (isHoming && (p.locked || p.homingT > 0)) {
+          this.drawTaperedAirflowRibbon(ctx, p, trail, isOverload);
+        } else if (p.stoneMode === 'DIRECT' && sp > 420) {
+          this.drawDirectSpeedTail(ctx, p, trail, isOverload);
+        }
+      }
+
+      // 2. 俯衝高速破風音爆罩（Mach Cone，速度 > 1200 px/s）
+      if ((isHoming || p.isBatteringRam) && sp >= V.machConeMinSpeed) {
+        this.drawMachCone(ctx, p, Math.atan2(p.vy, p.vx), isOverload);
+      }
+
+      // 3. 伴生微型浮石（僅 HOVER 狀態，預存座標確定性正弦浮動）
+      const R = p.size * 0.56;
+      const hoverBob = p.stoneMode === 'HOVER' ? Math.sin(T * 4.5 + p.x * 0.04) * 3.5 : 0;
+      const vibX = isOverload ? Math.sin(T * 210 + p.x) * (p.isBatteringRam ? 3.5 : 2.5) : 0;
+      const vibY = isOverload ? Math.cos(T * 190 + p.y) * 2.0 : 0;
+      const rx = p.x + vibX, ry = p.y + hoverBob + vibY;
+
+      if (p.stoneMode === 'HOVER' && p.geo && p.geo.satellites) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(120,235,255,0.68)';
-        ctx.lineWidth = Math.max(2, p.size * 0.16);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(p.trail[0].x, p.trail[0].y);
-        for (let k = 1; k < p.trail.length; k++) ctx.lineTo(p.trail[k].x, p.trail[k].y);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
+        for (const sat of p.geo.satellites) {
+          const sx = rx + sat.ox * R;
+          const sy = ry + sat.oy * R + Math.sin(T * sat.speed + sat.phase) * 4.5;
+          const sr = Math.max(2.5, sat.r * R);
+          ctx.fillStyle = V.rockLitFace;
+          ctx.strokeStyle = V.rockOutline;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(sx - sr, sy); ctx.lineTo(sx, sy - sr * 0.85);
+          ctx.lineTo(sx + sr, sy + sr * 0.2); ctx.lineTo(sx - sr * 0.2, sy + sr * 0.9);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
         ctx.restore();
       }
-      if (p.isBatteringRam) {
+
+      // 4. 硬邊賽璐珞多邊形岩體（使用預存頂點，嚴禁每幀 Math.random）
+      if (p.geo && p.geo.verts && p.geo.verts.length >= 3) {
+        this.drawCelRock(ctx, rx, ry, R, p.rot, p.geo, p.stoneMode === 'HOVER', isOverload, T);
+      } else {
         ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(Math.atan2(p.vy, p.vx));
-        ctx.strokeStyle = '#fff5cc'; ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(p.size * 0.9, 0);
-        ctx.lineTo(-p.size * 0.6, -p.size * 0.65);
-        ctx.moveTo(p.size * 0.9, 0);
-        ctx.lineTo(-p.size * 0.6, p.size * 0.65);
-        ctx.stroke();
-        ctx.restore();
-      } else if (p.isOverloaded) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = '#ff6a2b'; ctx.lineWidth = 5;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.92, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = '#5ee7ff'; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 1.18, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
-      } else if (p.stoneMode === 'HOVER') {
-        ctx.save();
-        const pulse = 0.55 + 0.35 * Math.sin(T * 10 + p.x);
-        ctx.strokeStyle = p.barrageArmed ? '#ffffff' : `rgba(244,185,56,${pulse.toFixed(2)})`;
-        ctx.lineWidth = p.barrageArmed ? 3.5 : 2;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.82, 0, Math.PI * 2); ctx.stroke();
+        ctx.translate(rx, ry);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.col || V.rockLitFace;
+        ctx.strokeStyle = isOverload ? '#fff4d6' : V.rockOutline;
+        ctx.lineWidth = 3;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);
+        ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);
         ctx.restore();
       }
-      const vibX = p.barrageArmed ? Math.sin(T * 180 + p.x) * 3 : 0;
-      ctx.save();
-      ctx.translate(p.x + vibX, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.col;
-      ctx.strokeStyle = p.isBatteringRam || p.isOverloaded ? '#fff4d6' : '#09090d';
-      ctx.lineWidth = 3;
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);
-      ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);
-      ctx.restore();
-      // 切換為軟鎖定俯衝瞬間：石頭中心俐落十字光芒
+
+      // 5. 動漫風十字閃光（Anime Cross-Flash，0.14s：前 0.04s 膨脹、後 0.10s 橫軸收細＋向內收縮鎖定光環）
       if (p.lockFlash > 0) {
-        const r = p.size * (0.9 + (p.lockFlash / 0.22) * 0.65);
-        ctx.save();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x + r, p.y);
-        ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x, p.y + r);
-        ctx.stroke();
-        ctx.restore();
+        this.drawAnimeCrossFlash(ctx, rx, ry, R, p.lockFlash, p.lockFlashMax || V.crossFlashSec, p.geo ? p.geo.glintTilt : V.crossFlashTiltRad);
       }
     }
+  }
+
+  drawCelRock(ctx, rx, ry, R, rot, geo, isHover, isOverload, T) {
+    const V = EARTH_VFX_CONFIG, verts = geo.verts, n = verts.length;
+    ctx.save();
+    ctx.translate(rx, ry);
+    ctx.rotate(rot);
+
+    // 懸浮待命外緣細輪廓光（提示可撞反彈或踏石借力）
+    if (isHover || isOverload) {
+      const breath = 0.72 + 0.28 * Math.sin(T * (isOverload ? 22 : 6));
+      ctx.save();
+      ctx.globalAlpha = breath;
+      ctx.strokeStyle = isOverload ? V.veinOverloadOuter : V.veinHoverRim;
+      ctx.lineWidth = isOverload ? 6.5 : 3.2;
+      ctx.beginPath();
+      ctx.moveTo(verts[0].x * R * 1.07, verts[0].y * R * 1.07);
+      for (let i = 1; i < n; i++) ctx.lineTo(verts[i].x * R * 1.07, verts[i].y * R * 1.07);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 受光面主多邊形
+    ctx.beginPath();
+    ctx.moveTo(verts[0].x * R, verts[0].y * R);
+    for (let i = 1; i < n; i++) ctx.lineTo(verts[i].x * R, verts[i].y * R);
+    ctx.closePath();
+    ctx.fillStyle = V.rockLitFace;
+    ctx.fill();
+
+    // 硬邊斜切暗面陰影（賽璐珞風格，裁切於岩體內）
+    ctx.save();
+    ctx.clip();
+    const s0 = geo.shadowStart % n;
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 0.15);
+    for (let k = 0; k <= Math.ceil(n * 0.55); k++) {
+      const v = verts[(s0 + k) % n];
+      ctx.lineTo(v.x * R * 1.12, v.y * R * 1.12);
+    }
+    ctx.closePath();
+    ctx.fillStyle = V.rockDarkFace;
+    ctx.fill();
+
+    // 預存 3~5 條中心往邊緣折線裂紋（雙層線寬模擬 Glow，免用耗效能 shadowBlur）
+    const pulse = isOverload ? 1 : (0.65 + 0.35 * Math.sin(T * 5.2 + rx * 0.03));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const seg of geo.cracks) {
+      ctx.moveTo(seg[0].x * R, seg[0].y * R);
+      for (let j = 1; j < seg.length; j++) ctx.lineTo(seg[j].x * R, seg[j].y * R);
+    }
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = isOverload ? V.veinOverloadOuter : V.veinHoverOuter;
+    ctx.lineWidth = isOverload ? 5.2 : 3.2;
+    ctx.stroke();
+    ctx.strokeStyle = isOverload ? V.veinOverloadCore : V.veinHoverCore;
+    ctx.lineWidth = isOverload ? 2.1 : 1.3;
+    ctx.stroke();
+    ctx.restore();
+
+    // 高對比深色粗外框
+    ctx.beginPath();
+    ctx.moveTo(verts[0].x * R, verts[0].y * R);
+    for (let i = 1; i < n; i++) ctx.lineTo(verts[i].x * R, verts[i].y * R);
+    ctx.closePath();
+    ctx.strokeStyle = V.rockOutline;
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+
+    // 過載／齊射時從裂縫滲出的少量細銳確定性電弧折線
+    if (isOverload && geo.cracks.length) {
+      const cIdx = Math.floor(T * 18) % geo.cracks.length;
+      const tip = geo.cracks[cIdx][geo.cracks[cIdx].length - 1];
+      ctx.strokeStyle = '#fff6d1'; ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(tip.x * R, tip.y * R);
+      ctx.lineTo(tip.x * R * 1.28 + Math.sin(T * 90) * 4, tip.y * R * 1.28 - 4);
+      ctx.lineTo(tip.x * R * 1.48, tip.y * R * 1.48 + 3);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawTaperedAirflowRibbon(ctx, p, trail, isOverload) {
+    const pts = trail.concat({ x: p.x, y: p.y });
+    const m = pts.length;
+    if (m < 2) return;
+    const left = [], right = [];
+    const maxW = p.size * (isOverload ? 0.42 : 0.30);
+    for (let i = 0; i < m; i++) {
+      const prev = pts[Math.max(0, i - 1)], next = pts[Math.min(m - 1, i + 1)];
+      const dx = next.x - prev.x, dy = next.y - prev.y, L = Math.hypot(dx, dy) || 1;
+      const nx = -dy / L, ny = dx / L;
+      const w = (i / (m - 1)) * maxW;
+      left.push({ x: pts[i].x + nx * w, y: pts[i].y + ny * w });
+      right.push({ x: pts[i].x - nx * w, y: pts[i].y - ny * w });
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(left[0].x, left[0].y);
+    for (let i = 1; i < m; i++) ctx.lineTo(left[i].x, left[i].y);
+    for (let i = m - 1; i >= 0; i--) ctx.lineTo(right[i].x, right[i].y);
+    ctx.closePath();
+    ctx.fillStyle = isOverload ? 'rgba(255,190,95,0.42)' : 'rgba(130,235,255,0.34)';
+    ctx.fill();
+    // 邊緣高速螺旋風壓細線
+    ctx.strokeStyle = isOverload ? 'rgba(255,248,220,0.82)' : 'rgba(220,250,255,0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let i = 0; i < m; i++) {
+      const k = i / (m - 1), side = Math.sin(i * 1.45) * 0.85;
+      const prev = pts[Math.max(0, i - 1)], next = pts[Math.min(m - 1, i + 1)];
+      const dx = next.x - prev.x, dy = next.y - prev.y, L = Math.hypot(dx, dy) || 1;
+      const wx = pts[i].x + (-dy / L) * maxW * k * side;
+      const wy = pts[i].y + (dx / L) * maxW * k * side;
+      if (i === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawDirectSpeedTail(ctx, p, trail, isOverload) {
+    const tail = trail[0];
+    const dx = p.x - tail.x, dy = p.y - tail.y, L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L, ny = dx / L, hw = p.size * (isOverload ? 0.42 : 0.26);
+    ctx.save();
+    ctx.fillStyle = isOverload ? 'rgba(255,220,130,0.48)' : 'rgba(255,242,205,0.32)';
+    ctx.beginPath();
+    ctx.moveTo(tail.x, tail.y);
+    ctx.lineTo(p.x + nx * hw, p.y + ny * hw);
+    ctx.lineTo(p.x - nx * hw, p.y - ny * hw);
+    ctx.closePath();
+    ctx.fill();
+    // 2 條平行破風細線
+    ctx.strokeStyle = isOverload ? '#ffffff' : 'rgba(255,248,225,0.72)';
+    ctx.lineWidth = 1.5;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(tail.x + nx * hw * 0.72 * s, tail.y + ny * hw * 0.72 * s);
+      ctx.lineTo(p.x + nx * hw * 1.15 * s, p.y + ny * hw * 1.15 * s);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawMachCone(ctx, p, ang, isOverload) {
+    const R = p.size * 0.65;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(ang);
+    ctx.fillStyle = isOverload ? 'rgba(255,245,210,0.28)' : 'rgba(210,248,255,0.24)';
+    ctx.strokeStyle = isOverload ? '#fff7d6' : 'rgba(220,252,255,0.85)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(R * 1.35, 0);
+    ctx.lineTo(-R * 0.55, -R * 1.05);
+    ctx.quadraticCurveTo(R * 0.1, 0, -R * 0.55, R * 1.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.55, -R * 1.05);
+    ctx.lineTo(R * 1.35, 0);
+    ctx.lineTo(-R * 0.55, R * 1.05);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawAnimeCrossFlash(ctx, x, y, R, timer, maxSec, tiltRad) {
+    const V = EARTH_VFX_CONFIG;
+    const elapsed = clamp(maxSec - timer, 0, maxSec);
+    const peak = Math.min(V.crossFlashPeakSec, maxSec * 0.4);
+    let lenK, thinK;
+    if (elapsed <= peak) {
+      lenK = easeOut(elapsed / Math.max(0.001, peak));
+      thinK = lenK;
+    } else {
+      lenK = 1.0; // 後 0.10s 保持橫軸長度，急速收細消失
+      thinK = Math.max(0, 1 - (elapsed - peak) / Math.max(0.001, maxSec - peak));
+    }
+    const hLen = R * 2.8 * lenK;
+    const vLen = hLen * 0.50;
+    const hThick = Math.max(1.2, R * 0.28 * thinK);
+    const vThick = Math.max(1.0, R * 0.22 * thinK);
+
+    // 外圍快速向內收縮的細銳鎖定光環
+    const ringK = clamp(elapsed / maxSec, 0, 1);
+    const ringR = R * lerp(2.2, 0.72, easeOut(ringK));
+    ctx.save();
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = (1 - ringK) * 0.9;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(x, y, ringR, 0, Math.PI * 2); ctx.stroke();
+
+    // 非對稱菱形十字星芒（帶 12° 手繪微傾角）
+    ctx.translate(x, y);
+    ctx.rotate(tiltRad);
+    ctx.globalAlpha = clamp(thinK * 1.15, 0, 1);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-hLen, 0); ctx.lineTo(0, -hThick); ctx.lineTo(hLen, 0); ctx.lineTo(0, hThick);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, -vLen); ctx.lineTo(vThick, 0); ctx.lineTo(0, vLen); ctx.lineTo(-vThick, 0);
+    ctx.closePath();
+    ctx.fill();
+    // 中心純白高光圓點
+    ctx.beginPath(); ctx.arc(0, 0, Math.max(2, R * 0.24 * thinK), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   drawDebris(ctx, v) {
@@ -505,10 +735,20 @@ class Renderer {
       ctx.arc(f.x - f.facing * 26 + 14 * (0.5 + u), f.y - 76 - u * 45, 4 + u * 6, 0, Math.PI * 2);
       ctx.fill();
     } else if (f.charId === 'earthking') {
-      // 地葬之王：地表金光隆起＋岩石輪廓浮現
+      // 地葬操岩系：地表金光隆起＋向內收縮的細銳引力風環（萬石齊發蓄力）
       ctx.strokeStyle = f.ch.color; ctx.lineWidth = 3 + u * 4;
       ctx.globalAlpha = 0.5 + u * 0.45;
       ctx.beginPath(); ctx.ellipse(f.x, f.y, 38 + u * 115, 12 + u * 16, 0, 0, Math.PI * 2); ctx.stroke();
+      for (let k = 0; k < 2; k++) {
+        const ph = (T * 2.4 + k * 0.5) % 1;
+        const rad = lerp(96 + u * 36, 22, easeOut(ph));
+        ctx.strokeStyle = ph > 0.7 ? '#ffffff' : EARTH_VFX_CONFIG.veinHoverCore;
+        ctx.lineWidth = 1.6 + (1 - ph) * 1.4;
+        ctx.globalAlpha = Math.sin(ph * Math.PI) * (0.55 + u * 0.4);
+        ctx.beginPath();
+        ctx.arc(x, y, rad, ph * 4, ph * 4 + Math.PI * 1.35);
+        ctx.stroke();
+      }
     } else {
       // 崩壞者：高壓赤紅能量場＋滿蓄拳頭空間扭曲環
       ctx.globalCompositeOperation = 'lighter';

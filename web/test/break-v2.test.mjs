@@ -805,7 +805,38 @@ describe("Break V2｜V4.3 地葬操岩系（EARTH）深度手感與立體連段"
     expect(g.fx.texts.some(t => t.str === "貫!!")).toBe(true);
     expect(g.cam.shakeDecay).toBeCloseTo(-Math.log(0.70) * 60, 1);
   });
+
+  it("四、純視覺快取與專屬骨架姿勢：預存 7~9 頂點／3~5 裂紋／2~3 伴生石，12 點氣流尾跡與 0.14s 十字閃光", () => {
+    const { g } = bootSim();
+    const [a] = g.fighters;
+    a.setChar("earthking");
+    a.x = 2400;
+
+    // 拔岩自動快取幾何與觸發 stompPull 姿勢
+    const r = g.abilities.spawnHoverRock(a, a.x + 75, a.y - 12);
+    expect(r.geo).toBeTruthy();
+    expect(r.geo.verts.length).toBeGreaterThanOrEqual(7);
+    expect(r.geo.verts.length).toBeLessThanOrEqual(9);
+    expect(r.geo.cracks.length).toBeGreaterThanOrEqual(3);
+    expect(r.geo.cracks.length).toBeLessThanOrEqual(5);
+    expect(r.geo.satellites.length).toBeGreaterThanOrEqual(2);
+    expect(r.geo.satellites.length).toBeLessThanOrEqual(3);
+    expect(a.earthPose?.kind).toBe("stompPull");
+
+    // 確保幾何快取物件參考不變（不每幀重骰）
+    const geoRef = r.geo;
+    g.abilities.initRockGeometry(r);
+    expect(r.geo).toBe(geoRef);
+
+    // 鎖定俯衝觸發 0.14s 十字閃光並記錄最多 12 點 trailHistory
+    g.abilities.convertRockToMode(r, "AIR_HOMING", 0.5);
+    expect(r.lockFlash).toBeCloseTo(0.14, 3);
+    for (let i = 0; i < 16; i++) g.abilities.update(1 / 60);
+    expect(r.trailHistory.length).toBeLessThanOrEqual(12);
+    expect(r.trailHistory.length).toBeGreaterThan(2);
+  });
 });
+
 
 
 

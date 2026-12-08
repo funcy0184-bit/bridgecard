@@ -31,6 +31,15 @@ const POSES = {
   hit:     [-12, 4, -32, 20, -52, 20, 68, 95, -24, -36, 28, -10],
   tumble:  [0, 0, -48, 24, -68, 12, 92, 62, -48, -72, 46, -28],
   down:    [0, 36, -82, 10, -70, -40, 20, 40, -10, -20, 12, 4],
+  // 地葬操岩系（EARTH）專屬誇張骨架姿勢（純視覺層，不影響物理判定）
+  earthPrep:          [-6, 4, -10, 4, -20, 60, -30, 50, -18, -26, 78, -22],
+  earthStompLift:     [6, 15, -18, -24, 158, 174, 166, 178, -38, -46, 46, 6],
+  earthBarrageHold:   [-2, 12, 8, -10, -78, -42, 78, 118, -32, -38, 34, 8],
+  earthBarragePoint:  [12, 2, 26, -14, -64, 10, 96, 98, -34, -44, 42, 4],
+  earthAirPoint:      [0, -4, -14, 6, -68, 22, 92, 96, -28, -72, 26, -42],
+  earthVaultCompress: [2, 10, 18, -8, -42, 40, 48, 120, -46, -88, 32, -16],
+  earthVaultFlip:     [4, -10, 34, -16, -58, 28, 74, 140, -52, -108, 66, -82],
+  earthPunchRock:     [14, 3, 30, -12, -52, 28, 102, 104, -36, -44, 42, 2],
 };
 const BONES = { hip: 44, torso: 25, upper: 16, fore: 15, thigh: 20, shin: 20, headR: 9 };
 
@@ -980,10 +989,45 @@ class Fighter {
     if (this.state === 'air') this.setState('idle');
   }
 
+  // 純視覺層：觸發地葬操岩系專屬誇張姿勢與次級動態氣流脈衝（絕不影響物理與判定）
+  triggerEarthPose(kind, dur = 0.24, updraft = 0) {
+    this.earthPose = { kind, t: 0, max: Math.max(0.05, dur) };
+    if (updraft > 0 && this.tails) {
+      for (const tail of this.tails) {
+        for (let i = 1; i < tail.pts.length; i++) {
+          tail.pts[i].py += updraft * (0.6 + i * 0.14);
+        }
+      }
+    }
+    if (kind === 'stompPull') {
+      this.squashX = 1.28; this.squashY = 0.74; this.squashT = 0.14;
+    } else if (kind === 'stoneVault') {
+      this.squashX = 0.72; this.squashY = 1.36; this.squashT = 0.16;
+    } else if (kind === 'barrageRelease') {
+      this.spawnAfter(0, true);
+    }
+  }
+
   // ---------------- 程序化動漫骨架動畫 ----------------
   targetPose() {
     const st = this.state, P = POSES;
+    const isEarth = this.charId === 'earthking' || this.archetype === 'EARTH';
     const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    if (isEarth && this.earthPose && (st === 'idle' || st === 'run' || st === 'air' || (st === 'attack' && this.earthPose.kind === 'punchRock'))) {
+      const ep = this.earthPose, k = clamp(ep.t / ep.max, 0, 1);
+      if (ep.kind === 'stompPull') {
+        if (ep.t < 0.034) return P.earthPrep; // 1~2 幀極速抬腿預備，0 操作延遲
+        if (ep.t < 0.16) return mix(P.earthPrep, P.earthStompLift, easeOut((ep.t - 0.034) / 0.126));
+        return mix(P.earthStompLift, P.idle, easeInOut((ep.t - 0.16) / Math.max(0.04, ep.max - 0.16)));
+      }
+      if (ep.kind === 'barrageRelease') return mix(P.earthBarragePoint, P.idle, easeInOut(k));
+      if (ep.kind === 'airCast') return mix(P.earthAirPoint, P.jump, easeInOut(k));
+      if (ep.kind === 'stoneVault') {
+        if (ep.t < 0.05) return P.earthVaultCompress;
+        return mix(P.earthVaultFlip, P.jump, easeOut((ep.t - 0.05) / Math.max(0.05, ep.max - 0.05)));
+      }
+      if (ep.kind === 'punchRock') return mix(P.earthPunchRock, P.idle, easeOut(k));
+    }
     if (st === 'attack' && this.move) {
       const m = this.move, d = m.d;
       const W = P[d.pose + 'W'] || P.heavyW, A = P[d.pose + 'A'] || P.heavyA;
@@ -1005,6 +1049,14 @@ class Fighter {
       return p;
     }
     if (this.charging()) {
+      if (isEarth && st === 'chargeSkill') {
+        // 萬石齊發蓄力：雙臂向兩側微張壓低重心、手腕與肩膀高頻確定性微震
+        const p = P.earthBarrageHold.slice();
+        const vib = Math.sin(this.g.time * 95) * (2.5 + this.chargeU * 4.5);
+        p[1] += this.chargeU * 6;
+        p[4] += vib; p[5] -= vib * 1.3; p[6] -= vib; p[7] += vib * 1.3;
+        return p;
+      }
       const p = (st === 'chargeSkill' ? P.chargeK : st === 'chargeDash' ? P.dodge : st === 'chargeThrow' ? P.smashW : P.chargeA).slice();
       const j = this.chargeU * 2.5;
       p[1] += this.chargeU * (st === 'chargeJump' ? 16 : 8);
@@ -1022,9 +1074,13 @@ class Fighter {
   }
 
   animate(dt) {
+    if (this.earthPose) {
+      this.earthPose.t += dt;
+      if (this.earthPose.t >= this.earthPose.max) this.earthPose = null;
+    }
     if (this.state === 'run') this.walkPh += dt * Math.abs(this.vx) / 62 * sgn(this.vx * this.facing);
     const tp = this.targetPose();
-    const rate = this.state === 'attack' ? 68 : this.charging() ? 28 : 18;
+    const rate = this.earthPose ? 58 : this.state === 'attack' ? 68 : this.charging() ? 28 : 18;
     const k = 1 - Math.exp(-dt * rate);
     for (let i = 0; i < 12; i++) this.pose[i] += (tp[i] - this.pose[i]) * k;
     if (this.launched || (this.state === 'ko' && !this.onGround)) this.rot = this.spin;

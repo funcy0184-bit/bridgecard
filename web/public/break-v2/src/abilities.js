@@ -32,12 +32,14 @@ class AbilitySystem {
         const frontRock = this.findFrontEarthRock(f, ER.frontDetectPx);
         if (frontRock) {
           this.convertRockToMode(frontRock, 'POP_HOMING', uClamped);
+          if (f.triggerEarthPose) f.triggerEarthPose('stompPull', 0.22, 5.0);
         } else if (this.popNearbyDebrisAsStones(f, 'POP_HOMING', uClamped) === 0) {
           // 空手拔岩：前方 75px 拔起地葬浮石，升空 130px 進入 1.8s 微重力懸浮待命
           this.spawnHoverRock(f, f.x + f.facing * ER.pullOffsetPx, f.y - 12);
         }
       } else {
         // 空中術遠程引力鎖定：優先鎖定場上距離敵人最近的己方浮石／地葬石，絕不空揮
+        if (f.triggerEarthPose) f.triggerEarthPose('airCast', 0.22, 2.0);
         const remote = this.findClosestRockToEnemy(f);
         if (remote) {
           this.convertRockToMode(remote, 'AIR_HOMING', uClamped);
@@ -61,6 +63,51 @@ class AbilitySystem {
     if (f.charId === 'breaker') return this.castBreaker(f, uClamped, dirX, dirY);
     if (f.charId === 'hyakki') return this.castHyakki(f, uClamped, dirX, dirY);
     return null;
+  }
+
+  // 生成時預先快取岩塊多邊形（7~9 頂點）、3~5 條裂紋折線與 2~3 顆伴生浮石（嚴禁每幀 Math.random）
+  initRockGeometry(rock) {
+    if (rock.geo) return rock.geo;
+    const nVerts = 7 + Math.floor(Math.random() * 3); // 7 ~ 9 頂點
+    const verts = [];
+    for (let i = 0; i < nVerts; i++) {
+      const baseA = (i / nVerts) * Math.PI * 2;
+      const a = baseA + (Math.random() - 0.5) * (Math.PI / nVerts) * 0.55;
+      const r = 0.78 + Math.random() * 0.38;
+      verts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r * 0.88 });
+    }
+    const nCracks = 3 + Math.floor(Math.random() * 3); // 3 ~ 5 條中心往邊緣折線裂紋
+    const cracks = [];
+    for (let c = 0; c < nCracks; c++) {
+      const ang = (c / nCracks) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const midR = 0.36 + Math.random() * 0.22;
+      const endR = 0.72 + Math.random() * 0.22;
+      const bend = (Math.random() - 0.5) * 0.5;
+      cracks.push([
+        { x: (Math.random() - 0.5) * 0.14, y: (Math.random() - 0.5) * 0.14 },
+        { x: Math.cos(ang + bend) * midR, y: Math.sin(ang + bend) * midR * 0.88 },
+        { x: Math.cos(ang) * endR, y: Math.sin(ang) * endR * 0.88 },
+      ]);
+    }
+    const nSat = 2 + Math.floor(Math.random() * 2); // 2 ~ 3 顆伴生碎石
+    const satellites = [];
+    for (let s = 0; s < nSat; s++) {
+      satellites.push({
+        ox: (s - (nSat - 1) * 0.5) * 1.15 + (Math.random() - 0.5) * 0.25,
+        oy: 0.95 + Math.random() * 0.45,
+        r: 0.14 + Math.random() * 0.10,
+        phase: Math.random() * Math.PI * 2,
+        speed: 4.0 + Math.random() * 2.5,
+      });
+    }
+    rock.geo = {
+      verts,
+      shadowStart: Math.floor(nVerts * 0.35),
+      cracks,
+      satellites,
+      glintTilt: (12 * Math.PI) / 180,
+    };
+    return rock.geo;
   }
 
   // FIFO 浮石控場：單一角色同時在場活躍浮石／地葬石上限為 4 顆，超過則最早生成的崩解為無害塵土
@@ -92,14 +139,17 @@ class AbilitySystem {
       hoverTargetY: y - ER.pullLiftPx,
       hoverT: ER.rockHoverDuration,
       barrageArmed: false, barrageDelay: 0,
-      popT: 0, homingT: 0, locked: false, lockFlash: 0,
-      trail: [], impBoosted: false, isOverloaded: false, isBatteringRam: false,
+      popT: 0, homingT: 0, locked: false, lockFlash: 0, lockFlashMax: 0.14,
+      trailHistory: [], impBoosted: false, isOverloaded: false, isBatteringRam: false,
       dmg: 44, kb: 820,
       life: ER.rockHoverDuration + 0.35,
-      pierce: 2, rot: rnd(Math.PI * 2), vr: owner.facing * 2.5,
-      col: '#d9a441',
+      pierce: 2, rot: rnd(Math.PI * 2), vr: owner.facing * 1.4,
+      col: '#786c60',
     };
+    this.initRockGeometry(rock);
     this.projectiles.push(rock);
+    if (owner.triggerEarthPose) owner.triggerEarthPose('stompPull', 0.26, 7.5);
+    g.fx.crack(owner.x, owner.y, 52, '#f4b938');
     g.dustBurst(x, y, 6, 0.6);
     g.sfx.earthRise(0.25);
     return rock;
@@ -141,20 +191,21 @@ class AbilitySystem {
     p.stoneMode = mode;
     p.u = Math.max(p.u || 0, u);
     p.barrageArmed = false;
-    p.trail = p.trail || [];
+    p.trailHistory = [];
+    this.initRockGeometry(p);
     if (mode === 'POP_HOMING') {
       p.popT = SH.popDelaySec;
       p.homingT = SH.popHomingSec;
       p.vx = sgn(dx || p.owner.facing) * SH.popForwardVx;
       p.vy = SH.popVy;
-      p.locked = false; p.lockFlash = 0.14;
+      p.locked = false; p.lockFlash = 0.14; p.lockFlashMax = 0.14;
       p.life = Math.max(p.life, 1.85);
     } else if (mode === 'AIR_HOMING') {
       p.popT = 0;
       p.homingT = ER ? ER.barrageHomingSec : SH.airHomingSec;
       p.vx = (dx / L) * SH.homingSpeed;
       p.vy = (dy / L) * SH.homingSpeed;
-      p.locked = true; p.lockFlash = 0.22;
+      p.locked = true; p.lockFlash = 0.14; p.lockFlashMax = 0.14;
       p.life = Math.max(p.life, 1.85);
       g.fx.ring(p.x, p.y, 4, 48, 0.18, '#5ee7ff', 3);
     } else {
@@ -163,7 +214,7 @@ class AbilitySystem {
       p.vx = (dx / L) * sp;
       p.vy = (dy / L) * sp;
       p.life = Math.max(p.life, 1.6);
-      p.col = '#e6d8c3';
+      p.col = '#948678';
     }
     p.vr = p.owner.facing * 14;
     return p;
@@ -174,10 +225,11 @@ class AbilitySystem {
     const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
     const rocks = this.projectiles.filter(p => p.owner === owner && p.stoneMode === 'HOVER' && !p.barrageArmed);
     if (!rocks.length) return 0;
+    if (owner.triggerEarthPose) owner.triggerEarthPose('barrageRelease', 0.22, 3.0);
     rocks.forEach((p, idx) => {
       p.barrageArmed = true;
       p.barrageDelay = idx * (ER.barrageStaggerSec || 0.06);
-      p.lockFlash = 0.24;
+      p.lockFlash = 0.14; p.lockFlashMax = 0.14;
       p.life = Math.max(p.life, 2.2);
       g.fx.ring(p.x, p.y, 4, 44, 0.18, '#ffffff', 3);
     });
@@ -197,7 +249,7 @@ class AbilitySystem {
         f.onGround = false;
         f.dodgeCd = 0;
         f.airJumps = Math.max(f.airJumps, 1);
-        f.squashX = 0.76; f.squashY = 1.32; f.squashT = 0.14;
+        if (f.triggerEarthPose) f.triggerEarthPose('stoneVault', 0.24, 5.0);
         // 順勢將腳下浮石朝斜下方敵人方向踢射出去
         const o = f.opp;
         const dx = o ? (o.x - p.x) : f.facing * 260;
@@ -205,6 +257,7 @@ class AbilitySystem {
         const L = Math.hypot(dx, dy) || 1;
         const sp = ER ? ER.directPunchSpeed : 1400;
         p.stoneMode = 'DIRECT';
+        p.trailHistory = [];
         p.vx = (dx / L) * sp;
         p.vy = (dy / L) * sp;
         p.life = Math.max(p.life, 1.5);
@@ -230,6 +283,7 @@ class AbilitySystem {
     if (!isHeavy) {
       // 1. 普攻 J：超高速直射（1400 px/s，0 鏡頭震動）
       this.convertRockToMode(p, 'DIRECT', 0.25);
+      if (att.triggerEarthPose) att.triggerEarthPose('punchRock', 0.14, 1.5);
       g.sfx.crack(0.55);
       g.dustBurst(p.x, p.y, 4, 0.45);
       return 'direct';
@@ -239,14 +293,16 @@ class AbilitySystem {
       const sp = ER ? ER.batteringRamSpeed : 2400;
       p.stoneMode = 'DIRECT';
       p.isBatteringRam = true;
+      p.isOverloaded = true;
       p.hitOppRam = false;
+      p.trailHistory = [];
       p.u = 1.0;
       p.size = Math.max(p.size * 1.65, 52);
       p.vx = Math.cos(baseAng) * sp;
       p.vy = Math.sin(baseAng) * sp;
       p.dmg = 115; p.kb = 2150;
       p.pierce = 99; p.life = 1.6;
-      p.col = '#fff0b8';
+      p.col = '#9c8668';
       g.sfx.wallBreak(0.95);
       g.cam.shakeTier(3, Math.cos(baseAng), Math.sin(baseAng), 18, ER ? ER.ramShakeDecay : 0.70);
       g.fx.ring(p.x, p.y, 12, 130, 0.28, '#ffffff', 5.5);
@@ -260,16 +316,18 @@ class AbilitySystem {
     if (idx >= 0) this.projectiles.splice(idx, 1);
     for (const off of [-spread, 0, spread]) {
       const ang = baseAng + off;
-      this.projectiles.push({
+      const shard = {
         owner: att, x: p.x, y: p.y,
         vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
         size: 18 + u * 6, u, isEarthRock: false, stoneMode: 'DIRECT',
-        popT: 0, homingT: 0, locked: false, lockFlash: 0, trail: [],
+        popT: 0, homingT: 0, locked: false, lockFlash: 0, lockFlashMax: 0.14, trailHistory: [],
         impBoosted: false, isOverloaded: false, isBatteringRam: false,
         dmg: 32 + u * 24, kb: 720 + u * 360,
         life: 1.25, pierce: 1, rot: rnd(Math.PI * 2), vr: att.facing * 18,
-        col: '#f4b938',
-      });
+        col: '#8a7a68',
+      };
+      this.initRockGeometry(shard);
+      this.projectiles.push(shard);
     }
     g.sfx.wallBreak(0.65);
     g.dustBurst(p.x, p.y, 8, 0.75);
@@ -304,14 +362,16 @@ class AbilitySystem {
       owner, x, y, vx, vy,
       size: mode === 'DIRECT' ? 22 : 26 + u * 12,
       u, isEarthRock: true, stoneMode: mode,
-      popT, homingT, locked: mode === 'AIR_HOMING', lockFlash: mode === 'AIR_HOMING' ? 0.20 : 0,
-      trail: [], impBoosted: false, isOverloaded: false, isBatteringRam: false,
+      popT, homingT, locked: mode === 'AIR_HOMING',
+      lockFlash: mode === 'AIR_HOMING' ? 0.14 : 0, lockFlashMax: 0.14,
+      trailHistory: [], impBoosted: false, isOverloaded: false, isBatteringRam: false,
       dmg: mode === 'DIRECT' ? 38 : 48 + u * 45,
       kb: mode === 'DIRECT' ? 680 : 880 + u * 560,
       life: 1.85, pierce: mode === 'DIRECT' ? 1 : 2,
       rot: rnd(Math.PI * 2), vr: owner.facing * 14,
-      col: mode === 'DIRECT' ? '#c2b5a8' : '#f4b938',
+      col: mode === 'DIRECT' ? '#8c8074' : '#7a6c5e',
     };
+    this.initRockGeometry(stone);
     this.projectiles.push(stone);
     g.fx.ring(x, y, 6, 44, 0.18, mode === 'DIRECT' ? '#ffffff' : '#f4b938', 3);
     return stone;
@@ -820,7 +880,7 @@ class AbilitySystem {
         p.vy += 1200 * dt;
         if (p.popT <= 0 && opp && !opp.ko) {
           p.locked = true;
-          p.lockFlash = 0.22;
+          p.lockFlash = 0.14; p.lockFlashMax = 0.14;
           const dx = opp.x - p.x, dy = (opp.y - 44) - p.y, L = Math.hypot(dx, dy) || 1;
           p.vx = (dx / L) * SH.homingSpeed;
           p.vy = (dy / L) * SH.homingSpeed;
@@ -842,10 +902,10 @@ class AbilitySystem {
       } else {
         p.vy += (p.isThrowChunk ? 260 : 420) * dt;
       }
-      if (p.locked && p.homingT > 0) {
-        if (!p.trail) p.trail = [];
-        p.trail.push({ x: p.x, y: p.y });
-        if (p.trail.length > 6) p.trail.shift();
+      if (p.stoneMode && p.stoneMode !== 'HOVER') {
+        if (!p.trailHistory) p.trailHistory = [];
+        p.trailHistory.push({ x: p.x, y: p.y });
+        if (p.trailHistory.length > 12) p.trailHistory.shift();
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
