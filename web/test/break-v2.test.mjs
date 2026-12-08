@@ -442,3 +442,85 @@ describe("Break V2｜V4.5 Combat Director、公平 AI 與動態電影鏡頭", ()
     expect(ai.blockStreak).toBe(2);
   });
 });
+
+describe("Break V2｜防卡人幽靈穿出、小鬼智慧回傳、地葬石軟鎖定與雙軌取消", () => {
+  it("一、建築防卡人：生長期單向托舉、重疊加入 ghostPassSet、離開即恢復且超 0.3s 溫和滑推", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters; a.setChar("earthking");
+    g.abilities.cast(a, 0.3, 1, 0);
+    const p = g.abilities.pillars[0];
+    p.mode = "guardWall"; p.delayT = 0; p.telegraphT = 0; p.riseT = p.riseSec - 0.01; p.curH = p.h - 4;
+    // 把 b 疊進剛要實體化的岩壁內
+    b.x = p.x + 4; b.y = p.baseY; b.launched = false;
+    g.abilities.update(0.02);
+    expect(p.solidified).toBe(true);
+    expect(p.ghostPassSet.has(b)).toBe(true);
+    // 停留超過 0.3s → 開始溫和水平滑推出最近邊緣
+    const xBefore = b.x;
+    for (let i = 0; i < 25; i++) g.abilities.update(0.02);
+    expect(b.x).toBeGreaterThan(xBefore);
+    // 完全離開邊界後立即移出 ghostPassSet
+    b.x = p.x + p.w + 80;
+    g.abilities.update(0.02);
+    expect(p.ghostPassSet.has(b)).toBe(false);
+  });
+
+  it("二、召喚小鬼智慧回傳舉球：精準打回玩家方向(-480 vy, 520~700 vx)、3 幀 Hitstop 與 0.4s 冷卻", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters; a.setChar("hyakki");
+    a.x = 2400; b.x = 2900; b.y = g.world.groundY - 40; b.launched = true;
+    g.abilities.cast(a, 0.2, 1, 0);
+    const s = g.abilities.shikigami[0];
+    s.aiState = "pursue"; s.x = b.x + 12; s.y = b.y - 44; s.alleyCd = 0;
+    g.abilities.update(1 / 60);
+    // 必須朝玩家(左方)精準回傳
+    expect(b.vx).toBeLessThanOrEqual(-520);
+    expect(b.vx).toBeGreaterThanOrEqual(-700);
+    expect(b.vy).toBeLessThanOrEqual(-480);
+    expect(g.hitstopT).toBeCloseTo(3 / 60, 2);
+    expect(s.alleyCd).toBeCloseTo(0.4, 2);
+    // 冷卻期間不會重複觸發
+    expect(g.abilities.triggerAlleyOop(s, b)).toBe(false);
+  });
+
+  it("三、地葬石三態軌跡：DIRECT 直射、POP_HOMING 挑空 0.22s 後軟鎖定轉向、AIR_HOMING 即時鎖定", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    b.x = a.x + 420; b.y = g.world.groundY;
+    // 1. DIRECT 直射
+    const stDir = g.abilities.launchEarthStone(a, a.x + 30, a.y - 44, "DIRECT", 0.2);
+    expect(stDir.stoneMode).toBe("DIRECT");
+    expect(Math.abs(stDir.vx)).toBeGreaterThan(1200);
+    expect(stDir.homingT).toBe(0);
+    // 2. POP_HOMING：先向上挑空 (-950)，0.22s 後鎖定並轉向敵人
+    const stPop = g.abilities.launchEarthStone(a, a.x + 30, a.y - 44, "POP_HOMING", 0.4);
+    expect(stPop.vy).toBe(-950);
+    expect(stPop.popT).toBeCloseTo(0.22, 2);
+    for (let i = 0; i < 16; i++) g.abilities.update(1 / 60);
+    expect(stPop.locked).toBe(true);
+    expect(stPop.vx).toBeGreaterThan(600);
+    // 3. AIR_HOMING：即時鎖定且持續 0.35s
+    const stAir = g.abilities.launchEarthStone(a, a.x + 30, a.y - 160, "AIR_HOMING", 0.3);
+    expect(stAir.locked).toBe(true);
+    expect(stAir.homingT).toBeCloseTo(0.35, 2);
+  });
+
+  it("四、雙軌取消系統：普攻命中後可立即 K 取消收招，施放 K 後開啟 0.15s 機動取消窗", () => {
+    const { g, get } = bootSim();
+    const [a] = g.fighters;
+    const inp = new (get("Input"))(g.tune);
+    a.ctrl = new (get("HumanCtrl"))(inp);
+    a.startMove(get("MOVES").jab1, 0, 1, 0);
+    a.move.hitAny = true;
+    a.move.t = a.move.d.st + 0.01;
+    // 普攻命中後立即點按 K → 無縫取消收招並開啟 0.15s 機動取消窗
+    inp.stamp = 100;
+    inp.setSource("k", "skill", true, 100);
+    a.update(1 / 120);
+    inp.setSource("k", "skill", false, 110);
+    a.update(1 / 120);
+    expect(a.state).not.toBe("attack");
+    expect(a.skillCancelT).toBeGreaterThan(0.1);
+    expect(a.dodgeCd).toBe(0);
+  });
+});

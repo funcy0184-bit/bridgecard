@@ -87,6 +87,7 @@ class Fighter {
     this.blockStart = -9;
     this.blockHoldT = 0;
     this.dodgeT = 0; this.dodgeCd = 0; this.skillCd = 0; this.chaseCd = 0;
+    this.skillCancelT = 0;
     this.meteorActive = false; this.meteorU = 0; this.meteorHit = false;
     this.chaseT = 0;
     this.invuln = 0;
@@ -137,6 +138,7 @@ class Fighter {
     if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
     if (this.dodgeCd > 0) this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - dt);
+    if (this.skillCancelT > 0) this.skillCancelT = Math.max(0, this.skillCancelT - dt);
     if (this.chaseCd > 0) this.chaseCd = Math.max(0, this.chaseCd - dt);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
     if (this.slowT > 0) this.slowT = Math.max(0, this.slowT - dt);
@@ -605,6 +607,10 @@ class Fighter {
     const g = this.g;
     if (dirX) this.facing = dirX; else this.faceOpp();
     this.skillCd = this.ch.ability.cooldownSec;
+    // 雙軌取消（術 → 跳躍／衝刺）：開啟 0.15s 機動取消窗並重置閃避冷卻以便搶先起跳追擊
+    this.skillCancelT = g.tune.combat.skillMoveCancelSec || 0.15;
+    this.dodgeCd = 0;
+    this.move = null;
     this.setState(this.onGround ? 'idle' : 'air');
     g.abilities.cast(this, u, dirX, dirY);
   }
@@ -632,8 +638,21 @@ class Fighter {
       m.activeOn = true;
       this.onMoveActive(m);
     }
+    // 雙軌取消（普攻 → 術 Hit-Cancel）：命中敵人或石頭／岩柱後可立即輸入 K 無縫取消收招！
+    if (m.hitAny && this.skillCd <= 0) {
+      if (inp.kTap || (!inp.kH && this.c.pressed('skill'))) {
+        this.c.pressed('skill');
+        this.releaseSkill(0, dirX, dirY);
+        return;
+      }
+      if (inp.kH && !this.kConsumed && this.kHoldT >= g.tune.input.holdThresholdSec * 0.7) {
+        this.kConsumed = true;
+        this.enterCharge('skill');
+        return;
+      }
+    }
     if (m.t >= d.st + d.ac * 0.45) {
-      if (inp.lTap && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); return; }
+      if ((inp.lTap || inp.dTap) && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); return; }
       if ((m.hitAny || m.t >= d.st + d.ac) && inp.jTap) {
         this.comboStep = (this.comboStep + 1) % 3;
         this.comboResetT = g.tune.combat.comboWindowSec;

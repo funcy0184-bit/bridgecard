@@ -209,14 +209,16 @@ class Renderer {
         continue;
       }
       if (p.curH <= 2) continue;
+      const isGhost = p.ghostPassSet && p.ghostPassSet.size > 0;
       const jx = p.shakeT > 0 ? Math.sin(T * 180 + p.x) * 4.5 : 0;
       ctx.save();
+      if (isGhost) ctx.globalAlpha = 0.54;
       ctx.translate(p.x + jx, p.baseY);
       ctx.rotate(p.tilt);
       const x = -p.w / 2, y = -p.curH;
       ctx.fillStyle = p.mode === 'platform' ? '#473728' : '#2e241b';
-      ctx.strokeStyle = '#0a0808';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = isGhost ? '#5ee7ff' : '#0a0808';
+      ctx.lineWidth = isGhost ? 3 : 4;
       ctx.fillRect(x, y, p.w, p.curH);
       ctx.strokeRect(x, y, p.w, p.curH);
       // 可站立高台頂部亮邊
@@ -322,6 +324,15 @@ class Renderer {
 
   drawProjectiles(ctx) {
     for (const p of this.g.abilities.projectiles) {
+      if (p.lockFlash > 0 || (p.locked && p.homingT > 0)) {
+        ctx.save();
+        ctx.strokeStyle = p.lockFlash > 0 ? '#ffffff' : '#5ee7ff';
+        ctx.lineWidth = p.lockFlash > 0 ? 4 : 2.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * (p.lockFlash > 0 ? 1.1 : 0.78), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);

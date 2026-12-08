@@ -213,10 +213,17 @@ class Game {
           this.sfx.hit(u >= 0.5 ? 2 : 0);
         }
       }
-      // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎！
+      // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎；普攻命中石柱／附近殘骸更可直接觸發 DIRECT 直射飛石！
       if (!m.hitSet.has('pillar')) {
         const dmgP = m.d.charge ? (90 + (m.chargeU || 0) * 220) : 38;
-        if (this.abilities.damagePillarsInBox(box, dmgP, att.facing)) m.hitSet.add('pillar');
+        if (this.abilities.damagePillarsInBox(box, dmgP, att.facing)) {
+          m.hitSet.add('pillar');
+          m.hitAny = true;
+          if (!m.d.charge) this.abilities.launchEarthStone(att, box.x + box.w * 0.5, box.y + box.h * 0.5, 'DIRECT', 0.25);
+        } else if (!m.d.charge && this.abilities.popNearbyDebrisAsStones(att, 'DIRECT', 0.2) > 0) {
+          m.hitSet.add('pillar');
+          m.hitAny = true;
+        }
       }
       if (m.hitSet.has(def) || def.ko || !overlap(box, def.hurtbox())) continue;
       m.hitSet.add(def);
@@ -518,8 +525,27 @@ class Game {
     document.querySelector('#btnQuickReset')?.addEventListener('click', () => g.startFight(g.playMode));
     document.querySelector('#btnQuickTitle')?.addEventListener('click', () => g.toTitle());
 
+    const f2 = document.querySelector('#f2Panel');
+    const bindRange = (id, getV, setV) => {
+      const el = document.querySelector('#' + id), out = document.querySelector('#' + id + 'Val');
+      if (!el) return;
+      el.value = String(getV());
+      if (out) out.textContent = String(getV());
+      el.addEventListener('input', () => {
+        const v = Number(el.value);
+        setV(v);
+        if (out) out.textContent = String(v);
+      });
+    };
+    bindRange('f2Steer', () => g.tune.combat.stoneHoming.steerRateRad, v => { g.tune.combat.stoneHoming.steerRateRad = v; });
+    bindRange('f2PopDelay', () => g.tune.combat.stoneHoming.popDelaySec, v => { g.tune.combat.stoneHoming.popDelaySec = v; });
+    bindRange('f2AlleyVy', () => Math.abs(g.tune.characters.hyakki.ability.alleyOop.vy), v => { g.tune.characters.hyakki.ability.alleyOop.vy = -v; });
+    bindRange('f2AlleyVx', () => g.tune.characters.hyakki.ability.alleyOop.maxVx, v => { g.tune.characters.hyakki.ability.alleyOop.maxVx = v; });
+    bindRange('f2GhostDelay', () => g.tune.destruction.ghostSlideDelaySec, v => { g.tune.destruction.ghostSlideDelaySec = v; });
+
     this.input.hooks.push(e => {
       g.sfx.unlock();
+      if (e.code === 'F2' && f2) { e.preventDefault(); f2.hidden = !f2.hidden; return false; }
       if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startFight(); return false; }
       if (e.code === 'Escape' && g.mode !== 'title') { e.preventDefault(); g.toTitle(); return false; }
       if (e.code === 'Enter' && g.mode !== 'fight') { e.preventDefault(); g.startFight(); return false; }

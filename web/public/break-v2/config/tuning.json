@@ -69,7 +69,18 @@
     "clashWindowSec": 0.08,
     "clashRatioBreak": 1.28,
     "clashHitstopMs": 110,
-    "comboWindowSec": 0.65
+    "comboWindowSec": 0.65,
+    "skillMoveCancelSec": 0.15,
+    "stoneHoming": {
+      "directSpeed": 1300,
+      "popDelaySec": 0.22,
+      "popVy": -950,
+      "popForwardVx": 240,
+      "popHomingSec": 0.45,
+      "airHomingSec": 0.35,
+      "homingSpeed": 1450,
+      "steerRateRad": 4.8
+    }
   },
   "director": {
     "autoLungeMaxDist": 220,
@@ -144,7 +155,9 @@
     "regenDelaySec": 10.5,
     "regenStepSec": 0.06,
     "regenBudget": 36,
-    "craterVy": 880
+    "craterVy": 880,
+    "ghostSlideDelaySec": 0.30,
+    "ghostSlideSpeed": 380
   },
   "fx": {
     "dustMultiplier": 1.0,
@@ -248,6 +261,13 @@
         "missileKb": 1320,
         "missileMaxBounces": 3,
         "springboardVy": -780,
+        "alleyOop": {
+          "vy": -480,
+          "minVx": 520,
+          "maxVx": 700,
+          "hitstopFrames": 3,
+          "cooldownSec": 0.40
+        },
         "strikeDmg": 44,
         "strikeKb": 860,
         "giantDmg": 145,

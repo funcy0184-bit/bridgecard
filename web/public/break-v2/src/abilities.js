@@ -18,10 +18,105 @@ class AbilitySystem {
   // 統一觸發入口：f 釋放 K 術式，u 為蓄力程度 0～1
   cast(f, u, dirX, dirY) {
     const uClamped = clamp(u || 0, 0, 1);
+    const o = f.opp;
+    // 術式分化：地面使用具備近身挑飛敵人／地葬石向量；空中施放具備即時鎖定石塊壓制
+    if (f.onGround) {
+      if (o && !o.ko && !o.launched && Math.hypot(o.x - f.x, o.y - f.y) < 118 && f.charId !== 'earthking') {
+        o.vy = Math.min(o.vy, -620 - uClamped * 220);
+        o.onGround = false;
+        o.hitstun = Math.max(o.hitstun, 0.28);
+      }
+      this.popNearbyDebrisAsStones(f, 'POP_HOMING', uClamped);
+    } else {
+      this.popNearbyDebrisAsStones(f, 'AIR_HOMING', uClamped);
+    }
     if (f.charId === 'breaker') return this.castBreaker(f, uClamped, dirX, dirY);
     if (f.charId === 'hyakki') return this.castHyakki(f, uClamped, dirX, dirY);
     if (f.charId === 'earthking') return this.castEarthKing(f, uClamped, dirX, dirY);
     return null;
+  }
+
+  // 三態地葬石／殘骸發射：DIRECT（直射）、POP_HOMING（挑空0.22s→0.45s軟鎖定）、AIR_HOMING（空中0.35s即時軟鎖定）
+  launchEarthStone(owner, x, y, mode = 'DIRECT', u = 0.3) {
+    const g = this.g, SH = g.tune.combat.stoneHoming, o = owner.opp;
+    const tx = o ? o.x : x + owner.facing * 360;
+    const ty = o ? o.y - 44 : y;
+    const dx = tx - x, dy = ty - y, L = Math.hypot(dx, dy) || 1;
+    let vx, vy, popT = 0, homingT = 0;
+    if (mode === 'POP_HOMING') {
+      popT = SH.popDelaySec;
+      homingT = SH.popHomingSec;
+      vx = sgn(dx || owner.facing) * SH.popForwardVx;
+      vy = SH.popVy;
+    } else if (mode === 'AIR_HOMING') {
+      homingT = SH.airHomingSec;
+      vx = (dx / L) * SH.homingSpeed;
+      vy = (dy / L) * SH.homingSpeed;
+    } else {
+      // DIRECT 直射模式：水平高初速直線平射，無向上挑飛
+      vx = (dx / L) * SH.directSpeed;
+      vy = (dy / L) * SH.directSpeed * 0.22;
+    }
+    const stone = {
+      owner, x, y, vx, vy,
+      size: mode === 'DIRECT' ? 22 : 26 + u * 12,
+      u, stoneMode: mode,
+      popT, homingT, locked: mode === 'AIR_HOMING', lockFlash: mode === 'AIR_HOMING' ? 0.14 : 0,
+      dmg: mode === 'DIRECT' ? 38 : 48 + u * 45,
+      kb: mode === 'DIRECT' ? 680 : 880 + u * 560,
+      life: 1.85, pierce: mode === 'DIRECT' ? 1 : 2,
+      rot: rnd(Math.PI * 2), vr: owner.facing * 14,
+      col: mode === 'DIRECT' ? '#c2b5a8' : '#f4b938',
+    };
+    this.projectiles.push(stone);
+    g.fx.ring(x, y, 6, 44, 0.18, mode === 'DIRECT' ? '#ffffff' : '#f4b938', 3);
+    return stone;
+  }
+
+  // 把角色附近的可破壞碎塊／地葬柱碎石轉換為指定模式的飛石
+  popNearbyDebrisAsStones(owner, mode, u = 0.2) {
+    const g = this.g;
+    let launched = 0;
+    for (let i = g.debris.list.length - 1; i >= 0 && launched < 2; i--) {
+      const d = g.debris.list[i];
+      if (Math.hypot(d.x - owner.x, d.y - (owner.y - 36)) < 150) {
+        g.debris.list.splice(i, 1);
+        this.launchEarthStone(owner, d.x, d.y, mode, u);
+        launched++;
+      }
+    }
+    if (launched === 0 && (owner.charId === 'earthking' || mode !== 'DIRECT')) {
+      const pil = this.findNearestPillar(owner.x, owner.y - 40, 170);
+      if (pil) {
+        this.launchEarthStone(owner, pil.x, pil.baseY - Math.min(pil.curH, 60), mode, u);
+        launched++;
+      }
+    }
+    return launched;
+  }
+
+  // 召喚小鬼「智慧回傳舉球（Alley-Oop Bounce）」：精準把敵人挑高打回玩家面前！
+  triggerAlleyOop(s, o) {
+    const g = this.g, alley = g.tune.characters.hyakki.ability.alleyOop;
+    if (s.alleyCd > 0) return false;
+    const toOwner = s.owner.x - o.x;
+    const dirX = Math.abs(toOwner) > 12 ? sgn(toOwner) : -s.facing;
+    const vxMag = clamp(Math.abs(toOwner) * 1.45, alley.minVx, alley.maxVx);
+    o.vx = dirX * vxMag;
+    o.vy = Math.min(o.vy, alley.vy);
+    if (o.vy > alley.vy) o.vy = alley.vy;
+    o.onGround = false;
+    o.launched = true;
+    o.hitstun = Math.max(o.hitstun, 0.42);
+    s.squashT = 0.24;
+    s.alleyCd = alley.cooldownSec;
+    s.hitCd = alley.cooldownSec;
+    g.hitstop((alley.hitstopFrames || 3) / 60, o.idx);
+    g.sfx.hit(1);
+    g.cam.shakeTier(1, dirX, -0.5);
+    g.fx.ring(s.x, s.y, 8, 66, 0.22, s.col2, 3.5, { squash: 0.38 });
+    g.fx.ring(o.x, o.y - 44, 6, 48, 0.18, '#ffffff', 2.5);
+    return true;
   }
 
   // ---------- 1. 崩壞者：碎石衝擊 ----------
@@ -195,7 +290,7 @@ class AbilitySystem {
         life: species === 'golem' ? cfg.giantLifeSec : cfg.lifeSec,
         maxLife: species === 'golem' ? cfg.giantLifeSec : cfg.lifeSec,
         attackCd: species === 'golem' ? 0.22 : 0.18 + i * 0.10,
-        hitCd: 0, coordTimer: isGiant ? 1.8 : 0,
+        hitCd: 0, alleyCd: 0, coordTimer: isGiant ? 1.8 : 0,
         strikesLeft: species === 'golem' ? 4 : 99,
         strikeAnim: 0, squashT: 0, bounces: 0, missilePower: 0, evictPending: false,
         col: f.ch.color, col2: f.ch.color2,
@@ -284,6 +379,9 @@ class AbilitySystem {
         telegraphT: telegraph,
         telegraphMax: Math.max(0.01, telegraph),
         riseT: 0, riseSec: cfg.riseSec,
+        solidified: false,
+        ghostPassSet: new Set(),
+        ghostTimers: new Map(),
         shakeT: 0, hitOpp: false, col: f.ch.color, col2: f.ch.color2,
       };
       this.pillars.push(pil);
@@ -343,23 +441,52 @@ class AbilitySystem {
   }
 
   update(dt) {
-    const g = this.g, w = g.world;
-    // 1. 更新崩壞者碎石彈與 E 鍵粉碎投擲塊
+    const g = this.g, w = g.world, SH = g.tune.combat.stoneHoming;
+    // 1. 更新碎石彈、E 投擲塊與三態軟鎖定地葬石（DIRECT / POP_HOMING / AIR_HOMING）
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
-      p.vy += (p.isThrowChunk ? 260 : 420) * dt;
+      if (p.lockFlash > 0) p.lockFlash = Math.max(0, p.lockFlash - dt);
+      const opp = p.owner.opp;
+      if (p.stoneMode === 'POP_HOMING' && p.popT > 0) {
+        // 階段一：挑空上升（0.22s）
+        p.popT -= dt;
+        p.vy += 1200 * dt;
+        if (p.popT <= 0 && opp && !opp.ko) {
+          // 到達頂點閃過鎖定光效 → 轉入階段二軟鎖定俯衝
+          p.locked = true;
+          p.lockFlash = 0.18;
+          const dx = opp.x - p.x, dy = (opp.y - 44) - p.y, L = Math.hypot(dx, dy) || 1;
+          p.vx = (dx / L) * SH.homingSpeed;
+          p.vy = (dy / L) * SH.homingSpeed;
+          g.fx.ring(p.x, p.y, 4, 46, 0.18, '#5ee7ff', 3);
+        }
+      } else if ((p.stoneMode === 'POP_HOMING' || p.stoneMode === 'AIR_HOMING') && p.homingT > 0 && opp && !opp.ko) {
+        // 軟鎖定轉向（有上限角速度 steerRateRad，不無限繞圈）
+        p.homingT -= dt;
+        const curAng = Math.atan2(p.vy, p.vx);
+        const desAng = Math.atan2((opp.y - 44) - p.y, opp.x - p.x);
+        const diff = normAng(desAng - curAng);
+        const maxTurn = SH.steerRateRad * dt;
+        const nextAng = curAng + clamp(diff, -maxTurn, maxTurn);
+        const spd = Math.max(SH.homingSpeed, Math.hypot(p.vx, p.vy));
+        p.vx = Math.cos(nextAng) * spd;
+        p.vy = Math.sin(nextAng) * spd;
+      } else if (p.stoneMode === 'DIRECT') {
+        p.vy += 90 * dt; // 直射平飛，極低重力下墜
+      } else {
+        p.vy += (p.isThrowChunk ? 260 : 420) * dt;
+      }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.rot += p.vr * dt;
       if (p.life <= 0 || p.x < 0 || p.x > w.W || p.y > w.H) { this.projectiles.splice(i, 1); continue; }
-      const opp = p.owner.opp;
       if (opp && !opp.ko) {
         const hb = opp.hurtbox();
         if (overlap({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, hb)) {
           const sp = Math.hypot(p.vx, p.vy) || 1;
           g.applyHit(p.owner, opp, {
-            dmg: p.dmg, kb: p.kb, dirX: p.vx / sp, dirY: p.vy / sp - 0.18,
+            dmg: p.dmg, kb: p.kb, dirX: p.vx / sp, dirY: p.stoneMode === 'DIRECT' ? -0.08 : p.vy / sp - 0.18,
             grade: p.isThrowChunk ? (p.u >= 0.75 ? 4 : 3) : (p.u >= 0.75 ? 3 : p.u >= 0.4 ? 2 : 1),
             px: p.x, py: p.y, chargeU: p.u, isSkill: true, isThrow: !!p.isThrowChunk,
           });
@@ -387,18 +514,18 @@ class AbilitySystem {
       }
     }
 
-    // 2. 更新百鬼之主三種式神（影獸 hound／冥鴉 crow／巨骸 golem）
+    // 2. 更新百鬼之主三種式神（含智慧回傳舉球 Alley-Oop Bounce）
     const hCfg = g.tune.characters.hyakki.ability;
     for (let i = this.shikigami.length - 1; i >= 0; i--) {
       const s = this.shikigami[i];
       s.life -= dt;
       if (s.attackCd > 0) s.attackCd -= dt;
       if (s.hitCd > 0) s.hitCd -= dt;
+      if (s.alleyCd > 0) s.alleyCd = Math.max(0, s.alleyCd - dt);
       if (s.coordTimer > 0) s.coordTimer = Math.max(0, s.coordTimer - dt);
       if (s.strikeAnim > 0) s.strikeAnim = Math.max(0, s.strikeAnim - dt);
       if (s.squashT > 0) s.squashT = Math.max(0, s.squashT - dt);
 
-      // 延後消散或壽命結束／遭到極限重擊歸零 → 化為黑色煙霧消散
       const busy = s.aiState === 'missile' || s.strikeAnim > 0;
       if (s.hp <= 0 || (s.evictPending && !busy) || s.life <= 0 || (s.isGiant && s.strikesLeft <= 0 && s.strikeAnim <= 0)) {
         g.fx.ring(s.x, s.y, 8, 44 * s.scale, 0.22, s.col, 2.5);
@@ -407,7 +534,6 @@ class AbilitySystem {
         continue;
       }
 
-      // 陰影爬出演出
       if (s.aiState === 'emerge') {
         s.emergeT -= dt;
         if (s.emergeT <= 0) s.aiState = s.isGiant ? 'guard' : 'pursue';
@@ -417,7 +543,6 @@ class AbilitySystem {
       const o = s.owner.opp;
       if (!o || o.ko) continue;
 
-      // (A) 活體飛彈模式：撞敵二次彈射、撞牆／撞地葬岩柱反彈（帶動能衰減，不無限加速）
       if (s.aiState === 'missile') {
         s.vy += 320 * dt;
         const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
@@ -437,7 +562,6 @@ class AbilitySystem {
           if (s.bounces > hCfg.missileMaxBounces) s.aiState = 'pursue';
           continue;
         }
-        // 召喚物與地葬之王構築物的碰撞互動！
         const hitPillar = this.damagePillarsInBox({ x: nx - 20, y: ny - 20, w: 40, h: 40 }, 110 + s.missilePower * 120, sgn(s.vx));
         const hitX = hitPillar || w.solidAt(nx + sgn(s.vx) * 18, s.y);
         const hitY = w.solidAt(s.x, ny + sgn(s.vy) * 18);
@@ -462,7 +586,6 @@ class AbilitySystem {
         continue;
       }
 
-      // (B) 巨骸（golem，2 名額）：護衛蓄力中的主人＋攔截高速飛行敵人＋重擊轟飛！
       if (s.species === 'golem') {
         const pred = CombatDirector.predictPos(o, o.launched ? 0.12 : 0.04);
         const guardMode = s.owner.charging() && Math.abs(o.x - s.owner.x) < 380;
@@ -492,7 +615,6 @@ class AbilitySystem {
         continue;
       }
 
-      // (C) 冥鴉（crow，1 名額）：空中追擊空中敵人，俯衝將敵人向下重砸（接反彈與主人連段）！
       if (s.species === 'crow') {
         const pred = CombatDirector.predictPos(o, 0.08);
         const hoverY = (!o.onGround || o.launched) ? pred.y - 84 : pred.y - 135;
@@ -503,7 +625,10 @@ class AbilitySystem {
         s.vy = lerp(s.vy, (dy / d) * Math.min(spd, d * 9), Math.min(1, dt * 11));
         s.x += s.vx * dt; s.y += s.vy * dt;
         s.facing = sgn(o.x - s.x || s.facing);
-        // 敵人浮空或聯合總攻時發動俯衝下砸！
+        if (o.launched && s.alleyCd <= 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 62) {
+          this.triggerAlleyOop(s, o);
+          continue;
+        }
         const canDive = (!o.onGround || o.launched || s.coordTimer > 0) && !(s.owner.state === 'attack' && !o.launched);
         if (s.attackCd <= 0 && canDive && Math.hypot(o.x - s.x, (o.y - 54) - s.y) < 105) {
           s.attackCd = 0.72; s.strikeAnim = 0.20;
@@ -519,17 +644,9 @@ class AbilitySystem {
         continue;
       }
 
-      // (D) 影獸（hound，1 名額）：彈射墊腳石 ＋ 地面奔跑攀牆包夾 ＋ 騷擾不斷招／繞背破防
-      if (o.launched && s.hitCd <= 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 58) {
-        s.squashT = 0.24;
-        s.hitCd = 0.35;
-        o.vy = Math.min(o.vy, hCfg.springboardVy);
-        o.vx *= 0.86;
-        o.onGround = false;
-        g.fx.ring(s.x, s.y, 6, 58, 0.20, s.col2, 3, { squash: 0.35 });
-        g.sfx.whoosh(0.8);
-        g.cam.shakeTier(1, 0, -1);
-        continue;
+      // (D) 影獸（hound）：智慧回傳舉球（Alley-Oop Bounce，打回玩家面前！）
+      if ((o.launched || o.hitstun > 0) && s.alleyCd <= 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 62) {
+        if (this.triggerAlleyOop(s, o)) continue;
       }
 
       const guardOwner = s.owner.charging() && Math.abs(o.x - s.owner.x) < 280;
@@ -556,7 +673,6 @@ class AbilitySystem {
       if (s.vy > 0 && w.solidAt(s.x, ny + 18)) { s.vy = 0; } else { s.y = ny; }
       s.facing = sgn(o.x - s.x || s.facing);
 
-      // 主人正在連擊時不亂干擾；其餘時機牽制微僵直＋減速（Tier 0 零震動），對手格擋則繞背破防
       const ownerComboing = s.owner.state === 'attack' && o.hitstun > 0;
       if (s.attackCd <= 0 && !o.launched && !ownerComboing && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 62) {
         s.attackCd = 0.68;
@@ -581,8 +697,9 @@ class AbilitySystem {
       }
     }
 
-    // 3. 更新地葬之王石柱（依序升起節奏：延遲 → 地裂預兆 → 升起 → 就位反彈與可站立）
+    // 3. 更新地葬之王石柱（生長期單向托舉 One-Way Lift ＋ 重疊延後實體化 ghostPassSet ＋ 0.3s 溫和滑推）
     const eCfg = g.tune.characters.earthking.ability;
+    const D = g.tune.destruction;
     const lowSpd = g.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     for (let i = this.pillars.length - 1; i >= 0; i--) {
       const p = this.pillars[i];
@@ -601,16 +718,58 @@ class AbilitySystem {
         if (p.telegraphT <= 0) g.dustBurst(p.x, p.baseY, 8, 0.75);
         continue;
       }
-      if (p.riseT < p.riseSec) {
+      const prevTop = p.baseY - p.curH;
+      const wasRising = p.riseT < p.riseSec;
+      if (wasRising) {
         p.riseT = Math.min(p.riseSec, p.riseT + dt);
         p.curH = lerp(12, p.h, easeOut(p.riseT / p.riseSec));
       }
-      const box = { x: p.x - p.w / 2, y: p.baseY - p.curH, w: p.w, h: p.curH };
+      const newTop = p.baseY - p.curH;
+      const box = { x: p.x - p.w / 2, y: newTop, w: p.w, h: p.curH };
+
+      // (1) 生長期單向托舉：屋頂上方角色平滑往上抬升，不卡住也不暴力彈飛
+      if (wasRising && p.mode !== 'launchPillar') {
+        for (const f of g.fighters) {
+          if (f.ko || f.launched) continue;
+          if (f.x + f.w * 0.45 >= box.x && f.x - f.w * 0.45 <= box.x + box.w && f.y <= prevTop + 14 && f.y >= newTop - 8) {
+            f.y = newTop;
+            f.vy = Math.min(0, f.vy);
+            f.onGround = true;
+          }
+        }
+      }
+
+      // (2) 生成完成瞬間：重疊角色進入 ghostPassSet，延後實體化防夾死
+      if (!p.solidified && p.riseT >= p.riseSec) {
+        p.solidified = true;
+        for (const f of g.fighters) {
+          if (!f.ko && overlap(box, f.body()) && f.y > newTop + 14) {
+            p.ghostPassSet.add(f);
+            p.ghostTimers.set(f, 0);
+          }
+        }
+      }
+
+      // (3) 維護 ghostPassSet：離開即恢復實心；停留超過 0.3s 溫和水平滑推出最近邊緣
+      for (const f of [...p.ghostPassSet]) {
+        if (!overlap(box, f.body()) || f.y <= newTop + 14) {
+          p.ghostPassSet.delete(f);
+          p.ghostTimers.delete(f);
+        } else {
+          const t = (p.ghostTimers.get(f) || 0) + dt;
+          p.ghostTimers.set(f, t);
+          if (t >= (D.ghostSlideDelaySec || 0.30)) {
+            const slideDir = f.x < p.x ? -1 : 1;
+            f.x += slideDir * (D.ghostSlideSpeed || 380) * dt;
+          }
+        }
+      }
+
       for (const f of g.fighters) {
         if (f.ko || !overlap(box, f.body())) continue;
-        // 若角色站立在柱頂，不把人彈飛
-        if (f.y <= p.baseY - p.curH + 14 && !f.launched) continue;
-        if (p.riseT < p.riseSec && f !== p.owner && !p.hitOpp && p.mode === 'launchPillar') {
+        if (p.ghostPassSet.has(f)) continue; // 幽靈穿出期間不阻擋
+        if (f.y <= newTop + 14 && !f.launched) continue; // 站立在柱頂
+        if (wasRising && f !== p.owner && !p.hitOpp && p.mode === 'launchPillar') {
           p.hitOpp = true;
           g.applyHit(p.owner, f, {
             dmg: eCfg.slamDmg * (0.8 + p.u * 0.9),
@@ -622,7 +781,7 @@ class AbilitySystem {
           });
           f.vy = Math.min(f.vy, eCfg.launchVy * (0.9 + p.u * 0.35));
           f.onGround = false;
-        } else if (f.launched && Math.hypot(f.vx, f.vy) > 420) {
+        } else if (!wasRising && f.launched && Math.hypot(f.vx, f.vy) > 420) {
           const sp = Math.hypot(f.vx, f.vy);
           const normalX = f.x < p.x ? -1 : 1;
           p.hp -= sp * 0.14;
@@ -643,8 +802,7 @@ class AbilitySystem {
             g.fx.ring(p.x + normalX * p.w * 0.5, f.y - 44, 8, 86, 0.26, p.col, 4);
             if (sp >= lowSpd) g.fx.text(p.x, f.y - 68, '彈!!', 36, p.col, 0.38, { priority: 1, dx: normalX, dy: -0.3 });
           }
-        } else if (p.mode === 'guardWall' && f !== p.owner) {
-          // 防禦岩壁實體阻擋敵人衝刺逼近
+        } else if (!wasRising && p.mode === 'guardWall' && f !== p.owner) {
           const normalX = f.x < p.x ? -1 : 1;
           f.x = p.x + normalX * (p.w / 2 + f.w / 2 + 1);
           if (sgn(f.vx) === -normalX) f.vx = 0;
