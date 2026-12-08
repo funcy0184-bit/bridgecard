@@ -380,6 +380,8 @@ class Fighter {
     if (!deferGroundJump && this.c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) {
         this._doNormalJump(dirX);
+      } else if (g.abilities && g.abilities.tryStoneVault && g.abilities.tryStoneVault(this, dirX)) {
+        this.jumpCutArmed = true;
       } else if (this.airJumps > 0) {
         this.airJumps--;
         this.vy = -M.airJumpSpeed;
@@ -728,8 +730,8 @@ class Fighter {
       m.activeOn = true;
       this.onMoveActive(m);
     }
-    // 破防蓄力 J 命中後立即允許取消接 K 或 Shift 衝刺追擊！
-    if (m.hitAny && m.guardBreak && this.dodgeCd <= 0 && (inp.dTap || (inp.dH && this.dHoldT >= inp.tapSec))) {
+    // 破防蓄力 J 或普攻命中己方浮石後，立即允許取消接 K 或 Shift 衝刺追擊！
+    if (m.hitAny && (m.guardBreak || m.hitRock) && this.dodgeCd <= 0 && (inp.dTap || (inp.dH && this.dHoldT >= inp.tapSec))) {
       if (inp.dH && this.isOvercharge()) { this.dConsumed = true; this.enterCharge('dash'); }
       else this.doDodge(dirX, dirY);
       return;

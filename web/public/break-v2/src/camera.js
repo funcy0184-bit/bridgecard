@@ -84,7 +84,7 @@ class Camera {
     this.y = clamp(this.y, g.tune.physics.ceilY + hh, w.H - hh + 40);
   }
   // V4.3.5 分級全局鏡頭震動：Tier 0=0px、Tier 1=3~4px、Tier 2=9~13px(70%方向)、Tier 3=18~24px
-  shakeTier(tier, dx = 0, dy = 0, customPx = 0) {
+  shakeTier(tier, dx = 0, dy = 0, customPx = 0, customDecay = 0) {
     if (tier <= 0) return;
     const ST = this.g.tune.camera.shakeTiers;
     let px = customPx;
@@ -92,6 +92,7 @@ class Camera {
     if (tier === 1) { px = px || ST.tier1Px; decay = ST.tier1Decay; }
     else if (tier === 2) { px = px || ST.tier2Px; decay = ST.tier2Decay; }
     else { px = px || ST.tier3Px; decay = ST.tier3Decay; }
+    if (customDecay > 0) decay = customDecay < 1 ? (-Math.log(customDecay) * 60) : customDecay;
     const n = Math.hypot(dx, dy);
     if (px >= this.shakeAmp * 0.8) {
       this.sdx = n > 0.01 ? dx / n : 0;

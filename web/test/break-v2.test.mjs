@@ -703,4 +703,109 @@ describe("Break V2｜V4.3 全按鍵蓄力角色（OVERCHARGE 流派）", () => {
   });
 });
 
+describe("Break V2｜V4.3 地葬操岩系（EARTH）深度手感與立體連段", () => {
+  it("一、空手拔岩、FIFO 上限 4 顆與空中術遠程引力鎖定", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("earthking");
+    expect(a.ch.archetype).toBe("EARTH");
+    a.x = 2400; b.x = 2820;
+
+    // 地面無現成石頭施放 K → 空手拔岩（前方 75px，升空 130px，鏡頭震動 0）
+    g.cam.shakeAmp = 0;
+    const r0 = g.abilities.spawnHoverRock(a, a.x + 75, a.y - 12);
+    expect(r0.stoneMode).toBe("HOVER");
+    expect(r0.hoverTargetY).toBeCloseTo(a.y - 12 - 130, 1);
+    expect(g.cam.shakeAmp).toBe(0);
+
+    // FIFO 上限鎖定 4 顆：連生 5 顆時，場上最多保留 4 顆且最早生成的已崩解
+    for (let i = 0; i < 5; i++) g.abilities.spawnHoverRock(a, a.x + 75 + i * 25, a.y - 12);
+    const owned = g.abilities.projectiles.filter(p => p.owner === a && p.isEarthRock);
+    expect(owned.length).toBe(4);
+    expect(owned.includes(r0)).toBe(false);
+
+    // 空中施放 K：自動選取場上距離敵人最近的浮石進入 AIR_HOMING，絕不空揮
+    a.onGround = false; a.y = g.world.groundY - 180;
+    const closest = g.abilities.findClosestRockToEnemy(a);
+    g.abilities.cast(a, 0, 1, 0);
+    expect(closest.stoneMode).toBe("AIR_HOMING");
+    expect(closest.locked).toBe(true);
+  });
+
+  it("二、懸浮浮石空中 Ricochet 反彈牆(0.78 + 4 幀卡肉) 與踏石借力彈跳(Stone Vault)", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("earthking");
+    a.x = 2400; b.x = 2580;
+
+    // 1. 空中 Ricochet 反彈牆：高速擊飛敵人(>=600 px/s)撞上 HOVER 浮石 → 0.78 反彈 + 4 幀卡肉 + 浮石碎裂
+    const hr = g.abilities.spawnHoverRock(a, 2580, g.world.groundY - 160);
+    hr.y = hr.hoverTargetY;
+    b.launched = true; b.x = hr.x; b.y = hr.y + 44; b.vx = 900; b.vy = -300;
+    const sp0 = Math.hypot(b.vx, b.vy);
+    g.hitstopT = 0;
+    g.abilities.update(1 / 60);
+    expect(Math.hypot(b.vx, b.vy)).toBeCloseTo(sp0 * 0.78, 0);
+    expect(g.hitstopT).toBeCloseTo(4 / 60, 3);
+    expect(g.abilities.projectiles.includes(hr)).toBe(false);
+
+    // 2. 踏石借力彈跳（Stone Vault）：空中腳底 45px 內按跳躍 → 二段起跳＋重置衝刺＋斜下踢射浮石
+    const vr = g.abilities.spawnHoverRock(a, 2450, g.world.groundY - 140);
+    vr.y = g.world.groundY - 140;
+    a.onGround = false; a.x = 2450; a.y = vr.y - 25; a.vy = 150; a.dodgeCd = 0.5;
+    const kicked = g.abilities.tryStoneVault(a, 1);
+    expect(kicked).toBe(vr);
+    expect(a.vy).toBeLessThan(-800);
+    expect(a.dodgeCd).toBe(0);
+    expect(vr.stoneMode).toBe("DIRECT");
+    expect(vr.vy).toBeGreaterThan(0);
+  });
+
+  it("三、三招對浮石連段：J 1400 直射(0 震動)、長按術 0.45s 萬石齊發、重擊 3 顆散彈與 100% 破城槌", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("earthking");
+    a.x = 2400; b.x = 2850;
+
+    // 1. 普攻 J 擊打浮石 → 1400 px/s DIRECT 直射（0 震動）
+    const rJ = g.abilities.spawnHoverRock(a, a.x + 70, a.y - 50);
+    g.cam.shakeAmp = 0;
+    const resJ = g.abilities.strikeFriendlyRock(a, rJ, { d: { charge: false }, chargeU: 0 });
+    expect(resJ).toBe("direct");
+    expect(rJ.stoneMode).toBe("DIRECT");
+    expect(Math.hypot(rJ.vx, rJ.vy)).toBeCloseTo(1400, 0);
+    expect(g.cam.shakeAmp).toBe(0);
+
+    // 2. 長按術 >= 0.45s → 萬石齊發（每顆間隔 0.06s 錯落啟動）
+    g.abilities.projectiles.length = 0;
+    const b1 = g.abilities.spawnHoverRock(a, a.x + 60, a.y - 120);
+    const b2 = g.abilities.spawnHoverRock(a, a.x + 110, a.y - 130);
+    const b3 = g.abilities.spawnHoverRock(a, a.x + 160, a.y - 140);
+    const cnt = g.abilities.triggerRockBarrage(a);
+    expect(cnt).toBe(3);
+    expect(b1.barrageDelay).toBeCloseTo(0, 3);
+    expect(b2.barrageDelay).toBeCloseTo(0.06, 3);
+    expect(b3.barrageDelay).toBeCloseTo(0.12, 3);
+
+    // 3. 中階蓄力重擊打浮石 → 3 顆 ±18° 扇形散彈
+    g.abilities.projectiles.length = 0;
+    const rMid = g.abilities.spawnHoverRock(a, a.x + 80, a.y - 60);
+    const resMid = g.abilities.strikeFriendlyRock(a, rMid, { d: { charge: true }, chargeU: 0.55 });
+    expect(resMid).toBe("shotgun");
+    expect(g.abilities.projectiles.length).toBe(3);
+
+    // 4. 100% 滿蓄重擊打浮石 → 2400 px/s 巨型破城槌＋貫!!＋快收震動(decay 0.70)
+    g.abilities.projectiles.length = 0;
+    const rFull = g.abilities.spawnHoverRock(a, a.x + 80, a.y - 60);
+    g.fx.texts.length = 0;
+    const resFull = g.abilities.strikeFriendlyRock(a, rFull, { d: { charge: true }, chargeU: 1.0 });
+    expect(resFull).toBe("ram");
+    expect(rFull.isBatteringRam).toBe(true);
+    expect(Math.hypot(rFull.vx, rFull.vy)).toBeCloseTo(2400, 0);
+    expect(g.fx.texts.some(t => t.str === "貫!!")).toBe(true);
+    expect(g.cam.shakeDecay).toBeCloseTo(-Math.log(0.70) * 60, 1);
+  });
+});
+
+
 

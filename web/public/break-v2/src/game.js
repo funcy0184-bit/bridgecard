@@ -225,11 +225,19 @@ class Game {
           m.hitAny = true;
         }
       }
-      // 投擲物拼拳相容：對手輕拳可擊碎飛石，蓄力重擊可反彈回擊！
+      // 己方浮石三招差異化連段（J 直射／重擊 3 顆散彈／100% 滿蓄破城槌）＋ 敵方飛石拼拳相容
       for (let pi = this.abilities.projectiles.length - 1; pi >= 0; pi--) {
         const pr = this.abilities.projectiles[pi];
-        if (pr.owner === att) continue;
         if (!overlap(box, { x: pr.x - pr.size * 0.5, y: pr.y - pr.size * 0.5, w: pr.size, h: pr.size })) continue;
+        if (pr.owner === att) {
+          if (pr.isEarthRock && !m.hitSet.has(pr) && (pr.stoneMode === 'HOVER' || Math.hypot(pr.vx, pr.vy) < 220)) {
+            m.hitSet.add(pr);
+            m.hitAny = true;
+            m.hitRock = true;
+            this.abilities.strikeFriendlyRock(att, pr, m);
+          }
+          continue;
+        }
         m.hitAny = true;
         if (m.d.charge || (m.chargeU || 0) > 0) {
           pr.owner = att;
@@ -581,6 +589,12 @@ class Game {
       jumpDownEl.checked = !!BK.jumpChargeRequiresDown;
       jumpDownEl.addEventListener('change', () => { BK.jumpChargeRequiresDown = !!jumpDownEl.checked; });
     }
+    const ER = g.tune.characters.earthking.ability.earthRocks;
+    bindRange('f2MaxRocks', () => ER.maxHoverRocks, v => { ER.maxHoverRocks = v; });
+    bindRange('f2RockHover', () => ER.rockHoverDuration, v => { ER.rockHoverDuration = v; });
+    bindRange('f2RockTurn', () => ER.rockHomingTurnRate, v => { ER.rockHomingTurnRate = v; });
+    bindRange('f2BarrageSec', () => ER.barrageChargeSec, v => { ER.barrageChargeSec = v; });
+    bindRange('f2RockBounce', () => ER.rockRicochetBounce, v => { ER.rockRicochetBounce = v; });
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
@@ -601,7 +615,7 @@ class Game {
     const nextId = order[(order.indexOf(f.charId) + 1) % order.length];
     f.charId = nextId;
     f.ch = this.tune.characters[nextId];
-    f.archetype = f.ch.archetype || (nextId === 'breaker' ? 'OVERCHARGE' : nextId === 'hyakki' ? 'SUMMONER' : 'TERRAFORMER');
+    f.archetype = f.ch.archetype || (nextId === 'breaker' ? 'OVERCHARGE' : nextId === 'hyakki' ? 'SUMMONER' : 'EARTH');
     f.initTails();
     if (idx === 0) this.p1Char = nextId; else this.cpuChar = nextId;
     this.sfx.ui();

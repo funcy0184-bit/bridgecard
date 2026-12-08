@@ -326,8 +326,34 @@ class Renderer {
   }
 
   drawProjectiles(ctx) {
+    const T = this.g.time;
     for (const p of this.g.abilities.projectiles) {
-      if (p.isOverloaded) {
+      // 軟鎖定短促彎曲氣流拖尾（避免雜亂粒子）
+      if (p.locked && p.homingT > 0 && p.trail && p.trail.length >= 2) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(120,235,255,0.68)';
+        ctx.lineWidth = Math.max(2, p.size * 0.16);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.trail[0].x, p.trail[0].y);
+        for (let k = 1; k < p.trail.length; k++) ctx.lineTo(p.trail[k].x, p.trail[k].y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (p.isBatteringRam) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(Math.atan2(p.vy, p.vx));
+        ctx.strokeStyle = '#fff5cc'; ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(p.size * 0.9, 0);
+        ctx.lineTo(-p.size * 0.6, -p.size * 0.65);
+        ctx.moveTo(p.size * 0.9, 0);
+        ctx.lineTo(-p.size * 0.6, p.size * 0.65);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.isOverloaded) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = '#ff6a2b'; ctx.lineWidth = 5;
@@ -335,24 +361,36 @@ class Renderer {
         ctx.strokeStyle = '#5ee7ff'; ctx.lineWidth = 2.5;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 1.18, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
-      } else if (p.lockFlash > 0 || (p.locked && p.homingT > 0)) {
+      } else if (p.stoneMode === 'HOVER') {
         ctx.save();
-        ctx.strokeStyle = p.lockFlash > 0 ? '#ffffff' : '#5ee7ff';
-        ctx.lineWidth = p.lockFlash > 0 ? 4 : 2.5;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (p.lockFlash > 0 ? 1.1 : 0.78), 0, Math.PI * 2);
-        ctx.stroke();
+        const pulse = 0.55 + 0.35 * Math.sin(T * 10 + p.x);
+        ctx.strokeStyle = p.barrageArmed ? '#ffffff' : `rgba(244,185,56,${pulse.toFixed(2)})`;
+        ctx.lineWidth = p.barrageArmed ? 3.5 : 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.82, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
+      const vibX = p.barrageArmed ? Math.sin(T * 180 + p.x) * 3 : 0;
       ctx.save();
-      ctx.translate(p.x, p.y);
+      ctx.translate(p.x + vibX, p.y);
       ctx.rotate(p.rot);
       ctx.fillStyle = p.col;
-      ctx.strokeStyle = p.isOverloaded ? '#fff4d6' : '#09090d';
+      ctx.strokeStyle = p.isBatteringRam || p.isOverloaded ? '#fff4d6' : '#09090d';
       ctx.lineWidth = 3;
       ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);
       ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);
       ctx.restore();
+      // 切換為軟鎖定俯衝瞬間：石頭中心俐落十字光芒
+      if (p.lockFlash > 0) {
+        const r = p.size * (0.9 + (p.lockFlash / 0.22) * 0.65);
+        ctx.save();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x + r, p.y);
+        ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x, p.y + r);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 

@@ -19,9 +19,37 @@ class AbilitySystem {
   cast(f, u, dirX, dirY) {
     const uClamped = clamp(u || 0, 0, 1);
     const o = f.opp;
-    // 術式分化：地面使用具備近身挑飛敵人／地葬石向量；空中施放具備即時鎖定石塊壓制
+    const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
+    if (isEarth) {
+      const ER = this.g.tune.characters.earthking.ability.earthRocks;
+      const hoverCount = this.projectiles.filter(p => p.owner === f && p.stoneMode === 'HOVER' && !p.barrageArmed).length;
+      // 長按術 >= 0.45s 且場上有浮石 → 萬石齊發（Rock Barrage）
+      if (uClamped > 0 && (f.chargeT || 0) >= ER.barrageChargeSec && hoverCount > 0) {
+        this.triggerRockBarrage(f);
+        return this.castEarthKing(f, uClamped, dirX, dirY);
+      }
+      if (f.onGround) {
+        const frontRock = this.findFrontEarthRock(f, ER.frontDetectPx);
+        if (frontRock) {
+          this.convertRockToMode(frontRock, 'POP_HOMING', uClamped);
+        } else if (this.popNearbyDebrisAsStones(f, 'POP_HOMING', uClamped) === 0) {
+          // 空手拔岩：前方 75px 拔起地葬浮石，升空 130px 進入 1.8s 微重力懸浮待命
+          this.spawnHoverRock(f, f.x + f.facing * ER.pullOffsetPx, f.y - 12);
+        }
+      } else {
+        // 空中術遠程引力鎖定：優先鎖定場上距離敵人最近的己方浮石／地葬石，絕不空揮
+        const remote = this.findClosestRockToEnemy(f);
+        if (remote) {
+          this.convertRockToMode(remote, 'AIR_HOMING', uClamped);
+        } else if (this.popNearbyDebrisAsStones(f, 'AIR_HOMING', uClamped) === 0) {
+          this.launchEarthStone(f, f.x + f.facing * 52, f.y - 36, 'AIR_HOMING', uClamped);
+        }
+      }
+      return this.castEarthKing(f, uClamped, dirX, dirY);
+    }
+    // 非 EARTH 角色維持既有術式分化
     if (f.onGround) {
-      if (o && !o.ko && !o.launched && Math.hypot(o.x - f.x, o.y - f.y) < 118 && f.charId !== 'earthking') {
+      if (o && !o.ko && !o.launched && Math.hypot(o.x - f.x, o.y - f.y) < 118) {
         o.vy = Math.min(o.vy, -620 - uClamped * 220);
         o.onGround = false;
         o.hitstun = Math.max(o.hitstun, 0.28);
@@ -32,13 +60,228 @@ class AbilitySystem {
     }
     if (f.charId === 'breaker') return this.castBreaker(f, uClamped, dirX, dirY);
     if (f.charId === 'hyakki') return this.castHyakki(f, uClamped, dirX, dirY);
-    if (f.charId === 'earthking') return this.castEarthKing(f, uClamped, dirX, dirY);
     return null;
+  }
+
+  // FIFO 浮石控場：單一角色同時在場活躍浮石／地葬石上限為 4 顆，超過則最早生成的崩解為無害塵土
+  enforceRockFifo(owner) {
+    const ER = this.g.tune.characters.earthking.ability.earthRocks;
+    const cap = ER ? ER.maxHoverRocks : 4;
+    const owned = [];
+    for (let i = 0; i < this.projectiles.length; i++) {
+      if (this.projectiles[i].owner === owner && this.projectiles[i].isEarthRock) owned.push(i);
+    }
+    while (owned.length >= cap) {
+      const idx = owned.shift();
+      const old = this.projectiles[idx];
+      this.g.dustBurst(old.x, old.y, 6, 0.55);
+      this.projectiles.splice(idx, 1);
+      for (let k = 0; k < owned.length; k++) if (owned[k] > idx) owned[k]--;
+    }
+  }
+
+  // 空手拔岩：生成一顆上升 130px 後懸浮 1.8s 的地葬浮石（鏡頭震動 = 0）
+  spawnHoverRock(owner, x, y) {
+    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    this.enforceRockFifo(owner);
+    const rock = {
+      owner, x, y, vx: 0, vy: -640,
+      size: 32, u: 0.25,
+      isEarthRock: true,
+      stoneMode: 'HOVER',
+      hoverTargetY: y - ER.pullLiftPx,
+      hoverT: ER.rockHoverDuration,
+      barrageArmed: false, barrageDelay: 0,
+      popT: 0, homingT: 0, locked: false, lockFlash: 0,
+      trail: [], impBoosted: false, isOverloaded: false, isBatteringRam: false,
+      dmg: 44, kb: 820,
+      life: ER.rockHoverDuration + 0.35,
+      pierce: 2, rot: rnd(Math.PI * 2), vr: owner.facing * 2.5,
+      col: '#d9a441',
+    };
+    this.projectiles.push(rock);
+    g.dustBurst(x, y, 6, 0.6);
+    g.sfx.earthRise(0.25);
+    return rock;
+  }
+
+  findFrontEarthRock(owner, maxDist = 120) {
+    let best = null, bd = maxDist;
+    for (const p of this.projectiles) {
+      if (p.owner !== owner || !p.isEarthRock) continue;
+      if (p.stoneMode !== 'HOVER' && Math.hypot(p.vx, p.vy) >= 180) continue;
+      const dx = (p.x - owner.x) * owner.facing;
+      if (dx < -24 || dx > maxDist) continue;
+      const d = Math.hypot(p.x - owner.x, p.y - (owner.y - 44));
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
+  findClosestRockToEnemy(owner) {
+    const o = owner.opp;
+    const tx = o ? o.x : owner.x + owner.facing * 320;
+    const ty = o ? o.y - 44 : owner.y - 44;
+    let best = null, bd = 1e9;
+    for (const p of this.projectiles) {
+      if (p.owner !== owner || !p.isEarthRock) continue;
+      if (p.stoneMode !== 'HOVER' && p.stoneMode !== 'POP_HOMING' && Math.hypot(p.vx, p.vy) >= 240) continue;
+      const d = Math.hypot(p.x - tx, p.y - ty);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+
+  convertRockToMode(p, mode, u = 0.3) {
+    const g = this.g, SH = g.tune.combat.stoneHoming, ER = g.tune.characters.earthking.ability.earthRocks;
+    const o = p.owner.opp;
+    const tx = o ? o.x : p.x + p.owner.facing * 360;
+    const ty = o ? o.y - 44 : p.y;
+    const dx = tx - p.x, dy = ty - p.y, L = Math.hypot(dx, dy) || 1;
+    p.stoneMode = mode;
+    p.u = Math.max(p.u || 0, u);
+    p.barrageArmed = false;
+    p.trail = p.trail || [];
+    if (mode === 'POP_HOMING') {
+      p.popT = SH.popDelaySec;
+      p.homingT = SH.popHomingSec;
+      p.vx = sgn(dx || p.owner.facing) * SH.popForwardVx;
+      p.vy = SH.popVy;
+      p.locked = false; p.lockFlash = 0.14;
+      p.life = Math.max(p.life, 1.85);
+    } else if (mode === 'AIR_HOMING') {
+      p.popT = 0;
+      p.homingT = ER ? ER.barrageHomingSec : SH.airHomingSec;
+      p.vx = (dx / L) * SH.homingSpeed;
+      p.vy = (dy / L) * SH.homingSpeed;
+      p.locked = true; p.lockFlash = 0.22;
+      p.life = Math.max(p.life, 1.85);
+      g.fx.ring(p.x, p.y, 4, 48, 0.18, '#5ee7ff', 3);
+    } else {
+      const sp = ER ? ER.directPunchSpeed : SH.directSpeed;
+      p.popT = 0; p.homingT = 0; p.locked = false;
+      p.vx = (dx / L) * sp;
+      p.vy = (dy / L) * sp;
+      p.life = Math.max(p.life, 1.6);
+      p.col = '#e6d8c3';
+    }
+    p.vr = p.owner.facing * 14;
+    return p;
+  }
+
+  // 萬石齊發（Rock Barrage）：場上所有 HOVER 浮石以每顆間隔 0.06s 錯落俯衝軟鎖定（0.45s 轉向修正）
+  triggerRockBarrage(owner) {
+    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const rocks = this.projectiles.filter(p => p.owner === owner && p.stoneMode === 'HOVER' && !p.barrageArmed);
+    if (!rocks.length) return 0;
+    rocks.forEach((p, idx) => {
+      p.barrageArmed = true;
+      p.barrageDelay = idx * (ER.barrageStaggerSec || 0.06);
+      p.lockFlash = 0.24;
+      p.life = Math.max(p.life, 2.2);
+      g.fx.ring(p.x, p.y, 4, 44, 0.18, '#ffffff', 3);
+    });
+    g.sfx.chargeCue(0.75);
+    return rocks.length;
+  }
+
+  // 踏石借力彈跳（Stone Vault）：空中腳底 45px 內有己方浮石並按跳躍 → 二段高機動起跳＋重置空中衝刺＋斜下踢射浮石
+  tryStoneVault(f, dirX) {
+    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const rad = ER ? ER.vaultRadiusPx : 45;
+    for (const p of this.projectiles) {
+      if (p.owner !== f || p.stoneMode !== 'HOVER' || p.barrageArmed) continue;
+      if (Math.abs(f.x - p.x) <= 58 && p.y - f.y >= -20 && p.y - f.y <= rad) {
+        f.vy = ER ? ER.vaultVy : -920;
+        if (dirX) f.vx = dirX * Math.max(Math.abs(f.vx), g.tune.movement.runSpeed * 0.9);
+        f.onGround = false;
+        f.dodgeCd = 0;
+        f.airJumps = Math.max(f.airJumps, 1);
+        f.squashX = 0.76; f.squashY = 1.32; f.squashT = 0.14;
+        // 順勢將腳下浮石朝斜下方敵人方向踢射出去
+        const o = f.opp;
+        const dx = o ? (o.x - p.x) : f.facing * 260;
+        const dy = o ? Math.max(120, (o.y - 36) - p.y) : 220;
+        const L = Math.hypot(dx, dy) || 1;
+        const sp = ER ? ER.directPunchSpeed : 1400;
+        p.stoneMode = 'DIRECT';
+        p.vx = (dx / L) * sp;
+        p.vy = (dy / L) * sp;
+        p.life = Math.max(p.life, 1.5);
+        g.fx.ring(p.x, p.y, 6, 56, 0.2, '#f4b938', 3.5, { squash: 0.35 });
+        g.dustBurst(p.x, p.y, 5, 0.55);
+        g.sfx.crack(0.6);
+        return p;
+      }
+    }
+    return null;
+  }
+
+  // 三招對浮石差異化連段：普攻 J → 1400 直射（0 震動）；蓄力重擊 → 3 顆 ±18° 散彈；100% 滿蓄 → 2400 破城槌！
+  strikeFriendlyRock(att, p, m) {
+    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const u = m.chargeU || 0;
+    const isHeavy = !!m.d.charge;
+    const o = att.opp;
+    const tx = o ? o.x : p.x + att.facing * 420;
+    const ty = o ? o.y - 44 : p.y;
+    const baseAng = Math.atan2(ty - p.y, tx - p.x);
+
+    if (!isHeavy) {
+      // 1. 普攻 J：超高速直射（1400 px/s，0 鏡頭震動）
+      this.convertRockToMode(p, 'DIRECT', 0.25);
+      g.sfx.crack(0.55);
+      g.dustBurst(p.x, p.y, 4, 0.45);
+      return 'direct';
+    }
+    if (u >= 0.98) {
+      // 3. 100% 滿蓄 TRUE OVERDRIVE：2400 px/s 巨型破城槌連人帶建築貫穿！
+      const sp = ER ? ER.batteringRamSpeed : 2400;
+      p.stoneMode = 'DIRECT';
+      p.isBatteringRam = true;
+      p.hitOppRam = false;
+      p.u = 1.0;
+      p.size = Math.max(p.size * 1.65, 52);
+      p.vx = Math.cos(baseAng) * sp;
+      p.vy = Math.sin(baseAng) * sp;
+      p.dmg = 115; p.kb = 2150;
+      p.pierce = 99; p.life = 1.6;
+      p.col = '#fff0b8';
+      g.sfx.wallBreak(0.95);
+      g.cam.shakeTier(3, Math.cos(baseAng), Math.sin(baseAng), 18, ER ? ER.ramShakeDecay : 0.70);
+      g.fx.ring(p.x, p.y, 12, 130, 0.28, '#ffffff', 5.5);
+      g.fx.text(p.x, p.y - 54, '貫!!', 46, '#ffd36b', 0.44, { priority: 2, dx: Math.cos(baseAng), dy: Math.sin(baseAng) });
+      return 'ram';
+    }
+    // 2. 一般／中階蓄力重擊：轟碎成 3 顆 ±18° 扇形高速碎岩散彈！
+    const spread = ((ER ? ER.shotgunSpreadDeg : 18) * Math.PI) / 180;
+    const sp = 1320 + u * 440;
+    const idx = this.projectiles.indexOf(p);
+    if (idx >= 0) this.projectiles.splice(idx, 1);
+    for (const off of [-spread, 0, spread]) {
+      const ang = baseAng + off;
+      this.projectiles.push({
+        owner: att, x: p.x, y: p.y,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+        size: 18 + u * 6, u, isEarthRock: false, stoneMode: 'DIRECT',
+        popT: 0, homingT: 0, locked: false, lockFlash: 0, trail: [],
+        impBoosted: false, isOverloaded: false, isBatteringRam: false,
+        dmg: 32 + u * 24, kb: 720 + u * 360,
+        life: 1.25, pierce: 1, rot: rnd(Math.PI * 2), vr: att.facing * 18,
+        col: '#f4b938',
+      });
+    }
+    g.sfx.wallBreak(0.65);
+    g.dustBurst(p.x, p.y, 8, 0.75);
+    g.fx.ring(p.x, p.y, 8, 86, 0.22, '#f4b938', 4);
+    g.cam.shakeTier(1, Math.cos(baseAng), Math.sin(baseAng));
+    return 'shotgun';
   }
 
   // 三態地葬石／殘骸發射：DIRECT（直射）、POP_HOMING（挑空0.22s→0.45s軟鎖定）、AIR_HOMING（空中0.35s即時軟鎖定）
   launchEarthStone(owner, x, y, mode = 'DIRECT', u = 0.3) {
     const g = this.g, SH = g.tune.combat.stoneHoming, o = owner.opp;
+    this.enforceRockFifo(owner);
     const tx = o ? o.x : x + owner.facing * 360;
     const ty = o ? o.y - 44 : y;
     const dx = tx - x, dy = ty - y, L = Math.hypot(dx, dy) || 1;
@@ -60,9 +303,9 @@ class AbilitySystem {
     const stone = {
       owner, x, y, vx, vy,
       size: mode === 'DIRECT' ? 22 : 26 + u * 12,
-      u, stoneMode: mode,
-      popT, homingT, locked: mode === 'AIR_HOMING', lockFlash: mode === 'AIR_HOMING' ? 0.14 : 0,
-      impBoosted: false, isOverloaded: false,
+      u, isEarthRock: true, stoneMode: mode,
+      popT, homingT, locked: mode === 'AIR_HOMING', lockFlash: mode === 'AIR_HOMING' ? 0.20 : 0,
+      trail: [], impBoosted: false, isOverloaded: false, isBatteringRam: false,
       dmg: mode === 'DIRECT' ? 38 : 48 + u * 45,
       kb: mode === 'DIRECT' ? 680 : 880 + u * 560,
       life: 1.85, pierce: mode === 'DIRECT' ? 1 : 2,
@@ -513,18 +756,71 @@ class AbilitySystem {
 
   update(dt) {
     const g = this.g, w = g.world, SH = g.tune.combat.stoneHoming, SY = g.tune.combat.impStoneSynergy;
-    // 1. 更新碎石彈、E 投擲塊、三態軟鎖定地葬石與小鬼聯動引爆
+    const ER = g.tune.characters.earthking.ability.earthRocks;
+    // 1. 更新碎石彈、E 投擲塊、懸浮浮石、三態軟鎖定地葬石與小鬼聯動引爆
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
       if (p.lockFlash > 0) p.lockFlash = Math.max(0, p.lockFlash - dt);
       const opp = p.owner.opp;
+
+      // 懸浮待命浮石（HOVER）：上浮 130px → 微重力懸浮 1.8s → 萬石齊發錯落啟動 → 空中彈射牆
+      if (p.stoneMode === 'HOVER') {
+        if (p.barrageArmed) {
+          p.barrageDelay -= dt;
+          if (p.barrageDelay <= 0) {
+            this.convertRockToMode(p, 'AIR_HOMING', Math.max(p.u || 0.4, 0.55));
+          } else {
+            p.vx = 0; p.vy = 0; p.rot += dt * 10;
+            continue;
+          }
+        } else {
+          if (p.y > p.hoverTargetY + 4) {
+            p.vy = clamp((p.hoverTargetY - p.y) * 11, -720, -140);
+            p.y += p.vy * dt;
+          } else {
+            p.vy = Math.sin(g.time * 5 + p.x * 0.05) * 16;
+            p.y += p.vy * dt;
+            p.hoverT -= dt;
+          }
+          p.rot += p.vr * dt;
+          if (p.hoverT <= 0 || p.life <= 0) {
+            g.dustBurst(p.x, p.y, 5, 0.5);
+            this.projectiles.splice(i, 1);
+            continue;
+          }
+          // 微型空中 Ricochet 牆壁：高速擊飛中（>= 600 px/s）敵人撞上 HOVER 浮石 → 反彈係數 0.78 + 4 幀卡肉 + 浮石碎裂
+          if (opp && !opp.ko && opp.launched) {
+            const osp = Math.hypot(opp.vx, opp.vy);
+            if (osp >= ER.rockRicochetMinSpeed && Math.hypot(opp.x - p.x, (opp.y - 44) - p.y) <= p.size * 0.5 + 28) {
+              const toOwn = p.owner.x - opp.x;
+              const rx = Math.abs(toOwn) > 16 ? sgn(toOwn) : -sgn(opp.vx || 1);
+              const ry = opp.y < p.owner.y - 55 ? 0.55 : -0.35;
+              const rn = Math.hypot(rx, ry) || 1;
+              const newSp = osp * ER.rockRicochetBounce;
+              opp.vx = (rx / rn) * newSp;
+              opp.vy = (ry / rn) * newSp;
+              opp.bounces = (opp.bounces || 0) + 1;
+              opp.hitstun = Math.max(opp.hitstun, 0.42);
+              g.hitstop((ER.rockRicochetHitstopFrames || 4) / 60, opp.idx);
+              g.sfx.crack(0.88);
+              g.cam.shakeTier(1, rx / rn, ry / rn);
+              g.fx.ring(p.x, p.y, 8, 72, 0.22, '#f4b938', 4);
+              g.dustBurst(p.x, p.y, 8, 0.75);
+              this.projectiles.splice(i, 1);
+              continue;
+            }
+          }
+          continue;
+        }
+      }
+
       if (p.stoneMode === 'POP_HOMING' && p.popT > 0) {
         p.popT -= dt;
         p.vy += 1200 * dt;
         if (p.popT <= 0 && opp && !opp.ko) {
           p.locked = true;
-          p.lockFlash = 0.18;
+          p.lockFlash = 0.22;
           const dx = opp.x - p.x, dy = (opp.y - 44) - p.y, L = Math.hypot(dx, dy) || 1;
           p.vx = (dx / L) * SH.homingSpeed;
           p.vy = (dy / L) * SH.homingSpeed;
@@ -535,15 +831,21 @@ class AbilitySystem {
         const curAng = Math.atan2(p.vy, p.vx);
         const desAng = Math.atan2((opp.y - 44) - p.y, opp.x - p.x);
         const diff = normAng(desAng - curAng);
-        const maxTurn = SH.steerRateRad * dt;
+        const turnRate = (p.isEarthRock && ER) ? ER.rockHomingTurnRate : SH.steerRateRad;
+        const maxTurn = turnRate * dt;
         const nextAng = curAng + clamp(diff, -maxTurn, maxTurn);
         const spd = Math.max(SH.homingSpeed, Math.hypot(p.vx, p.vy));
         p.vx = Math.cos(nextAng) * spd;
         p.vy = Math.sin(nextAng) * spd;
       } else if (p.stoneMode === 'DIRECT') {
-        p.vy += 90 * dt;
+        if (!p.isBatteringRam) p.vy += 90 * dt;
       } else {
         p.vy += (p.isThrowChunk ? 260 : 420) * dt;
+      }
+      if (p.locked && p.homingT > 0) {
+        if (!p.trail) p.trail = [];
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > 6) p.trail.shift();
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -564,7 +866,7 @@ class AbilitySystem {
         }
       }
 
-      if (opp && !opp.ko) {
+      if (opp && !opp.ko && !(p.isBatteringRam && p.hitOppRam)) {
         const hb = opp.hurtbox();
         if (overlap({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, hb)) {
           if (p.isOverloaded) {
@@ -573,28 +875,38 @@ class AbilitySystem {
             const sp = Math.hypot(p.vx, p.vy) || 1;
             g.applyHit(p.owner, opp, {
               dmg: p.dmg, kb: p.kb, dirX: p.vx / sp, dirY: p.stoneMode === 'DIRECT' ? -0.08 : p.vy / sp - 0.18,
-              grade: p.isThrowChunk ? (p.u >= 0.75 ? 4 : 3) : (p.u >= 0.75 ? 3 : p.u >= 0.4 ? 2 : 1),
+              grade: p.isBatteringRam ? 4 : p.isThrowChunk ? (p.u >= 0.75 ? 4 : 3) : (p.u >= 0.75 ? 3 : p.u >= 0.4 ? 2 : 1),
               px: p.x, py: p.y, chargeU: p.u, isSkill: true, isThrow: !!p.isThrowChunk,
+              destructMult: p.isBatteringRam ? 6.5 : undefined,
             });
-            if (p.isThrowChunk && p.u >= 0.5) {
+            if (p.isBatteringRam) {
+              p.hitOppRam = true;
+              g.cam.shakeTier(3, p.vx / sp, p.vy / sp, 18, ER ? ER.ramShakeDecay : 0.70);
+              g.fx.text(p.x, p.y - 52, '碎!!', 46, '#ffd36b', 0.44, { priority: 2, dx: p.vx / sp, dy: p.vy / sp });
+            } else if (p.isThrowChunk && p.u >= 0.5) {
               g.fx.text(p.x, p.y - 44, '砸!!', 42, '#ffd36b', 0.42, { priority: 2, dx: p.vx / sp, dy: p.vy / sp });
             }
           }
           g.dustBurst(p.x, p.y, 6, 0.7);
-          this.projectiles.splice(i, 1);
-          continue;
+          if (!p.isBatteringRam) {
+            this.projectiles.splice(i, 1);
+            continue;
+          }
         }
       }
-      if (this.damagePillarsInBox({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, p.dmg * 1.4, sgn(p.vx))) {
+      if (this.damagePillarsInBox({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, p.isBatteringRam ? 600 : p.dmg * 1.4, sgn(p.vx))) {
         if (p.isOverloaded) this.triggerOverloadBlast(p, p.x, p.y);
-        if (p.pierce > 0) { p.pierce--; p.vx *= 0.85; } else { this.projectiles.splice(i, 1); continue; }
+        if (p.isBatteringRam) { /* 無損貫穿 */ }
+        else if (p.pierce > 0) { p.pierce--; p.vx *= 0.85; } else { this.projectiles.splice(i, 1); continue; }
       }
       if (w.solidAt(p.x, p.y)) {
         if (p.isOverloaded) this.triggerOverloadBlast(p, p.x, p.y);
-        const broken = w.damageCircle(p.x, p.y, p.size * (p.isThrowChunk ? 1.45 : 1.15), 110 + p.u * 300, { dirX: sgn(p.vx), dirY: sgn(p.vy) });
+        const broken = w.damageCircle(p.x, p.y, p.size * (p.isBatteringRam ? 1.55 : p.isThrowChunk ? 1.45 : 1.15), p.isBatteringRam ? 900 : 110 + p.u * 300, { dirX: sgn(p.vx), dirY: sgn(p.vy) });
         g.dustBurst(p.x, p.y, 5, 0.6);
         g.sfx.crack(0.45 + p.u * 0.4);
-        if (p.pierce > 0 && broken > 0) {
+        if (p.isBatteringRam && broken > 0) {
+          g.cam.shakeTier(2, sgn(p.vx), sgn(p.vy), 13, ER ? ER.ramShakeDecay : 0.70);
+        } else if (p.pierce > 0 && broken > 0) {
           p.pierce--;
           p.vx *= 0.88; p.vy *= 0.88;
         } else {
