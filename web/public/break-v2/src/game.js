@@ -348,6 +348,9 @@ class Game {
     def.move = null;
     def.comboHitCount++;
     def.kbDestructMult = h.destructMult || (1 + (h.chargeU || 0) * 2.5);
+    if (att && att.isOvercharge && att.isOvercharge() && (h.chargeU || 0) >= 0.98) {
+      def.kbDestructMult = Math.max(def.kbDestructMult, 6);
+    }
 
     const n = Math.hypot(h.dirX, h.dirY) || 1;
     const dx = h.dirX / n, dy = h.dirY / n;
@@ -564,15 +567,47 @@ class Game {
     bindRange('f2KickSpd', () => g.tune.combat.impStoneSynergy.impKickSpeed, v => { g.tune.combat.impStoneSynergy.impKickSpeed = v; });
     bindRange('f2RicMult', () => g.tune.combat.impStoneSynergy.impRicochetSpeedMult, v => { g.tune.combat.impStoneSynergy.impRicochetSpeedMult = v; });
     bindRange('f2DetRad', () => g.tune.combat.impStoneSynergy.impDetonationRadius, v => { g.tune.combat.impStoneSynergy.impDetonationRadius = v; });
+    const BK = g.tune.characters.breaker.allKeyCharge;
+    bindRange('f2TapMs', () => BK.tapThresholdMs, v => { BK.tapThresholdMs = v; });
+    bindRange('f2JMax', () => BK.jMaxSec, v => { BK.jMaxSec = v; });
+    bindRange('f2KMax', () => BK.kMaxSec, v => { BK.kMaxSec = v; });
+    bindRange('f2WMax', () => BK.superJumpMaxSec, v => { BK.superJumpMaxSec = v; });
+    bindRange('f2DashMax', () => BK.meteorDashMaxSec, v => { BK.meteorDashMaxSec = v; });
+    bindRange('f2LMax', () => BK.ironWaveMaxSec, v => { BK.ironWaveMaxSec = v; });
+    bindRange('f2EMax', () => BK.throwMaxSec, v => { BK.throwMaxSec = v; });
+    bindRange('f2IronRad', () => BK.ironWaveMaxRadius, v => { BK.ironWaveMaxRadius = v; });
+    const jumpDownEl = document.querySelector('#f2JumpDown');
+    if (jumpDownEl) {
+      jumpDownEl.checked = !!BK.jumpChargeRequiresDown;
+      jumpDownEl.addEventListener('change', () => { BK.jumpChargeRequiresDown = !!jumpDownEl.checked; });
+    }
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
       if (e.code === 'F2' && f2) { e.preventDefault(); f2.hidden = !f2.hidden; return false; }
+      if (e.code === 'F3') { e.preventDefault(); g.cycleArchetype(0); return false; }
+      if (e.code === 'F4') { e.preventDefault(); g.cycleArchetype(1); return false; }
       if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startFight(); return false; }
       if (e.code === 'Escape' && g.mode !== 'title') { e.preventDefault(); g.toTitle(); return false; }
       if (e.code === 'Enter' && g.mode !== 'fight') { e.preventDefault(); g.startFight(); return false; }
       return true;
     });
+  }
+
+  cycleArchetype(idx) {
+    const order = ['breaker', 'hyakki', 'earthking'];
+    const f = this.fighters && this.fighters[idx];
+    if (!f) return null;
+    const nextId = order[(order.indexOf(f.charId) + 1) % order.length];
+    f.charId = nextId;
+    f.ch = this.tune.characters[nextId];
+    f.archetype = f.ch.archetype || (nextId === 'breaker' ? 'OVERCHARGE' : nextId === 'hyakki' ? 'SUMMONER' : 'TERRAFORMER');
+    f.initTails();
+    if (idx === 0) this.p1Char = nextId; else this.cpuChar = nextId;
+    this.sfx.ui();
+    this.fx.ring(f.x, f.y - 44, 10, 96, 0.28, f.ch.color2, 4);
+    this.fx.showBanner(`${idx === 0 ? '1P' : '2P'} ${f.archetype}`, `${f.ch.name} (${f.ch.title})`, f.ch.color, 1.15);
+    return f.archetype;
   }
 }
 

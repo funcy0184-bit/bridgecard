@@ -92,12 +92,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 </div>
 
 <div id="hudHint" hidden>
-  <span><b>J</b> 攻 · <b>K</b> 術 · <b>L</b> 防 · <b>Shift</b> 衝 · <b>E</b> 抓投 · <b>F2</b> 微調</span>
+  <span><b>J</b> 攻 · <b>K</b> 術 · <b>L</b> 防 · <b>Shift</b> 衝 · <b>E</b> 抓投 · <b>F2</b> 微調 · <b>F3/F4</b> 切流派</span>
   <button id="btnQuickReset">R 重開</button>
   <button id="btnQuickTitle">Esc 選角</button>
 </div>
 
-<div id="f2Panel" hidden style="position:fixed;right:12px;top:52px;z-index:20;background:rgba(10,8,16,.9);border:1px solid rgba(255,210,120,.4);border-radius:10px;padding:12px 14px;color:#fff;font-size:12px;width:240px;line-height:1.7">
+<div id="f2Panel" hidden style="position:fixed;right:12px;top:52px;z-index:20;background:rgba(10,8,16,.92);border:1px solid rgba(255,210,120,.4);border-radius:10px;padding:12px 14px;color:#fff;font-size:12px;width:250px;max-height:82vh;overflow-y:auto;line-height:1.7">
   <div style="font-weight:900;color:#f4b938;margin-bottom:6px">F2 即時微調面板</div>
   <label style="display:flex;justify-content:space-between">軟鎖定轉向 <span id="f2SteerVal">4.8</span></label>
   <input id="f2Steer" type="range" min="1" max="10" step="0.2" style="width:100%">
@@ -118,6 +118,28 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
   <input id="f2RicMult" type="range" min="1.0" max="1.8" step="0.05" style="width:100%">
   <label style="display:flex;justify-content:space-between">爆散半徑 <span id="f2DetRadVal">150</span></label>
   <input id="f2DetRad" type="range" min="80" max="260" step="10" style="width:100%">
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#ff8642;cursor:pointer;user-select:none">全鍵蓄力流派 (OVERCHARGE)</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">點按分流門檻(ms) <span id="f2TapMsVal">110</span></label>
+    <input id="f2TapMs" type="range" min="60" max="200" step="5" style="width:100%">
+    <label style="display:flex;align-items:center;gap:6px;margin:4px 0;cursor:pointer">
+      <input id="f2JumpDown" type="checkbox"> 跳躍蓄力需按住 S+W
+    </label>
+    <label style="display:flex;justify-content:space-between">J 破防蓄力上限(s) <span id="f2JMaxVal">0.55</span></label>
+    <input id="f2JMax" type="range" min="0.3" max="1.2" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">K 重擊蓄力上限(s) <span id="f2KMaxVal">2</span></label>
+    <input id="f2KMax" type="range" min="1.0" max="3.0" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">W 超級跳上限(s) <span id="f2WMaxVal">0.8</span></label>
+    <input id="f2WMax" type="range" min="0.4" max="1.5" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">Shift 流星衝上限(s) <span id="f2DashMaxVal">0.9</span></label>
+    <input id="f2DashMax" type="range" min="0.4" max="1.5" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">L 鐵壁反震上限(s) <span id="f2LMaxVal">1</span></label>
+    <input id="f2LMax" type="range" min="0.5" max="1.8" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">E 抓投蓄力上限(s) <span id="f2EMaxVal">1.2</span></label>
+    <input id="f2EMax" type="range" min="0.6" max="2.0" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">鐵壁反震最大半徑 <span id="f2IronRadVal">280</span></label>
+    <input id="f2IronRad" type="range" min="200" max="360" step="10" style="width:100%">
+  </details>
 </div>
 
 <div id="touchPad" hidden>

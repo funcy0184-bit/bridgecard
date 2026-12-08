@@ -663,7 +663,8 @@ class Renderer {
       ctx.font = `700 ${11 * s}px ${FONT}`;
       ctx.fillStyle = f.ch.color2;
       const tag = g.playMode === 'watch' ? (i === 0 ? 'AI-1' : 'AI-2') : g.playMode === 'practice' ? (i === 0 ? 'P1' : '木樁') : (i === 0 ? 'P1' : 'CPU');
-      ctx.fillText(tag, i === 0 ? x + 64 * s : x + barW - 64 * s, top + 12 * s);
+      const arch = f.archetype || f.ch.archetype || '';
+      ctx.fillText(arch ? `${tag} · ${arch}` : tag, i === 0 ? x + 64 * s : x + barW - 64 * s, top + 12 * s);
 
       // HP 條
       const by = top + 20 * s;

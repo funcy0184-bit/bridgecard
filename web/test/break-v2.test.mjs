@@ -92,6 +92,7 @@ describe("Break V2｜三鍵長短按與 Combat Director", () => {
   it("L 點按觸發閃避、長按進入格擋", () => {
     const { g } = bootSim();
     const a = g.fighters[0];
+    a.setChar("hyakki");
     let holdL = true;
     a.ctrl = { held: k => k === "defend" && holdL, pressed: () => false, dirX: () => 1, dirY: () => 0, update() {} };
     a.update(1 / 120);
@@ -255,6 +256,7 @@ describe("Break V2｜V4.3.5 狀聲詞減法、鏡頭震動分級與兩大流派�
 
   it("03 流派 B 崩壞者全鍵蓄力：單按 W 零延遲起跳、S+W 超級跳、Shift 流星衝撞、L 鐵壁反震", () => {
     const { g, get } = bootSim();
+    g.tune.characters.breaker.allKeyCharge.jumpChargeRequiresDown = true;
     const [a, b] = g.fighters; a.setChar("breaker");
     const inp = new (get("Input"))(g.tune);
     a.ctrl = new (get("HumanCtrl"))(inp);
@@ -593,3 +595,112 @@ describe("Break V2｜V4.3 OVERDRIVE IMPACT 召喚小鬼 × 地葬石頭連鎖互
     expect(g.fx.texts.some(t => t.str === "爆!!")).toBe(true);
   });
 });
+
+describe("Break V2｜V4.3 全按鍵蓄力角色（OVERCHARGE 流派）", () => {
+  it("110ms 防遲鈍分流器：方向+L 0ms 立即閃避、原地 L 0ms 防禦並蓄力鐵壁反震反彈敵方飛石", () => {
+    const { g, get } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("breaker");
+    expect(a.isOvercharge()).toBe(true);
+    const inp = new (get("Input"))(g.tune);
+    a.ctrl = new (get("HumanCtrl"))(inp);
+
+    // 1. 方向鍵 + L 按下瞬間 0ms 立即觸發方向閃避（不等待 110ms）
+    inp.stamp = 100;
+    inp.setSource("k", "right", true, 100);
+    inp.setSource("k", "defend", true, 100);
+    a.update(1 / 60);
+    expect(a.state).toBe("dodge");
+    inp.setSource("k", "right", false, 120);
+    inp.setSource("k", "defend", false, 120);
+
+    // 重置回待機
+    a.reset(172 * 16, 1);
+
+    // 2. 原地按下 L：0ms 立即進入防禦，持續按住 > 110ms 開始蓄力鐵壁反震，放開反彈敵方飛石！
+    inp.stamp = 200;
+    inp.setSource("k", "defend", true, 200);
+    a.update(1 / 60);
+    expect(a.state).toBe("block");
+    for (let i = 0; i < 18; i++) { inp.stamp += 16; a.update(1 / 60); } // 總計 ~0.3s > 110ms
+
+    // 在 200px 內放一顆敵方飛石朝玩家飛來
+    const st = g.abilities.launchEarthStone(b, a.x + 160, a.y - 44, "DIRECT", 0.3);
+    st.vx = -900; st.vy = 0;
+    const vxBefore = st.vx;
+    inp.stamp += 16;
+    inp.setSource("k", "defend", false, inp.stamp);
+    a.update(1 / 60);
+    expect(st.owner).toBe(a);
+    expect(st.vx).toBeGreaterThan(0);
+    expect(Math.abs(st.vx)).toBeGreaterThan(Math.abs(vxBefore));
+  });
+
+  it("視覺先行分流（預設 jumpChargeRequiresDown=false）：<110ms 放開正常跳、>=110ms 蓄力 0 傷超級跳", () => {
+    const { g, get } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("breaker");
+    expect(g.tune.characters.breaker.allKeyCharge.jumpChargeRequiresDown).toBe(false);
+    const inp = new (get("Input"))(g.tune);
+    a.ctrl = new (get("HumanCtrl"))(inp);
+
+    // 按下瞬間 0ms 觸發 preSquat 視覺回饋
+    inp.stamp = 100;
+    inp.setSource("k", "jump", true, 100);
+    a.update(1 / 60);
+    expect(a.preSquat).toBe(1);
+    expect(a.onGround).toBe(true);
+    // < 110ms 內放開 -> 立刻正常跳躍
+    inp.stamp = 116;
+    inp.setSource("k", "jump", false, 116);
+    a.update(1 / 60);
+    expect(a.onGround).toBe(false);
+    expect(a.vy).toBeLessThan(-700);
+
+    // 落地後按住 >= 110ms -> 無縫進入 chargeJump，放開產生 0 傷 140px 震開衝擊波
+    a.reset(172 * 16, 1);
+    b.x = a.x + 90; b.y = g.world.groundY; b.hp = g.tune.combat.hp;
+    const hp0 = b.hp;
+    inp.stamp = 300;
+    inp.setSource("k", "jump", true, 300);
+    for (let i = 0; i < 12; i++) { inp.stamp += 16; a.update(1 / 60); } // 0.2s >= 0.11s
+    expect(a.state).toBe("chargeJump");
+    inp.stamp += 16;
+    inp.setSource("k", "jump", false, inp.stamp);
+    a.update(1 / 60);
+    expect(a.vy).toBeLessThan(-1000);
+    expect(b.hp).toBe(hp0); // 0 傷害衝擊波
+    expect(Math.hypot(b.vx, b.vy)).toBeGreaterThan(500);
+  });
+
+  it("J 0.55s 短蓄破防、Shift 空中滯空蓄力(<=0.5s) 與流星衝撞取消接 J/K", () => {
+    const { g, get } = bootSim();
+    const [a] = g.fighters;
+    a.setChar("breaker");
+    const inp = new (get("Input"))(g.tune);
+    a.ctrl = new (get("HumanCtrl"))(inp);
+
+    // J 蓄力 0.55s 即達滿蓄
+    a.enterCharge("attack");
+    for (let i = 0; i < 30; i++) a.updateCharge(1 / 60, true, "attack", 1, 0);
+    expect(a.chargeU).toBeCloseTo(1, 2);
+
+    // 空中 Shift 蓄力：0.5s 內緩降滯空
+    a.onGround = false; a.y = g.world.groundY - 220; a.vy = 200;
+    a.enterCharge("dash");
+    a.physics(1 / 60);
+    expect(a.vy).toBeLessThan(200); // 滯空阻尼減緩下墜
+
+    // 放開進入流星衝撞，途中按 J 立即取消出招
+    a.releaseMeteorDash(0.8, 1, 0);
+    expect(a.state).toBe("dodge");
+    expect(a.meteorActive).toBe(true);
+    inp.stamp = 500;
+    inp.setSource("k", "attack", true, 500);
+    a.update(1 / 60);
+    expect(a.meteorActive).toBe(false);
+    expect(["attack", "chase"]).toContain(a.state);
+  });
+});
+
+
