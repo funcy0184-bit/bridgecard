@@ -60,6 +60,7 @@ class Renderer {
     g.decals.draw(ctx, g.world, v);
     g.props.drawLights(ctx, v, this.lamp);
     g.debris.draw(ctx, v, null);
+    if (typeof RockCombat !== 'undefined') RockCombat.draw(ctx, g);   // OVERDRIVE IMPACT：突刺紅色預警、貼地尖岩
     if (g.mode === 'fight' && g.fighters[0].ctrl.human && LOCO.has(g.fighters[0].state)) {
       const f = g.fighters[0], target = f.carried || g.debris.nearest(f);
       if (target) {

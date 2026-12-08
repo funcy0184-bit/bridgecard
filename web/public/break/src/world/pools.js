@@ -103,6 +103,7 @@ class DebrisSys {
     d.pickable = Boolean(o.pickable);
     if (d.pickable) this.items.add(d);
     d.carrier = null; d.reserved = null; d.thrown = false; d.sleep = Boolean(o.sleep); d.strikeId = 0;
+    d.hover = 0; d.rockShot = null; d.quakeArmed = false; d.chipped = false; d.rally = 0;   // OVERDRIVE IMPACT 石頭戰鬥的狀態（池子重用時清掉）
     const density = d.mat === M.STEEL ? 1.8 : d.mat === M.BRICK ? 0.8 : 1;
     d.mass = clamp(d.w * d.h / 190 * density, 0.7, C.PICKUP.MAX_MASS);
     d.durability = 1.2 + d.mass * 0.17;

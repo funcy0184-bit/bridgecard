@@ -14,6 +14,8 @@ page.on('console', m => { if (m.type() === 'error') pageErrors.push(m.text()); }
 const passed = [];
 const check = (ok, name, detail) => { assert.ok(ok, `${name}：${JSON.stringify(detail)}`); passed.push(name); };
 
+// OVERDRIVE IMPACT 起「蓄力衝擊波」預設關（trackA.overdriveImpact.shockwaveEnabled）；開關還在，舊的衝擊波／拼波／Rally 情境把它打開繼續驗
+let legacyWave = false;
 async function fresh() {
   await page.goto(target);
   await page.waitForFunction(() => Number.isFinite(window.BTL?.last));
@@ -26,11 +28,14 @@ async function fresh() {
       ts: performance.now(),
       frame(ms = 1000 / 120) { this.ts += ms; return g.advance(ms / 1000, this.ts); },
       run(ms, every = 1000 / 120) { for (let t = 0; t < ms - 1e-6; t += every) this.frame(every); },
-      place(ax, bx) { const [a, b] = g.fighters; a.reset(ax, 1); b.reset(bx, -1); g.hitstopT = 0; g.slowT = 0; g.acc = 0; g.input.clear(); this.run(50); },
+      // OVERDRIVE IMPACT 起：出招會優先打前方 130 px 內的石頭，練習場地上原本散落的石頭會干擾跟石頭無關的情境 → 預設清掉（要石頭的情境放好人之後自己生）
+      clearRocks() { for (const d of g.debris.items) d.on = false; g.debris.items.clear(); if (typeof RockCombat !== 'undefined') RockCombat.reset(); },
+      place(ax, bx, o = {}) { const [a, b] = g.fighters; if (!o.keepRocks) this.clearRocks(); a.reset(ax, 1); b.reset(bx, -1); g.hitstopT = 0; g.slowT = 0; g.acc = 0; g.input.clear(); this.run(50); },
       tap(code, action) { g.input.setSource(code, action, true, this.ts); g.input.setSource(code, action, false, this.ts); },
     };
     GB.arena();
   });
+  if (legacyWave) await page.evaluate(() => { OI_CONFIG.shockwaveEnabled = true; });
 }
 
 // ---------------- A3 雙層狀態機 ----------------
@@ -638,6 +643,8 @@ const mob = await page.evaluate(() => {
   // 8 滑牆＋蹬牆跳：用 Q 召喚的實心牆
   GB.place(3300, 3900); steps(20); a.facing = 1; g.summonNext[0] = 0; g.summon(a); steps(N(450));   // 3300 前方是空地（3000 前面有道具，召喚不出來）
   const q = g.summons[0].at(-1), cols = q.cells.map(i => i % C.COLS), wallX = Math.min(...cols) * C.CELL;
+  // OVERDRIVE IMPACT 起：牆頂離頭頂 35 px 內會直接緣攀翻上去 → 這裡要測「高牆」的滑牆／蹬牆跳，把牆往上加高 12 格
+  { const top = Math.min(...q.cells.map(i => Math.floor(i / C.COLS))); for (let r = top - 12; r < top; r++) for (const c of new Set(cols)) g.world.place(c, r, M.CONCRETE); }
   const ground = a.y; a.x = wallX - a.w / 2 - 4; a.y = ground - 100; a.vx = 0; a.vy = 0; a.onGround = false; a.airJumps = 0; a.setState('air');
   hold('KeyD', 'right', true); steps(24);
   out.wall = { solid: q.cells.every(i => g.world.mat[i]), slide: a.wallSlide, sm: a.sm.state, vy: Math.round(a.vy), max: P.wallSlideMaxFall };
@@ -736,6 +743,7 @@ check(Math.abs(up.carryHeavy.aTop - up.carryHeavy.bTop) <= 14 && up.carryHeavy.b
 check(JSON.stringify(up.frames) === JSON.stringify({ upper: [0.1, 0.08, 0.24], heavyUp: [0.08, 0.1, 0.32] }) && up.problems === 0, '升空上勾的前搖／判定／收招跟第一版一樣（沒有靠縮短出招假裝爽快）', up.frames);
 
 // ===================== V4.4 C3：蓄力衝擊波 =====================
+legacyWave = true;
 // 每個情境重新載入（召喚牆、打壞的牆、衝擊波都不會留到下一個情境）
 const waveScene = async fn => { await fresh(); return page.evaluate(fn); };
 const wave = {};
@@ -835,6 +843,7 @@ const MW = wave.medWall, HW = wave.heavyWall;
 check(MW.solid && MW.before === 27 && MW.end === 'WALL' && MW.x < MW.wallX + 16 && MW.alive === 27 && MW.cracked > 0 && MW.wallImpacts === 1, 'MEDIUM 撞混凝土牆（戰勢 0）：停在牆上、只打裂不打穿，送一次 IMPACT_EVENT', MW);
 check(HW.solid && HW.before === 27 && HW.pierced >= 1 && HW.x > HW.wallX + 3 * 16 && HW.alive < 27 && HW.energy < HW.e0 && HW.wallImpacts >= 1, 'HEAVY 空氣炮：貫穿混凝土牆、帶著剩下的能量繼續飛', HW);
 
+legacyWave = false;
 // ===================== V4.4 C4：E 抓投擴充 =====================
 // 攜帶中：方向＋E 八方向猛擲、W＋E 高拋→K 全壘打、S＋E 灌籃（越高越重）、超時爆氣彈開；殘骸撿／丟走場景橋接
 await fresh();
@@ -1116,6 +1125,7 @@ check(GD.guarding && GD.acts[0] === 'guardGrab' && GD.pairs.includes('CarryOppon
   '鬼魅：玩家防禦 → E 抓人破防、攜帶中 Shift 拖行（刷牆），最後雙方引用乾淨', GD);
 
 // ===================== V4.4 C7：臨界擊潰／無限沙盒 =====================
+legacyWave = true;
 // 練習場＝無限沙盒（永遠不倒）；臨界擊潰：hp 打到 0 進臨界，只有吃滿蓄／灌籃／拼拳決勝會終結，3 秒後直接下一局、記勝場
 const CRIT_KIT = () => {
   const g = BTL, [a, b] = g.fighters;
@@ -1222,6 +1232,7 @@ check(R7.dunk.fins.join() === 'CRITICAL_DUNK' && R7.dunk.ko && R7.dunk.mode === 
 check(R7.clash.started && R7.clash.fins.join() === 'CRITICAL_CLASH' && R7.clash.lastKind === 'CRITICAL_CLASH' && R7.clash.ko && R7.clash.mode === 'ko',
   '臨界中輸掉拼拳決勝：CRITICAL_CLASH 終結（事件只送一次）、KO', R7.clash);
 
+legacyWave = false;
 // ===================== 回歸：被打過的人站在地上，過了免疫時間就要抓得到（真的按 E） =====================
 // 以前 land() 站在地上每步都把抓取免疫重設成 0.5 秒：對手被打過一次就永遠抓不到（正式站對 AI 按 30 次 E 只抓到 1 次）
 await fresh();
@@ -1293,8 +1304,8 @@ const d1 = await page.evaluate(() => {
     I.setSource('KeyL', 'block', false, GB.ts); GB.run(300); return r;
   };
   out.at40 = guard(40); out.at70 = guard(70); out.at150 = guard(150);
-  // L 優先序：近身地面 S+L＝微閃避；近身但在空中 S+L＝一般閃避（往下）；方向＋L＝閃避；原地 L＝格擋
-  const press = (keys) => { for (const [code, act] of keys) I.setSource(code, act, true, GB.ts); GB.frame(); GB.tap('KeyL', 'block'); GB.frame(); const r = { state: a.state, micro: !!a.microDodge }; for (const [code, act] of keys) I.setSource(code, act, false, GB.ts); GB.run(400); return r; };
+  // L 優先序：近身地面 S+L＝微閃避；近身但在空中 S+L＝八方向衝刺往下（OVERDRIVE IMPACT：L／Shift 合併，空中方向＋L＝衝刺）；方向＋L＝閃避；原地 L＝格擋
+  const press = (keys) => { for (const [code, act] of keys) I.setSource(code, act, true, GB.ts); GB.frame(); GB.tap('KeyL', 'block'); GB.frame(); const r = { state: a.state, micro: !!a.microDodge, vy: Math.round(a.vy) }; for (const [code, act] of keys) I.setSource(code, act, false, GB.ts); GB.run(400); return r; };
   setup(); out.groundSL = press([['KeyS', 'down']]);
   setup(); a.y -= 120; a.onGround = false; a.vy = 0; a.setState('air'); out.airSL = press([['KeyS', 'down']]);
   setup(); out.dL = press([['KeyA', 'left']]);
@@ -1312,8 +1323,8 @@ const d1 = await page.evaluate(() => {
 check(d1.window === 80 && d1.perfect === 80, 'D1：彈反窗口 80 ms（彈反＝完美格擋，合併成一個）', d1);
 check(d1.at40.parry === 1 && d1.at70.parry === 1 && d1.at150.parry === 0 && d1.at150.defense === '格擋' && d1.at150.delayMs > 80,
   'D1：被打前 40／70 ms 按 L＝彈反；150 ms 前就按著＝普通格擋', { hitMs: d1.hitMs, at40: d1.at40, at70: d1.at70, at150: d1.at150 });
-check(d1.groundSL.state === 'dodge' && d1.groundSL.micro && d1.airSL.state === 'dodge' && !d1.airSL.micro && d1.dL.state === 'dodge' && !d1.dL.micro && d1.L.state === 'block' && d1.launchedL.state === 'launched' && d1.launchedL.techArmed,
-  'D1：L 優先序——擊飛中＝受身、近身地面 S+L＝微閃避（空中不算）、方向＋L＝閃避、原地 L＝格擋', d1);
+check(d1.groundSL.state === 'dodge' && d1.groundSL.micro && d1.airSL.state === 'dash' && d1.airSL.vy > 0 && d1.dL.state === 'dodge' && !d1.dL.micro && d1.L.state === 'block' && d1.launchedL.state === 'launched' && d1.launchedL.techArmed,
+  'D1：L 優先序——擊飛中＝受身、近身地面 S+L＝微閃避（空中 S+L＝往下衝刺）、方向＋L＝閃避、原地 L＝格擋', d1);
 check(!d1.grabCut.target && d1.grabCut.b !== 'Grabbed' && d1.grabCut.hit, 'D1：抓取 5 幀前搖中被快攻打到＝抓取取消', d1.grabCut);
 
 // ===================== V4.4 C8：CharacterRenderState＋渲染插槽 =====================
@@ -1450,6 +1461,7 @@ check(slot8.throws.skeleton === 2 && slot8.throws.errs.length === 2 && slot8.thr
   '渲染插槽丟錯：各記一次錯誤、拔掉改回骨架，下一張照常（畫面不當掉）', slot8.throws);
 
 // ===================== V4.4 定稿 D4：反抽接力 Rally（真的出拳抽回去） =====================
+legacyWave = true;
 await fresh();
 const rally = await page.evaluate(() => {
   const g = BTL, [a, b] = g.fighters, out = {}, fins = [];
@@ -1507,6 +1519,7 @@ check(RJ.mass >= rally.R.debrisMinMass && RJ.rallied && RJ.rallied.owner === 0 &
 check(!rally.rockNone.rallied && rally.rockNone.aHit && !rally.rockNone.bHit, '沒按：照常被殘骸砸到', rally.rockNone);
 check(rally.rockCrit.rallied && rally.rockCrit.bKo && rally.rockCrit.fins.join() === 'CRITICAL_CLASH', '臨界中漏接反抽：反抽爆裂＝終結第 3 類 CRITICAL_CLASH、KO', rally.rockCrit);
 
+legacyWave = false;
 // ===================== 手感精修 O1：被動落石無傷、震動白名單、TRUE OVERDRIVE =====================
 await fresh();
 const o1 = await page.evaluate(() => {
@@ -1703,6 +1716,140 @@ check(o3.drop.onGround && Math.abs(o3.drop.y - o3.drop.ground) <= 1, 'S+Space：
 check(o3.launchedHead.minHead >= o3.launchedHead.slabBottom - 1, '被打飛的人照舊撞樓板（不穿）', o3.launchedHead);
 check(o3.nudge8.dx > 7 && o3.nudge8.rise > 120 && Math.abs(o3.nudge14.dx) < 1 && o3.nudge14.rise < 60, '撞頭微推：頭頂只擦 8 px 推開繼續跳；擦 14 px 照樣撞頭', { n8: o3.nudge8, n14: o3.nudge14 });
 
+// ===================== V4.4 OVERDRIVE IMPACT：追擊磁鐵、建築上下、L／Shift 合併、石頭方向戰鬥、速度線（真的按鍵） =====================
+await fresh();
+const oi = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, I = g.input, out = {}, P = OI_CONFIG;
+  const hold = (code, action, on) => I.setSource(code, action, on, GB.ts);
+  const step = () => { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); };
+  const steps = n => { for (let i = 0; i < n; i++) step(); };
+  const setup = (ax = 3000, bx = 3400) => { GB.arena(); GB.place(ax, bx); a.facing = 1; b.facing = -1; a.invuln = b.invuln = 0; a.power = b.power = 0; GB.run(I.bufferMs + 10); };
+  const rock = (x, y = a.y - 12) => { const d = g.debris.interactable({ x, y, w: 30, h: 24, mat: M.CONCRETE }); d.vx = d.vy = d.vr = 0; d.sleep = true; return d; };
+  const launch = (dx, dy = -40) => { Object.assign(b, { x: a.x + dx, y: a.y + dy, vx: 0, vy: 0, onGround: false, launched: true, launchT: 1, hitstun: 1, kbFrom: a, bounces: 0 }); b.setState('launched'); };
+  const airborne = () => { a.y -= 60; a.onGround = false; a.vy = 0; a.setState('air'); };
+  out.cfg = { scan: P.pursuit.objectScanPx, max: P.pursuit.maxDistPx, regen: P.regen.delaySec, wave: P.shockwaveEnabled };
+  // ---- 一、追擊磁鐵 ----
+  // 1 地面站著按 J、對手被打飛在 120 px：不追（地面不吸）
+  setup(); launch(120); a.cd.CHASE = 0; GB.tap('KeyJ', 'light'); step(); out.groundJ = { state: a.state };
+  // 2 空中、對手被打飛在 120 px、前方乾淨：J＝追擊
+  setup(); airborne(); launch(120); a.cd.CHASE = 0; GB.tap('KeyJ', 'light'); step(); out.airNear = { state: a.state };
+  // 3 空中、對手在 300 px（超過 150）：不追
+  setup(); airborne(); launch(300); a.cd.CHASE = 0; GB.tap('KeyJ', 'light'); step(); out.airFar = { state: a.state };
+  // 4 空中、對手 120 px，但前方 40 px 有石頭（比對手近）：不追，J 打石頭
+  setup(); airborne(); launch(140); a.cd.CHASE = 0; const r4 = rock(a.x + 50, a.y - 30); r4.g = 0; GB.tap('KeyJ', 'light'); step(); out.airRock = { state: a.state, allowed: Pursuit.allowed(a, 1, false) };
+  // 5 前方有石頭、對手在背後：出招不轉身（不自動面向敵人）
+  setup(3000, 2800); a.facing = 1; const r5 = rock(a.x + 60); GB.tap('KeyJ', 'light'); step(); out.noTurn = { facing: a.facing, move: a.move && a.move.id, rock: !!(a.move && a.move.rock) };
+  // 6 對手站在石頭前面（比石頭近）：照打人，不搶石頭
+  setup(3000, 3040); rock(a.x + 110); out.oppFirst = { target: RockCombat.nearTarget(a, 1) };
+  // ---- 四、方向打石 ----
+  const strike = (keys, opts = {}) => {
+    setup(3000, 3800); if (opts.air) airborne();
+    const d = rock(a.x + 60, opts.air ? a.y - 12 : undefined); if (opts.air) d.g = 0;
+    for (const [c, act] of keys) hold(c, act, true);
+    GB.tap('KeyJ', 'light'); let hit = null, shards = null, waves0 = RockCombat.waves.length, maxWave = 0;
+    for (let i = 0; i < 60; i++) { step(); if (!hit && a.move && a.move.rock && a.move.rock.done) { hit = { kind: a.move.rock.kind, vx: Math.round(d.vx), vy: Math.round(d.vy), hover: d.hover, on: d.on, shot: d.rockShot }; shards = (a.move.rockShards || []).map(s => ({ vx: Math.round(s.vx), vy: Math.round(s.vy), shot: s.rockShot })); } maxWave = Math.max(maxWave, RockCombat.waves.length - waves0); if (hit) break; }
+    for (const [c, act] of keys) hold(c, act, false);
+    return { hit, shards, waves: maxWave, facing: a.facing };
+  };
+  out.fwd = strike([]);
+  out.up = strike([['KeyW', 'up']]);
+  out.downGround = strike([['KeyS', 'down']]);
+  out.downAir = strike([['KeyS', 'down']], { air: true });
+  out.back = strike([['KeyA', 'left']]);
+  // 剝牆：前方 60 px 是建築外牆 → 打掉一格、生一塊石頭往前轟
+  setup(3000, 3800);
+  { const col = Math.floor((a.x + 60) / C.CELL), gr = Math.floor(a.y / C.CELL); for (let c = col; c < col + 2; c++) for (let r = gr - 8; r < gr; r++) { g.world.place(c, r, M.CONCRETE); g.world.oneWay[r * C.COLS + c] = 0; }
+    const before = g.world.mat.reduce((n, v, i) => n + (v && i % C.COLS >= col && i % C.COLS < col + 2 ? 1 : 0), 0);
+    GB.tap('KeyJ', 'light'); let flew = null;
+    for (let i = 0; i < 60 && !flew; i++) { step(); const r = a.move && a.move.rock; if (r && r.done && r.v) flew = { kind: r.kind, type: r.target.type, vx: Math.round(r.v.vx) }; }
+    steps(30);
+    const after = g.world.mat.reduce((n, v, i) => n + (v && i % C.COLS >= col && i % C.COLS < col + 2 ? 1 : 0), 0);
+    out.chip = { before, after, flew }; }
+  // ---- 四、Q 地刺 ----
+  setup(3000, 3300); b.onGround = true;
+  { const hp = b.hp; GB.tap('KeyQ', 'summon'); step(); const e = RockCombat.eruptions[0]; out.erupt = { pending: !!e, warn: e && Math.round(e.max * 1000), under: e && Math.abs(e.x - b.x) < C.CELL * 2 };
+    let firedAt = null, vy = 0; const t0 = g.time;
+    for (let i = 0; i < 120; i++) { step(); if (firedAt === null && !RockCombat.eruptions.length) firedAt = Math.round((g.time - t0 + C.DT) * 1000); if (b.launched) vy = Math.min(vy, b.vy); }
+    steps(120);
+    const col = Math.floor(e.x / C.CELL); let solid = 0; for (let r = 0; r < C.ROWS; r++) if (g.world.mat[r * C.COLS + col]) solid++;
+    out.erupt.firedMs = firedAt; out.erupt.launchVy = Math.round(vy); out.erupt.dmg = hp - b.hp > 0; out.erupt.pillarCells = e.cells.filter(i => g.world.mat[i]).length; out.erupt.want = e.cells.length; }
+  // 落空：預警期間對手跑掉 → 石柱照樣長出來當牆
+  setup(3000, 3300); b.onGround = true;
+  { GB.tap('KeyQ', 'summon'); step(); const e = RockCombat.eruptions[0]; b.x += 200; steps(160);
+    out.eruptMiss = { hit: b.launched, pillar: e ? e.cells.filter(i => g.world.mat[i]).length : 0, want: e ? e.cells.length : -1 }; }
+  // 按著方向的 Q／對手在 460 px 外：照舊自己前方長牆
+  setup(3000, 3700); GB.tap('KeyQ', 'summon'); step(); out.eruptFar = { pending: RockCombat.eruptions.length, queued: g.summons[0].length };
+  // ---- 四、丟石頭有回報 ----
+  setup(3000, 3060);
+  { const d = rock(b.x - 30, b.y - 40); Object.assign(d, { thrown: true, owner: a, vx: 900, vy: 0, sleep: false, mass: 7 }); const h = { kb: 300, dirX: 1, dirY: 0, grade: 1 }; RockCombat.payoff(h, d);
+    out.payoff = { kb: h.kb, unblockable: !!h.unblockable, grade: h.grade, dirY: h.dirY }; }
+  // ---- 三、L／Shift 合併 ----
+  out.bind = { shiftL: I.bindings.ShiftLeft, shiftR: I.bindings.ShiftRight, l: I.bindings.KeyL };
+  const defense = (code, act, keys, air) => { setup(); if (air) airborne(); for (const [c, x] of keys) hold(c, x, true); GB.tap(code, act); step(); step(); const r = { state: a.state, invuln: a.invuln > 0, vx: Math.round(a.vx), vy: Math.round(a.vy) }; for (const [c, x] of keys) hold(c, x, false); GB.run(400); return r; };
+  out.shiftNone = defense('ShiftLeft', I.bindings.ShiftLeft, []);
+  out.shiftGround = defense('ShiftLeft', I.bindings.ShiftLeft, [['KeyD', 'right']]);
+  out.lGround = defense('KeyL', 'block', [['KeyD', 'right']]);
+  out.shiftAir = defense('ShiftLeft', I.bindings.ShiftLeft, [['KeyW', 'up'], ['KeyD', 'right']], true);
+  // 寬容：先按 L（還沒方向），2 步內補按方向 → 改成閃避
+  setup(); hold('KeyL', 'block', true); step(); hold('KeyD', 'right', true); step(); step(); out.lenient = { state: a.state }; hold('KeyL', 'block', false); hold('KeyD', 'right', false); GB.run(400);
+  // 太慢（過了寬容時間）才按方向 → 照樣格擋
+  setup(); hold('KeyL', 'block', true); steps(12); hold('KeyD', 'right', true); step(); out.late = { state: a.state }; hold('KeyL', 'block', false); hold('KeyD', 'right', false); GB.run(400);
+  // ---- 二、建築上下 ----
+  out.regen = { wait: C.CITY.REGEN_WAIT };
+  RockCombat.setRegen(2); out.regen.lo = C.CITY.REGEN_WAIT; RockCombat.setRegen(99); out.regen.hi = C.CITY.REGEN_WAIT; RockCombat.setRegen(18); out.regen.back = C.CITY.REGEN_WAIT;
+  { const ev = new KeyboardEvent('keydown', { code: 'F2', bubbles: true }); dispatchEvent(ev); const el = document.querySelector('#tunePanel'); out.panel = { exists: !!el, shown: el && !el.hidden, min: el && el.querySelector('#tpRegen').min, max: el && el.querySelector('#tpRegen').max }; dispatchEvent(new KeyboardEvent('keydown', { code: 'F2', bubbles: true })); out.panel.hiddenAgain = el && el.hidden; }
+  // 緣攀翻：身旁一面 4 格高的牆，跳起來按著朝牆方向 → 翻上牆頂站好
+  const ledge = rows => {
+    setup(3000, 3800); const col = Math.floor((a.x + a.w / 2 + 2) / C.CELL) + 1, gr = Math.floor(a.y / C.CELL), cells = [];
+    for (let r = gr - rows; r < gr; r++) { g.world.place(col, r, M.CONCRETE); g.world.place(col + 1, r, M.CONCRETE); g.world.place(col + 2, r, M.CONCRETE); }
+    const top = (gr - rows) * C.CELL;
+    hold('KeyD', 'right', true); hold('Space', 'jump', true); let mantled = null;
+    for (let i = 0; i < 120 && !mantled; i++) { step(); if (a.mantledAt && a.onGround && a.y <= top + 1) mantled = { y: Math.round(a.y), top, onGround: a.onGround }; }
+    hold('KeyD', 'right', false); hold('Space', 'jump', false);
+    return mantled || { y: Math.round(a.y), top, onGround: a.onGround, none: true };
+  };
+  out.ledgeLow = ledge(9); out.ledgeTall = ledge(30);
+  // ---- 五、速度線 ----
+  setup(3000, 3060); g.fx.lines = null; let lines = false;
+  GB.tap('KeyJ', 'light'); for (let i = 0; i < 40; i++) { step(); lines = lines || !!g.fx.lines; }
+  out.linesJab = lines;
+  setup(3000, 3060); g.fx.lines = null; lines = false; GB.tap('KeyK', 'heavy'); for (let i = 0; i < 60; i++) { step(); lines = lines || !!g.fx.lines; }
+  out.linesHeavy = lines;
+  setup(3000, 3800); g.fx.lines = null; hold('KeyK', 'heavy', true); let at = null;
+  for (let i = 0; i < 600 && !at; i++) { step(); if (g.fx.lines) at = Math.round(a.charge / C.CHARGE.CAP[a.tier] * 100) / 100; }
+  hold('KeyK', 'heavy', false); GB.run(600);
+  out.linesCharge = at;
+  return out;
+});
+check(oi.cfg.scan === 130 && oi.cfg.max === 150 && oi.cfg.regen === 18 && oi.cfg.wave === false, 'OVERDRIVE IMPACT 調校：物件掃描 130 px、追擊 150 px、恢復 18 秒、蓄力衝擊波預設關', oi.cfg);
+check(oi.groundJ.state !== 'chase', '追擊：地面站著按 J，被打飛的對手在 120 px 也不吸過去', oi.groundJ);
+check(oi.airNear.state === 'chase', '追擊：空中、對手被打飛在 120 px、前方乾淨 → J＝追擊', oi.airNear);
+check(oi.airFar.state !== 'chase', '追擊：對手在 300 px（超過 150）不吸', oi.airFar);
+check(oi.airRock.state !== 'chase' && !oi.airRock.allowed, '追擊：前方 130 px 內有石頭（比對手近）→ 絕不吸向敵人', oi.airRock);
+check(oi.noTurn.facing === 1 && oi.noTurn.rock, '前方有石頭、敵人在背後：出招不自動轉向敵人，打石頭', oi.noTurn);
+check(oi.oppFirst.target === null, '對手站在石頭前面（比較近）：照打人，不搶石頭', oi.oppFirst);
+check(oi.fwd.hit && oi.fwd.hit.kind === 'fwd' && oi.fwd.hit.vx === 1450 && oi.fwd.hit.shot === 'fwd', '打石頭：沒方向＝水平 1450 px/s 轟出去', oi.fwd);
+check(oi.up.hit && oi.up.hit.kind === 'up' && oi.up.shards.length === 3 && oi.up.shards.every(s => s.vy < 0 && s.vx > 0 && s.shot === 'shard'), '打石頭：W＝碎成 3 片往上扇形噴', oi.up);
+check(oi.downGround.hit && oi.downGround.hit.kind === 'down' && oi.downGround.waves === 1, '打石頭：地面 S＝地刺波沿地面推過去', oi.downGround);
+check(oi.downAir.hit && oi.downAir.hit.kind === 'down' && oi.downAir.hit.vy >= 2000 && oi.downAir.hit.vy < 2050 && oi.downAir.hit.shot === 'quake', '打石頭：空中 S＝垂直 2000 px/s 砸下、落地震波', oi.downAir);
+check(oi.back.hit && oi.back.hit.kind === 'back' && oi.back.hit.hover > 0 && oi.back.facing === 1, '打石頭：按後＝不轉身，把石頭挑到身前上方懸浮', oi.back);
+check(oi.chip.after < oi.chip.before && oi.chip.flew && oi.chip.flew.type === 'wall' && oi.chip.flew.vx === 1450, '打建築外牆：剝下一格變石頭，往前 1450 轟進牆裡', oi.chip);
+check(oi.erupt.pending && oi.erupt.warn === 260 && oi.erupt.under && oi.erupt.firedMs >= 250 && oi.erupt.firedMs <= 275 && oi.erupt.launchVy <= -1000 && oi.erupt.dmg && oi.erupt.pillarCells === oi.erupt.want, 'Q 地刺：對手腳下 0.26 秒紅色預警 → 石柱破土，打中 vy −1050 升空，石柱留下來', oi.erupt);
+check(!oi.eruptMiss.hit && oi.eruptMiss.pillar === oi.eruptMiss.want && oi.eruptMiss.want > 0, 'Q 地刺落空：石柱照樣長出來當牆', oi.eruptMiss);
+check(oi.eruptFar.pending === 0 && oi.eruptFar.queued === 1, 'Q：對手在 460 px 外 → 照舊在自己前方長牆', oi.eruptFar);
+check(oi.payoff.kb >= 1500 && oi.payoff.unblockable && oi.payoff.grade >= 2, '丟石頭有回報：至少 1500 擊飛（撞牆就彈射），重石頭破防', oi.payoff);
+check(oi.bind.shiftL === 'block' && oi.bind.shiftR === 'block' && oi.bind.l === 'block', 'L 與 Shift 綁同一個動作', oi.bind);
+check(oi.shiftNone.state === 'block', 'Shift 沒方向＝格擋（跟 L 一樣）', oi.shiftNone);
+check(oi.shiftGround.state === 'dodge' && oi.shiftGround.invuln && oi.lGround.state === 'dodge', '地面方向＋Shift／L＝閃避滑步（無敵）', { shift: oi.shiftGround, l: oi.lGround });
+check(oi.shiftAir.state === 'dash' && oi.shiftAir.vx > 0 && oi.shiftAir.vy < 0, '空中方向＋Shift＝八方向衝刺（右上）', oi.shiftAir);
+check(oi.lenient.state === 'dodge' && oi.late.state === 'block', 'L 先按、2 步內補方向＝閃避；過了寬容才按方向＝格擋', { lenient: oi.lenient, late: oi.late });
+check(oi.regen.wait === 18 && oi.regen.lo === 5 && oi.regen.hi === 40 && oi.regen.back === 18, '建築恢復 18 秒，F2 面板可調 5～40 秒', oi.regen);
+check(oi.panel.exists && oi.panel.shown && oi.panel.min === '5' && oi.panel.max === '40' && oi.panel.hiddenAgain, 'F2 開關調參面板（恢復時間滑桿 5～40）', oi.panel);
+check(!oi.ledgeLow.none && oi.ledgeLow.onGround && oi.ledgeLow.y === oi.ledgeLow.top, '緣攀翻：跳起來按著朝牆方向，牆頂在頭頂 35 px 內 → 翻上去站好', oi.ledgeLow);
+check(oi.ledgeTall.none, '緣攀翻：牆太高（構不到）就不翻', oi.ledgeTall);
+check(!oi.linesJab && !oi.linesHeavy, '速度線：普通 J／K 命中不畫', { jab: oi.linesJab, heavy: oi.linesHeavy });
+check(oi.linesCharge !== null && oi.linesCharge >= 0.75, '速度線：蓄力到 75% 才開始畫', oi.linesCharge);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { o3, o2, o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { oi, o3, o2, o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));

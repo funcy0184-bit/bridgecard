@@ -32,7 +32,7 @@ class Quality {
 }
 class Game {
   constructor() {
-    Weight.apply(C, TUNE); Jump.apply(C, TUNE); Juice.init(TUNE); Ricochet.apply(C, TUNE);   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
+    Weight.apply(C, TUNE); Jump.apply(C, TUNE); Juice.init(TUNE); Ricochet.apply(C, TUNE); RockCombat.init(TUNE); if (typeof TunePanel !== 'undefined') TunePanel.install(this);   // OVERDRIVE IMPACT：可改的 OI_CONFIG＋建築恢復 18 秒＋F2 調參面板   // 物理參數表：擊飛空氣阻力   // V4.3：第一版重量（受擊硬直、移動 ×1.4、起跳預備、緩衝、頓幀上限）寫進 C
     this.canvas = $('#game'); this.W = 1280; this.H = 720;
     this.input = new Input(); this.sfx = new Sfx();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.input.clear(); });
@@ -48,6 +48,7 @@ class Game {
     if (this.settings.bindings && typeof this.settings.bindings === 'object') {
       Object.assign(this.input.bindings, this.settings.bindings);
     }
+    if (RockCombat.merged()) for (const k of ['ShiftLeft', 'ShiftRight']) if (this.input.bindings[k] === 'dash' || this.input.bindings[k] === undefined) this.input.bindings[k] = 'block';   // L／Shift 合併：舊存檔的 Shift＝衝刺也改過來
     this.sfx.setVol(this.settings.vol);
     this.dbg = { ai: true, aggro: false, auto: false, infHp: false, hit: false, phys: false, aiMode: 'BRAWLER' };   // aiMode：V4.4 AI 三模式（src/ai/ai-modes.js）
     this.clashManager = new ClashManager(this);   // V4.3 中央拼拳仲裁（src/core/clash-manager.js）
@@ -81,6 +82,10 @@ class Game {
   summon(f) {
     if (this.time < this.summonNext[f.idx]) return;
     const y = Number(f.c.held('down')) - Number(f.c.held('up')), cs = C.CELL;
+    // OVERDRIVE IMPACT：地面完全沒按方向的 Q＝對手腳下 0.26 秒預警後破土石柱（rock-combat.js）
+    //   按著左／右的 Q、或對手在 460 px 外 → 照舊在自己前方長牆（AI 鬼魅的「背後立牆」也走這條）
+    const xHeld = f.c.held('left') || f.c.held('right');
+    if (!y && !xHeld && f.onGround && RockCombat.erupt(this, f)) { this.summonNext[f.idx] = this.time + C.CITY.SUMMON_GAP; return; }
     const width = y ? 8 : 3, height = y ? 2 : 9;
     const cx = Math.floor((f.x + (y > 0 ? 0 : f.facing * 118)) / cs) - Math.floor(width / 2);
     const cy = Math.floor(f.y / cs) - (y < 0 ? 13 : y > 0 ? 3 : height);
@@ -92,14 +97,18 @@ class Game {
       cells.push(i);
     }
     this.summonNext[f.idx] = this.time + C.CITY.SUMMON_GAP;
-    const queue = this.summons[f.idx];
+    this.queueSummon(f, cells, y < 0, C.CITY.SUMMON_WAIT);   // W+Q 空中平台＝單向（O3）
+    if (y > 0) { f.vy = -850; f.onGround = false; f.setState('air'); }
+  }
+  // 召喚的格子排進佇列（Q 的牆／平台、破土石柱共用）：每人最多 C.CITY.LIMIT 個，超過就把最舊的拆成可撿的石頭
+  queueSummon(f, cells, air, wait) {
+    const cs = C.CELL, queue = this.summons[f.idx];
     if (queue.length >= C.CITY.LIMIT) {
       const old = queue.shift();
       for (const i of old.cells) if (this.world.mat[i]) this.world.destroyIdx(i, { src: f, power: 250 });
       for (const i of old.cells.filter((_, k) => k === 0 || k === 5)) this.debris.interactable({ x: (i % C.COLS + 0.5) * cs, y: (Math.floor(i / C.COLS) + 0.5) * cs, w: 28, h: 22, mat: M.CONCRETE, vy: -100 });
     }
-    queue.push({ cells, ready: this.time + C.CITY.SUMMON_WAIT, solid: false, air: y < 0 });   // W+Q 空中平台＝單向（O3）
-    if (y > 0) { f.vy = -850; f.onGround = false; f.setState('air'); }
+    queue.push({ cells, ready: this.time + wait, solid: false, air: !!air });
   }
   cellOccupied(i, ignore = null) {
     const box = { x: i % C.COLS * C.CELL, y: Math.floor(i / C.COLS) * C.CELL, w: C.CELL, h: C.CELL };
@@ -142,7 +151,7 @@ class Game {
   // ---------------- 流程 ----------------
   // 場地復原（大樓、道具、碎片、特效、拼拳、衝擊波）；newMatch 與練習場 R 重置共用
   resetArena() {
-    this.world.generate(this.matchSeed); this.props.generate(this.world);
+    this.world.generate(this.matchSeed); this.props.generate(this.world); RockCombat.reset();
     if (new URLSearchParams(location.search).has('lab')) {
       this.world.mat.fill(0); this.world.hp.fill(0); this.world.bid.fill(0); this.world.back.fill(0); this.world.buildings = [];
       for (let c = 0; c < C.COLS; c++) this.world.place(c, C.GROUND, M.BEDROCK);
@@ -313,6 +322,7 @@ class Game {
     this.separate();
     if (this.mode !== 'result') {
       Combat.step(this, dt);
+      RockCombat.update(this, dt);   // OVERDRIVE IMPACT：突刺預警、貼地尖岩、懸浮石、下砸震地
       const quakes = [];
       for (const f of this.fighters) {
         const m = f.move;
@@ -427,7 +437,7 @@ class Game {
     this.decals.radial(x, y, 40 + p * 120, { glow: f.kbTier >= 2 ? col : null });
     this.fx.ring(x, y, 6, 50 + p * 120, 0.28, '#ffffff', 3 + p * 4, { squash: dx ? 1.6 : 0.4 });
     if (p > 0.25) this.fx.text(x, y - 30, p > 0.6 ? '轟！' : '碰', 30 + p * 40, '#ffffff', 0.6);
-    this.fx.speed(f.x, f.y - 44, 0.18 + p * 0.2, 1 + p * 2);
+    if (destroyed && sp >= OI_CONFIG.speedLines.pierceSpeed) this.fx.speed(f.x, f.y - 44, 0.18 + p * 0.2, 1 + p * 2);   // 速度線只給「≥ 1800 px/s 轟穿建築」（原本每次撞牆都畫）
     if (destroyed >= 2 && this.fxBudgetD > 0) { this.fxBudgetD--; this.debris.spawn({ kind: 1, x: x + dx * 20, y: y + dy * 20, w: 32, h: 16, mat: this.world.matAt(x - dx * 18, y - dy * 18) || M.CONCRETE, vx: dx * sp * 0.4 + rnd(-80, 80), vy: dy * sp * 0.4 - rnd(100, 300), tier: f.kbTier, owner: f.kbFrom, life: 7 }); }
   }
   splatFX(f, x, y, sp, dx, dy) {
@@ -521,7 +531,8 @@ class Game {
     for (let k = 0; k < nS; k++) { const a = Math.atan2(dy, dx) + rnd(-0.7, 0.7), s = rnd(300, 900 + grade * 300); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * s, Math.sin(a) * s, rnd(0.08, 0.22 + grade * 0.04), 1.5 + grade * 0.5, k % 3 ? '#ffffff' : col); }
     this.fx.ring(px, py, 6, 34 + grade * 26 + p * 70, 0.2, '#ffffff', 3 + grade);
     this.fx.ring(px, py, 10, 60 + grade * 40, 0.24, col, 4 + grade, { fan: 0.7, ang: Math.atan2(dy, dx), squash: 0.6 });
-    if (grade >= 2) { this.fx.speed(px, py, 0.16 + grade * 0.08, grade); this.fx.distort(px, py, 60 + grade * 24, 0.25); }
+    if (grade >= 2) this.fx.distort(px, py, 60 + grade * 24, 0.25);
+    if (h.overdrive || (h.chargeMove && (h.level || 0) >= OI_CONFIG.speedLines.chargeLevel)) this.fx.speed(px, py, 0.16 + grade * 0.08, Math.max(grade, h.overdrive ? 3 : 2));   // 速度線只給蓄力 ≥ 75% 的揮擊（原本 grade ≥ 2 的普通重擊、踢、上勾都畫）
     if (grade >= 3 || kb > 2600 || (counter && grade >= 2)) this.fx.impactFrame(px, py, 0.06 + grade * 0.02);
     if (grade >= 4) this.fx.flashScreen(0.3, col);
     const ono = ['啪', '砰', '轟', '轟隆', '崩'][Math.min(4, grade)];
@@ -530,7 +541,6 @@ class Game {
     if (tier >= 1 && grade >= 1) for (let k = 0; k < grade + tier - 1; k++) { const a = rnd(Math.PI * 2), r = rnd(40, 100 + tier * 30); this.fx.bolt(px, py, px + Math.cos(a) * r, py + Math.sin(a) * r, 0.12, col, 1.6); }
     if (h.mark) { this.decals.radial(px, py, 80, { space: true }); this.fx.text(px, py - 100, '崩解', 40, col, 0.8, { rot: -0.1 }); }
     if (kb > 2400 && !def.ko) this.slowmo(0.72, 0.10);
-    if (def.launched && kb > 1400) this.fx.speed(def.x, def.y - 44, 0.25, 2);
   }
   blockFX(def, px, py, kb, h) {
     const p = clamp(kb / 2600, 0, 1);

@@ -183,6 +183,7 @@ class ClashManager {
     lose.move = null; lose.invuln = 0;
     if (move) { move.hitSet.add(lose); move.hitAny = true; }
     const result = Combat.applyHit(g, win, lose, hit);
+    if (g.fx && g.fx.speed) g.fx.speed(pos.x, pos.y, 0.4, 3);   // OVERDRIVE IMPACT：拼拳分出勝負的瞬間＝速度線（三種准許畫速度線的時機之一）
     let kind = null;
     if (finisher) {
       kind = critical ? V44.FINISHER_KIND.CRITICAL_CLASH : V44.FINISHER_KIND.CLASH_DECISIVE;

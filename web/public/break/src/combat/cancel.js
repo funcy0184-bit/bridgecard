@@ -50,6 +50,11 @@ const Cancel = {
     }
     if (set.has('Grab')) { const e = c.pressed('object'); if (e && f.beginObject(e)) return 'Grab'; }
     if (set.has('Dash')) {
+      // L／Shift 合併（OVERDRIVE IMPACT）：方向＋L／Shift 也能取消成閃避／衝刺
+      if (typeof RockCombat !== 'undefined' && RockCombat.merged() && !set.has('Dodge')) {
+        const b = c.pressed('block', false), vy = Number(c.held('down')) - Number(c.held('up'));
+        if (b && ((b.x ?? c.dirX()) || (b.y ?? vy)) && f.defend()) return 'Dash';
+      }
       const e = c.pressed('dash', false);
       if (e && (f.tryChase(e.x, true) || (f.cd.DASH <= 0 && f.doDash(e.x ?? c.dirX(), e.y)))) { c.pressed('dash'); return 'Dash'; }
     }

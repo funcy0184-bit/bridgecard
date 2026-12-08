@@ -97,7 +97,7 @@ class Fighter {
       if (g.time >= this.grabUntil) Grab.burst(this);   // V4.4：時間到對手爆氣彈開（grab.js）
       else if (this.c.pressed('object')) this.throwFighter();
       else if (this.c.pressed('heavy')) this.throwFighter(true);
-      else if (this.c.pressed('dash')) { this.grabDrag = true; this.doDash(this.c.dirX(), 0); }   // 拖行只走水平
+      else if (this.c.pressed('dash') || (typeof RockCombat !== 'undefined' && RockCombat.merged() && this.c.pressed('block'))) { this.grabDrag = true; this.doDash(this.c.dirX(), 0); }   // L／Shift 合併：抓著人按 L／Shift 一樣拖行   // 拖行只走水平
     }
     Cancel.trySummon(this);   // Q／S+Q／W+Q：只送 SUMMON_REQUEST，不改主狀態（src/combat/cancel.js）
     this.think(dt, sp);
@@ -135,9 +135,16 @@ class Fighter {
         if (this.stT >= Grab.startupSec()) this.finishGrab();
         break;
       case 'pickup': case 'throw': if (this.objectAction) this.updateObject(); else Cancel.updateThrowRecovery(this); break;   // 投出對手後的 ThrowRelease：只收 K／Dash
-      case 'block':
+      case 'block': {
+        // L／Shift 合併的輸入寬容：按下後 leniencyFrames（3 幀）內補按方向＝改成閃避／衝刺（同時按偏了一點也不會變成格擋）
+        const LK = typeof RockCombat !== 'undefined' && RockCombat.merged() ? RockCombat.P().defenseKey.leniencyFrames / 60 : 0;
+        if (LK && !this.blockLenUsed && this.stT <= LK + 1e-9) {
+          const x = c.dirX(), y = Number(c.held('down')) - Number(c.held('up'));
+          if (x || y) { this.blockLenUsed = true; if (this.evade(x, y)) break; }
+        }
         if (!c.held('block') && this.stT > C.DT) this.setState(this.onGround ? 'idle' : 'air');
         break;
+      }
       case 'blockstun':
         this.hitstun -= dt;
         if (this.onGround && Math.abs(this.vx) > 160) this.skidFX(dt);
@@ -199,24 +206,32 @@ class Fighter {
     if (!edge && (c.human || !c.held('block') || this.defenseSeen)) return false;
     this.defenseSeen = true;
     const x = edge?.x ?? c.dirX(), y = edge?.y ?? (Number(c.held('down')) - Number(c.held('up')));
-    if (edge && (x || y)) {
-      // L 優先序（定稿 04）：擊飛中按 L＝受身（update 先吃掉）→ 近身「地面」S+L＝微閃避 → 方向＋L＝閃避 → 原地 L＝彈反／格擋
-      const micro = y > 0 && this.onGround && Math.hypot(this.x - this.opp.x, this.y - this.opp.y) < C.DEFENSE.MICRO_RANGE;
-      if (this.cd.DASH > 0 || (!this.onGround && this.airDash <= 0)) return false;
-      c.pressed('block'); this.dropObject(); this.move = null;
-      if (!this.onGround) this.airDash--;
-      const norm = Math.hypot(x, y);
-      this.vx = micro ? (x || -this.facing) * 290 : x * 720 / norm || (this.onGround && y > 0 ? -this.facing * 490 : 0);
-      if (!this.onGround || y < 0 && !micro) { this.vy = micro ? -60 : y * 660 / norm; if (this.vy < 0) this.onGround = false; }
-      this.microDodge = micro; this.setState('dodge'); this.dashT = micro ? C.DEFENSE.MICRO_T : C.DEFENSE.DODGE_T;
-      this.invuln = micro ? 0.048 : 0.082; this.cd.DASH = C.F.DASH_CD;
-      this.spawnAfter(0, true); this.g.sfx.whoosh(0.4);
-      return true;
-    }
+    if (edge && (x || y)) return this.evade(x, y, edge);
     this.dropObject();
     if (c.human && !x) this.faceOpp();
     if (edge) c.pressed('block');
     this.enterBlock(edge);
+    return true;
+  }
+  // 方向＋L（L／Shift 合併後一樣）：地面＝閃避滑步（無敵幀）；空中＝八方向衝刺（OVERDRIVE IMPACT，合併關掉時照舊空中閃避）
+  evade(x, y, edge = null) {
+    const c = this.c;
+    if (!this.onGround && typeof RockCombat !== 'undefined' && RockCombat.merged()) {
+      if (this.cd.DASH > 0 || this.airDash <= 0) return false;
+      if (edge) c.pressed('block'); this.dropObject(); this.move = null;
+      return this.doDash(x, y);
+    }
+    // L 優先序（定稿 04）：擊飛中按 L＝受身（update 先吃掉）→ 近身「地面」S+L＝微閃避 → 方向＋L＝閃避 → 原地 L＝彈反／格擋
+    const micro = y > 0 && this.onGround && Math.hypot(this.x - this.opp.x, this.y - this.opp.y) < C.DEFENSE.MICRO_RANGE;
+    if (this.cd.DASH > 0 || (!this.onGround && this.airDash <= 0)) return false;
+    if (edge) c.pressed('block'); this.dropObject(); this.move = null;
+    if (!this.onGround) this.airDash--;
+    const norm = Math.hypot(x, y);
+    this.vx = micro ? (x || -this.facing) * 290 : x * 720 / norm || (this.onGround && y > 0 ? -this.facing * 490 : 0);
+    if (!this.onGround || y < 0 && !micro) { this.vy = micro ? -60 : y * 660 / norm; if (this.vy < 0) this.onGround = false; }
+    this.microDodge = micro; this.setState('dodge'); this.dashT = micro ? C.DEFENSE.MICRO_T : C.DEFENSE.DODGE_T;
+    this.invuln = micro ? 0.048 : 0.082; this.cd.DASH = C.F.DASH_CD;
+    this.spawnAfter(0, true); this.g.sfx.whoosh(0.4);
     return true;
   }
   actions() {
@@ -235,7 +250,8 @@ class Fighter {
   locomotion(dt, dir) {
     const c = this.c, F = C.F, g = this.g;
     const wall = Mobility.wallSide(this);
-    if (wall && c.pressed('jump', false)) { c.pressed('jump'); Mobility.wallJump(this, wall); }   // 蹬牆跳（V4.4：數值進調校檔、之後短暫不往牆拉）
+    if (wall && c.pressed('jump', false)) { c.pressed('jump'); Mobility.wallJump(this, wall); }
+    if (typeof Ledge !== 'undefined' && Ledge.tryMantle(this, dir) !== null) return;   // OVERDRIVE IMPACT：牆頂離頭頂 35 px 內、按著朝牆＝翻上去   // 蹬牆跳（V4.4：數值進調校檔、之後短暫不往牆拉）
     if (this.onGround && c.held('down') && c.pressed('jump', false) && Jump.onOneWay(this)) { c.pressed('jump'); Jump.dropThrough(this); }   // O3：站在單向樓板上 S+Space＝往下穿
     if ((this.onGround || this.coyote > 0 || this.airJumps > 0) && c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) { if (this.jumpSq <= 0) this.jumpSq = F.JUMP_SQUAT; }
@@ -284,6 +300,7 @@ class Fighter {
       this.cd.CHASE <= 0 &&
       (!dir || Math.abs(dx) < 36 || dir === sgn(dx)) &&
       (anticipate || Math.hypot(dx, dy) > C.CHASE.MIN_GAP) &&
+      (typeof Pursuit === 'undefined' || Pursuit.allowed(this, dir, anticipate)) &&   // OVERDRIVE IMPACT：空中／衝刺中、150 px 內、前方沒有石頭牆才吸
       this.g.clearLine(this.x, this.y - 38, o.x, o.y - 38);
   }
   tryChase(dir, anticipate = false) {
@@ -292,7 +309,7 @@ class Fighter {
     { const o = this.opp; this.chaseNear = Math.abs(o.x - this.x) < C.CHASE.REACH && Math.abs(o.y - this.y) < 48; }   // V4.4：起手就貼著（升空上勾把雙方一起帶上去）
     this.cd.CHASE = C.CHASE.COOLDOWN; this.move = null;
     this.setState('chase');
-    this.g.sfx.whoosh(0.9); this.g.fx.speed(this.x, this.y - 46, 0.24, 2);
+    this.g.sfx.whoosh(0.9);   // OVERDRIVE IMPACT：追擊不再畫速度線（原本每次追擊都全畫面速度線）
     this.updateChase(anticipate);
     return true;
   }
@@ -341,11 +358,15 @@ class Fighter {
   startMove(id, o = {}) {
     const d = this.ch.moves[id]; if (!d) return;
     const dir = o.dir ?? this.c.dirX();
-    if (dir) this.facing = dir;
+    // OVERDRIVE IMPACT：前方 130 px 內有石頭／牆 → 沒按方向或按「後」都不轉身、也不自動轉向敵人（原地揮擊石頭／牆，rock-combat.js）
+    const rockLock = typeof RockCombat !== 'undefined' && RockCombat.P() && RockCombat.lockFacing(this, dir);
+    if (rockLock) { /* 面向不變 */ }
+    else if (dir) this.facing = dir;
     else this.faceOpp();
     this.move = { id, uid: this.g.attackId = (this.g.attackId || 0) + 1, d, t: 0, charge: o.charge || 0, level: clamp(o.level ?? (o.charge || 0) / C.CHARGE.CAP[this.tier], 0, 1), aim: o.aim || null, hitSet: new Set(), hitAny: false,
       inheritedSpeed: Math.hypot(this.vx, this.vy), fallFrom: this.airTop ?? this.y, clashed: false, envDone: false, activeOn: false, from: this.pose.slice() };
     this.setState('attack'); this.stT = 0; this.trail.length = 0;
+    if (typeof RockCombat !== 'undefined' && RockCombat.P()) RockCombat.onStart(this, this.move);   // 記下前方的石頭／牆與方向（判定開始那一步打出去）
   }
   updateMove(dt) {
     const m = this.move; if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }   // 保險：狀態跟招式對不上就回待機，不讓整個遊戲當掉
@@ -366,7 +387,8 @@ class Fighter {
   }
   onActive() {
     const m = this.move, d = m.d, g = this.g;
-    if (!d.charge && !this.c.dirX() && this.facing * (this.opp.x - this.x) > 0 &&
+    if (typeof RockCombat !== 'undefined' && m.rock) RockCombat.onActive(this, m);   // OVERDRIVE IMPACT：打石頭／剝牆，依方向發射
+    if (!m.rock && !d.charge && !this.c.dirX() && this.facing * (this.opp.x - this.x) > 0 &&
         Math.abs(this.opp.x - this.x) < 105 && Math.abs(this.opp.y - this.y) < 68) {
       this.vx = this.facing * Math.min(560, 8 * Math.abs(this.opp.x - this.x));
     } else if (d.lunge) { if (this.onGround) this.vx = this.facing * Math.max(this.vx * this.facing, d.lunge * (1 + m.charge * 0.5)); else this.vx += this.facing * d.lunge * 0.35; }
@@ -379,7 +401,7 @@ class Fighter {
     g.sfx.whoosh(d.charge ? 0.55 + m.charge * 0.45 : 0.28);
     if (m.charge > 0.3) { const hb = this.hitbox(); if (hb) g.fx.ring(hb.x + hb.w / 2, hb.y + hb.h / 2, 8, 60 + m.charge * 80, 0.25, this.ch.color, 3 + m.charge * 3); }
     if (d.charge && typeof Overdrive !== 'undefined') Overdrive.release(g, this, m);   // 手感精修：滿蓄（u ≥ 0.98）＝TRUE OVERDRIVE 前方全清（overdrive.js）
-    if (d.charge && g.shockwaves) g.shockwaves.spawn(this, m);   // V4.4 C3：蓄到 0.5／0.8 另外發出 MEDIUM／HEAVY 衝擊波（src/combat/shockwave.js）
+    if (d.charge && g.shockwaves && (typeof RockCombat === 'undefined' || RockCombat.shockwaveOn())) g.shockwaves.spawn(this, m);   // OVERDRIVE IMPACT：通用衝擊波光彈預設關（trackA.overdriveImpact.shockwaveEnabled）   // V4.4 C3：蓄到 0.5／0.8 另外發出 MEDIUM／HEAVY 衝擊波（src/combat/shockwave.js）
   }
   // 重攻擊／術式的判定框打到結構（直接打牆、打地板）
   envStrike() {
@@ -501,6 +523,12 @@ class Fighter {
     this.charge = cap * u;
     if (holding) {
       for (const cue of Weight.cuesCrossed(u0, u)) { this.chargeCue = cue; this.chargeCueAt = g.time; }
+      // OVERDRIVE IMPACT 速度線：只在蓄力 ≥ 75% 才畫，越蓄越密；蓄滿 100%（TRUE OVERDRIVE）那一下全畫面最強
+      const SL = typeof OI_CONFIG !== 'undefined' && OI_CONFIG ? OI_CONFIG.speedLines.chargeLevel : 0.75;
+      if (u >= SL && g.fx && g.fx.speed) {
+        if (u0 < 1 && u >= 1) { g.fx.speed(this.x, this.y - 50, 0.45, 4); if (g.fx.flashScreen) g.fx.flashScreen(0.12, this.ch.color); }
+        else g.fx.speed(this.x, this.y - 50, 0.12, u >= 1 ? 3 : 1 + 2 * (u - SL) / Math.max(1e-6, 1 - SL));
+      }
       // 蓄力場（挖地、特效）照舊曲線的速度：製作人決定「蓄力變快、挖地照舊」
       const field = cap * Weight.fieldLevel(this.chargeTime);
       this.aura = Math.max(this.aura, field);
@@ -520,7 +548,7 @@ class Fighter {
     }
   }
   enterBlock(edge) {
-    this.move = null; this.setState('block');
+    this.move = null; this.setState('block'); this.blockLenUsed = false;
     this.guardStamp = edge?.stamp ?? this.g.combatStamp;
     this.blockStart = edge && this.parryLock <= 0 ? (edge.stamp ?? this.g.combatStamp) : -Infinity;
     if (edge && this.parryLock <= 0) this.parryLock = C.DEFENSE.RETRY;
@@ -544,6 +572,7 @@ class Fighter {
       guard: clamp(5 + energy * 8, 5, 78), gain: 0.6, tier: d.tier, px: clamp(d.x, body.x, body.x + body.w),
       py: clamp(d.y, body.y, body.y + body.h), debris: true, impact,
     };
+    if (d.thrown && typeof RockCombat !== 'undefined' && RockCombat.P()) RockCombat.payoff(h, d);   // OVERDRIVE IMPACT：丟／打出去的石頭命中必有回報（必定擊飛彈牆、碎片挑空、重石破防）
     if (d.thrown && d.rally && typeof Rally !== 'undefined') Rally.stack(h, d.rally);   // D4 反抽過的殘骸：漏接＝疊層炸穿
     this.g.objectHits.push({ att: d.owner || null, def: this, h });
   }
