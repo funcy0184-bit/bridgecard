@@ -26,6 +26,7 @@ class Game {
 
     this.p1Char = 'breaker';
     this.cpuChar = 'hyakki';
+    this.playMode = 'vs'; // 'vs' | 'practice' | 'watch'
     this.mode = 'title'; // 'title' | 'fight' | 'ko'
     this.showHud = false;
     this.inputLock = false;
@@ -46,8 +47,9 @@ class Game {
     }
   }
 
-  newMatch(mode = 'fight') {
+  newMatch(mode = 'fight', playMode = this.playMode) {
     this.mode = mode;
+    this.playMode = playMode;
     this.world.generate(2026);
     this.particles.reset();
     this.debris.reset();
@@ -66,12 +68,14 @@ class Game {
     this.showHud = mode !== 'title';
     this.inputLock = false;
     if (mode === 'fight') {
-      this.fx.showBanner('開戰！', `${a.ch.name}  VS  ${b.ch.name}`, a.ch.color, 1.0);
+      const label = playMode === 'practice' ? '訓練場' : playMode === 'watch' ? 'AI 對戰觀戰' : '開戰！';
+      this.fx.showBanner(label, `${a.ch.name}  VS  ${b.ch.name}`, a.ch.color, 1.0);
       this.sfx.hit(2);
     }
   }
 
-  startFight() {
+  startFight(playMode = this.playMode) {
+    this.playMode = playMode;
     this.sfx.unlock();
     this.sfx.ui();
     const title = document.querySelector('#title');
@@ -80,9 +84,9 @@ class Game {
     if (title) title.hidden = true;
     if (res) res.hidden = true;
     if (bar) bar.hidden = false;
-    this.input.capture = true;
-    this.pad.show(true);
-    this.newMatch('fight');
+    this.input.capture = playMode !== 'watch';
+    this.pad.show(playMode !== 'watch');
+    this.newMatch('fight', playMode);
     if (this.canvas) this.canvas.focus();
   }
 
@@ -151,10 +155,15 @@ class Game {
     this.time += dt;
     this.input.prune();
     const [a, b] = this.fighters;
-    a.ctrl = this.mode === 'title' ? this.ai[0] : this.human;
-    b.ctrl = this.ai[1];
+    const isWatch = this.mode === 'title' || this.playMode === 'watch';
+    a.ctrl = isWatch ? this.ai[0] : this.human;
+    b.ctrl = this.mode !== 'title' && this.playMode === 'practice' ? NULL_CTRL : this.ai[1];
     if (a.ctrl === this.ai[0]) this.ai[0].update(dt);
     if (b.ctrl === this.ai[1]) this.ai[1].update(dt);
+    if (this.mode === 'fight' && this.playMode === 'practice') {
+      if (b.state === 'idle' && b.hp < this.tune.combat.hp) b.hp = Math.min(this.tune.combat.hp, b.hp + 260 * dt);
+      if (a.hp < this.tune.combat.hp) a.hp = Math.min(this.tune.combat.hp, a.hp + 260 * dt);
+    }
 
     a.update(dt);
     b.update(dt);
@@ -291,7 +300,9 @@ class Game {
     def.vx = dx * kb; def.vy = dy * kb;
     def.hitstun = clamp(0.16 + kb * 0.00034, 0.16, 1.35);
 
-    if (def.hp <= 0 && this.mode === 'fight') {
+    if (this.playMode === 'practice') {
+      def.hp = Math.max(1, def.hp);
+    } else if (def.hp <= 0 && this.mode === 'fight') {
       def.ko = true;
       this.mode = 'ko'; this.winner = att; this.koT = 0;
       this.slowmo(0.24, 1.1);
@@ -453,10 +464,10 @@ class Game {
       document.querySelectorAll('[data-cpu]').forEach(b => b.classList.toggle('sel', b === btn));
       g.newMatch('title');
     }));
-    document.querySelector('#btnStart')?.addEventListener('click', () => g.startFight());
-    document.querySelector('#btnAgain')?.addEventListener('click', () => g.startFight());
+    document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => g.startFight(btn.dataset.mode)));
+    document.querySelector('#btnAgain')?.addEventListener('click', () => g.startFight(g.playMode));
     document.querySelector('#btnTitle')?.addEventListener('click', () => g.toTitle());
-    document.querySelector('#btnQuickReset')?.addEventListener('click', () => g.startFight());
+    document.querySelector('#btnQuickReset')?.addEventListener('click', () => g.startFight(g.playMode));
     document.querySelector('#btnQuickTitle')?.addEventListener('click', () => g.toTitle());
 
     this.input.hooks.push(e => {
