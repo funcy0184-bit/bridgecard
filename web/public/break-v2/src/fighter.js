@@ -1,0 +1,800 @@
+'use strict';
+// =====================================================================
+// 鬥士本體：三鍵長短按操作（J 攻／K 術／L 防）、零戰勢開場 100% 力量、
+//   掃掠 CCD 碰撞（高速不穿牆）、撞牆反彈／穿樓、自動受身、程序化動漫骨架
+// =====================================================================
+const NULL_CTRL = { held: () => false, pressed: () => false, dirX: () => 0, dirY: () => 0, update() {} };
+
+// 骨架姿勢：[hipX, hipY, torsoLean, headTilt, armFarUpper, armFarFore, armNearUpper, armNearFore, legFarThigh, legFarShin, legNearThigh, legNearShin]
+const POSES = {
+  idle:    [0, 0, 8, -4, 24, 132, 48, 118, -16, -24, 22, 8],
+  run:     [5, 5, 28, -14, -40, 62, 58, 130, -32, -52, 42, 4],
+  jump:    [0, -4, 12, -8, -32, 65, 65, 138, -24, -76, 36, -26],
+  fall:    [0, 0, 6, 4, -55, 42, 76, 122, -14, -48, 28, -20],
+  dodge:   [10, 12, 44, -22, -62, 35, -38, 60, -46, -72, 38, -10],
+  chase:   [12, 6, 54, -28, -68, 25, 84, 102, -55, -70, -24, -55],
+  block:   [-4, 4, -6, 6, 52, 165, 68, 152, -20, -24, 26, 6],
+  chargeA: [-10, 14, 22, -10, -54, 40, -68, 16, -34, -42, 38, 8],
+  chargeK: [-4, 8, -8, -12, 84, 145, -72, -110, -26, -32, 32, 6],
+  jab1W:   [-4, 4, 4, 0, 20, 125, -42, 55, -22, -30, 26, 8],
+  jab1A:   [10, 2, 24, -10, -36, 50, 96, 98, -30, -40, 36, 4],
+  jab2W:   [-6, 4, -8, 2, -48, 42, 36, 132, -24, -28, 30, 6],
+  jab2A:   [12, 2, 30, -14, 98, 96, -42, 42, -36, -44, 40, 4],
+  heavyW:  [-14, 14, 18, -6, -45, 50, -78, 12, -38, -44, 42, 6],
+  heavyA:  [18, 4, 42, -18, -56, 32, 108, 104, -46, -54, 48, 2],
+  upperW:  [-6, 16, 26, -8, -30, 60, -22, 68, -36, -58, 40, -4],
+  upperA:  [6, -12, -14, -22, -44, 45, 164, 168, -20, -44, 34, -22],
+  airKickW:[-4, 0, -14, 4, -36, 50, 44, 120, -30, -82, 28, -55],
+  airKickA:[10, -2, -22, 8, -48, 32, 56, 118, -38, -68, 92, 88],
+  smashW:  [0, -8, -16, -10, 145, 162, 152, 166, -26, -68, 28, -50],
+  smashA:  [10, 12, 48, 14, 58, 42, 64, 48, -34, -56, 36, -18],
+  hit:     [-12, 4, -32, 20, -52, 20, 68, 95, -24, -36, 28, -10],
+  tumble:  [0, 0, -48, 24, -68, 12, 92, 62, -48, -72, 46, -28],
+  down:    [0, 36, -82, 10, -70, -40, 20, 40, -10, -20, 12, 4],
+};
+const BONES = { hip: 44, torso: 25, upper: 16, fore: 15, thigh: 20, shin: 20, headR: 9 };
+
+class Fighter {
+  constructor(g, idx, charId) {
+    this.g = g;
+    this.idx = idx;
+    this.ctrl = NULL_CTRL;
+    this.c = NULL_CTRL;
+    this.J = {};
+    this.after = [];
+    this.tails = [];
+    this.setChar(charId);
+  }
+  setChar(id) {
+    this.charId = id;
+    this.ch = this.g.tune.characters[id] || this.g.tune.characters.breaker;
+  }
+  get opp() { return this.g.fighters[1 - this.idx]; }
+  get name() { return this.ch.name; }
+
+  reset(x, facing) {
+    const g = this.g, w = g.world;
+    this.x = x;
+    this.y = w.surfaceY(x, w.groundY - 200);
+    this.vx = 0; this.vy = 0;
+    this.w = 28; this.h = 88;
+    this.facing = facing;
+    this.onGround = true; this.wasGround = true;
+    this.hp = g.tune.combat.hp;
+    this.hpGhost = this.hp;
+    this.ko = false;
+    this.state = 'idle';
+    this.stT = 0;
+    this.move = null;
+    this.comboStep = 0;
+    this.comboResetT = 0;
+    this.comboHitCount = 0;
+    // 蓄力狀態（開場即 100% 解放，無戰勢限制）
+    this.chargeKind = null; // 'attack' | 'skill' | null
+    this.chargeT = 0;
+    this.chargeU = 0;
+    this.lastCue = 0;
+    this.chargePulseT = 0;
+    this.chargeSoundT = 0;
+    // 按鍵長短按追蹤
+    this.jDown = false; this.jHoldT = 0; this.jConsumed = false;
+    this.kDown = false; this.kHoldT = 0; this.kConsumed = false;
+    this.lDown = false; this.lHoldT = 0; this.lConsumed = false;
+    // 防禦、閃避、追擊、受擊
+    this.blockStart = -9;
+    this.dodgeT = 0; this.dodgeCd = 0; this.skillCd = 0; this.chaseCd = 0;
+    this.chaseT = 0;
+    this.invuln = 0;
+    this.hitstun = 0;
+    this.launched = false;
+    this.launchT = 0;
+    this.bounces = 0;
+    this.spin = 0; this.spinV = 0; this.rot = 0;
+    this.coyote = 0; this.airJumps = 1; this.jumpCutArmed = false;
+    this.flash = 0; this.squashX = 1; this.squashY = 1; this.squashT = 0;
+    this.walkPh = 0; this.after.length = 0; this.afterT = 0;
+    this.pose = POSES.idle.slice();
+    this.solve();
+    this.initTails();
+  }
+
+  charging() { return this.state === 'chargeAttack' || this.state === 'chargeSkill'; }
+  body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
+  hurtbox() {
+    if (this.state === 'knockdown' || this.state === 'ko') return { x: this.x - 40, y: this.y - 26, w: 80, h: 26 };
+    return { x: this.x - this.w / 2 - 4, y: this.y - this.h, w: this.w + 8, h: this.h };
+  }
+  hitbox() {
+    const m = this.move;
+    if (!m || this.state !== 'attack' || !m.activeOn || m.t >= m.d.st + m.d.ac) return null;
+    const sc = 1 + (m.chargeU || 0) * 0.42;
+    const w = m.d.reach * sc, h = m.d.h * sc;
+    const cx = this.x + this.facing * (w * 0.46), cy = this.y - 46 + (m.d.dive ? 14 : m.d.rise ? -14 : 0);
+    return { x: cx - w / 2, y: cy - h / 2, w, h };
+  }
+  setState(s) {
+    if (this.state !== s) { this.state = s; this.stT = 0; }
+    if (s !== 'chargeAttack' && s !== 'chargeSkill') { this.chargeKind = null; this.chargeT = 0; this.chargeU = 0; this.lastCue = 0; }
+  }
+  faceOpp() { const o = this.opp; if (o && Math.abs(o.x - this.x) > 8) this.facing = sgn(o.x - this.x); }
+
+  // ---------------- 主更新 ----------------
+  update(dt) {
+    const g = this.g, M = g.tune.movement, INP = g.tune.input;
+    this.stT += dt;
+    if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
+    if (this.dodgeCd > 0) this.dodgeCd = Math.max(0, this.dodgeCd - dt);
+    if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - dt);
+    if (this.chaseCd > 0) this.chaseCd = Math.max(0, this.chaseCd - dt);
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
+    if (this.comboResetT > 0) { this.comboResetT -= dt; if (this.comboResetT <= 0) this.comboStep = 0; }
+    this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * 260) : this.hp;
+    this.c = g.inputLock ? NULL_CTRL : this.ctrl;
+    this.coyote = this.onGround ? M.coyoteSec : Math.max(0, this.coyote - dt);
+
+    // 追蹤 J / K / L 點按與長按
+    const jH = this.c.held('attack'), kH = this.c.held('skill'), lH = this.c.held('defend');
+    let jTap = false, kTap = false, lTap = false;
+    if (jH) { if (!this.jDown) { this.jDown = true; this.jHoldT = 0; this.jConsumed = false; } else this.jHoldT += dt; }
+    else if (this.jDown) { if (!this.jConsumed && this.jHoldT < INP.holdThresholdSec) jTap = true; this.jDown = false; this.jHoldT = 0; this.jConsumed = false; }
+
+    if (kH) { if (!this.kDown) { this.kDown = true; this.kHoldT = 0; this.kConsumed = false; } else this.kHoldT += dt; }
+    else if (this.kDown) { if (!this.kConsumed && this.kHoldT < INP.holdThresholdSec) kTap = true; this.kDown = false; this.kHoldT = 0; this.kConsumed = false; }
+
+    if (lH) { if (!this.lDown) { this.lDown = true; this.lHoldT = 0; this.lConsumed = false; } else this.lHoldT += dt; }
+    else if (this.lDown) { if (!this.lConsumed && this.lHoldT < INP.holdThresholdSec) lTap = true; this.lDown = false; this.lHoldT = 0; this.lConsumed = false; }
+
+    this.think(dt, { jH, kH, lH, jTap, kTap, lTap });
+    this.physics(dt);
+    this.animate(dt);
+  }
+
+  canAct() {
+    return this.state === 'idle' || this.state === 'run' || this.state === 'air';
+  }
+
+  think(dt, inp) {
+    const g = this.g, c = this.c, INP = g.tune.input, M = g.tune.movement;
+    const dirX = c.dirX(), dirY = c.dirY();
+
+    switch (this.state) {
+      case 'idle': case 'run': case 'air': {
+        // L 點按＝閃避；長按＝格擋（含寬容彈反）
+        if (inp.lTap && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); break; }
+        if (inp.lH && this.lHoldT >= INP.holdThresholdSec * 0.55) {
+          this.lConsumed = true;
+          this.enterBlock();
+          break;
+        }
+        // J 長按＝進入蓄力重擊；點按＝普攻或自動追擊
+        if (inp.jH && !this.jConsumed && this.jHoldT >= INP.holdThresholdSec) {
+          this.jConsumed = true;
+          this.enterCharge('attack');
+          break;
+        }
+        if (inp.jTap || (!inp.jH && c.pressed('attack'))) {
+          c.pressed('attack');
+          this.triggerLightOrChase(dirX, dirY);
+          break;
+        }
+        // K 長按＝進入術式蓄力；點按＝立即釋放術式
+        if (inp.kH && !this.kConsumed && this.kHoldT >= INP.holdThresholdSec && this.skillCd <= 0) {
+          this.kConsumed = true;
+          this.enterCharge('skill');
+          break;
+        }
+        if ((inp.kTap || (!inp.kH && c.pressed('skill'))) && this.skillCd <= 0) {
+          c.pressed('skill');
+          this.releaseSkill(0, dirX, dirY);
+          break;
+        }
+        this.locomotion(dt, dirX, dirY);
+        break;
+      }
+      case 'chase':
+        this.updateChase(dt, dirX, dirY);
+        break;
+      case 'attack':
+        this.updateAttack(dt, inp, dirX, dirY);
+        break;
+      case 'chargeAttack':
+        this.updateCharge(dt, inp.jH, 'attack', dirX, dirY);
+        break;
+      case 'chargeSkill':
+        this.updateCharge(dt, inp.kH, 'skill', dirX, dirY);
+        break;
+      case 'dodge':
+        this.dodgeT -= dt;
+        this.spawnAfter(0.024);
+        if (this.dodgeT <= 0) {
+          this.vx *= 0.55; this.vy *= 0.35;
+          this.setState(this.onGround ? 'idle' : 'air');
+        }
+        break;
+      case 'block':
+        this.vx = approach(this.vx, 0, M.groundFriction * dt);
+        if (!inp.lH && this.stT > 0.04) this.setState(this.onGround ? 'idle' : 'air');
+        break;
+      case 'blockstun':
+        this.hitstun -= dt;
+        this.vx = approach(this.vx, 0, 2200 * dt);
+        if (this.hitstun <= 0) this.setState(inp.lH ? 'block' : this.onGround ? 'idle' : 'air');
+        break;
+      case 'hitstun':
+        this.hitstun -= dt;
+        if (this.hitstun <= 0) { this.comboHitCount = 0; this.setState(this.onGround ? 'idle' : 'air'); }
+        break;
+      case 'launched':
+        this.hitstun -= dt;
+        this.launchT += dt;
+        this.spin += this.spinV * dt;
+        this.spawnAfter(0.03);
+        // 部分自動受身：飛過一段時間且速度下降或玩家按 L／W 時帥氣空中翻身恢復戰鬥
+        if (!this.ko && this.launchT >= INP.autoTechDelaySec && (inp.lTap || c.pressed('jump', false) || (this.hitstun <= 0 && Math.hypot(this.vx, this.vy) < 520))) {
+          this.autoRecover();
+        }
+        break;
+      case 'knockdown':
+        if (this.stT >= 0.30 && !this.ko) {
+          this.invuln = 0.25;
+          this.comboHitCount = 0;
+          this.setState('idle');
+        }
+        break;
+      case 'ko':
+        break;
+    }
+  }
+
+  locomotion(dt, dirX, dirY) {
+    const g = this.g, M = g.tune.movement, spMul = this.ch.speedMult || 1;
+    // W 跳躍（含土狼時間與二段跳）
+    if (this.c.pressed('jump')) {
+      if (this.onGround || this.coyote > 0) {
+        this.vy = -M.jumpSpeed;
+        this.onGround = false; this.coyote = 0; this.jumpCutArmed = true;
+        this.squashX = 0.78; this.squashY = 1.28; this.squashT = 0.14;
+        this.setState('air');
+        g.dustBurst(this.x, this.y, 6, 0.55);
+        g.fx.ring(this.x, this.y, 6, 44, 0.2, '#ffffff', 2.5, { squash: 0.3 });
+      } else if (this.airJumps > 0) {
+        this.airJumps--;
+        this.vy = -M.airJumpSpeed;
+        if (dirX && Math.sign(this.vx) !== dirX) this.vx = dirX * Math.max(Math.abs(this.vx), M.walkSpeed);
+        this.jumpCutArmed = true;
+        this.squashX = 0.80; this.squashY = 1.25; this.squashT = 0.12;
+        g.fx.ring(this.x, this.y, 8, 52, 0.24, this.ch.color2, 2.5, { squash: 0.32 });
+      }
+    }
+    const maxSp = M.runSpeed * spMul;
+    if (this.onGround) {
+      if (dirX) {
+        const wasIdle = Math.abs(this.vx) < 80;
+        this.vx = approach(this.vx, dirX * maxSp, M.groundAccel * dt);
+        this.facing = dirX;
+        this.setState('run');
+        if (wasIdle) g.dustBurst(this.x, this.y, 4, 0.45, -dirX);
+      } else {
+        if (Math.abs(this.vx) > 380 && Math.random() < dt * 16) g.dustBurst(this.x, this.y, 1, 0.4, sgn(this.vx));
+        this.vx = approach(this.vx, 0, M.groundFriction * dt);
+        this.setState('idle');
+      }
+    } else {
+      if (dirX) {
+        const braking = this.vx !== 0 && Math.sign(this.vx) !== dirX;
+        this.vx = approach(this.vx, dirX * maxSp, (braking ? M.airBrake : M.airAccel) * dt);
+        this.facing = dirX;
+      } else {
+        this.vx = approach(this.vx, 0, M.airDrag * dt);
+      }
+      if (dirY > 0 && this.vy > -180) this.vy = Math.max(this.vy, 1480);
+      if (this.jumpCutArmed && this.vy < 0 && !this.c.held('jump')) {
+        this.vy *= M.jumpCutScale;
+        this.jumpCutArmed = false;
+      }
+      this.setState('air');
+    }
+  }
+
+  doDodge(dirX, dirY) {
+    const g = this.g, M = g.tune.movement;
+    const dx = dirX || this.facing, dy = this.onGround ? 0 : dirY;
+    const n = Math.hypot(dx, dy) || 1;
+    this.facing = dx > 0 ? 1 : -1;
+    this.vx = (dx / n) * M.dodgeSpeed;
+    this.vy = (dy / n) * M.dodgeSpeed * 0.85;
+    if (dy < 0) this.onGround = false;
+    this.dodgeT = M.dodgeSec;
+    this.invuln = M.dodgeInvulnSec;
+    this.dodgeCd = M.dodgeCooldownSec;
+    this.move = null;
+    this.setState('dodge');
+    g.fx.ring(this.x, this.y - 44, 6, 54, 0.18, this.ch.color2, 2.5, { squash: 0.7 });
+    g.dustBurst(this.x, this.y, 6, 0.6, -sgn(this.vx));
+    g.sfx.whoosh(0.55);
+    this.spawnAfter(0, true);
+  }
+
+  enterBlock() {
+    this.move = null;
+    this.faceOpp();
+    this.blockStart = this.g.time;
+    this.setState('block');
+  }
+
+  triggerLightOrChase(dirX, dirY) {
+    const g = this.g, o = this.opp;
+    if (CombatDirector.shouldAutoChase(this, o, g.tune)) {
+      this.startChase();
+      return;
+    }
+    const move = CombatDirector.pickLightMove(this, o, g.world, dirX, dirY, g.tune);
+    this.startMove(move, 0, dirX, dirY);
+  }
+
+  startChase() {
+    const g = this.g;
+    this.chaseT = 0;
+    this.chaseCd = 0.25;
+    this.move = null;
+    this.setState('chase');
+    g.sfx.whoosh(0.95);
+    g.fx.speed(this.x, this.y - 44, 0.22, 2);
+    g.fx.ring(this.x, this.y - 44, 8, 68, 0.22, this.ch.color2, 3);
+  }
+
+  updateChase(dt, dirX, dirY) {
+    const g = this.g, D = g.tune.director, o = this.opp;
+    this.chaseT += dt;
+    this.spawnAfter(0.02);
+    const pred = CombatDirector.predictPos(o, D.chaseLeadSec);
+    const dx = pred.x - this.x, dy = (pred.y - 44) - (this.y - 44);
+    const dist = Math.hypot(dx, dy);
+    if (dist <= D.chaseReachPx || this.chaseT >= D.chaseMaxSec || !o || o.ko) {
+      this.vx *= 0.35; this.vy *= 0.35;
+      if (dist <= D.chaseReachPx + 24 && o && !o.ko) {
+        this.comboStep = Math.min(2, this.comboStep + 1);
+        const m = CombatDirector.pickLightMove(this, o, g.world, dirX, dirY, g.tune);
+        this.startMove(m, 0, dirX, dirY);
+      } else {
+        this.setState(this.onGround ? 'idle' : 'air');
+      }
+      return;
+    }
+    this.facing = Math.abs(dx) > 6 ? sgn(dx) : this.facing;
+    this.vx = (dx / dist) * D.chaseSpeed;
+    this.vy = (dy / dist) * D.chaseSpeed;
+    if (this.vy < -60) this.onGround = false;
+  }
+
+  enterCharge(kind) {
+    this.move = null;
+    this.chargeKind = kind;
+    this.chargeT = this.g.tune.input.holdThresholdSec;
+    this.chargeU = clamp(this.chargeT / this.g.tune.charge.maxTimeSec, 0, 1);
+    this.lastCue = 0;
+    this.faceOpp();
+    this.setState(kind === 'skill' ? 'chargeSkill' : 'chargeAttack');
+  }
+
+  updateCharge(dt, holding, kind, dirX, dirY) {
+    const g = this.g, CH = g.tune.charge;
+    this.chargeT += dt;
+    const prevU = this.chargeU;
+    this.chargeU = clamp(this.chargeT / CH.maxTimeSec, 0, 1);
+    if (dirX) this.facing = dirX;
+    this.vx = approach(this.vx, dirX * CH.moveSpeed, 2400 * dt);
+
+    // 越過 25%／50%／75%／100% 門檻時觸發清晰視覺＋聽覺提示
+    for (const cue of CH.cues) {
+      if (prevU < cue - 1e-6 && this.chargeU >= cue - 1e-6) {
+        this.lastCue = cue;
+        g.sfx.chargeCue(cue);
+        const fxX = this.J.hf ? this.J.hf.x : this.x + this.facing * 20;
+        const fxY = this.J.hf ? this.J.hf.y : this.y - 48;
+        g.fx.ring(fxX, fxY, 6, 48 + cue * 76, 0.24, cue >= 0.99 ? '#ffffff' : this.ch.color2, 3 + cue * 3);
+        if (cue >= 0.99) {
+          g.cam.shake(0.35, 0, 1);
+          g.fx.ring(this.x, this.y - 44, 12, 160, 0.34, this.ch.color, 5);
+        }
+      }
+    }
+
+    // 角色專屬蓄力環境演出
+    this.chargeSoundT -= dt;
+    if (this.chargeSoundT <= 0) { this.chargeSoundT = 0.095; g.sfx.chargeHum(this.chargeU); }
+    this.chargePulseT -= dt;
+    if (this.chargePulseT <= 0) {
+      this.chargePulseT = 0.16;
+      g.chargeEnvironmentFX(this, this.chargeU, kind);
+    }
+
+    if (!holding) {
+      const u = this.chargeU;
+      if (kind === 'skill') this.releaseSkill(u, dirX, dirY);
+      else this.startMove(CombatDirector.pickHeavyMove(this, dirY), u, dirX, dirY);
+    }
+  }
+
+  releaseSkill(u, dirX, dirY) {
+    const g = this.g;
+    if (dirX) this.facing = dirX; else this.faceOpp();
+    this.skillCd = this.ch.ability.cooldownSec;
+    this.setState(this.onGround ? 'idle' : 'air');
+    g.abilities.cast(this, u, dirX, dirY);
+  }
+
+  startMove(def, chargeU = 0, dirX = 0, dirY = 0) {
+    const o = this.opp;
+    if (dirX) this.facing = dirX;
+    else if (o && Math.abs(o.x - this.x) > 8) this.facing = sgn(o.x - this.x);
+    this.move = {
+      d: def, t: 0, chargeU, dirX, dirY,
+      activeOn: false, hitAny: false, hitSet: new Set(), clashed: false,
+      fromPose: this.pose.slice(),
+    };
+    this.setState('attack');
+  }
+
+  updateAttack(dt, inp, dirX, dirY) {
+    const m = this.move;
+    if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }
+    const g = this.g, d = m.d;
+    m.t += dt;
+    if (!m.activeOn && m.t >= d.st) {
+      m.activeOn = true;
+      this.onMoveActive(m);
+    }
+    // 命中或收招前段可流暢接下一招、自動追擊或閃避取消（避免過長鎖定）
+    if (m.t >= d.st + d.ac * 0.45) {
+      if (inp.lTap && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); return; }
+      if ((m.hitAny || m.t >= d.st + d.ac) && inp.jTap) {
+        this.comboStep = (this.comboStep + 1) % 3;
+        this.comboResetT = g.tune.combat.comboWindowSec;
+        this.triggerLightOrChase(dirX, dirY);
+        return;
+      }
+    }
+    if (m.t >= d.st + d.ac + d.rc) {
+      this.move = null;
+      this.comboStep = (this.comboStep + 1) % 3;
+      this.comboResetT = g.tune.combat.comboWindowSec;
+      this.setState(this.onGround ? 'idle' : 'air');
+    }
+  }
+
+  onMoveActive(m) {
+    const g = this.g, d = m.d, u = m.chargeU || 0, o = this.opp;
+    // 自動短距離突進（Combat Director）
+    const dist = o ? Math.abs(o.x - this.x) : 999;
+    let lunge = d.lunge * (1 + u * 0.65);
+    if (o && dist < g.tune.director.autoLungeMaxDist && this.facing * (o.x - this.x) > 0) {
+      lunge = Math.max(lunge, Math.min(g.tune.director.autoLungeSpeed, dist * 5.2));
+    }
+    this.vx = this.facing * lunge;
+    if (d.rise && this.onGround) { this.vy = -d.rise * (0.88 + u * 0.22); this.onGround = false; }
+    if (d.dive && !this.onGround) { this.vy = Math.max(this.vy, 680 + u * 520); }
+    g.sfx.whoosh(0.35 + u * 0.65);
+    const smearAng = d.rise ? -Math.PI * 0.45 : d.dive ? Math.PI * 0.4 : (this.facing > 0 ? 0 : Math.PI);
+    g.fx.smear(this.x + this.facing * 26, this.y - 46, smearAng, 44 + u * 34, 1.35, u >= 0.5 ? this.ch.color2 : this.ch.color, 0.11);
+    if (u >= 0.25) {
+      g.fx.ring(this.x + this.facing * 38, this.y - 46, 10, 56 + u * 110, 0.24, this.ch.color, 3 + u * 4, { fan: 0.75, ang: this.facing > 0 ? 0 : Math.PI, squash: 0.55 });
+    }
+    // 崩壞者滿蓄釋放：當場炸開衝擊波走廊
+    if (d.charge && u >= 0.95 && this.charId === 'breaker') {
+      g.cam.zoomPulse(g.tune.camera.fullChargeZoomOut, g.tune.camera.fullChargeZoomSec);
+      g.fx.speed(this.x, this.y - 48, 0.45, 3);
+      g.fx.text(this.x + this.facing * 95, this.y - 140, 'ゴォォォォン！！', 48, '#ffffff', 0.85);
+    }
+  }
+
+  autoRecover() {
+    const g = this.g;
+    this.launched = false;
+    this.hitstun = 0;
+    this.comboHitCount = 0;
+    this.vx *= 0.35;
+    this.vy = -380;
+    this.invuln = 0.24;
+    this.spin = 0;
+    this.setState('air');
+    g.fx.ring(this.x, this.y - 44, 8, 62, 0.24, '#ffffff', 3);
+    g.fx.text(this.x, this.y - 110, 'シュッ', 20, '#ffffff', 0.45, { rot: 0 });
+  }
+
+  // ---------------- 掃掠物理碰撞 ----------------
+  physics(dt) {
+    const g = this.g, P = g.tune.physics, w = g.world;
+    const noGrav = this.state === 'chase' || (this.state === 'dodge' && !this.onGround);
+    if (!noGrav) {
+      let gs = 1;
+      if (this.launched) gs = this.launchT < P.launchGravSec ? P.launchGravScale : 1;
+      else if (this.charging() && !this.onGround) gs = g.tune.charge.airGravityScale;
+      else if (!this.onGround) {
+        gs = this.vy > 0 ? P.fallGravityMul : P.riseGravityMul;
+        if (Math.abs(this.vy) < P.apexVyThreshold) gs *= P.apexGravityMul;
+      }
+      const maxF = this.launched ? P.launchMaxFallSpeed : P.maxFallSpeed;
+      this.vy = Math.min(this.vy + P.gravity * gs * dt, maxF);
+    }
+    const sp = Math.hypot(this.vx, this.vy);
+    if (sp > P.maxSpeed) { const k = P.maxSpeed / sp; this.vx *= k; this.vy *= k; }
+    if (this.launched) {
+      const k = Math.exp(-P.launchDrag * dt);
+      this.vx *= k;
+      if (this.vy < 0) this.vy *= k;
+    }
+    if (this.onGround && (this.state === 'attack' || this.state === 'hitstun' || this.state === 'knockdown' || this.state === 'ko')) {
+      this.vx = approach(this.vx, 0, (this.state === 'attack' ? 900 : 2100) * dt);
+    }
+
+    this.collide(dt);
+
+    if (this.x < P.edgeMargin) { this.x = P.edgeMargin; if (this.vx < 0) this.vx = this.launched ? -this.vx * 0.65 : 0; }
+    if (this.x > w.W - P.edgeMargin) { this.x = w.W - P.edgeMargin; if (this.vx > 0) this.vx = this.launched ? -this.vx * 0.65 : 0; }
+    if (this.y < P.ceilY) { this.y = P.ceilY; if (this.vy < 0) this.vy *= -0.35; }
+    if (this.y > w.H - 32) { this.y = w.surfaceY(this.x, 0); this.vy = 0; }
+  }
+
+  overlapCells(axis, oldFeet) {
+    const w = this.g.world, cs = w.cell, out = [];
+    const c0 = Math.floor((this.x - this.w / 2) / cs), c1 = Math.floor((this.x + this.w / 2 - 0.001) / cs);
+    const r0 = Math.floor((this.y - this.h) / cs), r1 = Math.floor((this.y - 0.001) / cs);
+    const passOneWay = !this.launched && !this.ko;
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        if (!w.solidCell(c, r)) continue;
+        const i = w.inside(c, r) ? r * w.cols + c : -1;
+        if (i >= 0 && w.oneWay[i] && passOneWay) {
+          if (axis !== 'y' || this.vy <= 0) continue;
+          if (oldFeet > r * cs + 1.5) continue;
+        }
+        out.push(i);
+      }
+    }
+    return out;
+  }
+
+  collide(dt) {
+    const sp = Math.hypot(this.vx, this.vy);
+    const steps = Math.max(1, Math.ceil(sp * dt / 6));
+    const sdt = dt / steps;
+    this.wasGround = this.onGround;
+    this.onGround = false;
+    for (let s = 0; s < steps; s++) {
+      if (this.vx) {
+        const ox = this.x;
+        this.x += this.vx * sdt;
+        const cells = this.overlapCells('x', this.y);
+        if (cells.length) this.hitWallX(cells, ox);
+      }
+      if (this.vy) {
+        const oy = this.y;
+        this.y += this.vy * sdt;
+        const cells = this.overlapCells('y', oy);
+        if (cells.length) this.hitWallY(cells, oy);
+      }
+    }
+    if (!this.onGround && this.vy >= 0) {
+      const w = this.g.world, y = this.y + 1;
+      if (w.solidAt(this.x - this.w / 2 + 2, y) || w.solidAt(this.x + this.w / 2 - 2, y) || w.solidAt(this.x, y)) {
+        if (!this.launched) { if (!this.wasGround) this.land(this.vy); else this.onGround = true; }
+        else if (this.vy < 80) this.land(this.vy);
+      }
+    }
+  }
+
+  hitWallX(cells, ox) {
+    const g = this.g, D = g.tune.destruction, w = g.world;
+    const sp = Math.abs(this.vx), dir = sgn(this.vx);
+    if (this.launched && sp >= D.wallBreakSpeed && !cells.includes(-1)) {
+      const cx = this.x + dir * this.w / 2, cy = this.y - this.h / 2;
+      const mult = this.kbDestructMult || 1;
+      const r = w.impactCells(cells, sp, mult, { dirX: dir, dirY: 0, power: sp * 0.5 });
+      if (r.destroyed > 0) g.wallCrashFX(this, cx, cy, sp, dir, 0, r.destroyed);
+      if (sp >= D.penetrateSpeed && !this.overlapCells('x', this.y).length) {
+        this.vx = dir * Math.max(D.wallBreakSpeed * 0.75, sp * D.penetrateKeep - r.absorb * 0.35);
+        return;
+      }
+    }
+    this.x = ox;
+    if (this.launched && sp > 360 && this.bounces < D.maxBounces) {
+      const cx = this.x + dir * this.w / 2, cy = this.y - this.h / 2;
+      this.bounces++;
+      const decay = Math.pow(D.bounceDecay, this.bounces - 1);
+      this.vx = -dir * sp * D.wallBounceRestitution * decay;
+      this.vy = Math.min(this.vy, -240);
+      this.squashX = 0.62; this.squashY = 1.36; this.squashT = 0.10;
+      g.wallBounceFX(this, cx, cy, sp, dir, 0);
+    } else {
+      this.vx = 0;
+    }
+  }
+
+  hitWallY(cells, oy) {
+    const g = this.g, D = g.tune.destruction, w = g.world;
+    const sp = Math.abs(this.vy), dir = sgn(this.vy);
+    if (this.launched && sp >= D.wallBreakSpeed && !cells.includes(-1)) {
+      const cx = this.x, cy = dir > 0 ? this.y : this.y - this.h;
+      const r = w.impactCells(cells, sp, this.kbDestructMult || 1, { dirX: 0, dirY: dir, power: sp * 0.5 });
+      if (r.destroyed > 0) g.wallCrashFX(this, cx, cy, sp, 0, dir, r.destroyed);
+      if (sp >= D.penetrateSpeed && !this.overlapCells('y', oy).length) {
+        this.vy = dir * Math.max(D.wallBreakSpeed * 0.7, sp * D.penetrateKeep - r.absorb * 0.3);
+        return;
+      }
+    }
+    if (dir > 0) {
+      let top = 1e9;
+      for (const i of cells) top = Math.min(top, i < 0 ? w.rows : (i / w.cols) | 0);
+      this.y = top * w.cell;
+      this.land(sp);
+    } else {
+      let bot = -1;
+      for (const i of cells) bot = Math.max(bot, i < 0 ? -1 : (i / w.cols) | 0);
+      this.y = bot >= 0 ? (bot + 1) * w.cell + this.h + 0.01 : oy;
+      this.vy = this.launched ? sp * 0.35 : 0;
+    }
+  }
+
+  land(sp) {
+    const g = this.g, D = g.tune.destruction;
+    if (this.launched) {
+      if (sp > D.craterVy) g.groundSmashFX(this, sp);
+      if (sp > 480 && this.bounces < D.maxBounces) {
+        this.bounces++;
+        this.vy = -sp * D.groundBounceRestitution * Math.pow(D.bounceDecay, this.bounces - 1);
+        this.vx *= 0.84;
+        this.onGround = false;
+        g.dustBurst(this.x, this.y, 10, 0.8);
+        return;
+      }
+      this.vy = 0; this.vx *= 0.5; this.onGround = true; this.launched = false; this.spin = 0;
+      this.setState(this.ko ? 'ko' : 'knockdown');
+      g.dustBurst(this.x, this.y, 8, 0.65);
+      return;
+    }
+    this.vy = 0; this.onGround = true; this.airJumps = 1; this.jumpCutArmed = false;
+    if (!this.wasGround && sp > 260) {
+      this.squashX = 1.24; this.squashY = 0.78; this.squashT = 0.11;
+      g.dustBurst(this.x, this.y, sp > 820 ? 8 : 4, sp > 820 ? 0.65 : 0.4);
+    }
+    if (this.state === 'air') this.setState('idle');
+  }
+
+  // ---------------- 程序化動漫骨架動畫 ----------------
+  targetPose() {
+    const st = this.state, P = POSES;
+    const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    if (st === 'attack' && this.move) {
+      const m = this.move, d = m.d;
+      const W = P[d.pose + 'W'] || P.heavyW, A = P[d.pose + 'A'] || P.heavyA;
+      if (m.t < d.st) return mix(m.fromPose, W, easeOut(Math.min(1, m.t / d.st)));
+      if (m.t < d.st + d.ac) return mix(W, A, easeOut(Math.min(1, (m.t - d.st) / Math.max(0.02, d.ac * 0.45))));
+      return mix(A, P.idle, easeInOut(Math.min(1, (m.t - d.st - d.ac) / d.rc)));
+    }
+    if (st === 'idle') {
+      const p = P.idle.slice(), b = Math.sin(this.g.time * 3.6 + this.idx * 2);
+      p[1] += b * 1.6; p[2] += b * 2.2; p[4] += b * 3; p[6] -= b * 3;
+      return p;
+    }
+    if (st === 'run') {
+      const p = P.run.slice(), ph = this.walkPh, s = Math.sin(ph), s2 = Math.sin(ph + Math.PI);
+      p[10] = 10 + 48 * s; p[11] = p[10] - 14 - 46 * Math.max(0, Math.sin(ph + 1.8));
+      p[8] = 10 + 48 * s2; p[9] = p[8] - 14 - 46 * Math.max(0, Math.sin(ph + 1.8 + Math.PI));
+      p[6] = 28 - 54 * s; p[7] = p[6] + 84; p[4] = 28 + 54 * s; p[5] = p[4] + 84;
+      return p;
+    }
+    if (st === 'chargeAttack' || st === 'chargeSkill') {
+      const p = (st === 'chargeSkill' ? P.chargeK : P.chargeA).slice();
+      const j = this.chargeU * 2.5;
+      p[1] += this.chargeU * 8;
+      for (let i = 2; i < 12; i++) p[i] += rnd(-j, j);
+      return p;
+    }
+    if (st === 'air') return this.vy < 0 ? P.jump : mix(P.jump, P.fall, clamp(this.vy / 700, 0, 1));
+    if (st === 'dodge') return P.dodge;
+    if (st === 'chase') return P.chase;
+    if (st === 'block' || st === 'blockstun') return P.block;
+    if (st === 'hitstun') return P.hit;
+    if (st === 'launched') return this.launchT < 0.08 ? P.hit : P.tumble;
+    if (st === 'knockdown' || st === 'ko') return this.onGround ? P.down : P.tumble;
+    return P.idle;
+  }
+
+  animate(dt) {
+    if (this.state === 'run') this.walkPh += dt * Math.abs(this.vx) / 62 * sgn(this.vx * this.facing);
+    const tp = this.targetPose();
+    const rate = this.state === 'attack' ? 68 : this.charging() ? 28 : 18;
+    const k = 1 - Math.exp(-dt * rate);
+    for (let i = 0; i < 12; i++) this.pose[i] += (tp[i] - this.pose[i]) * k;
+    if (this.launched || (this.state === 'ko' && !this.onGround)) this.rot = this.spin;
+    else {
+      const tr = (this.state === 'knockdown' || this.state === 'ko') && this.onGround ? -Math.PI / 2 * this.facing : 0;
+      this.rot = normAng(this.rot);
+      this.rot += normAng(tr - this.rot) * (1 - Math.exp(-dt * 14));
+    }
+    if (this.squashT > 0) {
+      this.squashT = Math.max(0, this.squashT - dt);
+      const r = this.squashT / 0.12;
+      this.squashX = lerp(1, this.squashX, clamp(r, 0, 1));
+      this.squashY = lerp(1, this.squashY, clamp(r, 0, 1));
+    } else {
+      this.squashX = lerp(this.squashX, 1, Math.min(1, dt * 16));
+      this.squashY = lerp(this.squashY, 1, Math.min(1, dt * 16));
+    }
+    this.solve();
+    this.updateTails();
+    if (Math.hypot(this.vx, this.vy) > 1050) this.spawnAfter(0.028);
+    for (const a of this.after) a.a -= dt * 3.0;
+    while (this.after.length && this.after[0].a <= 0) this.after.shift();
+  }
+
+  spawnAfter(interval, force = false) {
+    this.afterT -= this.g.tune.physics.dt;
+    if (!force && this.afterT > 0) return;
+    this.afterT = interval;
+    const J = this.J, arr = new Float32Array(24);
+    let i = 0;
+    for (const k of ['hip', 'kf', 'ff', 'kn', 'fn', 'neck', 'sh', 'head', 'ef', 'hf', 'en', 'hn']) {
+      arr[i++] = J[k].x; arr[i++] = J[k].y;
+    }
+    this.after.push({ p: arr, a: 0.55, col: this.launched ? '#ffffff' : this.ch.color });
+    if (this.after.length > 10) this.after.shift();
+  }
+
+  solve() {
+    const p = this.pose, fc = this.facing, J = this.J, B = BONES;
+    const hip = { x: this.x + p[0] * fc, y: this.y - B.hip + p[1] }, L = p[2] * DEG;
+    const pt = (o, a, len) => ({ x: o.x + Math.sin(a * DEG) * len * fc, y: o.y + Math.cos(a * DEG) * len });
+    J.hip = hip; J.kf = pt(hip, p[8], B.thigh); J.ff = pt(J.kf, p[9], B.shin);
+    J.kn = pt(hip, p[10], B.thigh); J.fn = pt(J.kn, p[11], B.shin);
+    J.neck = { x: hip.x + Math.sin(L) * B.torso * fc, y: hip.y - Math.cos(L) * B.torso };
+    J.sh = { x: J.neck.x - Math.sin(L) * 3 * fc, y: J.neck.y + Math.cos(L) * 3 };
+    const ha = L + p[3] * DEG;
+    J.head = { x: J.neck.x + Math.sin(ha) * 11 * fc, y: J.neck.y - Math.cos(ha) * 11 };
+    J.ef = pt(J.sh, p[4], B.upper); J.hf = pt(J.ef, p[5], B.fore);
+    J.en = pt(J.sh, p[6], B.upper); J.hn = pt(J.en, p[7], B.fore);
+    const keys = ['hip', 'kf', 'ff', 'kn', 'fn', 'neck', 'sh', 'head', 'ef', 'hf', 'en', 'hn'];
+    if (Math.abs(this.rot) > 0.001) {
+      const cx = hip.x, cy = hip.y - 10, c = Math.cos(this.rot), s = Math.sin(this.rot);
+      for (const k of keys) {
+        const q = J[k], dx = q.x - cx, dy = q.y - cy;
+        q.x = cx + dx * c - dy * s; q.y = cy + dx * s + dy * c;
+      }
+    }
+  }
+
+  initTails() {
+    const J = this.J;
+    const mk = (n, seg, w0, w1, col, anchor) => ({
+      pts: Array.from({ length: n }, (_, i) => ({ x: J.head.x, y: J.head.y + i * seg, px: J.head.x, py: J.head.y + i * seg })),
+      seg, w0, w1, col, anchor,
+    });
+    if (this.charId === 'breaker') {
+      this.tails = [mk(6, 7, 4, 1.3, '#ff2d24', 'head'), mk(5, 7, 3.2, 1.1, '#c41414', 'head2')];
+    } else if (this.charId === 'hyakki') {
+      this.tails = [mk(6, 9, 10, 4, '#2d1659', 'hip'), mk(5, 8, 7, 2.5, '#5ee7ff', 'head')];
+    } else {
+      this.tails = [mk(5, 9, 12, 5, '#b87624', 'hip'), mk(4, 8, 6, 2, '#f4b938', 'head')];
+    }
+  }
+
+  updateTails() {
+    const J = this.J, fc = this.facing;
+    for (const t of this.tails) {
+      const ax = t.anchor === 'hip' ? J.hip.x - fc * 6 : J.head.x - fc * 6;
+      const ay = t.anchor === 'hip' ? J.hip.y - 2 : J.head.y - 2;
+      const p0 = t.pts[0];
+      if (Math.hypot(p0.x - ax, p0.y - ay) > 180) for (const q of t.pts) { q.x = q.px = ax; q.y = q.py = ay; }
+      p0.x = ax; p0.y = ay; p0.px = ax; p0.py = ay;
+      for (let i = 1; i < t.pts.length; i++) {
+        const q = t.pts[i], vx = (q.x - q.px) * 0.85, vy = (q.y - q.py) * 0.85;
+        q.px = q.x; q.py = q.y; q.x += vx - fc * 0.08; q.y += vy + 0.34;
+      }
+      for (let it = 0; it < 3; it++) for (let i = 1; i < t.pts.length; i++) {
+        const a = t.pts[i - 1], b = t.pts[i], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, k = (d - t.seg) / d;
+        b.x -= dx * k; b.y -= dy * k;
+      }
+    }
+  }
+}

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>斷界之拳 V2｜半自動動漫物理戰鬥</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+#game{display:block;width:100%;height:100%;outline:none}
+.overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,rgba(28,12,28,.62),rgba(6,5,12,.86));z-index:10;padding:18px}
+.overlay[hidden]{display:none}
+.title{font-size:clamp(32px,6vw,58px);font-weight:900;letter-spacing:.08em;text-shadow:0 4px 24px rgba(255,56,46,.65)}
+.sub{font-size:14px;color:#ffd8b0;letter-spacing:.14em;opacity:.92}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:860px}
+.card{width:236px;padding:14px 16px;border-radius:10px;border:2px solid rgba(255,255,255,.18);background:rgba(14,12,24,.82);cursor:pointer;text-align:left;transition:transform .12s,border-color .12s,box-shadow .12s;color:#fff}
+.card:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.45)}
+.card.sel{border-color:var(--c);box-shadow:0 0 20px var(--c)}
+.card h3{font-size:19px;font-weight:900;color:var(--c);margin-bottom:4px}
+.card .tag{font-size:12px;color:#d6d0e0;margin-bottom:6px}
+.card .desc{font-size:12px;line-height:1.5;color:#aeb4c8}
+.cpuRow{display:flex;align-items:center;gap:8px;font-size:13px;color:#d4cce0}
+.pill{padding:6px 12px;border-radius:999px;border:1.5px solid rgba(255,255,255,.22);background:rgba(14,12,24,.75);color:#ddd;cursor:pointer;font-weight:700;font-size:12px}
+.pill.sel{border-color:var(--c);color:#fff;background:rgba(255,255,255,.12)}
+.cta{padding:13px 44px;border:none;border-radius:8px;background:linear-gradient(135deg,#ff382e,#ff8a2e);color:#fff;font-size:18px;font-weight:900;letter-spacing:.12em;cursor:pointer;box-shadow:0 8px 26px rgba(255,56,46,.45)}
+.cta:hover{filter:brightness(1.1)}
+.keys{font-size:12px;color:#d6d0e4;background:rgba(0,0,0,.48);padding:8px 14px;border-radius:8px;line-height:1.7;text-align:center}
+.keys b{color:#ffd27a}
+#hudHint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(8,8,16,.62);padding:6px 14px;border-radius:999px;font-size:12px;color:#e6e0f0;z-index:6;white-space:nowrap}
+#hudHint[hidden]{display:none}
+#hudHint button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer}
+#touchPad{position:fixed;inset:0;pointer-events:none;z-index:8}
+#touchPad[hidden]{display:none}
+#stickZone{position:absolute;left:22px;bottom:22px;width:132px;height:132px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.22);pointer-events:auto;touch-action:none}
+#stickKnob{position:absolute;left:42px;top:42px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.45)}
+.tBtns{position:absolute;right:20px;bottom:22px;display:flex;gap:12px;pointer-events:auto}
+.tBtn{width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(16,14,28,.65);color:#fff;font-size:16px;font-weight:900;touch-action:none}
+.tBtn.on{transform:scale(.92);background:rgba(255,80,50,.75)}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="title" class="overlay">
+  <div class="title">斷界之拳 V2</div>
+  <div class="sub">操作做減法 ・ 系統做乘法 ・ 演出做爆炸</div>
+
+  <div class="row">
+    <button class="card sel" data-p1="breaker" style="--c:#ff382e">
+      <h3>崩壞者</h3>
+      <div class="tag">純粹力量・一拳貫穿多棟建築</div>
+      <div class="desc"><b>J 蓄力</b>：最高物理擊飛與穿樓破壞<br><b>K 碎石衝擊</b>：震裂地表投射連環碎石</div>
+    </button>
+    <button class="card" data-p1="hyakki" style="--c:#9b51ff">
+      <h3>百鬼之主</h3>
+      <div class="tag">召喚協同・群鬼包夾圍攻</div>
+      <div class="desc"><b>J 攻擊</b>：優先導向式神協同接擊<br><b>K 百鬼召喚</b>：自動包夾攔截，100% 喚巨型式神</div>
+    </button>
+    <button class="card" data-p1="earthking" style="--c:#f4b938">
+      <h3>地葬之王</h3>
+      <div class="tag">地形構築・石柱連環彈射</div>
+      <div class="desc"><b>J 攻擊</b>：自動將敵人擊向場上石柱<br><b>K 地脈構築</b>：飛行路徑自動升起反彈岩壁與巨柱</div>
+    </button>
+  </div>
+
+  <div class="cpuRow">
+    <span>對手：</span>
+    <button class="pill" data-cpu="breaker" style="--c:#ff382e">崩壞者</button>
+    <button class="pill sel" data-cpu="hyakki" style="--c:#9b51ff">百鬼之主</button>
+    <button class="pill" data-cpu="earthking" style="--c:#f4b938">地葬之王</button>
+  </div>
+
+  <button id="btnStart" class="cta">開始戰鬥</button>
+
+  <div class="keys">
+    <b>A / D</b> 移動 ・ <b>W</b> 跳躍 ・ <b>S</b> 向下意圖<br>
+    <b>J 攻擊</b>（點按普攻／自動追擊・長按 0→100% 蓄力重擊）<br>
+    <b>K 術式</b>（點按專屬術式・長按 0→100% 強化術式）・ <b>L 防禦</b>（點按閃避・長按格擋／彈反）
+  </div>
+</div>
+
+<div id="result" class="overlay" hidden>
+  <div id="resTitle" class="title">勝利！</div>
+  <div class="row">
+    <button id="btnAgain" class="cta">再戰一場</button>
+    <button id="btnTitle" class="pill" style="--c:#fff;padding:12px 24px;font-size:15px">切換角色</button>
+  </div>
+</div>
+
+<div id="hudHint" hidden>
+  <span><b>J</b> 攻(長按蓄力) · <b>K</b> 術(長按強化) · <b>L</b> 防(點按閃避/長按擋) · <b>W</b> 跳</span>
+  <button id="btnQuickReset">R 重開</button>
+  <button id="btnQuickTitle">Esc 選角</button>
+</div>
+
+<div id="touchPad" hidden>
+  <div id="stickZone"><div id="stickKnob"></div></div>
+  <div class="tBtns">
+    <button class="tBtn" data-act="attack" style="border-color:#ff6a52">攻</button>
+    <button class="tBtn" data-act="skill" style="border-color:#b27aff">術</button>
+    <button class="tBtn" data-act="defend" style="border-color:#7be8ff">防</button>
+  </div>
+</div>
+
+<script src="src/util.js"></script>
+<script src="src/sfx.js"></script>
+<script src="src/input.js"></script>
+<script src="src/world.js"></script>
+<script src="src/particles.js"></script>
+<script src="src/camera.js"></script>
+<script src="src/director.js"></script>
+<script src="src/abilities.js"></script>
+<script src="src/fighter.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/renderer.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
