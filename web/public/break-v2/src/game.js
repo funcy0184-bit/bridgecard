@@ -225,6 +225,24 @@ class Game {
           m.hitAny = true;
         }
       }
+      // 投擲物拼拳相容：對手輕拳可擊碎飛石，蓄力重擊可反彈回擊！
+      for (let pi = this.abilities.projectiles.length - 1; pi >= 0; pi--) {
+        const pr = this.abilities.projectiles[pi];
+        if (pr.owner === att) continue;
+        if (!overlap(box, { x: pr.x - pr.size * 0.5, y: pr.y - pr.size * 0.5, w: pr.size, h: pr.size })) continue;
+        m.hitAny = true;
+        if (m.d.charge || (m.chargeU || 0) > 0) {
+          pr.owner = att;
+          pr.vx = -pr.vx * 1.2; pr.vy = -pr.vy * 1.1;
+          pr.life = Math.max(pr.life, 1.2);
+          this.sfx.parry();
+          this.fx.ring(pr.x, pr.y, 8, 64, 0.2, '#7ff3ff', 3.5);
+        } else {
+          this.dustBurst(pr.x, pr.y, 5, 0.5);
+          this.sfx.crack(0.6);
+          this.abilities.projectiles.splice(pi, 1);
+        }
+      }
       if (m.hitSet.has(def) || def.ko || !overlap(box, def.hurtbox())) continue;
       m.hitSet.add(def);
       m.hitAny = true;
@@ -542,6 +560,10 @@ class Game {
     bindRange('f2AlleyVy', () => Math.abs(g.tune.characters.hyakki.ability.alleyOop.vy), v => { g.tune.characters.hyakki.ability.alleyOop.vy = -v; });
     bindRange('f2AlleyVx', () => g.tune.characters.hyakki.ability.alleyOop.maxVx, v => { g.tune.characters.hyakki.ability.alleyOop.maxVx = v; });
     bindRange('f2GhostDelay', () => g.tune.destruction.ghostSlideDelaySec, v => { g.tune.destruction.ghostSlideDelaySec = v; });
+    bindRange('f2KickCd', () => g.tune.combat.impStoneSynergy.impKickCooldown, v => { g.tune.combat.impStoneSynergy.impKickCooldown = v; });
+    bindRange('f2KickSpd', () => g.tune.combat.impStoneSynergy.impKickSpeed, v => { g.tune.combat.impStoneSynergy.impKickSpeed = v; });
+    bindRange('f2RicMult', () => g.tune.combat.impStoneSynergy.impRicochetSpeedMult, v => { g.tune.combat.impStoneSynergy.impRicochetSpeedMult = v; });
+    bindRange('f2DetRad', () => g.tune.combat.impStoneSynergy.impDetonationRadius, v => { g.tune.combat.impStoneSynergy.impDetonationRadius = v; });
 
     this.input.hooks.push(e => {
       g.sfx.unlock();

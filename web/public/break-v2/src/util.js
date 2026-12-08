@@ -58,6 +58,7 @@ function validateTuning(t) {
   if (t.camera && !t.camera.shakeTiers) bad.push('缺少 camera.shakeTiers');
   if (t.fx && (!t.fx.ono || !(t.fx.ono.maxOnScreen >= 1))) bad.push('缺少 fx.ono');
   if (t.combat && !t.combat.stoneHoming) bad.push('缺少 combat.stoneHoming');
+  if (t.combat && !t.combat.impStoneSynergy) bad.push('缺少 combat.impStoneSynergy');
   if (t.characters && t.characters.breaker && !t.characters.breaker.allKeyCharge) bad.push('缺少 breaker.allKeyCharge');
   if (t.characters && t.characters.hyakki && !t.characters.hyakki.ability.alleyOop) bad.push('缺少 hyakki.ability.alleyOop');
   return bad;

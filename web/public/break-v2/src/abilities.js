@@ -62,6 +62,7 @@ class AbilitySystem {
       size: mode === 'DIRECT' ? 22 : 26 + u * 12,
       u, stoneMode: mode,
       popT, homingT, locked: mode === 'AIR_HOMING', lockFlash: mode === 'AIR_HOMING' ? 0.14 : 0,
+      impBoosted: false, isOverloaded: false,
       dmg: mode === 'DIRECT' ? 38 : 48 + u * 45,
       kb: mode === 'DIRECT' ? 680 : 880 + u * 560,
       life: 1.85, pierce: mode === 'DIRECT' ? 1 : 2,
@@ -71,6 +72,76 @@ class AbilitySystem {
     this.projectiles.push(stone);
     g.fx.ring(x, y, 6, 44, 0.18, mode === 'DIRECT' ? '#ffffff' : '#f4b938', 3);
     return stone;
+  }
+
+  // 地葬石撞擊己方小鬼 — 雙模式引爆彈射（分支 A：撞球折射狙擊；分支 B：過載爆裂飛彈）
+  detonateImpWithStone(p, s) {
+    const g = this.g, SY = g.tune.combat.impStoneSynergy, o = p.owner.opp;
+    const sp = Math.hypot(p.vx, p.vy) || 1;
+    p.impBoosted = true;
+    s.squashT = 0.22;
+    s.hp = 0; // 小鬼爆散／被吸收消散
+    g.hitstop((SY.detonationHitstopFrames || 4) / 60, o ? o.idx : -1);
+    g.sfx.clash(0.75);
+    g.cam.shakeTier(1, p.vx / sp, p.vy / sp, SY.detonationShakePx || 7);
+
+    if (p.stoneMode === 'DIRECT') {
+      // 分支 A：撞球折射狙擊（Billiard Ricochet）
+      const tx = o ? o.x : s.x + p.owner.facing * 400;
+      const ty = o ? o.y - 44 : s.y;
+      const dx = tx - s.x, dy = ty - s.y, L = Math.hypot(dx, dy) || 1;
+      const newSp = Math.min(SY.impRicochetMaxSpeed, sp * SY.impRicochetSpeedMult);
+      p.vx = (dx / L) * newSp;
+      p.vy = (dy / L) * newSp;
+      p.homingT = SY.impRicochetHomingSec;
+      p.locked = true;
+      p.lockFlash = 0.18;
+      p.col = '#5ee7ff';
+      // 小鬼原地爆散 150px 衝擊波（僅影響敵人與建築，對召喚者零傷害零硬直）
+      g.fx.ring(s.x, s.y, 10, SY.impDetonationRadius, 0.24, '#5ee7ff', 4.5);
+      g.world.damageCircle(s.x, s.y, SY.impDetonationRadius, SY.impDetonationWallDmg, { dirX: dx / L, dirY: dy / L });
+      if (o && !o.ko && Math.hypot(o.x - s.x, (o.y - 44) - s.y) <= SY.impDetonationRadius) {
+        o.vy = Math.min(o.vy, SY.impDetonationLiftVy);
+        o.onGround = false;
+      }
+      g.fx.text(s.x, s.y - 48, '折!!', 38, '#5ee7ff', 0.40, { priority: 1, dx: dx / L, dy: dy / L });
+      return 'ricochet';
+    } else {
+      // 分支 B：過載爆裂飛彈（Overload Meteor）
+      p.isOverloaded = true;
+      p.size *= SY.overloadSizeMult;
+      p.vx *= SY.overloadSpeedMult;
+      p.vy *= SY.overloadSpeedMult;
+      p.homingT = Math.max(0, p.homingT) + SY.overloadHomingAddSec;
+      p.locked = true;
+      p.lockFlash = 0.22;
+      p.pierce = Math.max(p.pierce, 4);
+      p.dmg *= 1.35;
+      p.kb *= 1.35;
+      p.col = '#ff6a2b';
+      g.fx.ring(s.x, s.y, 12, 120, 0.26, '#ff6a2b', 5);
+      return 'overload';
+    }
+  }
+
+  // 過載爆裂飛彈命中敵人或建築時的 200px 強力衝擊波
+  triggerOverloadBlast(p, hx, hy) {
+    const g = this.g, SY = g.tune.combat.impStoneSynergy, o = p.owner.opp;
+    const sp = Math.hypot(p.vx, p.vy) || 1;
+    const dx = p.vx / sp, dy = p.vy / sp;
+    g.world.damageCircle(hx, hy, SY.overloadBlastRadius, SY.overloadBlastWallDmg, { dirX: dx, dirY: dy });
+    g.fx.ring(hx, hy, 14, SY.overloadBlastRadius, 0.30, '#ff6a2b', 6);
+    g.fx.ring(hx, hy, 10, SY.overloadBlastRadius * 0.72, 0.24, '#ffffff', 4);
+    g.dustBurst(hx, hy, 12, 1.0);
+    g.sfx.wallBreak(0.85);
+    g.cam.shakeTier(2, dx, dy, SY.overloadImpactShakePx || 12);
+    g.fx.text(hx, hy - 54, '爆!!', 44, '#ff6a2b', 0.42, { priority: 2, dx, dy });
+    if (o && !o.ko && Math.hypot(o.x - hx, (o.y - 44) - hy) <= SY.overloadBlastRadius) {
+      g.applyHit(p.owner, o, {
+        dmg: 52, kb: 1450, dirX: sgn(o.x - hx || dx), dirY: -0.35,
+        grade: 3, px: o.x, py: o.y - 44, chargeU: 0.85, isSkill: true,
+      });
+    }
   }
 
   // 把角色附近的可破壞碎塊／地葬柱碎石轉換為指定模式的飛石
@@ -290,7 +361,7 @@ class AbilitySystem {
         life: species === 'golem' ? cfg.giantLifeSec : cfg.lifeSec,
         maxLife: species === 'golem' ? cfg.giantLifeSec : cfg.lifeSec,
         attackCd: species === 'golem' ? 0.22 : 0.18 + i * 0.10,
-        hitCd: 0, alleyCd: 0, coordTimer: isGiant ? 1.8 : 0,
+        hitCd: 0, alleyCd: 0, kickCd: 0, kickWindupT: 0, kickTarget: null, coordTimer: isGiant ? 1.8 : 0,
         strikesLeft: species === 'golem' ? 4 : 99,
         strikeAnim: 0, squashT: 0, bounces: 0, missilePower: 0, evictPending: false,
         col: f.ch.color, col2: f.ch.color2,
@@ -441,19 +512,17 @@ class AbilitySystem {
   }
 
   update(dt) {
-    const g = this.g, w = g.world, SH = g.tune.combat.stoneHoming;
-    // 1. 更新碎石彈、E 投擲塊與三態軟鎖定地葬石（DIRECT / POP_HOMING / AIR_HOMING）
+    const g = this.g, w = g.world, SH = g.tune.combat.stoneHoming, SY = g.tune.combat.impStoneSynergy;
+    // 1. 更新碎石彈、E 投擲塊、三態軟鎖定地葬石與小鬼聯動引爆
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt;
       if (p.lockFlash > 0) p.lockFlash = Math.max(0, p.lockFlash - dt);
       const opp = p.owner.opp;
       if (p.stoneMode === 'POP_HOMING' && p.popT > 0) {
-        // 階段一：挑空上升（0.22s）
         p.popT -= dt;
         p.vy += 1200 * dt;
         if (p.popT <= 0 && opp && !opp.ko) {
-          // 到達頂點閃過鎖定光效 → 轉入階段二軟鎖定俯衝
           p.locked = true;
           p.lockFlash = 0.18;
           const dx = opp.x - p.x, dy = (opp.y - 44) - p.y, L = Math.hypot(dx, dy) || 1;
@@ -461,8 +530,7 @@ class AbilitySystem {
           p.vy = (dy / L) * SH.homingSpeed;
           g.fx.ring(p.x, p.y, 4, 46, 0.18, '#5ee7ff', 3);
         }
-      } else if ((p.stoneMode === 'POP_HOMING' || p.stoneMode === 'AIR_HOMING') && p.homingT > 0 && opp && !opp.ko) {
-        // 軟鎖定轉向（有上限角速度 steerRateRad，不無限繞圈）
+      } else if ((p.stoneMode === 'POP_HOMING' || p.stoneMode === 'AIR_HOMING' || p.impBoosted) && p.homingT > 0 && opp && !opp.ko) {
         p.homingT -= dt;
         const curAng = Math.atan2(p.vy, p.vx);
         const desAng = Math.atan2((opp.y - 44) - p.y, opp.x - p.x);
@@ -473,25 +541,44 @@ class AbilitySystem {
         p.vx = Math.cos(nextAng) * spd;
         p.vy = Math.sin(nextAng) * spd;
       } else if (p.stoneMode === 'DIRECT') {
-        p.vy += 90 * dt; // 直射平飛，極低重力下墜
+        p.vy += 90 * dt;
       } else {
         p.vy += (p.isThrowChunk ? 260 : 420) * dt;
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.rot += p.vr * dt;
+      if (p.isOverloaded && Math.random() < 0.65) {
+        g.particles.spawn(PK.SPARK, p.x, p.y, -p.vx * 0.15 + rnd(-60, 60), -p.vy * 0.15 + rnd(-60, 60), 0.16, 2.8, Math.random() < 0.5 ? '#5ee7ff' : '#ff6a2b');
+      }
       if (p.life <= 0 || p.x < 0 || p.x > w.W || p.y > w.H) { this.projectiles.splice(i, 1); continue; }
+
+      // 高速地葬石（>= 650 px/s 且 !impBoosted）撞上己方小鬼 → 雙模式引爆彈射！
+      if (p.stoneMode && !p.impBoosted && Math.hypot(p.vx, p.vy) >= SY.minTriggerSpeed) {
+        for (const s of this.shikigami) {
+          if (s === p.kicker || s.owner !== p.owner || s.isGiant || s.aiState === 'missile' || s.hp <= 0) continue;
+          if (Math.hypot(p.x - s.x, p.y - s.y) <= p.size * 0.5 + 30) {
+            this.detonateImpWithStone(p, s);
+            break;
+          }
+        }
+      }
+
       if (opp && !opp.ko) {
         const hb = opp.hurtbox();
         if (overlap({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, hb)) {
-          const sp = Math.hypot(p.vx, p.vy) || 1;
-          g.applyHit(p.owner, opp, {
-            dmg: p.dmg, kb: p.kb, dirX: p.vx / sp, dirY: p.stoneMode === 'DIRECT' ? -0.08 : p.vy / sp - 0.18,
-            grade: p.isThrowChunk ? (p.u >= 0.75 ? 4 : 3) : (p.u >= 0.75 ? 3 : p.u >= 0.4 ? 2 : 1),
-            px: p.x, py: p.y, chargeU: p.u, isSkill: true, isThrow: !!p.isThrowChunk,
-          });
-          if (p.isThrowChunk && p.u >= 0.5) {
-            g.fx.text(p.x, p.y - 44, '砸!!', 42, '#ffd36b', 0.42, { priority: 2, dx: p.vx / sp, dy: p.vy / sp });
+          if (p.isOverloaded) {
+            this.triggerOverloadBlast(p, p.x, p.y);
+          } else {
+            const sp = Math.hypot(p.vx, p.vy) || 1;
+            g.applyHit(p.owner, opp, {
+              dmg: p.dmg, kb: p.kb, dirX: p.vx / sp, dirY: p.stoneMode === 'DIRECT' ? -0.08 : p.vy / sp - 0.18,
+              grade: p.isThrowChunk ? (p.u >= 0.75 ? 4 : 3) : (p.u >= 0.75 ? 3 : p.u >= 0.4 ? 2 : 1),
+              px: p.x, py: p.y, chargeU: p.u, isSkill: true, isThrow: !!p.isThrowChunk,
+            });
+            if (p.isThrowChunk && p.u >= 0.5) {
+              g.fx.text(p.x, p.y - 44, '砸!!', 42, '#ffd36b', 0.42, { priority: 2, dx: p.vx / sp, dy: p.vy / sp });
+            }
           }
           g.dustBurst(p.x, p.y, 6, 0.7);
           this.projectiles.splice(i, 1);
@@ -499,9 +586,11 @@ class AbilitySystem {
         }
       }
       if (this.damagePillarsInBox({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, p.dmg * 1.4, sgn(p.vx))) {
+        if (p.isOverloaded) this.triggerOverloadBlast(p, p.x, p.y);
         if (p.pierce > 0) { p.pierce--; p.vx *= 0.85; } else { this.projectiles.splice(i, 1); continue; }
       }
       if (w.solidAt(p.x, p.y)) {
+        if (p.isOverloaded) this.triggerOverloadBlast(p, p.x, p.y);
         const broken = w.damageCircle(p.x, p.y, p.size * (p.isThrowChunk ? 1.45 : 1.15), 110 + p.u * 300, { dirX: sgn(p.vx), dirY: sgn(p.vy) });
         g.dustBurst(p.x, p.y, 5, 0.6);
         g.sfx.crack(0.45 + p.u * 0.4);
@@ -514,7 +603,7 @@ class AbilitySystem {
       }
     }
 
-    // 2. 更新百鬼之主三種式神（含智慧回傳舉球 Alley-Oop Bounce）
+    // 2. 更新百鬼之主三種式神（含智慧回傳舉球 Alley-Oop ＋ 小鬼自主踢石頭 Imp Rock Kick）
     const hCfg = g.tune.characters.hyakki.ability;
     for (let i = this.shikigami.length - 1; i >= 0; i--) {
       const s = this.shikigami[i];
@@ -522,6 +611,7 @@ class AbilitySystem {
       if (s.attackCd > 0) s.attackCd -= dt;
       if (s.hitCd > 0) s.hitCd -= dt;
       if (s.alleyCd > 0) s.alleyCd = Math.max(0, s.alleyCd - dt);
+      if (s.kickCd > 0) s.kickCd = Math.max(0, s.kickCd - dt);
       if (s.coordTimer > 0) s.coordTimer = Math.max(0, s.coordTimer - dt);
       if (s.strikeAnim > 0) s.strikeAnim = Math.max(0, s.strikeAnim - dt);
       if (s.squashT > 0) s.squashT = Math.max(0, s.squashT - dt);
@@ -644,9 +734,57 @@ class AbilitySystem {
         continue;
       }
 
-      // (D) 影獸（hound）：智慧回傳舉球（Alley-Oop Bounce，打回玩家面前！）
+      // (D) 影獸（hound）：智慧回傳舉球 ＋ 小鬼自主踢石頭（Imp Rock Kick）
       if ((o.launched || o.hitstun > 0) && s.alleyCd <= 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 62) {
         if (this.triggerAlleyOop(s, o)) continue;
+      }
+
+      // 小鬼自主踢石頭起手蓄勢中（0.2s 視覺預警 → 950 px/s 踢出，0 震動無狀聲詞）
+      if (s.kickWindupT > 0) {
+        s.vx = 0;
+        s.facing = sgn(o.x - s.x || s.facing);
+        s.kickWindupT -= dt;
+        if (s.kickWindupT <= 0) {
+          const kt = s.kickTarget; s.kickTarget = null;
+          s.kickCd = SY.impKickCooldown;
+          s.strikeAnim = 0.16;
+          if (kt && kt.debris) {
+            const di = g.debris.list.indexOf(kt.debris);
+            if (di >= 0) g.debris.list.splice(di, 1);
+          }
+          const kx = kt ? kt.x : s.x + s.facing * 20;
+          const ky = kt ? kt.y : s.y;
+          const dxk = o.x - kx, dyk = (o.y - 44) - ky, Lk = Math.hypot(dxk, dyk) || 1;
+          const stone = this.launchEarthStone(s.owner, kx, ky, 'DIRECT', 0.15);
+          stone.vx = (dxk / Lk) * SY.impKickSpeed;
+          stone.vy = (dyk / Lk) * SY.impKickSpeed * 0.25 + SY.impKickVy;
+          stone.fromImpKick = true;
+          stone.kicker = s;
+          g.sfx.whoosh(0.65);
+          g.dustBurst(s.x, s.y + 14, 5, 0.5, -s.facing);
+        }
+        continue;
+      }
+
+      // 檢測觸發小鬼自主踢石頭（防彈幕護欄：同時間場上僅允許 1 隻小鬼起手）
+      const oppDist = Math.hypot(o.x - s.x, (o.y - 44) - s.y);
+      if (s.kickCd <= 0 && oppDist >= SY.impKickMinOppDist && oppDist <= SY.impKickMaxOppDist) {
+        const anotherKicking = this.shikigami.some(other => other !== s && other.owner === s.owner && other.kickWindupT > 0);
+        if (!anotherKicking) {
+          let found = null;
+          for (const d of g.debris.list) {
+            if (Math.hypot(d.vx, d.vy) < 150 && Math.hypot(d.x - s.x, d.y - s.y) <= SY.impKickSearchRadius) {
+              found = { x: d.x, y: d.y, debris: d };
+              break;
+            }
+          }
+          if (found) {
+            s.kickWindupT = SY.impKickWindupSec;
+            s.kickTarget = found;
+            s.vx = 0;
+            continue;
+          }
+        }
       }
 
       const guardOwner = s.owner.charging() && Math.abs(o.x - s.owner.x) < 280;

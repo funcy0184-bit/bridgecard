@@ -263,6 +263,9 @@ class Renderer {
         ctx.scale(1.45, 0.68);
       } else if (s.squashT > 0) {
         ctx.scale(s.facing * 1.45, 0.45);
+      } else if (s.kickWindupT > 0) {
+        ctx.rotate(-s.facing * 0.34);
+        ctx.scale(s.facing * 0.92, 1.12);
       } else {
         ctx.scale(s.facing, Math.max(0.25, emergeK));
       }
@@ -324,7 +327,15 @@ class Renderer {
 
   drawProjectiles(ctx) {
     for (const p of this.g.abilities.projectiles) {
-      if (p.lockFlash > 0 || (p.locked && p.homingT > 0)) {
+      if (p.isOverloaded) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#ff6a2b'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 0.92, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#5ee7ff'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 1.18, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (p.lockFlash > 0 || (p.locked && p.homingT > 0)) {
         ctx.save();
         ctx.strokeStyle = p.lockFlash > 0 ? '#ffffff' : '#5ee7ff';
         ctx.lineWidth = p.lockFlash > 0 ? 4 : 2.5;
@@ -337,7 +348,7 @@ class Renderer {
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
       ctx.fillStyle = p.col;
-      ctx.strokeStyle = '#09090d';
+      ctx.strokeStyle = p.isOverloaded ? '#fff4d6' : '#09090d';
       ctx.lineWidth = 3;
       ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);
       ctx.strokeRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.82);

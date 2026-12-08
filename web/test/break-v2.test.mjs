@@ -524,3 +524,72 @@ describe("Break V2｜防卡人幽靈穿出、小鬼智慧回傳、地葬石軟�
     expect(a.dodgeCd).toBe(0);
   });
 });
+
+describe("Break V2｜V4.3 OVERDRIVE IMPACT 召喚小鬼 × 地葬石頭連鎖互動", () => {
+  it("一、小鬼自主踢石頭：0.2s 蓄勢踢出 950 px/s 飛石、0 震動無狀聲詞且有防彈幕護欄", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters; a.setChar("hyakki");
+    b.x = a.x + 340; b.y = g.world.groundY;
+    g.abilities.cast(a, 0.5, 1, 0); // 喚出小鬼
+    const s = g.abilities.shikigami.find(x => x.species === "hound");
+    s.aiState = "pursue"; s.kickCd = 0; s.x = a.x + 40; s.y = g.world.groundY - 20;
+    // 在小鬼 70px 內放一顆靜止碎石
+    g.debris.spawn(s.x + 25, s.y, 14, 14, 0, 0, "#888", 5, 1);
+    g.cam.shakeAmp = 0; g.fx.texts.length = 0;
+    // 觸發起手 0.2s 蓄勢
+    g.abilities.update(1 / 60);
+    expect(s.kickWindupT).toBeGreaterThan(0);
+    // 跑完 0.2s → 踢出飛石，鏡頭震動 0、無狀聲詞、冷卻設為 2.5s
+    for (let i = 0; i < 15; i++) g.abilities.update(1 / 60);
+    const kicked = g.abilities.projectiles.find(p => p.fromImpKick);
+    expect(kicked).toBeTruthy();
+    expect(Math.hypot(kicked.vx, kicked.vy)).toBeGreaterThan(800);
+    expect(g.cam.shakeAmp).toBe(0);
+    expect(g.fx.texts.length).toBe(0);
+    expect(s.kickCd).toBeGreaterThan(2.0);
+  });
+
+  it("二、分支 A 撞球折射狙擊：DIRECT 石撞小鬼折射增速 1.25x(<=1950)、150px 爆散不傷主人、只觸發 1 次", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters; a.setChar("hyakki");
+    const hpOwnerBefore = a.hp;
+    g.abilities.cast(a, 0.2, 1, 0);
+    const s = g.abilities.shikigami[0];
+    s.aiState = "pursue"; s.x = a.x + 80; s.y = a.y - 44;
+    b.x = s.x + 90; b.y = g.world.groundY; // 在 150px 爆散範圍內
+    const st = g.abilities.launchEarthStone(a, s.x - 10, s.y, "DIRECT", 0.2);
+    const spBefore = Math.hypot(st.vx, st.vy);
+    const mode = g.abilities.detonateImpWithStone(st, s);
+    expect(mode).toBe("ricochet");
+    expect(st.impBoosted).toBe(true);
+    expect(st.homingT).toBeCloseTo(0.25, 2);
+    expect(Math.hypot(st.vx, st.vy)).toBeLessThanOrEqual(1950);
+    expect(Math.hypot(st.vx, st.vy)).toBeGreaterThan(spBefore);
+    expect(a.hp).toBe(hpOwnerBefore);
+    expect(b.vy).toBeLessThanOrEqual(-420);
+    expect(s.hp).toBe(0);
+    expect(g.hitstopT).toBeCloseTo(4 / 60, 2);
+  });
+
+  it("二、分支 B 過載爆裂飛彈：POP_HOMING 石撞小鬼進化 1.25x 體積、1.3x 速度、延長鎖定並炸出 200px 衝擊波", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters; a.setChar("hyakki");
+    g.abilities.cast(a, 0.2, 1, 0);
+    const s = g.abilities.shikigami[0];
+    s.aiState = "pursue"; s.x = a.x + 120; s.y = a.y - 60;
+    const st = g.abilities.launchEarthStone(a, s.x - 8, s.y, "AIR_HOMING", 0.4);
+    const sz0 = st.size, sp0 = Math.hypot(st.vx, st.vy), h0 = st.homingT;
+    const mode = g.abilities.detonateImpWithStone(st, s);
+    expect(mode).toBe("overload");
+    expect(st.isOverloaded).toBe(true);
+    expect(st.size).toBeCloseTo(sz0 * 1.25, 2);
+    expect(Math.hypot(st.vx, st.vy)).toBeCloseTo(sp0 * 1.3, 1);
+    expect(st.homingT).toBeCloseTo(h0 + 0.3, 2);
+    // 過載引爆：12px 震動 + 爆!! 狀聲詞
+    b.x = st.x + 60; b.y = g.world.groundY;
+    g.cam.shakeAmp = 0; g.fx.texts.length = 0;
+    g.abilities.triggerOverloadBlast(st, st.x, st.y);
+    expect(g.cam.shakeAmp).toBeGreaterThanOrEqual(12);
+    expect(g.fx.texts.some(t => t.str === "爆!!")).toBe(true);
+  });
+});

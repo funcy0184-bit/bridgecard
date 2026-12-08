@@ -80,6 +80,30 @@
       "airHomingSec": 0.35,
       "homingSpeed": 1450,
       "steerRateRad": 4.8
+    },
+    "impStoneSynergy": {
+      "impKickCooldown": 2.5,
+      "impKickWindupSec": 0.20,
+      "impKickSearchRadius": 70,
+      "impKickMinOppDist": 150,
+      "impKickMaxOppDist": 580,
+      "impKickSpeed": 950,
+      "impKickVy": -120,
+      "minTriggerSpeed": 650,
+      "impRicochetSpeedMult": 1.25,
+      "impRicochetMaxSpeed": 1950,
+      "impRicochetHomingSec": 0.25,
+      "impDetonationRadius": 150,
+      "impDetonationLiftVy": -420,
+      "impDetonationWallDmg": 35,
+      "overloadSizeMult": 1.25,
+      "overloadSpeedMult": 1.30,
+      "overloadHomingAddSec": 0.30,
+      "overloadBlastRadius": 200,
+      "overloadBlastWallDmg": 95,
+      "detonationHitstopFrames": 4,
+      "detonationShakePx": 7,
+      "overloadImpactShakePx": 12
     }
   },
   "director": {
