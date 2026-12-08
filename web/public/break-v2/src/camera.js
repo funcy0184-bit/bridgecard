@@ -12,6 +12,7 @@ class Camera {
     this.kickX = 0; this.kickY = 0;
     this.mz = 0; this.mzT = 0; this.mzMax = 0.14;
     this.zp = 1; this.zpT = 0;
+    this.focusX = 0; this.focusY = 0; this.focusT = 0; this.focusMax = 0.3;
     this.t = 0;
   }
   target() {
@@ -19,13 +20,27 @@ class Camera {
     const asp = g.W / g.H;
     const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
     const y0 = Math.min(a.y - a.h, b.y - b.h), y1 = Math.max(a.y, b.y);
-    let z = Math.min(asp * C.viewH / (x1 - x0 + C.padX * 2), C.viewH / (y1 - y0 + C.padY * 2));
+    // 高空戰自動增加垂直視野
+    const highAir = Math.min(a.y, b.y) < g.world.groundY - 220;
+    const padY = C.padY + (highAir ? 120 : 0);
+    let z = Math.min(asp * C.viewH / (x1 - x0 + C.padX * 2), C.viewH / (y1 - y0 + padY * 2));
     z = clamp(z, C.zMin, C.zMax);
     const flying = a.launched ? a : b.launched ? b : null;
     let cx = (x0 + x1) / 2 + (flying ? clamp(flying.vx * C.lookAheadSec, -C.lookAheadMaxX, C.lookAheadMaxX) : 0);
-    let cy = (y0 + y1) / 2 - 48 + (flying ? clamp(flying.vy * C.lookAheadSec * 0.72, -C.lookAheadMaxY, C.lookAheadMaxY) : 0);
+    let cy = (y0 + y1) / 2 - (highAir ? 72 : 48) + (flying ? clamp(flying.vy * C.lookAheadSec * 0.72, -C.lookAheadMaxY, C.lookAheadMaxY) : 0);
+    // 建築貫穿路徑／拼拳碰撞中心聚焦混合（不鎖死鏡頭、不影響操作）
+    if (this.focusT > 0) {
+      const k = clamp(this.focusT / this.focusMax, 0, 1) * 0.48;
+      cx = lerp(cx, this.focusX, k);
+      cy = lerp(cy, this.focusY, k);
+    }
     if (this.zpT > 0) z *= this.zp;
     return { x: cx, y: cy, z };
+  }
+  focusPoint(x, y, sec = 0.34) {
+    this.focusX = x; this.focusY = y;
+    this.focusT = Math.max(this.focusT, sec);
+    this.focusMax = Math.max(0.05, sec);
   }
   snap() { const t = this.target(); this.x = t.x; this.y = t.y; this.z = t.z; this.clampView(); }
   update(dt) {
@@ -36,6 +51,7 @@ class Camera {
     this.x += (t.x - this.x) * (1 - Math.exp(-dt * C.follow));
     this.y += (t.y - this.y) * (1 - Math.exp(-dt * C.follow));
     if (this.zpT > 0) this.zpT = Math.max(0, this.zpT - dt);
+    if (this.focusT > 0) this.focusT = Math.max(0, this.focusT - dt);
     if (this.mzT > 0) { this.mzT = Math.max(0, this.mzT - dt); if (this.mzT <= 0) this.mz = 0; }
     const dk = Math.exp(-dt * 16);
     this.kickX *= dk; this.kickY *= dk;

@@ -380,3 +380,65 @@ describe("Break V2｜V4.4 三大角色專屬戰鬥回路與跨角色互動", () 
     expect(s.vx).toBeLessThan(0);
   });
 });
+
+describe("Break V2｜V4.5 Combat Director、公平 AI 與動態電影鏡頭", () => {
+  it("玩家可以隨時中止自動追擊（按 L 閃避或反向拉回）", () => {
+    const { g, get } = bootSim();
+    const [a, b] = g.fighters;
+    const inp = new (get("Input"))(g.tune);
+    a.ctrl = new (get("HumanCtrl"))(inp);
+    b.x = a.x + 360; b.launched = true; b.vx = 600;
+    a.startChase();
+    expect(a.state).toBe("chase");
+    // 追擊中按 L 立刻中止追擊轉為格擋或閃避
+    inp.stamp = 200;
+    inp.setSource("k", "defend", true, 200);
+    a.update(1 / 120);
+    expect(a.state).not.toBe("chase");
+  });
+
+  it("Combat Director：歷史反重複評分與短時間撞牆反彈預測", () => {
+    const { g, get } = bootSim();
+    const CD = get("CombatDirector");
+    const [a, b] = g.fighters;
+    // 連續招式多樣性：若剛打過 jab1，再打不會只重複同一招
+    const m1 = CD.pickLightMove(a, b, g.world, 1, 0, g.tune);
+    a.recentMoves.push(m1.id);
+    a.comboStep = 1;
+    const m2 = CD.pickLightMove(a, b, g.world, 1, 0, g.tune);
+    expect(m2.id).not.toBe(m1.id);
+    // 反彈預測：高速往中央右側矮牆(c=196)飛去應預測會撞牆並向左反彈
+    b.x = 192 * 16; b.y = g.world.groundY; b.vx = 1400; b.vy = 0;
+    const pred = CD.predictBounce(b, g.world, 0.18);
+    expect(pred.willHitWall).toBe(true);
+    expect(pred.bounceDir).toBe(-1);
+  });
+
+  it("動態鏡頭：高空戰擴展垂直視野，貫穿／拼拳 focusPoint 平滑偏移並自動衰減", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    const zGround = g.cam.target().z;
+    a.y = g.world.groundY - 340; b.y = g.world.groundY - 300;
+    const zAir = g.cam.target().z;
+    expect(zAir).toBeLessThan(zGround);
+    g.cam.focusPoint(a.x + 300, a.y, 0.3);
+    const tFocused = g.cam.target();
+    expect(tFocused.x).toBeGreaterThan((a.x + b.x) / 2);
+    g.cam.update(0.4);
+    expect(g.cam.focusT).toBe(0);
+  });
+
+  it("公平敵人 AI：tick 驅動無 setTimeout、具備風格與防龜防護欄", () => {
+    const { g, get } = bootSim();
+    const AI = get("AIController");
+    const ai = new AI(g, g.fighters[1]);
+    expect(["aggro", "tactician", "punisher"]).toContain(ai.style);
+    ai._tap("attack", 0.04);
+    expect(ai.held("attack")).toBe(true);
+    ai.update(0.05);
+    expect(ai.held("attack")).toBe(false);
+    ai._recordPlan("block");
+    ai._recordPlan("block");
+    expect(ai.blockStreak).toBe(2);
+  });
+});

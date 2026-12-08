@@ -1,6 +1,8 @@
 'use strict';
 // =====================================================================
-// 可讀、好玩且保留蓄力空檔的敵人 AI
+// V4.5 公平、有節奏、不作弊的動漫決鬥者 AI：
+//   只讀取可見物理狀態（絕不偷讀玩家未執行輸入），具備風格變化、防重複、
+//   受身反擊、屋頂／高台利用、三角色專屬戰術與自然失誤
 // =====================================================================
 class AIController {
   constructor(g, f) {
@@ -12,10 +14,15 @@ class AIController {
   reset() {
     this.state = {};
     this.edges = {};
+    this.taps = {}; // action -> remaining sec (tick-deterministic, no setTimeout)
     this.dx = 0; this.dy = 0;
-    this.thinkT = 0.25;
-    this.plan = 'approach';
-    this.planT = 0;
+    this.thinkT = 0.22;
+    this.plan = 'feint';
+    this.planT = 0.25;
+    this.recentPlans = [];
+    this.blockStreak = 0;
+    this.retreatStreak = 0;
+    this.style = ['aggro', 'tactician', 'punisher'][(Math.random() * 3) | 0];
   }
   held(a) { return !!this.state[a]; }
   pressed(a, consume = true) {
@@ -30,121 +37,166 @@ class AIController {
     if (on && !this.state[a]) this.edges[a] = { a, x: this.dx, y: this.dy };
     this.state[a] = !!on;
   }
+  _tap(a, dur = 0.05) {
+    this._set(a, true);
+    this.taps[a] = dur;
+  }
+  _clear() {
+    this.dx = 0; this.dy = 0;
+    for (const k in this.state) this.state[k] = false;
+    for (const k in this.taps) delete this.taps[k];
+  }
+  _recordPlan(p) {
+    this.plan = p;
+    this.recentPlans.push(p);
+    if (this.recentPlans.length > 4) this.recentPlans.shift();
+    if (p === 'block') this.blockStreak++; else this.blockStreak = 0;
+    if (p === 'retreat') this.retreatStreak++; else this.retreatStreak = 0;
+  }
+  _wasRecent(p) {
+    return this.recentPlans[this.recentPlans.length - 1] === p;
+  }
+
   update(dt) {
     const f = this.f, o = f.opp;
+    // 更新點按計時器
+    for (const k in this.taps) {
+      this.taps[k] -= dt;
+      if (this.taps[k] <= 0) { this.state[k] = false; delete this.taps[k]; }
+    }
     if (!o || o.ko || f.ko) { this._clear(); return; }
     this.thinkT -= dt;
     this.planT -= dt;
     const dx = o.x - f.x, dy = o.y - f.y, dist = Math.hypot(dx, dy);
     const toward = dx >= 0 ? 1 : -1;
 
-    // 正在蓄力中：到達隨機目標時間後釋放
+    // 被打飛一段時間後：自然受身並視距反擊
+    if (f.state === 'launched' && f.launchT >= this.g.tune.input.autoTechDelaySec + 0.08 && this.thinkT <= 0) {
+      this._tap('defend');
+      this.thinkT = 0.25;
+      return;
+    }
+
+    // 進行中蓄力動作（J / K / Shift）
     if (this.plan === 'chargeJ' || this.plan === 'chargeK' || this.plan === 'chargeD') {
       if (this.plan !== 'chargeD') this.dx = 0;
       this.dy = 0;
       const act = this.plan === 'chargeJ' ? 'attack' : this.plan === 'chargeD' ? 'dash' : 'skill';
       this._set(act, this.planT > 0);
-      if (this.planT <= 0) { this.plan = 'pause'; this.planT = rnd(0.28, 0.55); }
+      if (this.planT <= 0) { this._recordPlan('pause'); this.planT = rnd(0.24, 0.48); }
       return;
     }
-    // 正在格擋或閃避
+    // 進行中格擋（不可長期龜防）
     if (this.plan === 'block') {
       this.dx = 0; this.dy = 0;
       this._set('defend', this.planT > 0);
-      if (this.planT <= 0) { this.plan = 'approach'; this.planT = 0.2; }
+      if (this.planT <= 0) { this._recordPlan('approach'); this.planT = 0.22; }
       return;
     }
 
     if (this.thinkT > 0 && this.planT > 0) {
-      if (this.plan === 'approach') this.dx = dist > 95 ? toward : 0;
+      if (this.plan === 'approach' || this.plan === 'rush') this.dx = dist > 86 ? toward : 0;
       else if (this.plan === 'retreat') this.dx = -toward;
+      else if (this.plan === 'feint') this.dx = Math.sin(this.g.time * 6) > 0 ? toward : -toward;
       else this.dx = 0;
       return;
     }
 
     this._clear();
-    this.thinkT = rnd(0.16, 0.34);
+    const aggroMul = this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0;
+    this.thinkT = rnd(0.15, 0.32);
 
-    // 角色專屬 AI 戰術判斷
+    // 偶發合理失誤／停頓（保持對戰像真人對決）
+    if (Math.random() < 0.08) {
+      this._recordPlan('feint'); this.planT = rnd(0.18, 0.30);
+      return;
+    }
+
+    // 角色專屬戰術判斷
     if (f.charId === 'hyakki' && this.g.abilities) {
-      const nearM = this.g.abilities.findNearestShikigami(f, f.x, f.y - 40, 150);
-      if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && Math.random() < 0.45) {
-        this.dx = toward; this._tap('interact'); // 把自家小鬼當砲彈擲出！
-        this.plan = 'pause'; this.planT = 0.25;
+      const nearM = this.g.abilities.findNearestShikigami(f, f.x, f.y - 40, 155);
+      if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && Math.random() < 0.48) {
+        this.dx = toward; this._tap('interact');
+        this._recordPlan('minionThrow'); this.planT = 0.25;
         return;
       }
-      if (f.skillCd <= 0 && this.g.abilities.usedSlots(f) < 2 && Math.random() < 0.52) {
-        this.plan = 'chargeK'; this.planT = rnd(0.22, 0.72);
+      if (f.skillCd <= 0 && this.g.abilities.usedSlots(f) < 2 && !this._wasRecent('chargeK') && Math.random() < 0.55) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.24, 0.78);
         this._set('skill', true);
         return;
       }
-    } else if (f.charId === 'earthking' && f.skillCd <= 0) {
-      if ((o.launched && Math.abs(o.vx) > 360 && Math.random() < 0.65) || (o.charging() && dist < 320 && Math.random() < 0.55)) {
-        this._tap('skill'); // 反彈牆攔截或防禦岩壁擋招
-        this.plan = 'pause'; this.planT = 0.25;
+    } else if (f.charId === 'earthking' && f.skillCd <= 0 && !this._wasRecent('skill')) {
+      if ((o.launched && Math.abs(o.vx) > 360 && Math.random() < 0.65) || (o.charging() && dist < 320 && Math.random() < 0.52)) {
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.26;
         return;
       }
-    } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && Math.random() < 0.24) {
-      this.dx = toward; this.plan = 'chargeD'; this.planT = rnd(0.28, 0.55);
+    } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && !this._wasRecent('chargeD') && Math.random() < 0.26 * aggroMul) {
+      this.dx = toward; this._recordPlan('chargeD'); this.planT = rnd(0.26, 0.55);
       this._set('dash', true);
       return;
     }
 
-    // 看到玩家蓄力 → 主動衝過去嘗試打斷，但也保留玩家反制與蓄滿的空間
-    if (o.charging() && dist < 340 && Math.random() < 0.55) {
+    // 看到對手已進入蓄力態（可見狀態）→ 嘗試逼近打斷，仍保留玩家反制與蓄滿空檔
+    if (o.charging() && dist < 340 && Math.random() < 0.52) {
       this.dx = toward;
       if (dist < 130) this._tap('attack');
-      else if (f.skillCd <= 0 && Math.random() < 0.45) this._tap('skill');
-      this.plan = 'approach'; this.planT = 0.22;
+      else if (f.skillCd <= 0 && Math.random() < 0.42) this._tap('skill');
+      this._recordPlan('rush'); this.planT = 0.22;
       return;
     }
 
-    // 面對玩家重擊 → 偶爾格擋或閃避
-    if (o.state === 'attack' && dist < 130 && Math.random() < 0.32) {
-      if (Math.random() < 0.5) {
+    // 面對近身攻擊 → 偶爾格擋或閃避（blockStreak >= 2 時強制改進攻不龜防）
+    if (o.state === 'attack' && dist < 130 && this.blockStreak < 2 && Math.random() < 0.30) {
+      if (Math.random() < 0.52) {
         this.dx = -toward; this._tap('defend');
-        this.plan = 'pause'; this.planT = 0.22;
+        this._recordPlan('dodge'); this.planT = 0.22;
       } else {
-        this.plan = 'block'; this.planT = rnd(0.22, 0.38);
+        this._recordPlan('block'); this.planT = rnd(0.20, 0.36);
         this._set('defend', true);
       }
       return;
     }
 
+    // 中遠距離：空中追擊、利用建築／屋頂高地、術式牽制或高速突襲
     if (dist > 140) {
       const r = Math.random();
-      if (o.launched && dist < 560 && r < 0.55) {
+      if (o.launched && dist < 620 && r < 0.62) {
         this.dx = toward; this._tap('attack');
-      } else if (f.skillCd <= 0 && r < 0.28) {
-        this.plan = 'chargeK'; this.planT = rnd(0.32, 0.95);
+        this._recordPlan('chase'); this.planT = 0.24;
+      } else if (f.skillCd <= 0 && !this._wasRecent('chargeK') && r < 0.30) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.30, 0.92);
         this._set('skill', true);
+      } else if (f.dodgeCd <= 0 && r < 0.48 * aggroMul && !this._wasRecent('rush')) {
+        this.dx = toward; this._tap('dash');
+        this._recordPlan('rush'); this.planT = 0.22;
       } else {
         this.dx = toward;
-        this.plan = 'approach'; this.planT = rnd(0.25, 0.45);
-        if (dy < -110 && f.onGround && Math.random() < 0.4) this._tap('jump');
+        this._recordPlan('approach'); this.planT = rnd(0.24, 0.42);
+        // 利用建築與屋頂：若前方有牆或敵人在高處，主動起跳躍上
+        const wallAhead = this.g.world.solidAt(f.x + toward * 36, f.y - 24);
+        if (f.onGround && (dy < -95 || wallAhead) && Math.random() < 0.62) this._tap('jump');
       }
       return;
     }
 
-    // 近距離交鋒
+    // 近距離交鋒：避免連續重複同一行為，retreatStreak >= 1 時強制回身進攻
     const r = Math.random();
-    if (r < 0.48) {
+    if (r < 0.46 * aggroMul) {
       this.dx = toward; this._tap('attack');
-      this.plan = 'approach'; this.planT = 0.16;
-    } else if (r < 0.66) {
-      this.plan = 'chargeJ'; this.planT = rnd(0.35, 0.95);
+      this._recordPlan('combo'); this.planT = 0.16;
+    } else if (r < 0.68 && !this._wasRecent('chargeJ')) {
+      this._recordPlan('chargeJ'); this.planT = rnd(0.32, 0.95);
       this._set('attack', true);
-    } else if (r < 0.82 && f.skillCd <= 0) {
+    } else if (r < 0.84 && f.skillCd <= 0 && !this._wasRecent('skill')) {
       this._tap('skill');
-      this.plan = 'pause'; this.planT = 0.3;
-    } else {
+      this._recordPlan('skill'); this.planT = 0.28;
+    } else if (this.retreatStreak < 1) {
       this.dx = -toward;
-      this.plan = 'retreat'; this.planT = rnd(0.22, 0.40);
+      this._recordPlan('retreat'); this.planT = rnd(0.18, 0.32);
+    } else {
+      this.dx = toward; this._tap('attack');
+      this._recordPlan('combo'); this.planT = 0.18;
     }
-  }
-  _tap(a) { this._set(a, true); setTimeout(() => { this.state[a] = false; }, 45); }
-  _clear() {
-    this.dx = 0; this.dy = 0;
-    for (const k in this.state) this.state[k] = false;
   }
 }

@@ -26,19 +26,54 @@ const CombatDirector = {
     return o.launched || (!o.onGround && dist > 150) || (dist > D.autoLungeMaxDist && o.hitstun > 0);
   },
 
-  // 依據角色權重與戰場狀態（牆體、石柱、式神、高度、連段）評分選出最佳招式
+  // 預測敵人未來位置與撞牆反彈路徑（短時間軌跡預測）
+  predictPos(target, sec) {
+    return {
+      x: target.x + target.vx * sec,
+      y: target.y + target.vy * sec + 0.5 * 1400 * sec * sec * (target.onGround ? 0 : 1),
+    };
+  },
+
+  predictBounce(target, world, sec = 0.18) {
+    const p = this.predictPos(target, sec);
+    const vx = target.vx || 0;
+    if (Math.abs(vx) < 280) return { willHitWall: false, x: p.x, y: p.y, bounceDir: 0 };
+    const dir = sgn(vx);
+    const wall = world.findNearestWall(target.x, target.y, Math.min(560, Math.abs(vx) * sec + 80));
+    if (wall && wall.dir === dir) {
+      return { willHitWall: true, wallX: wall.x, x: wall.x - dir * 24, y: p.y, bounceDir: -dir };
+    }
+    return { willHitWall: false, x: p.x, y: p.y, bounceDir: 0 };
+  },
+
+  // 依據角色權重、歷史多樣性、環境互動與後續接招可行性評分選出最佳招式
   scoreCandidates(f, o, world, dirX, dirY, tune) {
     const D = tune.director;
     const W = (f.ch && f.ch.directorWeights) || { wallDrive: 1, upper: 1, diveSmash: 1, synergy: 1 };
     const dx = o.x - f.x, dy = o.y - f.y, dist = Math.hypot(dx, dy);
     const heightAboveGround = world.surfaceY(f.x, f.y - 10) - f.y;
     const wall = world.findNearestWall(o.x, o.y, D.wallSeekDist);
+    const bounce = this.predictBounce(o, world, 0.18);
     const pillar = f.g.abilities ? f.g.abilities.findNearestPillar(o.x, o.y, D.wallSeekDist) : null;
     const shiki = f.g.abilities ? f.g.abilities.findNearestShikigami(f, o.x, o.y, 480) : null;
+    const hasCrow = f.g.abilities && f.g.abilities.shikigami.some(s => s.owner === f && s.species === 'crow');
+    const recent = f.recentMoves || [];
+    const repPenalty = id => {
+      let pen = 0;
+      if (recent[recent.length - 1] === id) pen += 38;
+      if (recent[recent.length - 2] === id) pen += 18;
+      return pen;
+    };
 
     if (!f.onGround) {
-      const diveScore = (dirY > 0 ? 120 : 0) + (heightAboveGround >= D.smashHeightThreshold ? 55 : 15) + (f.comboStep >= 1 ? 35 : 0) * W.diveSmash;
-      const kickScore = 50 + (f.comboStep === 0 ? 35 : 0) + (shiki ? 25 * W.synergy : 0);
+      const diveScore = (dirY > 0 ? 120 : 0)
+        + (heightAboveGround >= D.smashHeightThreshold ? 58 : 16)
+        + (f.comboStep >= 1 ? 36 : 0) * W.diveSmash
+        - repPenalty('diveSmash');
+      const kickScore = 54 + (f.comboStep === 0 ? 34 : 0)
+        + (wall || pillar ? 22 : 0)
+        + (shiki ? 26 * W.synergy : 0)
+        - repPenalty('airKick');
       return [
         { move: MOVES.diveSmash, score: diveScore },
         { move: MOVES.airKick, score: kickScore },
@@ -46,19 +81,29 @@ const CombatDirector = {
     }
 
     const cands = [
-      { move: MOVES.jab1, score: f.comboStep === 0 ? 75 : 20 },
-      { move: MOVES.jab2, score: f.comboStep === 1 ? 82 : 25 },
+      { move: MOVES.jab1, score: (f.comboStep === 0 ? 78 : 22) - repPenalty('jab1') },
+      { move: MOVES.jab2, score: (f.comboStep === 1 ? 84 : 26) - repPenalty('jab2') },
       {
         move: MOVES.wallDrive,
-        score: (f.comboStep >= 2 ? 70 : 18) + (wall ? 32 : 0) + (pillar ? 42 * W.synergy : 0) + (shiki ? 26 * W.synergy : 0),
+        score: (
+          (f.comboStep >= 2 ? 72 : 20)
+          + (wall ? 34 : 0)
+          + (bounce.willHitWall ? 20 : 0)
+          + (pillar ? 46 * W.synergy : 0)
+          + (shiki ? 28 * W.synergy : 0)
+        ) * W.wallDrive - repPenalty('wallDrive'),
       },
       {
         move: MOVES.upper,
-        score: (dirY < 0 ? 130 : 0) + (dy < -85 && dist < 170 ? 95 : 0) + (f.comboStep >= 2 ? 64 : 14) + (shiki && shiki.species === 'crow' ? 35 * W.synergy : 0),
+        score: (
+          (dirY < 0 ? 132 : 0)
+          + (dy < -85 && dist < 170 ? 96 : 0)
+          + (f.comboStep >= 2 ? 66 : 16)
+          + (hasCrow ? 40 * W.synergy : 0)
+          + (f.charId === 'earthking' && pillar && pillar.mode === 'platform' ? 28 : 0)
+        ) * W.upper - repPenalty('upper'),
       },
     ];
-    cands[2].score *= W.wallDrive;
-    cands[3].score *= W.upper;
     return cands.sort((a, b) => b.score - a.score);
   },
 
@@ -80,7 +125,6 @@ const CombatDirector = {
     if (dirY < 0 && !move.dive) angDeg = Math.max(angDeg, 58);
     else if (dirY > 0 && !f.onGround) angDeg = -60;
     else if (!dirX && !move.dive && angDeg < 45) {
-      // 地葬之王優先打向自己的石柱；百鬼之主優先打向式神方向
       if (f.charId === 'earthking' && f.g.abilities) {
         const pil = f.g.abilities.findNearestPillar(o.x, o.y, 460);
         if (pil) facing = sgn(pil.x - o.x) || facing;
@@ -91,13 +135,5 @@ const CombatDirector = {
     }
     const r = angDeg * DEG;
     return { dx: Math.cos(r) * facing, dy: -Math.sin(r), facing };
-  },
-
-  // 預測敵人未來位置（給空中追擊、式神攔截、地脈構築使用）
-  predictPos(target, sec) {
-    return {
-      x: target.x + target.vx * sec,
-      y: target.y + target.vy * sec + 0.5 * 1400 * sec * sec * (target.onGround ? 0 : 1),
-    };
   },
 };

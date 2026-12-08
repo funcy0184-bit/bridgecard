@@ -69,6 +69,7 @@ class Fighter {
     this.comboStep = 0;
     this.comboResetT = 0;
     this.comboHitCount = 0;
+    this.recentMoves = [];
     // 蓄力狀態（開場即 100% 解放，無戰勢限制）
     this.chargeKind = null; // 'attack' | 'skill' | null
     this.chargeT = 0;
@@ -233,7 +234,7 @@ class Fighter {
         break;
       }
       case 'chase':
-        this.updateChase(dt, dirX, dirY);
+        this.updateChase(dt, dirX, dirY, inp);
         break;
       case 'attack':
         this.updateAttack(dt, inp, dirX, dirY);
@@ -404,13 +405,21 @@ class Fighter {
     g.fx.ring(this.x, this.y - 44, 8, 68, 0.22, this.ch.color2, 3);
   }
 
-  updateChase(dt, dirX, dirY) {
+  updateChase(dt, dirX, dirY, inp) {
     const g = this.g, D = g.tune.director, o = this.opp;
     this.chaseT += dt;
     this.spawnAfter(0.02);
     const pred = CombatDirector.predictPos(o, D.chaseLeadSec);
     const dx = pred.x - this.x, dy = (pred.y - 44) - (this.y - 44);
     const dist = Math.hypot(dx, dy);
+    // 玩家隨時可中止自動追擊：按 L 防禦／閃避、Shift 衝刺、W 跳躍或反向拉回
+    if (inp && (inp.lTap || inp.lH || inp.dTap || this.c.pressed('jump') || (dirX !== 0 && dirX === -sgn(dx || this.facing) && this.chaseT > 0.04))) {
+      this.vx *= 0.45; this.vy *= 0.45;
+      if (inp.lTap || inp.dTap) this.doDodge(dirX, dirY);
+      else if (inp.lH) this.enterBlock();
+      else this.setState(this.onGround ? 'idle' : 'air');
+      return;
+    }
     if (dist <= D.chaseReachPx || this.chaseT >= D.chaseMaxSec || !o || o.ko) {
       this.vx *= 0.35; this.vy *= 0.35;
       if (dist <= D.chaseReachPx + 24 && o && !o.ko) {
@@ -609,6 +618,8 @@ class Fighter {
       activeOn: false, hitAny: false, hitSet: new Set(), clashed: false,
       fromPose: this.pose.slice(),
     };
+    this.recentMoves.push(def.id);
+    if (this.recentMoves.length > 4) this.recentMoves.shift();
     this.setState('attack');
   }
 

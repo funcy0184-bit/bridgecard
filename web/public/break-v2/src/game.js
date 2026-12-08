@@ -257,6 +257,7 @@ class Game {
     this.hitstop(this.tune.combat.clashHitstopMs / 1000);
     this.sfx.clash(0.95);
     this.cam.shakeTier(breaks ? 3 : 2, 0, 0);
+    this.cam.focusPoint(x, y, 0.32);
     if (breaks) this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
     this.fx.ring(x, y, 10, 220, 0.36, '#ffffff', 6);
     this.fx.ring(x, y, 10, 160, 0.3, a.ch.color, 4);
@@ -448,6 +449,7 @@ class Game {
     this.fx.ring(x, y, 8, 60 + p * 120, 0.28, '#ffffff', 3.5 + p * 3);
     this.dustBurst(x, y, 8 + Math.round(p * 10), 0.7 + p * 0.6, -dx);
     if (sp >= lowSpd && destroyed >= 2) {
+      this.cam.focusPoint(x + dx * 120, y, 0.38);
       this.fx.text(x, y - 42, sp >= 1350 ? '貫穿!!' : '碎!!', sp >= 1350 ? 44 : 38, '#ffffff', 0.42, { priority: sp >= 1350 ? 2 : 1, dx, dy });
     }
   }
