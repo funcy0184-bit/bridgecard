@@ -160,7 +160,7 @@ describe("Break V2｜三名角色專屬 K 術式與場景再生", () => {
   it("場景破壞後會安全再生，且不會把正在格子內的角色卡死", () => {
     const { g } = bootSim();
     const w = g.world, a = g.fighters[0];
-    const c = 140, r = w.groundRow - 2;
+    const c = 148, r = w.groundRow - 2;
     expect(w.mat[w.idx(c, r)]).toBeGreaterThan(0);
     w.destroyCell(c, r, {});
     expect(w.mat[w.idx(c, r)]).toBe(0);
@@ -174,5 +174,20 @@ describe("Break V2｜三名角色專屬 K 術式與場景再生", () => {
     w.regenClock = 0;
     w.updateRegen(0.1);
     expect(w.mat[w.idx(c, r)]).toBeGreaterThan(0);
+  });
+
+  it("密集城市佈局：包含至少 16 棟建築、街道矮牆，且不擋住起手站位", () => {
+    const { g } = bootSim();
+    const w = g.world;
+    expect(w.buildings.length).toBeGreaterThanOrEqual(16);
+    // 中央交鋒區邊緣矮牆存在
+    expect(w.mat[w.idx(164, w.groundRow - 2)]).toBeGreaterThan(0);
+    expect(w.mat[w.idx(196, w.groundRow - 2)]).toBeGreaterThan(0);
+    // 兩名角色起手站位（172、190）上方保持暢通
+    for (const sc of [172, 190]) {
+      for (let r = w.groundRow - 5; r < w.groundRow; r++) {
+        expect(w.mat[w.idx(sc, r)]).toBe(0);
+      }
+    }
   });
 });

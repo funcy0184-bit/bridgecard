@@ -87,19 +87,25 @@ class World {
       }
     }
 
-    // 在中央決鬥廣場兩側建立多棟可破壞高樓（保留中間開闊交鋒區，左右多棟大樓可供連續貫穿與倒塌）
+    // 在整條街建立密集多棟可破壞高樓（保留中央起手交鋒空間，兩側緊貼起手點就能撞牆、連續貫穿多棟建築！）
     const layouts = [
-      { c0: 26, w: 18, storeys: 6, style: 'office' },
-      { c0: 54, w: 16, storeys: 5, style: 'brick' },
-      { c0: 82, w: 20, storeys: 7, style: 'office' },
-      { c0: 114, w: 16, storeys: 4, style: 'brick' },
-      { c0: 140, w: 14, storeys: 5, style: 'office' },
-      // 中央廣場 c = 158..202（寬約 700px）
-      { c0: 206, w: 14, storeys: 5, style: 'office' },
-      { c0: 230, w: 16, storeys: 4, style: 'brick' },
-      { c0: 258, w: 20, storeys: 7, style: 'office' },
-      { c0: 290, w: 16, storeys: 5, style: 'brick' },
-      { c0: 316, w: 18, storeys: 6, style: 'office' },
+      { c0: 10,  w: 16, storeys: 6, style: 'office' },
+      { c0: 30,  w: 14, storeys: 5, style: 'brick' },
+      { c0: 48,  w: 18, storeys: 7, style: 'office' },
+      { c0: 70,  w: 14, storeys: 4, style: 'brick' },
+      { c0: 88,  w: 18, storeys: 8, style: 'office' },
+      { c0: 110, w: 14, storeys: 5, style: 'brick' },
+      { c0: 128, w: 16, storeys: 6, style: 'office' },
+      { c0: 148, w: 14, storeys: 5, style: 'brick' },
+      // 中央開闊交鋒區 c = 162..200（兩位角色生在 172 與 190，身後僅 ~160px 就有高樓與掩體牆）
+      { c0: 200, w: 14, storeys: 5, style: 'brick' },
+      { c0: 218, w: 16, storeys: 6, style: 'office' },
+      { c0: 238, w: 14, storeys: 5, style: 'brick' },
+      { c0: 256, w: 18, storeys: 8, style: 'office' },
+      { c0: 278, w: 14, storeys: 4, style: 'brick' },
+      { c0: 296, w: 18, storeys: 7, style: 'office' },
+      { c0: 318, w: 14, storeys: 5, style: 'brick' },
+      { c0: 336, w: 16, storeys: 6, style: 'office' },
     ];
     const storeyH = 7;
     let id = 0;
@@ -109,6 +115,7 @@ class World {
       const top = this.groundRow - L.storeys * storeyH;
       const wallM = L.style === 'brick' ? MAT.BRICK : MAT.CONCRETE;
       const b = { id, c0, c1, top, bot: this.groundRow - 1, storeys: [], collapsedFrom: 1e9, dirty: false };
+      const midCol = Math.floor((c0 + c1) / 2);
       for (let s = 0; s < L.storeys; s++) {
         const floorR = this.groundRow - s * storeyH - 1;
         const ceilR = this.groundRow - (s + 1) * storeyH;
@@ -116,19 +123,23 @@ class World {
         for (let r = ceilR; r <= floorR; r++) {
           for (let c = c0; c <= c1; c++) {
             const edge = c === c0 || c === c1;
-            const pillar = (c - c0) % 6 === 0;
+            const innerWall = L.w >= 16 && c === midCol && r > ceilR && (r < floorR - 1 || s > 0);
+            const pillar = (c - c0) % 5 === 0 && !edge;
             if (r === ceilR) {
               // 樓板為單向（往上可穿、往下可站，被打飛照樣撞碎）
-              this.place(c, r, s === L.storeys - 1 ? MAT.CONCRETE : MAT.CONCRETE, id, s < L.storeys - 1 ? 1 : 0);
+              this.place(c, r, MAT.CONCRETE, id, s < L.storeys - 1 ? 1 : 0);
             } else if (edge) {
-              const isWin = r > ceilR + 1 && r < floorR && (s > 0 || R() < 0.45);
+              const isWin = r > ceilR + 1 && r < floorR && (s > 0 && R() < 0.38);
               this.place(c, r, isWin ? MAT.GLASS : wallM, id, 0);
-            } else if (pillar && s < 2) {
+            } else if (innerWall) {
+              // 建築內部隔間牆（增加撞穿與連環碎裂層次）
+              this.place(c, r, s % 2 === 0 ? MAT.CONCRETE : MAT.BRICK, id, 0);
+            } else if (pillar && s < 3) {
               this.place(c, r, MAT.STEEL, id, 0);
             }
           }
         }
-        // 統計該層支撐格數（左右牆＋柱）
+        // 統計該層支撐格數（左右外牆＋內部隔間牆＋鋼柱）
         let sup = 0;
         for (let c = c0; c <= c1; c++) {
           const m = this.mat[this.idx(c, floorR)];
@@ -137,6 +148,49 @@ class World {
         b.storeys[b.storeys.length - 1].origSupport = Math.max(2, sup);
       }
       this.buildings.push(b);
+    }
+
+    // 街道可破壞掩體矮牆、巷弄立柱與廣場兩側水泥斷牆（提供更多撞牆反彈與碎裂目標）
+    const streetWalls = [
+      { c0: 27, w: 2, h: 5, m: MAT.BRICK },
+      { c0: 45, w: 2, h: 6, m: MAT.CONCRETE },
+      { c0: 67, w: 2, h: 5, m: MAT.BRICK },
+      { c0: 85, w: 2, h: 6, m: MAT.CONCRETE },
+      { c0: 107, w: 2, h: 5, m: MAT.BRICK },
+      { c0: 125, w: 2, h: 6, m: MAT.CONCRETE },
+      { c0: 145, w: 2, h: 5, m: MAT.BRICK },
+      // 中央交鋒區邊緣矮牆（不擋起手 172／190，略退幾步就能撞牆）
+      { c0: 164, w: 2, h: 5, m: MAT.CONCRETE },
+      { c0: 196, w: 2, h: 5, m: MAT.CONCRETE },
+      { c0: 215, w: 2, h: 5, m: MAT.BRICK },
+      { c0: 235, w: 2, h: 6, m: MAT.CONCRETE },
+      { c0: 253, w: 2, h: 5, m: MAT.BRICK },
+      { c0: 275, w: 2, h: 6, m: MAT.CONCRETE },
+      { c0: 293, w: 2, h: 5, m: MAT.BRICK },
+      { c0: 315, w: 2, h: 6, m: MAT.CONCRETE },
+      { c0: 333, w: 2, h: 5, m: MAT.BRICK },
+    ];
+    for (const sw of streetWalls) {
+      for (let r = this.groundRow - sw.h; r < this.groundRow; r++) {
+        for (let c = sw.c0; c < sw.c0 + sw.w; c++) {
+          this.place(c, r, sw.m, 0, 0);
+        }
+      }
+    }
+
+    // 高空連通道（單向天橋，連結相鄰高樓，可供空中追擊踏點或一拳打斷）
+    const bridges = [
+      { c0: 66, c1: 69, r: this.groundRow - 14 },
+      { c0: 106, c1: 109, r: this.groundRow - 21 },
+      { c0: 144, c1: 147, r: this.groundRow - 14 },
+      { c0: 214, c1: 217, r: this.groundRow - 14 },
+      { c0: 252, c1: 255, r: this.groundRow - 21 },
+      { c0: 292, c1: 295, r: this.groundRow - 14 },
+    ];
+    for (const br of bridges) {
+      for (let c = br.c0; c <= br.c1; c++) {
+        this.place(c, br.r, MAT.STEEL, 0, 1);
+      }
     }
 
     this.origMat.set(this.mat);
