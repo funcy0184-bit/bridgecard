@@ -1188,7 +1188,15 @@ input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 
 .cv-game.break b { color: #FFF1F1; }
 .cv-game.break small { color: #D2A9AE; }
 .cv-game.break .chev { color: #FF4757; }
-.cv-game.break .newtag { color: #FFFFFF; background: #E0162B; }
+.cv-game.break .newtag { color: #FFFFFF; background: #6B2832; }
+/* 斷界之拳 V2（新版）：橫跨兩欄、金紅爆發配色，一眼區分新舊版 */
+.cv-game.break-v2 { grid-column: 1 / -1; background: radial-gradient(120% 180% at 12% 0%, #5C1808 0%, #2C0B10 46%, #14080D 80%, #0B0B10 100%);
+  box-shadow: inset 0 0 0 1px #FF8A2B, inset 0 0 0 3px #14080D, inset 0 0 0 3.6px rgba(255,190,70,.45), 0 4px 12px rgba(50,12,6,.45); }
+.cv-game.break-v2 .gcard { color: #1A0A04; font-weight: 700; letter-spacing: 0; background: linear-gradient(155deg, #FFD36B, #FF6B2B); box-shadow: inset 0 0 0 1px #FFF0B8, 0 1px 2px rgba(0,0,0,.5); }
+.cv-game.break-v2 b { color: #FFF6E0; }
+.cv-game.break-v2 small { color: #E8C3A4; }
+.cv-game.break-v2 .chev { color: #FFB347; }
+.cv-game.break-v2 .newtag { color: #1A0A04; background: #FFBE3D; font-weight: 700; }
 @media (max-width: 360px) { .cv-mode .mcard, .cv-games .gcard { display: none; } .cv-mode { padding-left: 10px; } }
 
 /* 梭了啦！這局賭什麼？：新玩法的選單（酒紅、暗金） */

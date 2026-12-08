@@ -8,12 +8,12 @@ const C = {
   DT: 1 / 120, MAX_STEPS: 14,  // 固定時間步長物理
   BUFFER: 24, JUMP_BUFFER: 12,                  // AI 指令佇列（步數）；V4.3 開機時由 Weight.apply 依 mobility.inputBufferMs 換算覆寫。玩家的緩衝改用真實時間（input.js）
   CELL: 16, COLS: 400, ROWS: 110, GROUND: 80, CHUNK: 16, STOREY: 7,
-  GRAVITY: 2700, MAX_FALL: 2000, CEIL_Y: -1000, EDGE: 40,
+  GRAVITY: 2700, MAX_FALL: 2000, CEIL_Y: -1000, EDGE: 40,   // GRAVITY 開機時由 Jump.apply 依 trackA.jump.gravity 覆寫（單一真源）
   F: {
     W: 28, H: 88, CROUCH_H: 58, WALK: 420, RUN: 840, ACCEL: 6800, AIR_ACCEL: 2800, FRICTION: 4600,
-    JUMP: 1030, AIR_JUMP: 930, FAST_FALL: 1650, DASH: 1600, DASH_T: 0.16, DASH_CD: 0.18,
+    JUMP: 959, AIR_JUMP: 959, FAST_FALL: 1650, DASH: 1600, DASH_T: 0.16, DASH_CD: 0.18,
     AIR_DASH: 1500, AIR_DASH_T: 0.15, STEP_UP: 18,
-    JUMP_SQUAT: 0.025,          // V4.3：WALK／RUN／DASH／AIR_DASH／ACCEL／JUMP_SQUAT 開機時由 Weight.apply 用調校檔覆寫（第一版 × 1.4）
+    JUMP_SQUAT: 0.025,          // V4.3/V4.4：WALK／RUN／DASH／AIR_DASH／ACCEL／JUMP_SQUAT 由 Weight.apply 覆寫；JUMP／AIR_JUMP／FAST_FALL 由 Jump.apply 覆寫；DASH_T／AIR_DASH_T／DASH_CD 由 Mobility.apply 覆寫
   },
   HP: 3000,
   CITY: { REGEN_WAIT: 15, REGEN_STEP: 0.08, SUMMON_WAIT: 0.35, SUMMON_GAP: 0.65, LIMIT: 3 },

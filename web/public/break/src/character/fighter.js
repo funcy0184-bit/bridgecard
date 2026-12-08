@@ -35,7 +35,7 @@ class Fighter {
     this.pose = POSE.idle.slice(); this.walkPh = 0; this.after.length = 0; this.trail.length = 0; this.afterT = 0;
     this.grabbedBy = null; this.grabTarget = null; this.grabUntil = 0; this.grabSafe = 0; this.grabDrag = false; this.ghost = false; this.embedHost = null; this.tossedBy = null; this.tossUntil = 0;
     this.airTop = this.y; this.chargeBroken = false; this.landAt = -Infinity; this.landSp = 0; this.grabAt = 0;   // V4.4 C8：落地壓扁、攜帶進度（render-state.js）
-    this.jumpCutArmed = false; this.wallSlide = false; this.wallJumpLock = 0; this.wallJumpFrom = 0; this.dashDir = 0; this.dashAir = false; this.dashReversed = false;   // V4.4 立體機動（mobility.js）
+    this.jumpCutArmed = false; this.wallSlide = false; this.wallJumpLock = 0; this.wallJumpFrom = 0; this.dashDir = 0; this.dashVecY = 0; this.dashAir = false; this.dashReversed = false; this.dashStartup = 0;   // V4.4 立體機動（mobility.js）
     this.upLifts = UpAttack.P().airLifts; this.upRise = null; this.apexHang = 0;   // V4.4 升空上勾（up-attack.js）
     this.ko = false; this.lastTier = 0; this.chargeSoundT = 0;
     this.stats = { dealt: 0, maxKb: 0, destroyed: 0, clashes: 0, parries: 0, hits: 0 };
@@ -117,14 +117,21 @@ class Fighter {
       case 'idle': case 'walk': case 'run': case 'crouch': case 'air':
         if (!this.actions()) this.locomotion(dt, dir); break;
       case 'dash': case 'dodge':
-        this.dashT -= dt; this.spawnAfter(0.025);
         if (this.state === 'dash') {
+          if (this.dashStartup > 0) {
+            this.dashStartup = Math.max(0, this.dashStartup - dt);
+            if (this.dashStartup <= 0) this.spawnAfter(0, true);
+            if (this.stT >= Mobility.P().dashCancelMinSec && ((!this.grabTarget && Mobility.dashCancel(this)) || this.actions())) break;
+            break;
+          }
+          this.dashT -= dt; this.spawnAfter(0.025);
           if (dir && !this.dashAir) this.vx = approach(this.vx, dir * F.DASH / (1 + (this.carried?.mass || 0) * 0.065), F.ACCEL * dt);   // 八方向斜衝不修正，方向維持
-          // V4.4 DashOmni：跳、反向衝刺取消（mobility.js）；攻擊、抓、閃避走 actions()；拖行中不吃跳躍／反向
+          // V4.4 DashOmni：超級跳／跳、反向衝刺取消（mobility.js）；攻擊、抓、閃避走 actions()；拖行中不吃跳躍／反向
           if (this.stT >= Mobility.P().dashCancelMinSec && ((!this.grabTarget && Mobility.dashCancel(this)) || this.actions())) break;
-          if (this.dashT <= 0) Mobility.dashEnd(this);   // 第一版的衝刺收尾
+          if (this.dashT <= 0) Mobility.dashEnd(this);   // 統一依 trackA.dash.endCarryRatio 保留慣性
           break;
         }
+        this.dashT -= dt; this.spawnAfter(0.025);
         if (this.state === 'dodge' && this.invuln <= 0 && this.actions()) break;
         if (this.dashT <= 0) { this.setState(this.onGround ? 'idle' : 'air'); this.vx *= 0.6; }
         break;
@@ -289,8 +296,9 @@ class Fighter {
       this.vx = v.x * F.AIR_DASH * carryScale; this.vy = v.y * F.AIR_DASH * carryScale;
       if (this.onGround && v.y < 0) this.onGround = false;   // 地面往上斜衝：直接離地
     }
-    this.dashDir = Math.sign(v.x); this.dashAir = v.air; this.dashReversed = !!o.reverse; this.upRise = null; this.apexHang = 0;
+    this.dashDir = Math.sign(v.x); this.dashVecY = v.y; this.dashAir = v.air; this.dashReversed = !!o.reverse; this.dashStartup = Mobility.dashStartupSec(); this.upRise = null; this.apexHang = 0;
     this.setState('dash'); this.stT = 0; this.dashT = v.air ? F.AIR_DASH_T : F.DASH_T; this.invuln = 0; this.cd.DASH = F.DASH_CD; this.move = null;
+    if (typeof Juice === 'undefined' || Juice.micro('dashRingEnabled')) this.g.fx.ring(this.x, this.y - 44, 6, 56, 0.16, this.ch.color, 3, { squash: 0.72 });
     this.g.dustFX(this.x, this.y, 5, 0.6, -sgn(this.vx)); this.g.sfx.whoosh(0.5); this.spawnAfter(0, true);
     return true;
   }
@@ -529,6 +537,17 @@ class Fighter {
         if (u0 < 1 && u >= 1) { g.fx.speed(this.x, this.y - 50, 0.45, 4); if (g.fx.flashScreen) g.fx.flashScreen(0.12, this.ch.color); }
         else g.fx.speed(this.x, this.y - 50, 0.12, u >= 1 ? 3 : 1 + 2 * (u - SL) / Math.max(1e-6, 1 - SL));
       }
+      // O4 動作即時微回饋：蓄力跨過 0.50／0.80 門檻時在拳頭位置爆出清晰臨界閃光＋清脆提示音（免看 UI 數字條盲抓時機）
+      const midT = TUNE.chargeAndShockwave.shockwaveMidThreshold, heavyT = TUNE.chargeAndShockwave.shockwaveHeavyThreshold;
+      const crossedMid = u0 < midT - 1e-9 && u >= midT - 1e-9, crossedHeavy = u0 < heavyT - 1e-9 && u >= heavyT - 1e-9;
+      if (crossedMid || crossedHeavy) {
+        const fist = this.J.hf || { x: this.x + this.facing * 24, y: this.y - 48 };
+        if (typeof Juice === 'undefined' || Juice.micro('chargeFlashEnabled')) {
+          g.fx.ring(fist.x, fist.y, 4, crossedHeavy ? 72 : 48, crossedHeavy ? 0.28 : 0.22, crossedHeavy ? '#ffd400' : '#7ff3ff', crossedHeavy ? 4.5 : 3.5);
+          if (crossedHeavy) g.fx.ring(fist.x, fist.y, 4, 42, 0.2, '#ffffff', 3);
+        }
+        if (g.sfx && g.sfx.chargeCue) g.sfx.chargeCue(crossedHeavy ? heavyT : midT);
+      }
       // 蓄力場（挖地、特效）照舊曲線的速度：製作人決定「蓄力變快、挖地照舊」
       const field = cap * Weight.fieldLevel(this.chargeTime);
       this.aura = Math.max(this.aura, field);
@@ -557,7 +576,7 @@ class Fighter {
     this.launched = false; this.combo = 0; this.setState('air');
     if (!natural) {
       this.vx *= 0.35; this.vy = Math.min(this.vy * 0.3, -280); this.invuln = 0.2;
-      this.g.fx.ring(this.x, this.y - 44, 8, 60, 0.25, '#ffffff', 3); this.g.fx.text(this.x, this.y - 112, '受身', 18, '#fff', 0.45, { rot: 0 }); this.g.sfx.ui();
+      this.g.fx.ring(this.x, this.y - 44, 8, 60, 0.25, '#ffffff', 3); this.g.fx.text(this.x, this.y - 112, 'シュッ', 18, '#fff', 0.45, { rot: 0 }); this.g.sfx.ui();
     }
   }
   takeDebris(d, sp) {
@@ -581,13 +600,16 @@ class Fighter {
   physics(dt) {
     const st = this.state, g = this.g;
     if (st === 'embedded') return;
-    const noGrav = st === 'clashFreeze' || st === 'chase' || ((st === 'dash' || st === 'dodge') && !this.onGround);
+    if (st === 'dash' && this.dashStartup > 0) return;   // 衝刺起手微頓爆發（trackA.dash.startupFreezeMs）：原地凝滯蓄勢再瞬間全速彈射
+    const dashGrav = st === 'dash' ? Mobility.dashGravityMult() : 1;
+    const noGrav = st === 'clashFreeze' || st === 'chase' || (st === 'dash' && dashGrav === 0) || (st === 'dodge' && !this.onGround);
     if (!noGrav) {
       let gs = UpAttack.gravityScale(this);   // V4.4 W+K 頂點滯空（半重力）
       if (this.launched && this.launchT < C.LAUNCH_GRAV_T) gs = C.LAUNCH_GRAV;
       if (this.hang > 0) gs *= 0.25;
       if (st === 'chargeHeavy' && !this.onGround) gs *= 0.3;
-      if (UpAttack.gravityScale(this) === 1) gs *= Jump.gravityScale(this);   // O3：上升 1.0／下降 1.8／頂點 ×0.5（被打飛不吃；升空上勾自己的頂點滯空期間照它的規格）
+      if (st === 'dash') gs *= dashGrav;
+      if (UpAttack.gravityScale(this) === 1) gs *= Jump.gravityScale(this);   // O3/路線A：上升 1.0／下降 2.35／頂點 ×0.5（被打飛不吃；升空上勾自己的頂點滯空期間照它的規格）
       this.vy = Math.min(this.vy + C.GRAVITY * gs * dt, C.MAX_FALL * (this.launched ? 1.9 : 1), Jump.maxFall(this));
       if (this.wallSlide && st === 'air') this.vy = Math.min(this.vy, Mobility.P().wallSlideMaxFall);   // V4.4 滑牆：重力之後再壓下落速度
     }
@@ -700,7 +722,16 @@ class Fighter {
     if (!this.wasGround) { this.landAt = this.g.time; this.landSp = sp; }   // 給畫面的落地壓扁（CharacterRenderState.squashY）
     this.vy = 0; this.onGround = true; this.airJumps = 1; this.airDash = 1; UpAttack.landed(this);   // V4.4：空中抬升次數重置
     // V4.4 著地零硬直＝找回第一版（8c7ac05）：落地、空中衝刺碰地、空中招碰地都當步回待機
-    if (this.state === 'air' || this.state === 'dash' && this.dashAir) { this.setState('idle'); if (sp > 900) this.g.dustFX(this.x, this.y, 5, 0.5); }
+    // 路線 A：斜下空中衝刺落地接觸瞬間按 Space（或緩衝）直接觸發超級跳取消（Wavedash）
+    if (this.state === 'dash' && this.dashAir && !this.grabTarget && Mobility.canWavedash(this) && this.c.pressed('jump', false)) {
+      this.c.pressed('jump');
+      Mobility.wavedashJump(this);
+      return;
+    }
+    if (this.state === 'air' || this.state === 'dash' && this.dashAir) {
+      this.setState('idle');
+      if (sp > 350) this.g.dustFX(this.x, this.y, sp > 900 ? 6 : 4, sp > 900 ? 0.55 : 0.35);
+    }
     else if (this.state === 'attack' && this.move?.d.air) {
       if (this.move.id === 'stomp' || this.move.id === 'meteor') this.g.dustFX(this.x, this.y, 8, 0.8);
       else if (sp > 420) this.g.dustFX(this.x, this.y, 6, 0.65);
@@ -736,7 +767,7 @@ class Fighter {
     if (kind === 'ground') { this.vy = 0; this.onGround = true; this.vx = sgn(this.vx || this.facing) * 260; this.setState('tech'); }
     else if (kind === 'wall') { this.vx = -sgn(this.vx) * 260; this.vy = -460; this.setState('air'); }
     else { this.vy = 140; this.vx *= 0.3; this.setState('air'); }
-    g.fx.ring(this.x, this.y - 44, 8, 70, 0.3, '#ffffff', 3); g.fx.text(this.x, this.y - 118, '受身!', 22, '#ffffff', 0.6, { rot: 0 });
+    g.fx.ring(this.x, this.y - 44, 8, 70, 0.3, '#ffffff', 3); g.fx.text(this.x, this.y - 118, 'シュバッ！', 22, '#ffffff', 0.6, { rot: 0 });
     g.sfx.block(0.4); g.hitstop(0.035); g.dustFX(this.x, this.y, 6, 0.6);
     return true;
   }

@@ -22,8 +22,8 @@ function simRise(v, g = C.GRAVITY) {
 }
 
 describe("數值", () => {
-  it("1.5 層／總高 3 層、上升 1.0／下降 1.8、頂點 ×0.5／×1.2、撞頭 10 px；缺鍵或不合理就不開打", () => {
-    expect(J).toMatchObject({ storeyPx: C.STOREY * C.CELL, jumpFloors: 1.5, doubleJumpTotalFloors: 3, riseGravityMul: 1, fallGravityMul: 1.8, apexGravityMul: 0.5, apexAirAccelMul: 1.2, cornerNudgePx: 10 });
+  it("1.5 層／總高 3 層、上升 1.0／下降 2.35、頂點 ×0.5／×1.2、撞頭 12 px；缺鍵或不合理就不開打", () => {
+    expect(J).toMatchObject({ gravity: 2700, fastFallSpeed: 1650, storeyPx: C.STOREY * C.CELL, jumpFloors: 1.5, doubleJumpTotalFloors: 3, riseGravityMul: 1, fallGravityMul: 2.35, apexGravityMul: 0.5, apexAirAccelMul: 1.2, cornerNudgePx: 12 });
     expect(tuning.mobility).toMatchObject({ coyoteTimeMs: 100, jumpBufferMs: 120 });
     expect(tuning.trackA.mobility.jumpCutScale).toBe(0.45);
     expect(Jump.validate(tuning)).toEqual([]);
@@ -44,10 +44,10 @@ describe("初速反推", () => {
 
 describe("重力", () => {
   const f = o => ({ launched: false, ko: false, state: "air", onGround: false, vy: 0, ...o });
-  it("上升 1.0、下降 1.8、頂點（|vy| < 門檻）再 × 0.5；被打飛、站地上不吃", () => {
+  it("上升 1.0、下降 2.35、頂點（|vy| < 門檻）再 × 0.5；被打飛、站地上不吃", () => {
     expect(Jump.gravityScale(f({ vy: -500 }))).toBe(1);
-    expect(Jump.gravityScale(f({ vy: 500 }))).toBe(1.8);
-    expect(Jump.gravityScale(f({ vy: 10 }))).toBeCloseTo(0.9, 9);
+    expect(Jump.gravityScale(f({ vy: 500 }))).toBe(2.35);
+    expect(Jump.gravityScale(f({ vy: 10 }))).toBeCloseTo(1.175, 9);
     expect(Jump.gravityScale(f({ vy: -10 }))).toBeCloseTo(0.5, 9);
     expect(Jump.gravityScale(f({ vy: 500, launched: true }))).toBe(1);
     expect(Jump.gravityScale(f({ vy: 500, onGround: true }))).toBe(1);

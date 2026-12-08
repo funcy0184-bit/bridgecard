@@ -159,7 +159,25 @@ class Renderer {
       }
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     }
-    this.drawFighter(ctx, f, null);
+    const rsHit = typeof RenderState !== 'undefined' ? RenderState.hitstop(f) : null;
+    const hsCfg = typeof Juice !== 'undefined' && Juice.enabled('hitstop') ? Juice.layer('hitstop') : null;
+    let jx = 0, jy = 0;
+    if (rsHit && rsHit.isHitstop && rsHit.hitstopJitter > 0 && hsCfg) {
+      const amp = rsHit.hitstopJitter * (hsCfg.jitterScale ?? 1), hz = hsCfg.jitterHz ?? 55, rt = g.cam ? g.cam.t : T;
+      jx = Math.sin(rt * hz * Math.PI * 2 + f.idx * 1.7) * amp;
+      jy = Math.cos(rt * hz * Math.PI * 1.6 + f.idx * 2.3) * amp * 0.6;
+    }
+    let sx = 1, sy = 1;
+    const mfCfg = typeof Juice !== 'undefined' && Juice.enabled('microFeedback') ? Juice.layer('microFeedback') : null;
+    if (mfCfg && typeof RenderState !== 'undefined' && !f.launched && !f.lying()) {
+      const sq = RenderState.squash(f, RenderState.animOf(f)), k = mfCfg.squashStretchScale ?? 1;
+      sx = 1 + (sq.squashX - 1) * k; sy = 1 + (sq.squashY - 1) * k;
+    }
+    if (jx || jy || sx !== 1 || sy !== 1) {
+      ctx.save(); ctx.translate(f.x + jx, f.y + jy); ctx.scale(sx, sy); ctx.translate(-f.x, -f.y);
+      this.drawFighter(ctx, f, null);
+      ctx.restore();
+    } else this.drawFighter(ctx, f, null);
     if (f.state === 'chargeHeavy' || (f.state === 'attack' && f.move && f.move.charge > 0.3 && f.move.t < f.move.d.st + f.move.d.ac)) {
       const h = f.J.hf, k = f.state === 'chargeHeavy' ? f.charge : f.move.charge, r = 10 + k * 34 + Math.sin(T * 40) * 3;
       ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; ctx.drawImage(g.particles.sprite(f.ch.color), h.x - r, h.y - r, r * 2, r * 2);

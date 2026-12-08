@@ -82,9 +82,17 @@
         "hoverSec": 3, "hoverOffsetX": 40, "hoverOffsetY": 130, "hoverBounce": 0.7, "chipW": 30, "chipH": 24, "hitstopFrames": 4 },
       "speedLines": { "chargeLevel": 0.75, "pierceSpeed": 1800 }
     },
-    "juice": { "classicShake": true, "shakeScale": 0.65, "shakeDecayPerFrame": 0.70, "wallShakeMinSpeed": 900 },
+    "juice": {
+      "classicShake": true, "shakeScale": 0.65, "shakeDecayPerFrame": 0.70, "wallShakeMinSpeed": 900,
+      "camera": { "enabled": true, "directionalKickPx": 18, "directionalKickDecay": 14, "lookAheadEnabled": true, "lookAheadSec": 0.085, "lookAheadMaxX": 220, "lookAheadMaxY": 140, "microZoomEnabled": true, "microZoomHeavy": 0.06, "microZoomFull": 0.10, "microZoomSec": 0.12 },
+      "hitstop": { "enabled": true, "jitterScale": 1.0, "jitterHz": 55, "postSlowEnabled": true, "postSlowMinFrames": 10, "postSlowScale": 0.45, "postSlowSec": 0.07 },
+      "impactFrame": { "enabled": true, "minFrames": 14, "frames": 3, "speedLinePower": 3 },
+      "audio": { "enabled": true, "subBassScale": 1.0, "vacuumEnabled": true, "vacuumMinFrames": 14, "vacuumSec": 0.10, "vacuumDuckGain": 0.03 },
+      "microFeedback": { "enabled": true, "squashStretchScale": 1.0, "dashRingEnabled": true, "chargeFlashEnabled": true, "dustAlphaCap": 0.35 }
+    },
     "overdrive": { "level": 0.98, "corridorHeightPx": 180, "corridorStepPx": 60, "edgeMarginPx": 120, "power": 2000, "debrisKickVx": 1400, "debrisKickVy": -500, "hitstopFrames": 16, "impactFrames": 3, "zoomOut": 0.82, "zoomSec": 0.45, "speedLineSec": 0.5, "victimSpeedKeep": 1.0 },
-    "jump": { "storeyPx": 112, "jumpFloors": 1.5, "doubleJumpTotalFloors": 3, "riseGravityMul": 1.0, "fallGravityMul": 1.8, "maxFallSpeed": 1800, "apexVyThreshold": 90, "apexGravityMul": 0.5, "apexAirAccelMul": 1.2, "cornerNudgePx": 10, "dropThroughSec": 0.25 },
+    "jump": { "gravity": 2700, "fastFallSpeed": 1650, "storeyPx": 112, "jumpFloors": 1.5, "doubleJumpTotalFloors": 3, "riseGravityMul": 1.0, "fallGravityMul": 2.35, "maxFallSpeed": 1800, "apexVyThreshold": 90, "apexGravityMul": 0.5, "apexAirAccelMul": 1.2, "cornerNudgePx": 12, "dropThroughSec": 0.25 },
+    "dash": { "groundDurationSec": 0.16, "airDurationSec": 0.15, "cooldownSec": 0.18, "startupFreezeMs": 25, "endCarryRatio": 0.55, "airEndVyRatio": 0.35, "gravityMult": 0, "jumpBoost": 1.25, "jumpBoostVyScale": 0.88, "jumpBoostMaxVx": 2200 },
     "training": { "restSec": 0.5, "hudHoldSec": 2, "goldenGapPx": 260, "goldenWallGapPx": 70, "counterRangePx": 240, "counterTapSec": 0.15, "guardRangePx": 320, "techLookSec": 0.077, "spawnGapCells": 4, "spawnWidthCells": 14, "spawnStoreys": 4 },
     "rally": { "reachPx": 36, "speedMul": 1.25, "maxSpeed": 3600, "powerPerLayer": 0.35, "maxRallies": 8, "debrisMinMass": 3, "debrisLiftVy": -320, "hitstopFrames": 6 },
     "dive": { "refFallPx": 480, "maxBonus": 0.8 },

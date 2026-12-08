@@ -16,13 +16,30 @@
 // =====================================================================
 const Mobility = {
   KEYS: ['jumpCutScale', 'airAccel', 'airBrake', 'airDrag', 'dashCancelMinSec', 'dodgeDirGraceFrames', 'wallSlideMaxFall', 'wallJumpVx', 'wallJumpLockSec', 'wallProbePx'],
+  DASH_KEYS: ['groundDurationSec', 'airDurationSec', 'cooldownSec', 'startupFreezeMs', 'endCarryRatio', 'airEndVyRatio', 'gravityMult', 'jumpBoost', 'jumpBoostVyScale', 'jumpBoostMaxVx'],
   validate(t) {
-    const a = t && t.trackA && t.trackA.mobility, bad = [];
+    const a = t && t.trackA && t.trackA.mobility, d = t && t.trackA && t.trackA.dash, bad = [];
     for (const k of Mobility.KEYS) if (!a || typeof a[k] !== 'number' || !Number.isFinite(a[k])) bad.push(`缺數值 trackA.mobility.${k}`);
     if (a && (a.jumpCutScale <= 0 || a.jumpCutScale > 1)) bad.push('trackA.mobility.jumpCutScale 要在 (0, 1]');
+    for (const k of Mobility.DASH_KEYS) if (!d || typeof d[k] !== 'number' || !Number.isFinite(d[k])) bad.push(`缺數值 trackA.dash.${k}`);
+    if (d && Number.isFinite(d.startupFreezeMs) && d.startupFreezeMs < 0) bad.push('trackA.dash.startupFreezeMs 要 ≥ 0');
+    if (d && Number.isFinite(d.endCarryRatio) && (d.endCarryRatio < 0 || d.endCarryRatio > 1)) bad.push('trackA.dash.endCarryRatio 要在 [0, 1]');
+    if (d && Number.isFinite(d.airEndVyRatio) && (d.airEndVyRatio < 0 || d.airEndVyRatio > 1)) bad.push('trackA.dash.airEndVyRatio 要在 [0, 1]');
+    if (d && Number.isFinite(d.jumpBoost) && d.jumpBoost < 1) bad.push('trackA.dash.jumpBoost 要 ≥ 1');
+    if (d && Number.isFinite(d.jumpBoostMaxVx) && d.jumpBoostMaxVx <= 0) bad.push('trackA.dash.jumpBoostMaxVx 要 > 0');
     return bad;
   },
   P(t = TUNE) { return t.trackA.mobility; },
+  D(t = TUNE) { return t.trackA.dash; },
+  apply(c, t = TUNE) {
+    const D = Mobility.D(t);
+    c.F.DASH_T = D.groundDurationSec;
+    c.F.AIR_DASH_T = D.airDurationSec;
+    c.F.DASH_CD = D.cooldownSec;
+    return { DASH_T: c.F.DASH_T, AIR_DASH_T: c.F.AIR_DASH_T, DASH_CD: c.F.DASH_CD };
+  },
+  dashStartupSec(t = TUNE) { return Math.max(0, Mobility.D(t).startupFreezeMs) / 1000; },
+  dashGravityMult(t = TUNE) { return Mobility.D(t).gravityMult; },
   toward(v, target, d) { return v < target ? Math.min(target, v + d) : Math.max(target, v - d); },   // 同 fighter.js 的 approach（這支比它早載入）
   coyoteSec(t = TUNE) { return t.mobility.coyoteTimeMs / 1000; },
   jumpBufferMs(t = TUNE) { return t.mobility.jumpBufferMs; },
@@ -82,12 +99,41 @@ const Mobility = {
     const n = Math.hypot(dx, dy);
     return { x: dx / n, y: dy / n, air: !f.onGround || dy < 0 };
   },
-  // 衝刺中的取消：跳（地面起跳預備／空中二段跳）、反向衝刺（每次衝刺一次）；攻擊、抓、閃避交給 actions()
-  // 回傳 'Jump'／'Reverse'／null
+  // 水平或斜下衝刺才符合超級跳取消（Wavedash）條件
+  canWavedash(f) {
+    const dir = f.dashDir || Math.sign(f.vx);
+    if (!dir) return false;
+    const vy = f.dashVecY !== undefined ? f.dashVecY : (f.dashAir ? Math.sign(f.vy || 0) : 0);
+    return vy >= -0.01;
+  },
+  // 衝刺超級跳取消（Wavedash）：立即中斷衝刺起跳，水平速度 × jumpBoost（受安全速度閥保護）彈出低空高速長弧線＋腳底推進氣浪
+  wavedashJump(f, t = TUNE) {
+    if (!f.onGround && !(f.coyote > 0) && !(f.airJumps > 0)) return false;
+    const D = Mobility.D(t);
+    const dir = f.dashDir || Math.sign(f.vx) || f.facing || 1;
+    if (!f.onGround && !(f.coyote > 0)) f.airJumps--;
+    const boosted = Math.min(D.jumpBoostMaxVx, Math.abs(f.vx) * D.jumpBoost);
+    f.vx = dir * boosted;
+    f.vy = -C.F.JUMP * D.jumpBoostVyScale;
+    f.onGround = false; f.coyote = 0; f.jumpSq = 0; f.dashStartup = 0; f.dashT = 0; f.move = null;
+    f.setState('air', 'cancel');
+    Mobility.arm(f);
+    if (f.g) {
+      if (f.g.fx && f.g.fx.ring) f.g.fx.ring(f.x, f.y, 10, 88, 0.26, '#bfefff', 3.5, { squash: 0.28 });
+      if (f.g.dustFX) f.g.dustFX(f.x, f.y, 7, 0.85, -dir);
+      if (f.g.sfx && f.g.sfx.whoosh) f.g.sfx.whoosh(0.75);
+    }
+    return true;
+  },
+  // 衝刺中的取消：超級跳／一般跳、反向衝刺（每次衝刺一次）；攻擊、抓、閃避交給 actions()
+  // 回傳 'Wavedash'／'Jump'／'Reverse'／null
   dashCancel(f, t = TUNE) {
     const c = f.c;
     if (f.stT < Mobility.P(t).dashCancelMinSec) return null;
-    if (c.pressed('jump', false) && Cancel.jump(f)) { c.pressed('jump'); return 'Jump'; }
+    if (c.pressed('jump', false)) {
+      if (Mobility.canWavedash(f) && Mobility.wavedashJump(f, t)) { c.pressed('jump'); return 'Wavedash'; }
+      if (Cancel.jump(f)) { c.pressed('jump'); return 'Jump'; }
+    }
     const e = c.pressed('dash', false);
     if (e && !f.dashReversed) {
       const dx = e.x ?? c.dirX();
@@ -99,11 +145,18 @@ const Mobility = {
     }
     return null;
   },
-  // 衝刺結束（第一版）：地面按著衝刺＋方向＝接奔跑，速度收到奔跑上限；空中 vx × 0.6、vy × 0.35
-  dashEnd(f) {
-    const F = C.F;
-    if (f.onGround) { f.setState(f.c.held('dash') && f.c.dirX() ? 'run' : 'idle'); f.vx = clamp(f.vx, -F.RUN, F.RUN); }
-    else { f.setState('air'); f.vx *= 0.6; f.vy *= 0.35; }
+  // 衝刺結束：地面按著衝刺＋方向＝無縫接奔跑；其餘依 trackA.dash.endCarryRatio 保留慣性，空中垂直依 airEndVyRatio 收斂
+  dashEnd(f, t = TUNE) {
+    const F = C.F, D = Mobility.D(t);
+    if (f.onGround) {
+      const run = f.c.held('dash') && f.c.dirX();
+      f.setState(run ? 'run' : 'idle');
+      f.vx = run ? clamp(f.vx, -F.RUN, F.RUN) : clamp(f.vx * D.endCarryRatio, -F.RUN, F.RUN);
+    } else {
+      f.setState('air');
+      f.vx *= D.endCarryRatio;
+      f.vy *= D.airEndVyRatio;
+    }
   },
 };
 if (typeof Tuning !== 'undefined') Tuning.validators.push(Mobility.validate);

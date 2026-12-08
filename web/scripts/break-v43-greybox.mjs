@@ -585,7 +585,7 @@ const mob = await page.evaluate(() => {
 
   // 1 土狼時間 100 ms（手感精修 O3，原 80）：離地 80 ms 按跳還跳得起來（起跳預備中不會過期）；120 ms 才按就不行
   // 按住 Space（點一下會被可變跳高截短，這裡只看有沒有跳）
-  const coyote = after => { air(150); steps(N(after)); hold('Space', 'jump', true); steps(N(120)); const r = { vy: Math.round(a.vy), sm: a.sm.state }; hold('Space', 'jump', false); return r; };
+  const coyote = after => { air(260); steps(N(after)); hold('Space', 'jump', true); steps(N(120)); const r = { vy: Math.round(a.vy), sm: a.sm.state }; hold('Space', 'jump', false); return r; };
   out.coyote = { ok: coyote(80), late: coyote(120), sec: C.CONTROL.COYOTE };
 
   // 2 跳躍緩衝 120 ms（O3，原 100）：落地前 95 ms 按＝落地就跳；130 ms 前按＝過期（一般指令的 135 ms 還沒過，證明跳是獨立的 120 ms）
@@ -890,7 +890,7 @@ const grab4 = await page.evaluate(() => {
     Object.assign(r, { home: homeRuns.length > n0, hit: b.hp < hp0, airborneAtHit: !b.onGround, bvx: Math.round(b.vx), bvy: Math.round(b.vy), facing: a.facing, cleared: b.tossedBy === null });
     GK.steps(200); return r;
   };
-  out.tossHit = toss(100);           // 高拋後 0.83 秒放開 K：對手正掉回打擊區（窗口約 0.80～0.95 秒）
+  out.tossHit = toss(85);            // 高拋後 0.71 秒放開 K（下降重力 2.35x 下對手更快掉回打擊區）
   out.tossEarly = toss(40);          // 太早放：對手還在頭頂，揮空
   out.homeRuns = homeRuns.slice();
   out.tossTune = { rise: TUNE.trackA.grab.tossRisePx, kb: TUNE.trackA.grab.homeRunKbScale, deg: TUNE.trackA.grab.homeRunAngleDeg, tier: TUNE.trackA.grab.homeRunMinTier };

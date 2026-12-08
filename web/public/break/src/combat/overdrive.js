@@ -47,7 +47,7 @@ const Overdrive = {
     if (g.fx) {
       if (g.fx.impactFrame) g.fx.impactFrame(f.x + cor.dir * 60, f.y - 60, P.impactFrames / 60);
       if (g.fx.speed) g.fx.speed(f.x, f.y - 60, P.speedLineSec, 3);
-      if (g.fx.text && !V44.vfxRenderer) g.fx.text(f.x + cor.dir * 120, f.y - 160, 'TRUE OVERDRIVE', 46, '#ffffff', 1, { rot: -0.05 });
+      if (g.fx.text && !V44.vfxRenderer) g.fx.text(f.x + cor.dir * 120, f.y - 160, 'ゴォォォォン！！', 46, '#ffffff', 1, { rot: -0.05 });
     }
     if (g.cam && g.cam.zoomPulse) g.cam.zoomPulse(P.zoomOut, P.zoomSec);
     if (g.cam && g.cam.shake) g.cam.shake(1.4, cor.dir, 0, 'collapse');

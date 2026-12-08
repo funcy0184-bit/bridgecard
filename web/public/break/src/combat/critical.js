@@ -41,7 +41,7 @@ const Critical = {
   // 進臨界的提示（佔位：GPT 之後依 damageLevel 畫戰損；這裡只放字）
   announce(f) {
     const g = f.g; if (!g || !g.fx) return;
-    if (g.fx.text) g.fx.text(f.x, f.y - f.h - 30, '臨界', 30, '#ff2236', 0.9, { rot: -0.04 });
+    if (g.fx.text) g.fx.text(f.x, f.y - f.h - 30, 'ギィィン…', 30, '#ff2236', 0.9, { rot: -0.04 });
     if (g.fx.showBanner && g.mode === 'fight' && g.showHud) g.fx.showBanner('臨界！', `${f.ch.name}：再吃滿蓄重擊、灌籃、拼拳決勝或反抽爆裂就倒`, '#ff2236', 1.4);
   },
   // 這次命中是不是臨界終結：是 → { kind, h }（h 已套上終結貫穿），不是 → null
@@ -67,7 +67,7 @@ const Critical = {
       hitstopFrames: TUNE.impact.hitstopFrames.finisherMax,
       battleMomentum: typeof Momentum !== 'undefined' ? Momentum.normalized(att) : 0 });
     if (g.bus) g.bus.emit(V44.EVENTS.FINISHER_TRIGGER, e);
-    if (g.fx && g.fx.text && !V44.vfxRenderer) g.fx.text(impact.x, impact.y - 90, '終結！！', 56, '#ffffff', 0.9, { rot: -0.05 });
+    if (g.fx && g.fx.text && !V44.vfxRenderer) g.fx.text(impact.x, impact.y - 90, 'ドゴォォォン！！', 56, '#ffffff', 0.9, { rot: -0.05 });
     return e;
   },
 };

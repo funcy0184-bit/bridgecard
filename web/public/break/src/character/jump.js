@@ -3,7 +3,7 @@
 // 手感精修 O3：跳躍重構（數值全部在 trackA.jump；土狼／緩衝在 mobility.coyoteTimeMs／jumpBufferMs）
 //   1 起跳初速由「樓層高度」反推：一段跳升 jumpFloors（1.5）層、在一段跳頂點二段跳＝總高 doubleJumpTotalFloors（3）層
 //     一層＝storeyPx（112 px＝大樓一層 7 格 × 16）；有頂點滯空，初速用 v＝√(2gh − a²) 補回滯空多出來的高度（a＝apexVyThreshold）
-//   2 非對稱重力：上升 × riseGravityMul（1.0）、下降 × fallGravityMul（1.8）；自己控制的身體下墜鎖在 maxFallSpeed（被打飛不受影響，照彈射物理）
+//   2 非對稱重力：上升 × riseGravityMul（1.0）、下降 × fallGravityMul（2.35）；自己控制的身體下墜鎖在 maxFallSpeed（被打飛不受影響，照彈射物理）
 //   3 Jump cut：上升中放開 Space → vy × trackA.mobility.jumpCutScale（0.45，沿用）
 //   4 頂點微滯空：|vy| < apexVyThreshold 時重力 × apexGravityMul（0.5）、空中水平加速 × apexAirAccelMul（1.2）
 //   5 二段跳當步：vy 直接設成二段跳初速（清掉下墜）；按著反方向就瞬間把水平速度翻過去
@@ -11,15 +11,17 @@
 //     - 往上：穿過去不撞頭；橫向：不擋；往下：腳本來在板子上面才站得住
 //     - 站在單向板上按 S+Space＝往下穿（dropThroughSec 內不站）；俯衝重砸（空中 S+J／S+K）也直接穿
 //     - 被打飛的人照舊撞樓板（破壞、彈射不變）
-//   7 撞頭微推：往上撞到的東西只擦到頭頂邊緣 cornerNudgePx（10 px）內 → 橫向推開繼續往上
-// 載入：一般 <script>（全域多出 Jump）；在 mobility.js 之後；game.js 開局 Jump.apply(C, TUNE) 把初速寫進 C.F.JUMP／AIR_JUMP
+//   7 撞頭微推：往上撞到的東西只擦到頭頂邊緣 cornerNudgePx（12 px）內 → 橫向推開繼續往上
+// 載入：一般 <script>（全域多出 Jump）；在 mobility.js 之後；game.js 開局 Jump.apply(C, TUNE) 把重力與初速寫進 C.GRAVITY／C.F.JUMP／AIR_JUMP／FAST_FALL
 // =====================================================================
 const Jump = {
-  KEYS: ['storeyPx', 'jumpFloors', 'doubleJumpTotalFloors', 'riseGravityMul', 'fallGravityMul', 'maxFallSpeed', 'apexVyThreshold', 'apexGravityMul', 'apexAirAccelMul', 'cornerNudgePx', 'dropThroughSec'],
+  KEYS: ['gravity', 'fastFallSpeed', 'storeyPx', 'jumpFloors', 'doubleJumpTotalFloors', 'riseGravityMul', 'fallGravityMul', 'maxFallSpeed', 'apexVyThreshold', 'apexGravityMul', 'apexAirAccelMul', 'cornerNudgePx', 'dropThroughSec'],
   validate(t) {
     const p = t && t.trackA && t.trackA.jump, bad = [];
     for (const k of Jump.KEYS) if (!p || typeof p[k] !== 'number' || !Number.isFinite(p[k])) bad.push(`缺數值 trackA.jump.${k}`);
     if (bad.length) return bad;
+    if (p.gravity <= 0) bad.push('trackA.jump.gravity 要 > 0');
+    if (p.fastFallSpeed <= 0) bad.push('trackA.jump.fastFallSpeed 要 > 0');
     if (p.doubleJumpTotalFloors <= p.jumpFloors) bad.push('trackA.jump.doubleJumpTotalFloors 要比 jumpFloors 高');
     if (p.fallGravityMul < 1) bad.push('trackA.jump.fallGravityMul 要 ≥ 1（下降比上升重）');
     return bad;
@@ -36,9 +38,11 @@ const Jump = {
   },
   heights(t = TUNE) { const P = Jump.P(t); return { first: P.jumpFloors * P.storeyPx, air: (P.doubleJumpTotalFloors - P.jumpFloors) * P.storeyPx }; },
   apply(c, t = TUNE) {
-    const h = Jump.heights(t);
+    const P = Jump.P(t), h = Jump.heights(t);
+    c.GRAVITY = P.gravity;
+    c.F.FAST_FALL = P.fastFallSpeed;
     c.F.JUMP = Jump.speedFor(h.first, c.GRAVITY, t); c.F.AIR_JUMP = Jump.speedFor(h.air, c.GRAVITY, t);
-    return { JUMP: c.F.JUMP, AIR_JUMP: c.F.AIR_JUMP };
+    return { GRAVITY: c.GRAVITY, JUMP: c.F.JUMP, AIR_JUMP: c.F.AIR_JUMP, FAST_FALL: c.F.FAST_FALL };
   },
   // 自己控制的身體（不是被打飛、不在特殊狀態）才吃新重力
   controlled(f) { return !f.launched && !f.ko && f.state !== 'embedded' && f.state !== 'clashFreeze'; },

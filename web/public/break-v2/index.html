@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>斷界之拳 V2｜半自動動漫物理戰鬥</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+#game{display:block;width:100%;height:100%;outline:none}
+.overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,rgba(28,12,28,.62),rgba(6,5,12,.86));z-index:10;padding:18px}
+.overlay[hidden]{display:none}
+.title{font-size:clamp(32px,6vw,58px);font-weight:900;letter-spacing:.08em;text-shadow:0 4px 24px rgba(255,56,46,.65)}
+.sub{font-size:14px;color:#ffd8b0;letter-spacing:.14em;opacity:.92}
+.row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:860px}
+.card{width:236px;padding:14px 16px;border-radius:10px;border:2px solid rgba(255,255,255,.18);background:rgba(14,12,24,.82);cursor:pointer;text-align:left;transition:transform .12s,border-color .12s,box-shadow .12s;color:#fff}
+.card:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.45)}
+.card.sel{border-color:var(--c);box-shadow:0 0 20px var(--c)}
+.card h3{font-size:19px;font-weight:900;color:var(--c);margin-bottom:4px}
+.card .tag{font-size:12px;color:#d6d0e0;margin-bottom:6px}
+.card .desc{font-size:12px;line-height:1.5;color:#aeb4c8}
+.cpuRow{display:flex;align-items:center;gap:8px;font-size:13px;color:#d4cce0}
+.pill{padding:6px 12px;border-radius:999px;border:1.5px solid rgba(255,255,255,.22);background:rgba(14,12,24,.75);color:#ddd;cursor:pointer;font-weight:700;font-size:12px}
+.pill.sel{border-color:var(--c);color:#fff;background:rgba(255,255,255,.12)}
+.cta{padding:13px 44px;border:none;border-radius:8px;background:linear-gradient(135deg,#ff382e,#ff8a2e);color:#fff;font-size:18px;font-weight:900;letter-spacing:.12em;cursor:pointer;box-shadow:0 8px 26px rgba(255,56,46,.45)}
+.cta:hover{filter:brightness(1.1)}
+.keys{font-size:12px;color:#d6d0e4;background:rgba(0,0,0,.48);padding:8px 14px;border-radius:8px;line-height:1.7;text-align:center}
+.keys b{color:#ffd27a}
+#hudHint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:rgba(8,8,16,.62);padding:6px 14px;border-radius:999px;font-size:12px;color:#e6e0f0;z-index:6;white-space:nowrap}
+#hudHint[hidden]{display:none}
+#hudHint button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer}
+#touchPad{position:fixed;inset:0;pointer-events:none;z-index:8}
+#touchPad[hidden]{display:none}
+#stickZone{position:absolute;left:22px;bottom:22px;width:132px;height:132px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.22);pointer-events:auto;touch-action:none}
+#stickKnob{position:absolute;left:42px;top:42px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.45)}
+.tBtns{position:absolute;right:20px;bottom:22px;display:flex;gap:12px;pointer-events:auto}
+.tBtn{width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(16,14,28,.65);color:#fff;font-size:16px;font-weight:900;touch-action:none}
+.tBtn.on{transform:scale(.92);background:rgba(255,80,50,.75)}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="title" class="overlay">
+  <div class="title">斷界之拳 V2</div>
+  <div class="sub">操作做減法 ・ 系統做乘法 ・ 演出做爆炸</div>
+
+  <div class="row">
+    <button class="card sel" data-p1="breaker" style="--c:#ff382e">
+      <h3>崩壞者 <small style="font-size:11px;opacity:.7">BREAKER</small></h3>
+      <div class="tag">全鍵蓄力・絕對肉體爆發</div>
+      <div class="desc"><b>蓄力特色</b>：J 破防、S+W 超級跳、Shift 流星衝撞、L 鐵壁反震、E 粉碎投擲<br><b>100% 滿蓄</b>：炸開衝擊走廊，一拳貫穿整排建築</div>
+    </button>
+    <button class="card" data-p1="hyakki" style="--c:#9b51ff">
+      <h3>百鬼之主 <small style="font-size:11px;opacity:.7">PUPPETEER</small></h3>
+      <div class="tag">三種式神・活體彈珠協同</div>
+      <div class="desc"><b>蓄力特色</b>：召喚影獸／冥鴉／巨骸（4 名額制），可拳打或 E 抓投當飛彈<br><b>100% 滿蓄</b>：喚出 2 格巨骸並號令全場式神聯合總攻</div>
+    </button>
+    <button class="card" data-p1="earthking" style="--c:#f4b938">
+      <h3>地葬之王 <small style="font-size:11px;opacity:.7">TERRAFORMER</small></h3>
+      <div class="tag">真實地形・物理彈射控場</div>
+      <div class="desc"><b>蓄力特色</b>：依戰況自動升起防禦壁／地柱／反彈牆／高台，可站立可破壞<br><b>100% 滿蓄</b>：依序震出 4 座巨型岩柱改寫整片戰場</div>
+    </button>
+  </div>
+
+  <div class="cpuRow">
+    <span>對手：</span>
+    <button class="pill" data-cpu="breaker" style="--c:#ff382e">崩壞者</button>
+    <button class="pill sel" data-cpu="hyakki" style="--c:#9b51ff">百鬼之主</button>
+    <button class="pill" data-cpu="earthking" style="--c:#f4b938">地葬之王</button>
+  </div>
+
+  <div class="row">
+    <button id="btnStart" class="cta" data-mode="vs">開始對戰</button>
+    <button id="btnPractice" class="pill" data-mode="practice" style="--c:#5ee7ff;padding:13px 26px;font-size:16px">訓練場</button>
+    <button id="btnWatch" class="pill" data-mode="watch" style="--c:#f4b938;padding:13px 26px;font-size:16px">AI vs AI 觀戰</button>
+  </div>
+
+  <div class="keys">
+    <b>A / D</b> 移動 ・ <b>W</b> 跳躍（崩壞者 <b>S+W</b> 蓄力超級跳） ・ <b>Shift</b> 衝刺（長按流星衝撞）<br>
+    <b>J 攻擊</b>（點按普攻／追擊・長按蓄力破防＆重擊）・ <b>K 術式</b>（點按／長按強化術式）<br>
+    <b>L 防禦</b>（點按閃避・長按格擋／崩壞者放開反震）・ <b>E 抓投</b>（蓄力碎石投擲／把小鬼當砲彈擲出）
+  </div>
+</div>
+
+<div id="result" class="overlay" hidden>
+  <div id="resTitle" class="title">勝利！</div>
+  <div class="row">
+    <button id="btnAgain" class="cta">再戰一場</button>
+    <button id="btnTitle" class="pill" style="--c:#fff;padding:12px 24px;font-size:15px">切換角色</button>
+  </div>
+</div>
+
+<div id="hudHint" hidden>
+  <span><b>J</b> 攻 · <b>K</b> 術 · <b>L</b> 防 · <b>Shift</b> 衝 · <b>E</b> 抓投 · <b>F2</b> 微調 · <b>F3/F4</b> 切流派</span>
+  <button id="btnQuickReset">R 重開</button>
+  <button id="btnQuickTitle">Esc 選角</button>
+</div>
+
+<div id="f2Panel" hidden style="position:fixed;right:12px;top:52px;z-index:20;background:rgba(10,8,16,.92);border:1px solid rgba(255,210,120,.4);border-radius:10px;padding:12px 14px;color:#fff;font-size:12px;width:250px;max-height:82vh;overflow-y:auto;line-height:1.7">
+  <div style="font-weight:900;color:#f4b938;margin-bottom:6px">F2 即時微調面板</div>
+  <label style="display:flex;justify-content:space-between">軟鎖定轉向 <span id="f2SteerVal">4.8</span></label>
+  <input id="f2Steer" type="range" min="1" max="10" step="0.2" style="width:100%">
+  <label style="display:flex;justify-content:space-between">挑空延遲(s) <span id="f2PopDelayVal">0.22</span></label>
+  <input id="f2PopDelay" type="range" min="0.10" max="0.45" step="0.02" style="width:100%">
+  <label style="display:flex;justify-content:space-between">小鬼挑空力 <span id="f2AlleyVyVal">480</span></label>
+  <input id="f2AlleyVy" type="range" min="300" max="760" step="20" style="width:100%">
+  <label style="display:flex;justify-content:space-between">小鬼回傳速 <span id="f2AlleyVxVal">700</span></label>
+  <input id="f2AlleyVx" type="range" min="450" max="950" step="20" style="width:100%">
+  <label style="display:flex;justify-content:space-between">防卡滑推(s) <span id="f2GhostDelayVal">0.3</span></label>
+  <input id="f2GhostDelay" type="range" min="0.1" max="0.6" step="0.05" style="width:100%">
+  <div style="font-weight:900;color:#5ee7ff;margin:8px 0 4px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">小鬼 × 石頭連動</div>
+  <label style="display:flex;justify-content:space-between">踢石冷卻(s) <span id="f2KickCdVal">2.5</span></label>
+  <input id="f2KickCd" type="range" min="0.5" max="5" step="0.1" style="width:100%">
+  <label style="display:flex;justify-content:space-between">踢石速度 <span id="f2KickSpdVal">950</span></label>
+  <input id="f2KickSpd" type="range" min="500" max="1500" step="25" style="width:100%">
+  <label style="display:flex;justify-content:space-between">折射增速倍 <span id="f2RicMultVal">1.25</span></label>
+  <input id="f2RicMult" type="range" min="1.0" max="1.8" step="0.05" style="width:100%">
+  <label style="display:flex;justify-content:space-between">爆散半徑 <span id="f2DetRadVal">150</span></label>
+  <input id="f2DetRad" type="range" min="80" max="260" step="10" style="width:100%">
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#ff8642;cursor:pointer;user-select:none">全鍵蓄力流派 (OVERCHARGE)</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">點按分流門檻(ms) <span id="f2TapMsVal">110</span></label>
+    <input id="f2TapMs" type="range" min="60" max="200" step="5" style="width:100%">
+    <label style="display:flex;align-items:center;gap:6px;margin:4px 0;cursor:pointer">
+      <input id="f2JumpDown" type="checkbox"> 跳躍蓄力需按住 S+W
+    </label>
+    <label style="display:flex;justify-content:space-between">J 破防蓄力上限(s) <span id="f2JMaxVal">0.55</span></label>
+    <input id="f2JMax" type="range" min="0.3" max="1.2" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">K 重擊蓄力上限(s) <span id="f2KMaxVal">2</span></label>
+    <input id="f2KMax" type="range" min="1.0" max="3.0" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">W 超級跳上限(s) <span id="f2WMaxVal">0.8</span></label>
+    <input id="f2WMax" type="range" min="0.4" max="1.5" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">Shift 流星衝上限(s) <span id="f2DashMaxVal">0.9</span></label>
+    <input id="f2DashMax" type="range" min="0.4" max="1.5" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">L 鐵壁反震上限(s) <span id="f2LMaxVal">1</span></label>
+    <input id="f2LMax" type="range" min="0.5" max="1.8" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">E 抓投蓄力上限(s) <span id="f2EMaxVal">1.2</span></label>
+    <input id="f2EMax" type="range" min="0.6" max="2.0" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">鐵壁反震最大半徑 <span id="f2IronRadVal">280</span></label>
+    <input id="f2IronRad" type="range" min="200" max="360" step="10" style="width:100%">
+  </details>
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#f4b938;cursor:pointer;user-select:none">地葬操岩系 (EARTH)</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">場上浮石上限 <span id="f2MaxRocksVal">4</span></label>
+    <input id="f2MaxRocks" type="range" min="1" max="8" step="1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">浮石懸浮秒數(s) <span id="f2RockHoverVal">1.8</span></label>
+    <input id="f2RockHover" type="range" min="0.8" max="4.0" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">軟鎖定轉向速度 <span id="f2RockTurnVal">5.2</span></label>
+    <input id="f2RockTurn" type="range" min="2.0" max="10.0" step="0.2" style="width:100%">
+    <label style="display:flex;justify-content:space-between">齊射長按秒數(s) <span id="f2BarrageSecVal">0.45</span></label>
+    <input id="f2BarrageSec" type="range" min="0.25" max="1.0" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">浮石空中反彈係數 <span id="f2RockBounceVal">0.78</span></label>
+    <input id="f2RockBounce" type="range" min="0.50" max="1.10" step="0.02" style="width:100%">
+  </details>
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#7dffca;cursor:pointer;user-select:none">脫戰回血 (Regen)</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">脫戰觸發秒數(s) <span id="f2RegenDelayVal">3.5</span></label>
+    <input id="f2RegenDelay" type="range" min="1.0" max="8.0" step="0.5" style="width:100%">
+    <label style="display:flex;justify-content:space-between">每秒回血比例(%) <span id="f2RegenRateVal">7</span></label>
+    <input id="f2RegenRate" type="range" min="2" max="20" step="1" style="width:100%">
+    <label style="display:flex;align-items:center;gap:6px;margin:4px 0;cursor:pointer">
+      <input id="f2RegenGreyOnly" type="checkbox" checked> 僅回復白血上限（防龜跑）
+    </label>
+    <label style="display:flex;justify-content:space-between">白血保留比例 <span id="f2GreyRatioVal">0.55</span></label>
+    <input id="f2GreyRatio" type="range" min="0.10" max="1.00" step="0.05" style="width:100%">
+  </details>
+</div>
+
+<div id="touchPad" hidden>
+  <div id="stickZone"><div id="stickKnob"></div></div>
+  <div class="tBtns">
+    <button class="tBtn" data-act="attack" style="border-color:#ff6a52">攻</button>
+    <button class="tBtn" data-act="skill" style="border-color:#b27aff">術</button>
+    <button class="tBtn" data-act="defend" style="border-color:#7be8ff">防</button>
+  </div>
+</div>
+
+<script src="src/util.js"></script>
+<script src="src/sfx.js"></script>
+<script src="src/input.js"></script>
+<script src="src/world.js"></script>
+<script src="src/particles.js"></script>
+<script src="src/camera.js"></script>
+<script src="src/director.js"></script>
+<script src="src/abilities.js"></script>
+<script src="src/fighter.js"></script>
+<script src="src/ai.js"></script>
+<script src="src/renderer.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
