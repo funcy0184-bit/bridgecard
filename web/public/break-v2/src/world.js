@@ -34,6 +34,7 @@ class World {
     this.origBid = new Uint16Array(N);
     this.origOneWay = new Uint8Array(N);
     this.pending = new Map();
+    this.buildingShake = new Map();
     this.buildings = [];
     this.destroyedTotal = 0;
     this.collapses = 0;
@@ -75,6 +76,7 @@ class World {
     const R = seeded(seed);
     this.mat.fill(0); this.hp.fill(0); this.maxHp.fill(0); this.bid.fill(0); this.oneWay.fill(0);
     this.pending.clear();
+    this.buildingShake.clear();
     this.buildings = [];
     this.destroyedTotal = 0;
     this.collapses = 0;
@@ -208,9 +210,20 @@ class World {
     if (this.origMat[i]) {
       this.pending.set(i, this.g.time + this.g.tune.destruction.regenDelaySec);
     }
-    if (bid > 0 && this.buildings[bid - 1]) this.buildings[bid - 1].dirty = true;
+    if (bid > 0 && this.buildings[bid - 1]) {
+      this.buildings[bid - 1].dirty = true;
+      this.shakeBuilding(bid, 5.5, 0.22);
+    }
     this.g.onCellDestroyed(c, r, m, o);
     return true;
+  }
+
+  shakeBuilding(bid, amp = 5, dur = 0.20) {
+    if (!bid) return;
+    const cur = this.buildingShake.get(bid);
+    if (!cur || amp >= cur.amp * 0.8) {
+      this.buildingShake.set(bid, { t: Math.max(cur ? cur.t : 0, dur), max: dur, amp: Math.min(9, Math.max(cur ? cur.amp : 0, amp)) });
+    }
   }
 
   damageCircle(cx, cy, rad, power, o = {}) {
@@ -302,6 +315,10 @@ class World {
 
   // 安全再生：逐步重建被破壞建築，重建前必查角色位置避免卡死
   updateRegen(dt) {
+    for (const [bid, st] of this.buildingShake) {
+      st.t -= dt;
+      if (st.t <= 0) this.buildingShake.delete(bid);
+    }
     if (!this.pending.size) return;
     this.regenClock -= dt;
     if (this.regenClock > 0) return;

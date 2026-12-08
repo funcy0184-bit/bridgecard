@@ -14,7 +14,9 @@ const DEFAULT_KEYS = {
   KeyS: 'down', ArrowDown: 'down',
   KeyJ: 'attack', KeyZ: 'attack',
   KeyK: 'skill', KeyX: 'skill',
-  KeyL: 'defend', KeyC: 'defend', ShiftLeft: 'defend', ShiftRight: 'defend',
+  KeyL: 'defend', KeyC: 'defend',
+  ShiftLeft: 'dash', ShiftRight: 'dash',
+  KeyE: 'interact',
 };
 
 class Input {

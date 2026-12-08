@@ -6,7 +6,8 @@ class Camera {
   constructor(g) {
     this.g = g;
     this.x = 0; this.y = 0; this.z = 1;
-    this.tr = 0; this.sdx = 0; this.sdy = 0;
+    this.shakeAmp = 0; this.shakeDecay = 10; this.shakeTierCur = 0;
+    this.sdx = 0; this.sdy = 0;
     this.ox = 0; this.oy = 0;
     this.kickX = 0; this.kickY = 0;
     this.mz = 0; this.mzT = 0; this.mzMax = 0.14;
@@ -28,7 +29,7 @@ class Camera {
   }
   snap() { const t = this.target(); this.x = t.x; this.y = t.y; this.z = t.z; this.clampView(); }
   update(dt) {
-    const C = this.g.tune.camera, t = this.target();
+    const C = this.g.tune.camera, ST = C.shakeTiers, t = this.target();
     this.t += dt;
     const zr = t.z < this.z ? C.zoomOutRate : C.zoomInRate;
     this.z += (t.z - this.z) * (1 - Math.exp(-dt * zr));
@@ -36,12 +37,28 @@ class Camera {
     this.y += (t.y - this.y) * (1 - Math.exp(-dt * C.follow));
     if (this.zpT > 0) this.zpT = Math.max(0, this.zpT - dt);
     if (this.mzT > 0) { this.mzT = Math.max(0, this.mzT - dt); if (this.mzT <= 0) this.mz = 0; }
-    const dk = Math.exp(-dt * 14);
+    const dk = Math.exp(-dt * 16);
     this.kickX *= dk; this.kickY *= dk;
-    this.tr = Math.max(0, this.tr - dt * C.shakeDecay);
-    const s = C.shakePx * this.tr * this.tr, T = this.t * 60;
-    this.ox = s * (Math.sin(T * 1.7) * 0.6 + Math.sin(T * 3.1) * 0.4 + this.sdx * Math.sin(T * 2.3) * 0.9);
-    this.oy = s * (Math.cos(T * 1.9) * 0.6 + Math.sin(T * 2.7) * 0.4 + this.sdy * Math.sin(T * 2.3) * 0.9);
+    if (this.shakeAmp > 0.15) {
+      this.shakeAmp *= Math.exp(-dt * this.shakeDecay);
+      const T = this.t * 68;
+      const dirR = ST ? ST.directionalRatio : 0.70;
+      const rndR = 1 - dirR;
+      const wave = Math.sin(T * 2.4);
+      const jx = Math.sin(T * 1.7) * 0.65 + Math.sin(T * 3.3) * 0.35;
+      const jy = Math.cos(T * 1.9) * 0.65 + Math.sin(T * 2.9) * 0.35;
+      const hasDir = Math.hypot(this.sdx, this.sdy) > 0.05;
+      if (hasDir) {
+        this.ox = this.shakeAmp * (this.sdx * wave * dirR + jx * rndR);
+        this.oy = this.shakeAmp * (this.sdy * wave * dirR + jy * rndR);
+      } else {
+        this.ox = this.shakeAmp * jx;
+        this.oy = this.shakeAmp * jy;
+      }
+    } else {
+      this.shakeAmp = 0; this.shakeTierCur = 0;
+      this.ox = 0; this.oy = 0;
+    }
     this.clampView();
   }
   clampView() {
@@ -50,14 +67,33 @@ class Camera {
     this.x = clamp(this.x, hw, Math.max(hw, w.W - hw));
     this.y = clamp(this.y, g.tune.physics.ceilY + hh, w.H - hh + 40);
   }
+  // V4.3.5 分級全局鏡頭震動：Tier 0=0px、Tier 1=3~4px、Tier 2=9~13px(70%方向)、Tier 3=18~24px
+  shakeTier(tier, dx = 0, dy = 0, customPx = 0) {
+    if (tier <= 0) return;
+    const ST = this.g.tune.camera.shakeTiers;
+    let px = customPx;
+    let decay = ST.tier1Decay;
+    if (tier === 1) { px = px || ST.tier1Px; decay = ST.tier1Decay; }
+    else if (tier === 2) { px = px || ST.tier2Px; decay = ST.tier2Decay; }
+    else { px = px || ST.tier3Px; decay = ST.tier3Decay; }
+    const n = Math.hypot(dx, dy);
+    if (px >= this.shakeAmp * 0.8) {
+      this.sdx = n > 0.01 ? dx / n : 0;
+      this.sdy = n > 0.01 ? dy / n : 0;
+      this.shakeAmp = Math.min(24, Math.max(this.shakeAmp, px));
+      this.shakeDecay = decay;
+      this.shakeTierCur = Math.max(this.shakeTierCur, tier);
+    }
+  }
   shake(amount, dx = 0, dy = 0) {
     if (amount <= 0) return;
-    if (amount > this.tr * 0.55) { this.sdx = dx; this.sdy = dy; }
-    this.tr = Math.min(1.65, Math.max(this.tr, amount) + amount * 0.14);
+    const tier = amount >= 0.78 ? 3 : amount >= 0.36 ? 2 : amount >= 0.14 ? 1 : 0;
+    this.shakeTier(tier, dx, dy);
   }
   kick(dx, dy, power = 1) {
+    if (power <= 0) return;
     const n = Math.hypot(dx, dy) || 1;
-    const amp = this.g.tune.camera.directionalKickPx * clamp(power, 0, 2);
+    const amp = this.g.tune.camera.directionalKickPx * clamp(power, 0, 1.5);
     this.kickX = (dx / n) * amp;
     this.kickY = (dy / n) * amp;
   }

@@ -196,7 +196,17 @@ class Game {
     }
     for (const [att, def] of [[a, b], [b, a]]) {
       const box = att.hitbox(), m = att.move;
-      if (!box || !m || m.hitSet.has(def) || def.ko || !overlap(box, def.hurtbox())) continue;
+      if (!box || !m) continue;
+      // 流派 A 聯動：主體揮拳打到自家小鬼 → 把自家小鬼當砲彈轟飛成活體飛彈！
+      for (const s of this.abilities.shikigami) {
+        if (s.owner === att && !s.isGiant && s.aiState !== 'missile' && !m.hitSet.has(s)) {
+          if (overlap(box, { x: s.x - 28, y: s.y - 28, w: 56, h: 56 })) {
+            m.hitSet.add(s);
+            this.abilities.launchShikigamiAsMissile(att, s, att.facing, m.dirY || -0.14, Math.max(0.6, m.chargeU || 0));
+          }
+        }
+      }
+      if (m.hitSet.has(def) || def.ko || !overlap(box, def.hurtbox())) continue;
       m.hitSet.add(def);
       m.hitAny = true;
       const px = (Math.max(box.x, def.hurtbox().x) + Math.min(box.x + box.w, def.hurtbox().x + def.hurtbox().w)) / 2;
@@ -218,7 +228,7 @@ class Game {
       this.applyHit(att, def, {
         dmg: baseDmg * dmgScale, kb: baseKb * kbScale,
         dirX: dir.dx, dirY: dir.dy, grade, px, py, chargeU: u,
-        destructMult, isHeavy: isCharge || m.d.dive,
+        destructMult, isHeavy: isCharge || m.d.dive, guardBreak: !!m.guardBreak,
       });
     }
   }
@@ -231,19 +241,21 @@ class Game {
     const sa = (1 + (a.move.chargeU || 0) * 2.5) * a.ch.powerMult;
     const sb = (1 + (b.move.chargeU || 0) * 2.5) * b.ch.powerMult;
     const ratio = Math.max(sa, sb) / Math.min(sa, sb);
+    const breaks = ratio >= this.tune.combat.clashRatioBreak;
     this.hitstop(this.tune.combat.clashHitstopMs / 1000);
     this.sfx.clash(0.95);
-    this.cam.shake(0.85, 0, 0);
+    this.cam.shakeTier(breaks ? 3 : 2, 0, 0);
+    if (breaks) this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
     this.fx.ring(x, y, 10, 220, 0.36, '#ffffff', 6);
     this.fx.ring(x, y, 10, 160, 0.3, a.ch.color, 4);
     this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000);
-    this.fx.text(x, y - 78, 'ドガァァン！！', 48, '#ffffff', 0.75);
+    this.fx.text(x, y - 68, breaks ? '破!!' : '彈!!', 46, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1 });
     this.world.damageCircle(x, y, 85, 220, { power: 360 });
     for (let k = 0; k < 28; k++) {
       const ang = rnd(Math.PI * 2), sp = rnd(320, 1100);
       this.particles.spawn(PK.SPARK, x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, rnd(0.12, 0.3), 2.5, k % 2 ? a.ch.color : b.ch.color);
     }
-    if (ratio >= this.tune.combat.clashRatioBreak) {
+    if (breaks) {
       const win = sa > sb ? a : b, lose = win.opp;
       this.applyHit(win, lose, { dmg: 110, kb: 1750, dirX: win.facing, dirY: -0.25, grade: 3, px: x, py: y, chargeU: 0.85, isHeavy: true });
     } else {
@@ -258,31 +270,35 @@ class Game {
   applyHit(att, def, h) {
     if (def.invuln > 0 || def.ko) return 'evade';
     const CB = this.tune.combat, HS = this.tune.hitstopMs;
-    // 防禦與寬容彈反判定
+    // 防禦與寬容彈反判定（破防招式直接穿透格擋！）
     if (def.state === 'block' || def.state === 'blockstun') {
       const since = this.time - def.blockStart;
-      if (since >= 0 && since <= this.tune.input.parryWindowSec && !h.isSkill) {
-        // 彈反成功！
+      if (since >= 0 && since <= this.tune.input.parryWindowSec && !h.isSkill && !h.guardBreak) {
         this.sfx.parry();
         this.hitstop(CB.parryHitstopMs / 1000, def.idx);
         this.slowmo(CB.parrySlowScale, CB.parrySlowSec);
-        this.cam.shake(0.35, -att.facing, 0);
+        this.cam.shakeTier(1, -att.facing, 0);
         this.fx.ring(h.px, h.py, 10, 130, 0.3, '#7ff3ff', 5);
         this.fx.flashScreen(0.16, '#e8fbff');
-        this.fx.text(h.px, h.py - 68, 'キィィン！！', 38, '#7ff3ff', 0.7);
+        this.fx.text(h.px, h.py - 64, '彈!!', 40, '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
         att.vx = -att.facing * 520; att.hitstun = 0.42; att.move = null; att.setState('hitstun');
         return 'parry';
       }
-      // 普通格擋
-      def.hp = Math.max(1, def.hp - h.dmg * CB.guardChip);
-      def.vx = sgn(h.dirX || -def.facing) * Math.max(160, h.kb * CB.guardPush);
-      def.hitstun = 0.16; def.setState('blockstun');
-      this.sfx.block(0.6);
-      this.hitstop(0.04, def.idx);
-      this.cam.shake(0.18, h.dirX, 0);
-      this.fx.ring(h.px, h.py, 6, 48, 0.2, '#bfe3ff', 3);
-      this.fx.text(h.px, h.py - 46, 'ガッ', 26, '#bfe3ff', 0.42);
-      return 'block';
+      if (h.guardBreak) {
+        // 破防瞬間（高光 #4）
+        this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
+        this.fx.text(h.px, h.py - 68, '破防!!', 40, '#ffd400', 0.42, { priority: 2, dx: h.dirX, dy: -0.3 });
+      } else {
+        // 普通格擋：Tier 1 微頓點，不彈狀聲詞
+        def.hp = Math.max(1, def.hp - h.dmg * CB.guardChip);
+        def.vx = sgn(h.dirX || -def.facing) * Math.max(160, h.kb * CB.guardPush);
+        def.hitstun = 0.16; def.setState('blockstun');
+        this.sfx.block(0.6);
+        this.hitstop(0.04, def.idx);
+        this.cam.shakeTier(1, h.dirX, 0);
+        this.fx.ring(h.px, h.py, 6, 48, 0.2, '#bfe3ff', 3);
+        return 'block';
+      }
     }
 
     // 正式命中（蓄力中會被打斷）
@@ -320,25 +336,30 @@ class Game {
       def.setState('hitstun');
     }
 
-    // Hit Stop、微推鏡、0.1 秒真空抽音、黑白衝擊幀、粒子與狀聲詞
+    // V4.3.5 極端動態範圍鏡頭震動 + 狀聲詞減法美學
     const u = h.chargeU || 0;
-    const hsMs = u >= 0.95 ? HS.full : u >= 0.5 ? HS.heavy : h.grade >= 2 ? HS.medium : HS.light;
+    const isPeak = u >= 0.95 || h.grade >= 4 || def.ko;
+    const isHigh = u >= 0.5 || h.grade >= 3;
+    const isLight = !h.isHeavy && !h.isSkill && h.grade <= 1 && u < 0.25;
+    const hsMs = isPeak ? HS.full : isHigh ? HS.heavy : h.grade >= 2 ? HS.medium : HS.light;
     this.hitstop(hsMs / 1000, def.idx);
     if (hsMs >= HS.heavy) {
-      this.postSlow = u >= 0.95
+      this.postSlow = isPeak
         ? { scale: this.tune.slowmo.fullPostScale, sec: this.tune.slowmo.fullPostSec }
         : { scale: this.tune.slowmo.heavyPostScale, sec: this.tune.slowmo.heavyPostSec };
     }
-    if (hsMs >= HS.full || def.ko) {
+    if (isPeak) {
       this.fx.impactFrame(h.px, h.py, this.tune.fx.impactFrameMs / 1000);
       this.sfx.vacuum(this.tune.fx.audioVacuumSec, this.tune.fx.audioDuckGain, hsMs / 1000);
       this.fx.speed(h.px, h.py, 0.36, 3);
+      this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
     }
     this.sfx.hit(h.grade);
-    this.cam.shake(0.18 + h.grade * 0.18 + (u * 0.45), dx, dy);
-    this.cam.kick(dx, dy, 0.4 + h.grade * 0.25 + u * 0.6);
-    if (h.grade >= 2 || u >= 0.5) {
-      this.cam.microZoom(u >= 0.95 ? this.tune.camera.microZoomFull : this.tune.camera.microZoomHeavy);
+    const shakeTier = isLight ? 0 : isPeak ? 3 : isHigh ? 2 : 1;
+    this.cam.shakeTier(shakeTier, dx, dy);
+    if (shakeTier >= 2) this.cam.kick(dx, dy, shakeTier === 3 ? 1.15 : 0.65);
+    if (shakeTier >= 2) {
+      this.cam.microZoom(isPeak ? this.tune.camera.microZoomFull : this.tune.camera.microZoomHeavy);
     }
 
     const col = att ? att.ch.color : '#ffffff';
@@ -349,9 +370,10 @@ class Game {
       const a = Math.atan2(dy, dx) + rnd(-0.75, 0.75), sp = rnd(280, 950 + h.grade * 260);
       this.particles.spawn(PK.SPARK, h.px, h.py, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.09, 0.24), 2 + h.grade * 0.5, k % 3 ? '#ffffff' : col);
     }
-    const ono = ['バシッ', 'ドッ', 'ドゴォッ', 'ドォォン', 'バゴォォン！！'][clamp(h.grade, 0, 4)];
-    this.fx.text(h.px + rnd(-18, 18), h.py - 32 - h.grade * 6, ono, 22 + h.grade * 10 + u * 16, h.grade >= 3 ? col : '#ffffff', 0.55);
-    if (counter) this.fx.text(h.px, h.py - 76, 'ビキッ！！', 24, '#ffd400', 0.55);
+    // 狀聲詞減法：僅在高階／100% 滿蓄重擊命中時登場，輕拳一律不顯示！
+    if (isPeak || (u >= 0.75 && h.grade >= 3)) {
+      this.fx.text(h.px, h.py - 46, isPeak ? '轟!!' : '爆!!', isPeak ? 48 : 40, isPeak ? col : '#ffffff', 0.42, { priority: isPeak ? 2 : 1, dx, dy });
+    }
     return 'hit';
   }
 
@@ -386,7 +408,6 @@ class Game {
       const a = rnd(Math.PI * 2), r = rnd(48, 95);
       this.particles.spawn(PK.GLOW, x + Math.cos(a) * r, y - 48 + Math.sin(a) * r, -Math.cos(a) * r * 3.8, -Math.sin(a) * r * 3.8, 0.24, rnd(3, 7), f.ch.color2);
     }
-    if (u >= 0.75) this.cam.shake(0.08 + u * 0.1, 0, 1);
   }
 
   onCellDestroyed(c, r, m, o) {
@@ -405,44 +426,57 @@ class Game {
   }
 
   wallCrashFX(f, x, y, sp, dx, dy, destroyed) {
+    const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 600) / 2200, 0, 1);
     this.sfx.wallBreak(0.45 + p * 0.55);
-    this.cam.shake(0.32 + p * 0.65, dx, dy);
-    this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
+    const tier = sp < lowSpd ? 0 : sp >= 1500 ? 3 : sp >= 1100 ? 2 : 1;
+    this.cam.shakeTier(tier, dx, dy);
+    if (tier >= 2) this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
     this.fx.crack(x, y, 48 + p * 110);
     this.fx.ring(x, y, 8, 60 + p * 120, 0.28, '#ffffff', 3.5 + p * 3);
     this.dustBurst(x, y, 8 + Math.round(p * 10), 0.7 + p * 0.6, -dx);
-    if (destroyed >= 2) this.fx.text(x, y - 40, p > 0.5 ? 'ドゴォッ！' : 'ドンッ', 32 + p * 26, '#ffffff', 0.55);
+    if (sp >= lowSpd && destroyed >= 2) {
+      this.fx.text(x, y - 42, sp >= 1350 ? '貫穿!!' : '碎!!', sp >= 1350 ? 44 : 38, '#ffffff', 0.42, { priority: sp >= 1350 ? 2 : 1, dx, dy });
+    }
   }
 
   wallBounceFX(f, x, y, sp, dx, dy) {
+    const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 360) / 1800, 0, 1);
     this.sfx.hit(1 + p * 2);
-    this.cam.shake(0.28 + p * 0.5, dx, dy);
-    this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
+    const tier = sp < lowSpd ? 0 : sp >= 1300 ? 2 : 1;
+    this.cam.shakeTier(tier, dx, dy);
+    if (tier >= 1) this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
     this.fx.crack(x, y, 40 + p * 90);
     this.fx.ring(x, y, 8, 56 + p * 95, 0.26, '#ffffff', 3.5);
     this.dustBurst(x, y, 7, 0.75, -dx);
-    this.fx.text(x - dx * 20, y - 42, p > 0.5 ? 'ドォォン！！' : 'ドッ！', 30 + p * 24, '#ffffff', 0.55);
+    if (sp >= 1150) {
+      this.fx.text(x, y - 42, '碎!!', 38, '#ffffff', 0.40, { priority: 1, dx: -dx, dy: -0.2 });
+    }
   }
 
   groundSmashFX(f, sp) {
+    const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 700) / 1800, 0, 1);
     this.world.crater(f.x, f.y, sp, f.kbDestructMult || 1);
     this.sfx.hit(2 + p * 2);
     this.sfx.wallBreak(0.6 + p * 0.4);
-    this.cam.shake(0.45 + p * 0.75, 0, 1);
+    const tier = sp < lowSpd ? 0 : sp >= 1500 ? 3 : 2;
+    this.cam.shakeTier(tier, 0, 1);
     this.fx.crack(f.x, f.y, 75 + p * 130);
     this.fx.ring(f.x, f.y, 12, 95 + p * 170, 0.36, '#ffffff', 5, { squash: 0.24 });
     this.dustBurst(f.x, f.y, 12 + Math.round(p * 12), 0.9 + p * 0.6);
-    this.fx.text(f.x, f.y - 64, p > 0.55 ? 'ドォォォン！！' : 'ドスン！', 38 + p * 26, '#ffffff', 0.65, { rot: 0 });
+    if (sp >= 1150) {
+      this.fx.text(f.x, f.y - 60, '轟!!', 42, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1, rot: 0 });
+    }
   }
 
   onCollapse(b, count) {
     const x = (b.c0 + b.c1 + 1) / 2 * this.world.cell, y = (b.top + b.bot) / 2 * this.world.cell;
     this.sfx.rumble(1, 2.0);
-    this.cam.shake(1.0, 0, 1);
-    this.fx.text(x, y, 'ゴゴゴゴ！！', 66, '#ffffff', 1.2, { vy: -8 });
+    this.cam.shakeTier(3, 0, 1);
+    this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
+    this.fx.text(x, y, '崩!!', 52, '#ffffff', 0.45, { priority: 2, dx: 0, dy: 1, vy: -8 });
     this.dustBurst(x, this.world.groundY, 24, 1.4);
   }
 

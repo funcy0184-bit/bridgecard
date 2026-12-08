@@ -110,8 +110,30 @@ class FX {
     if (this.cracks.length > 60) this.cracks.shift();
     this.cracks.push({ segs, life: 12, max: 12, glow });
   }
-  text(x, y, str, size, col, life = 0.55, o = {}) {
-    this.texts.push({ x, y, str, size, col, life, max: life, rot: o.rot !== undefined ? o.rot : rnd(-0.18, 0.18), vy: o.vy ?? -32 });
+  text(x, y, str, size, col, life = 0.42, o = {}) {
+    const cfg = (this.g && this.g.tune && this.g.tune.fx && this.g.tune.fx.ono) || { maxOnScreen: 2, popInSec: 0.08, maxLifeSec: 0.45 };
+    const priority = o.priority ?? 1;
+    const clampedLife = Math.min(life, cfg.maxLifeSec);
+    // 同屏上限鎖死 1~2 個：若已滿，高階事件覆蓋最低優先級（或最舊）的文字
+    if (this.texts.length >= cfg.maxOnScreen) {
+      let lowIdx = 0;
+      for (let i = 1; i < this.texts.length; i++) {
+        if (this.texts[i].priority < this.texts[lowIdx].priority) lowIdx = i;
+      }
+      if (priority < this.texts[lowIdx].priority) return;
+      this.texts.splice(lowIdx, 1);
+    }
+    const dx = o.dx || 0, dy = o.dy || 0, dn = Math.hypot(dx, dy);
+    const nx = dn > 0.01 ? dx / dn : 0, ny = dn > 0.01 ? dy / dn : 0;
+    // 貼近撞擊向量邊緣生成，避免擋住角色剪影
+    const sx = x + nx * 46, sy = y + ny * 24;
+    this.texts.push({
+      x: sx, y: sy, str, size, col, life: clampedLife, max: clampedLife,
+      popIn: cfg.popInSec, priority,
+      rot: o.rot !== undefined ? o.rot : rnd(-0.14, 0.14),
+      vx: o.vx !== undefined ? o.vx : nx * 54,
+      vy: o.vy !== undefined ? o.vy : (ny * 36 - 18),
+    });
   }
   speed(x, y, life, power = 2) {
     if (!this.lines || this.lines.life < life) this.lines = { x, y, life, max: life, power };
@@ -129,7 +151,7 @@ class FX {
     for (const r of this.rings) r.life -= dt;
     for (const s of this.smears) s.life -= dt;
     for (const c of this.cracks) c.life -= dt;
-    for (const t of this.texts) { t.life -= dt; t.y += t.vy * dt; }
+    for (const t of this.texts) { t.life -= dt; t.x += (t.vx || 0) * dt; t.y += (t.vy || 0) * dt; }
     this.rings = this.rings.filter(r => r.life > 0);
     this.smears = this.smears.filter(s => s.life > 0);
     this.cracks = this.cracks.filter(c => c.life > 0);

@@ -135,11 +135,19 @@ class Renderer {
     const r0 = clamp(Math.floor(v.y0 / cs) - 1, 0, w.rows - 1);
     const r1 = clamp(Math.ceil(v.y1 / cs) + 1, 0, w.rows - 1);
 
+    const T = this.g.time;
     for (let r = r0; r <= r1; r++) {
       for (let c = c0; c <= c1; c++) {
         const i = r * w.cols + c, m = w.mat[i];
         if (!m) continue;
-        const d = MAT_DEF[m], x = c * cs, y = r * cs;
+        const bid = w.bid[i], bs = bid ? w.buildingShake.get(bid) : null;
+        let ox = 0, oy = 0;
+        if (bs && bs.t > 0) {
+          const a = bs.amp * (bs.t / bs.max);
+          ox = Math.sin(T * 190 + bid * 3.1) * a;
+          oy = Math.cos(T * 165 + bid * 1.7) * a * 0.55;
+        }
+        const d = MAT_DEF[m], x = c * cs + ox, y = r * cs + oy;
         ctx.fillStyle = d.col;
         ctx.fillRect(x, y, cs + 0.5, cs + 0.5);
         if (m === MAT.GLASS) {
@@ -214,9 +222,21 @@ class Renderer {
       const a = Math.min(1, s.life * 2.5);
       const r = 24 * s.scale;
       ctx.save();
-      ctx.translate(s.x, s.y + Math.sin(T * 8 + s.x) * 5);
-      ctx.scale(s.facing, 1);
-      ctx.globalAlpha = a * 0.88;
+      const bob = s.aiState === 'missile' ? 0 : Math.sin(T * 8 + s.x) * 4;
+      ctx.translate(s.x, s.y + bob);
+      if (s.aiState === 'missile') {
+        ctx.rotate(Math.atan2(s.vy, s.vx));
+        ctx.scale(1.45, 0.68);
+      } else if (s.squashT > 0) {
+        ctx.scale(s.facing * 1.45, 0.45);
+      } else {
+        ctx.scale(s.facing, 1);
+      }
+      ctx.globalAlpha = a * 0.92;
+      if (s.aiState === 'missile') {
+        ctx.strokeStyle = s.col2; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.stroke();
+      }
       // 陰影靈體輪廓
       ctx.fillStyle = '#120826';
       ctx.strokeStyle = s.col;
@@ -483,12 +503,15 @@ class Renderer {
       ctx.stroke();
       ctx.restore();
     }
-    // 日文漫畫狀聲詞
+    // 日文／中文高光狀聲詞（0.08s 彈出 → 定格 → 快速淡出）
     for (const t of this.g.fx.texts) {
-      const k = 1 - t.life / t.max, sc = t.size * (k < 0.14 ? lerp(1.75, 1, k / 0.14) : 1);
+      const elapsed = t.max - t.life;
+      const popT = t.popIn || 0.08;
+      const sc = t.size * (elapsed < popT ? lerp(1.85, 1, easeOut(elapsed / popT)) : 1);
+      const fadeA = t.life < t.max * 0.35 ? clamp(t.life / (t.max * 0.35), 0, 1) : 1;
       ctx.save();
       ctx.translate(t.x, t.y); ctx.rotate(t.rot);
-      ctx.globalAlpha = Math.min(1, t.life / t.max * 3);
+      ctx.globalAlpha = fadeA;
       ctx.font = `900 ${sc}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       ctx.lineWidth = sc * 0.22; ctx.strokeStyle = '#000'; ctx.strokeText(t.str, 0, 0);

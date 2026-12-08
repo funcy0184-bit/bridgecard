@@ -76,16 +76,21 @@ class Fighter {
     this.lastCue = 0;
     this.chargePulseT = 0;
     this.chargeSoundT = 0;
-    // 按鍵長短按追蹤
+    // 按鍵長短按追蹤（J 攻 / K 術 / L 防 / Shift 衝刺 / E 互動）
     this.jDown = false; this.jHoldT = 0; this.jConsumed = false;
     this.kDown = false; this.kHoldT = 0; this.kConsumed = false;
     this.lDown = false; this.lHoldT = 0; this.lConsumed = false;
-    // 防禦、閃避、追擊、受擊
+    this.dDown = false; this.dHoldT = 0; this.dConsumed = false;
+    this.eDown = false; this.eHoldT = 0; this.eConsumed = false;
+    // 防禦、閃避、追擊、受擊、減速、流星衝撞
     this.blockStart = -9;
+    this.blockHoldT = 0;
     this.dodgeT = 0; this.dodgeCd = 0; this.skillCd = 0; this.chaseCd = 0;
+    this.meteorActive = false; this.meteorU = 0; this.meteorHit = false;
     this.chaseT = 0;
     this.invuln = 0;
     this.hitstun = 0;
+    this.slowT = 0;
     this.launched = false;
     this.launchT = 0;
     this.bounces = 0;
@@ -98,7 +103,10 @@ class Fighter {
     this.initTails();
   }
 
-  charging() { return this.state === 'chargeAttack' || this.state === 'chargeSkill'; }
+  charging() {
+    return this.state === 'chargeAttack' || this.state === 'chargeSkill'
+      || this.state === 'chargeJump' || this.state === 'chargeDash' || this.state === 'chargeThrow';
+  }
   body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
   hurtbox() {
     if (this.state === 'knockdown' || this.state === 'ko') return { x: this.x - 40, y: this.y - 26, w: 80, h: 26 };
@@ -114,27 +122,32 @@ class Fighter {
   }
   setState(s) {
     if (this.state !== s) { this.state = s; this.stT = 0; }
-    if (s !== 'chargeAttack' && s !== 'chargeSkill') { this.chargeKind = null; this.chargeT = 0; this.chargeU = 0; this.lastCue = 0; }
+    if (!this.charging()) { this.chargeKind = null; this.chargeT = 0; this.chargeU = 0; this.lastCue = 0; }
+    if (s !== 'block') this.blockHoldT = 0;
+    if (s !== 'dodge') { this.meteorActive = false; this.meteorHit = false; }
   }
   faceOpp() { const o = this.opp; if (o && Math.abs(o.x - this.x) > 8) this.facing = sgn(o.x - this.x); }
 
   // ---------------- 主更新 ----------------
   update(dt) {
     const g = this.g, M = g.tune.movement, INP = g.tune.input;
+    const shortHold = g.tune.characters.breaker.allKeyCharge.shortHoldSec;
     this.stT += dt;
     if (this.invuln > 0) this.invuln = Math.max(0, this.invuln - dt);
     if (this.dodgeCd > 0) this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     if (this.skillCd > 0) this.skillCd = Math.max(0, this.skillCd - dt);
     if (this.chaseCd > 0) this.chaseCd = Math.max(0, this.chaseCd - dt);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
+    if (this.slowT > 0) this.slowT = Math.max(0, this.slowT - dt);
     if (this.comboResetT > 0) { this.comboResetT -= dt; if (this.comboResetT <= 0) this.comboStep = 0; }
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * 260) : this.hp;
     this.c = g.inputLock ? NULL_CTRL : this.ctrl;
     this.coyote = this.onGround ? M.coyoteSec : Math.max(0, this.coyote - dt);
 
-    // 追蹤 J / K / L 點按與長按
+    // 追蹤 J / K / L / Shift(dash) / E(interact) 點按與長按
     const jH = this.c.held('attack'), kH = this.c.held('skill'), lH = this.c.held('defend');
-    let jTap = false, kTap = false, lTap = false;
+    const dH = this.c.held('dash'), eH = this.c.held('interact'), wH = this.c.held('jump');
+    let jTap = false, kTap = false, lTap = false, dTap = false, eTap = false;
     if (jH) { if (!this.jDown) { this.jDown = true; this.jHoldT = 0; this.jConsumed = false; } else this.jHoldT += dt; }
     else if (this.jDown) { if (!this.jConsumed && this.jHoldT < INP.holdThresholdSec) jTap = true; this.jDown = false; this.jHoldT = 0; this.jConsumed = false; }
 
@@ -144,7 +157,13 @@ class Fighter {
     if (lH) { if (!this.lDown) { this.lDown = true; this.lHoldT = 0; this.lConsumed = false; } else this.lHoldT += dt; }
     else if (this.lDown) { if (!this.lConsumed && this.lHoldT < INP.holdThresholdSec) lTap = true; this.lDown = false; this.lHoldT = 0; this.lConsumed = false; }
 
-    this.think(dt, { jH, kH, lH, jTap, kTap, lTap });
+    if (dH) { if (!this.dDown) { this.dDown = true; this.dHoldT = 0; this.dConsumed = false; } else this.dHoldT += dt; }
+    else if (this.dDown) { if (!this.dConsumed && this.dHoldT < shortHold) dTap = true; this.dDown = false; this.dHoldT = 0; this.dConsumed = false; }
+
+    if (eH) { if (!this.eDown) { this.eDown = true; this.eHoldT = 0; this.eConsumed = false; } else this.eHoldT += dt; }
+    else if (this.eDown) { if (!this.eConsumed && this.eHoldT < shortHold) eTap = true; this.eDown = false; this.eHoldT = 0; this.eConsumed = false; }
+
+    this.think(dt, { jH, kH, lH, dH, eH, wH, jTap, kTap, lTap, dTap, eTap });
     this.physics(dt);
     this.animate(dt);
   }
@@ -155,18 +174,40 @@ class Fighter {
 
   think(dt, inp) {
     const g = this.g, c = this.c, INP = g.tune.input, M = g.tune.movement;
+    const BK = g.tune.characters.breaker.allKeyCharge;
+    const isBreaker = this.charId === 'breaker';
     const dirX = c.dirX(), dirY = c.dirY();
 
     switch (this.state) {
       case 'idle': case 'run': case 'air': {
-        // L 點按＝閃避；長按＝格擋（含寬容彈反）
+        // S + W（崩壞者接地）：0 延遲防呆的蓄力砲彈超級跳！平常單按 W 仍維持 0 延遲起跳
+        if (isBreaker && this.onGround && c.held('down') && inp.wH) {
+          c.pressed('jump');
+          this.enterCharge('jump');
+          break;
+        }
+        // Shift 衝刺：點按＝快衝；崩壞者長按超過 110ms＝蓄力人形流星衝撞
+        if (inp.dTap && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); break; }
+        if (isBreaker && inp.dH && !this.dConsumed && this.dHoldT >= BK.shortHoldSec && this.dodgeCd <= 0) {
+          this.dConsumed = true;
+          this.enterCharge('dash');
+          break;
+        }
+        // E 互動：點按＝快速抓投碎石／自家小鬼；長按＝蓄力超音速粉碎投擲
+        if (inp.eTap) { this.g.abilities.throwInteract(this, 0, dirX, dirY); break; }
+        if (inp.eH && !this.eConsumed && this.eHoldT >= BK.shortHoldSec) {
+          this.eConsumed = true;
+          this.enterCharge('throw');
+          break;
+        }
+        // L 點按＝閃避；長按＝格擋（含寬容彈反；崩壞者蓄勢後放開可震出鐵壁反震氣浪）
         if (inp.lTap && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); break; }
         if (inp.lH && this.lHoldT >= INP.holdThresholdSec * 0.55) {
           this.lConsumed = true;
           this.enterBlock();
           break;
         }
-        // J 長按＝進入蓄力重擊；點按＝普攻或自動追擊
+        // J 長按＝進入蓄力重擊（崩壞者短蓄 0.5s 即破防）；點按＝普攻或自動追擊
         if (inp.jH && !this.jConsumed && this.jHoldT >= INP.holdThresholdSec) {
           this.jConsumed = true;
           this.enterCharge('attack');
@@ -203,9 +244,19 @@ class Fighter {
       case 'chargeSkill':
         this.updateCharge(dt, inp.kH, 'skill', dirX, dirY);
         break;
+      case 'chargeJump':
+        this.updateCharge(dt, inp.wH, 'jump', dirX, dirY);
+        break;
+      case 'chargeDash':
+        this.updateCharge(dt, inp.dH, 'dash', dirX, dirY);
+        break;
+      case 'chargeThrow':
+        this.updateCharge(dt, inp.eH, 'throw', dirX, dirY);
+        break;
       case 'dodge':
         this.dodgeT -= dt;
-        this.spawnAfter(0.024);
+        this.spawnAfter(this.meteorActive ? 0.015 : 0.024);
+        if (this.meteorActive) this.stepMeteorDash();
         if (this.dodgeT <= 0) {
           this.vx *= 0.55; this.vy *= 0.35;
           this.setState(this.onGround ? 'idle' : 'air');
@@ -213,7 +264,18 @@ class Fighter {
         break;
       case 'block':
         this.vx = approach(this.vx, 0, M.groundFriction * dt);
-        if (!inp.lH && this.stT > 0.04) this.setState(this.onGround ? 'idle' : 'air');
+        if (isBreaker) {
+          this.blockHoldT += dt;
+          if (this.blockHoldT >= BK.ironWaveMinHoldSec && Math.random() < dt * 10) {
+            g.fx.ring(this.x, this.y - 44, 18, 62, 0.16, this.ch.color2, 2.5);
+          }
+        }
+        if (!inp.lH && this.stT > 0.04) {
+          if (isBreaker && this.blockHoldT >= BK.ironWaveMinHoldSec) {
+            this.releaseIronWave(clamp((this.blockHoldT - BK.ironWaveMinHoldSec) / (BK.ironWaveMaxSec - BK.ironWaveMinHoldSec), 0.35, 1));
+          }
+          this.setState(this.onGround ? 'idle' : 'air');
+        }
         break;
       case 'blockstun':
         this.hitstun -= dt;
@@ -229,7 +291,6 @@ class Fighter {
         this.launchT += dt;
         this.spin += this.spinV * dt;
         this.spawnAfter(0.03);
-        // 部分自動受身：飛過一段時間且速度下降或玩家按 L／W 時帥氣空中翻身恢復戰鬥
         if (!this.ko && this.launchT >= INP.autoTechDelaySec && (inp.lTap || c.pressed('jump', false) || (this.hitstun <= 0 && Math.hypot(this.vx, this.vy) < 520))) {
           this.autoRecover();
         }
@@ -247,8 +308,8 @@ class Fighter {
   }
 
   locomotion(dt, dirX, dirY) {
-    const g = this.g, M = g.tune.movement, spMul = this.ch.speedMult || 1;
-    // W 跳躍（含土狼時間與二段跳）
+    const g = this.g, M = g.tune.movement, spMul = (this.ch.speedMult || 1) * (this.slowT > 0 ? 0.62 : 1);
+    // W 跳躍（0 延遲立即起跳，含土狼時間與二段跳）
     if (this.c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) {
         this.vy = -M.jumpSpeed;
@@ -368,24 +429,33 @@ class Fighter {
   }
 
   enterCharge(kind) {
+    const BK = this.g.tune.characters.breaker.allKeyCharge;
+    const maxSec = kind === 'jump' ? BK.superJumpMaxSec
+      : kind === 'dash' ? BK.meteorDashMaxSec
+      : kind === 'throw' ? BK.throwMaxSec
+      : this.g.tune.charge.maxTimeSec;
     this.move = null;
     this.chargeKind = kind;
-    this.chargeT = this.g.tune.input.holdThresholdSec;
-    this.chargeU = clamp(this.chargeT / this.g.tune.charge.maxTimeSec, 0, 1);
+    this.chargeT = kind === 'jump' ? 0.04 : this.g.tune.input.holdThresholdSec;
+    this.chargeU = clamp(this.chargeT / maxSec, 0, 1);
     this.lastCue = 0;
     this.faceOpp();
-    this.setState(kind === 'skill' ? 'chargeSkill' : 'chargeAttack');
+    const stMap = { attack: 'chargeAttack', skill: 'chargeSkill', jump: 'chargeJump', dash: 'chargeDash', throw: 'chargeThrow' };
+    this.setState(stMap[kind] || 'chargeAttack');
   }
 
   updateCharge(dt, holding, kind, dirX, dirY) {
-    const g = this.g, CH = g.tune.charge;
+    const g = this.g, CH = g.tune.charge, BK = g.tune.characters.breaker.allKeyCharge;
+    const maxSec = kind === 'jump' ? BK.superJumpMaxSec
+      : kind === 'dash' ? BK.meteorDashMaxSec
+      : kind === 'throw' ? BK.throwMaxSec
+      : CH.maxTimeSec;
     this.chargeT += dt;
     const prevU = this.chargeU;
-    this.chargeU = clamp(this.chargeT / CH.maxTimeSec, 0, 1);
+    this.chargeU = clamp(this.chargeT / maxSec, 0, 1);
     if (dirX) this.facing = dirX;
-    this.vx = approach(this.vx, dirX * CH.moveSpeed, 2400 * dt);
+    this.vx = approach(this.vx, kind === 'jump' ? 0 : dirX * CH.moveSpeed, 2400 * dt);
 
-    // 越過 25%／50%／75%／100% 門檻時觸發清晰視覺＋聽覺提示
     for (const cue of CH.cues) {
       if (prevU < cue - 1e-6 && this.chargeU >= cue - 1e-6) {
         this.lastCue = cue;
@@ -394,13 +464,12 @@ class Fighter {
         const fxY = this.J.hf ? this.J.hf.y : this.y - 48;
         g.fx.ring(fxX, fxY, 6, 48 + cue * 76, 0.24, cue >= 0.99 ? '#ffffff' : this.ch.color2, 3 + cue * 3);
         if (cue >= 0.99) {
-          g.cam.shake(0.35, 0, 1);
+          g.cam.shakeTier(1, 0, 1);
           g.fx.ring(this.x, this.y - 44, 12, 160, 0.34, this.ch.color, 5);
         }
       }
     }
 
-    // 角色專屬蓄力環境演出
     this.chargeSoundT -= dt;
     if (this.chargeSoundT <= 0) { this.chargeSoundT = 0.095; g.sfx.chargeHum(this.chargeU); }
     this.chargePulseT -= dt;
@@ -412,7 +481,114 @@ class Fighter {
     if (!holding) {
       const u = this.chargeU;
       if (kind === 'skill') this.releaseSkill(u, dirX, dirY);
-      else this.startMove(CombatDirector.pickHeavyMove(this, dirY), u, dirX, dirY);
+      else if (kind === 'jump') this.releaseSuperJump(u, dirX);
+      else if (kind === 'dash') this.releaseMeteorDash(u, dirX, dirY);
+      else if (kind === 'throw') {
+        this.setState(this.onGround ? 'idle' : 'air');
+        g.abilities.throwInteract(this, u, dirX, dirY);
+      } else {
+        const mDef = CombatDirector.pickHeavyMove(this, dirY);
+        const guardBreak = this.charId === 'breaker' && this.chargeT >= BK.guardBreakChargeSec;
+        this.startMove(mDef, u, dirX, dirY, guardBreak);
+      }
+    }
+  }
+
+  // 崩壞者：蓄力砲彈超級跳（蹲低壓裂地面衝天，起跳向下衝擊波震開近身敵人與小鬼）
+  releaseSuperJump(u, dirX) {
+    const g = this.g, M = g.tune.movement, BK = g.tune.characters.breaker.allKeyCharge;
+    const mult = lerp(1.15, BK.superJumpSpeedMult, u);
+    this.vy = -M.jumpSpeed * mult;
+    this.vx = (dirX || 0) * M.runSpeed * 0.85;
+    this.onGround = false; this.coyote = 0; this.jumpCutArmed = false;
+    this.squashX = 0.65; this.squashY = 1.45; this.squashT = 0.16;
+    this.setState('air');
+    g.world.crater(this.x, this.y, 820 + u * 900, 0.7 + u * 0.8);
+    g.fx.crack(this.x, this.y, 70 + u * 120, this.ch.color2);
+    g.fx.ring(this.x, this.y, 12, BK.superJumpWaveRadius * (0.7 + u * 0.4), 0.28, this.ch.color2, 5, { squash: 0.28 });
+    g.dustBurst(this.x, this.y, 12 + Math.round(u * 10), 0.9 + u * 0.5);
+    g.sfx.earthRise(0.4 + u * 0.6);
+    g.cam.shakeTier(u >= 0.75 ? 2 : 1, 0, -1);
+    // 震開近身敵人與小鬼
+    const rad = BK.superJumpWaveRadius * (0.75 + u * 0.35);
+    const o = this.opp;
+    if (o && !o.ko && Math.hypot(o.x - this.x, o.y - this.y) < rad) {
+      const dx = sgn(o.x - this.x || this.facing);
+      g.applyHit(this, o, { dmg: 22 + u * 35, kb: 780 + u * 520, dirX: dx, dirY: -0.65, grade: u >= 0.75 ? 2 : 1, px: o.x, py: o.y - 44, chargeU: u, isSkill: true });
+    }
+    for (const s of g.abilities.shikigami) {
+      if (Math.hypot(s.x - this.x, s.y - this.y) < rad) {
+        s.vx = sgn(s.x - this.x || 1) * 950; s.vy = -520;
+      }
+    }
+  }
+
+  // 崩壞者：蓄力人形流星衝撞（水平殘影撞飛對手與撞碎建築）
+  releaseMeteorDash(u, dirX, dirY) {
+    const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
+    const dx = dirX || this.facing, dy = this.onGround ? 0 : (dirY || 0);
+    const n = Math.hypot(dx, dy) || 1;
+    const sp = lerp(g.tune.movement.dodgeSpeed * 1.25, BK.meteorDashSpeed, u);
+    this.facing = dx > 0 ? 1 : -1;
+    this.vx = (dx / n) * sp;
+    this.vy = (dy / n) * sp * 0.7;
+    if (dy < 0) this.onGround = false;
+    this.dodgeT = BK.meteorDashSec * (0.85 + u * 0.35);
+    this.invuln = this.dodgeT * 0.75;
+    this.dodgeCd = g.tune.movement.dodgeCooldownSec;
+    this.meteorActive = true; this.meteorU = u; this.meteorHit = false;
+    this.setState('dodge');
+    g.fx.ring(this.x, this.y - 44, 10, 96 + u * 70, 0.24, this.ch.color, 4.5, { fan: 0.7, ang: this.facing > 0 ? 0 : Math.PI });
+    g.fx.speed(this.x, this.y - 44, 0.24, 2);
+    g.sfx.whoosh(1.0);
+    g.cam.shakeTier(u >= 0.75 ? 2 : 1, dx, dy);
+  }
+
+  stepMeteorDash() {
+    const g = this.g, o = this.opp, u = this.meteorU;
+    // 撞碎前方建築
+    const frontX = this.x + this.facing * 26, midY = this.y - 44;
+    if (g.world.solidAt(frontX, midY)) {
+      const broken = g.world.damageCircle(frontX, midY, 44 + u * 26, 260 + u * 320, { dirX: this.facing, dirY: 0 });
+      if (broken > 0) {
+        g.dustBurst(frontX, midY, 6, 0.7, -this.facing);
+        g.sfx.wallBreak(0.55);
+      }
+    }
+    // 撞飛對手
+    if (!this.meteorHit && o && !o.ko && overlap(this.body(), o.hurtbox())) {
+      this.meteorHit = true;
+      g.applyHit(this, o, {
+        dmg: 55 + u * 65, kb: 1080 + u * 950,
+        dirX: this.facing, dirY: -0.25,
+        grade: u >= 0.85 ? 3 : 2, px: o.x, py: o.y - 44, chargeU: u, isHeavy: true,
+      });
+    }
+  }
+
+  // 崩壞者：L 蓄力鐵壁反震氣浪（無傷高擊飛，清場並轟向牆壁）
+  releaseIronWave(u) {
+    const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
+    const rad = BK.ironWaveRadius * (0.75 + u * 0.35);
+    g.sfx.clash(0.75);
+    g.cam.shakeTier(u >= 0.75 ? 2 : 1, 0, 0);
+    g.fx.ring(this.x, this.y - 44, 16, rad, 0.26, '#ffffff', 5);
+    g.fx.ring(this.x, this.y - 44, 12, rad * 0.85, 0.24, this.ch.color2, 4);
+    g.dustBurst(this.x, this.y, 10, 0.85);
+    const o = this.opp;
+    if (o && !o.ko && Math.hypot(o.x - this.x, (o.y - 44) - (this.y - 44)) < rad) {
+      const dx = sgn(o.x - this.x || this.facing);
+      g.applyHit(this, o, {
+        dmg: 0, kb: BK.ironWaveKb * (0.75 + u * 0.45),
+        dirX: dx, dirY: -0.22, grade: 2, px: o.x, py: o.y - 44, chargeU: u, guardBreak: true,
+      });
+    }
+    for (const s of g.abilities.shikigami) {
+      if (Math.hypot(s.x - this.x, s.y - (this.y - 44)) < rad) {
+        const dx = sgn(s.x - this.x || this.facing);
+        if (s.owner === this) g.abilities.launchShikigamiAsMissile(this, s, dx, -0.15, u);
+        else { s.vx = dx * 1200; s.vy = -380; }
+      }
     }
   }
 
@@ -424,12 +600,12 @@ class Fighter {
     g.abilities.cast(this, u, dirX, dirY);
   }
 
-  startMove(def, chargeU = 0, dirX = 0, dirY = 0) {
+  startMove(def, chargeU = 0, dirX = 0, dirY = 0, guardBreak = false) {
     const o = this.opp;
     if (dirX) this.facing = dirX;
     else if (o && Math.abs(o.x - this.x) > 8) this.facing = sgn(o.x - this.x);
     this.move = {
-      d: def, t: 0, chargeU, dirX, dirY,
+      d: def, t: 0, chargeU, dirX, dirY, guardBreak,
       activeOn: false, hitAny: false, hitSet: new Set(), clashed: false,
       fromPose: this.pose.slice(),
     };
@@ -445,7 +621,6 @@ class Fighter {
       m.activeOn = true;
       this.onMoveActive(m);
     }
-    // 命中或收招前段可流暢接下一招、自動追擊或閃避取消（避免過長鎖定）
     if (m.t >= d.st + d.ac * 0.45) {
       if (inp.lTap && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); return; }
       if ((m.hitAny || m.t >= d.st + d.ac) && inp.jTap) {
@@ -465,7 +640,6 @@ class Fighter {
 
   onMoveActive(m) {
     const g = this.g, d = m.d, u = m.chargeU || 0, o = this.opp;
-    // 自動短距離突進（Combat Director）
     const dist = o ? Math.abs(o.x - this.x) : 999;
     let lunge = d.lunge * (1 + u * 0.65);
     if (o && dist < g.tune.director.autoLungeMaxDist && this.facing * (o.x - this.x) > 0) {
@@ -480,11 +654,15 @@ class Fighter {
     if (u >= 0.25) {
       g.fx.ring(this.x + this.facing * 38, this.y - 46, 10, 56 + u * 110, 0.24, this.ch.color, 3 + u * 4, { fan: 0.75, ang: this.facing > 0 ? 0 : Math.PI, squash: 0.55 });
     }
-    // 崩壞者滿蓄釋放：當場炸開衝擊波走廊
+    // 崩壞者滿蓄釋放：前方衝擊波走廊清空整排建築＋0.84x 鏡頭拉遠
     if (d.charge && u >= 0.95 && this.charId === 'breaker') {
       g.cam.zoomPulse(g.tune.camera.fullChargeZoomOut, g.tune.camera.fullChargeZoomSec);
-      g.fx.speed(this.x, this.y - 48, 0.45, 3);
-      g.fx.text(this.x + this.facing * 95, this.y - 140, 'ゴォォォォン！！', 48, '#ffffff', 0.85);
+      g.cam.shakeTier(3, this.facing, 0);
+      g.fx.speed(this.x, this.y - 48, 0.40, 3);
+      g.fx.text(this.x, this.y - 115, '轟!!', 50, '#ffffff', 0.44, { priority: 2, dx: this.facing, dy: -0.2 });
+      for (let step = 1; step <= 4; step++) {
+        g.world.damageCircle(this.x + this.facing * (70 * step), this.y - 46, 54, 340, { dirX: this.facing, dirY: 0 });
+      }
     }
   }
 
@@ -499,7 +677,6 @@ class Fighter {
     this.spin = 0;
     this.setState('air');
     g.fx.ring(this.x, this.y - 44, 8, 62, 0.24, '#ffffff', 3);
-    g.fx.text(this.x, this.y - 110, 'シュッ', 20, '#ffffff', 0.45, { rot: 0 });
   }
 
   // ---------------- 掃掠物理碰撞 ----------------
@@ -684,10 +861,10 @@ class Fighter {
       p[6] = 28 - 54 * s; p[7] = p[6] + 84; p[4] = 28 + 54 * s; p[5] = p[4] + 84;
       return p;
     }
-    if (st === 'chargeAttack' || st === 'chargeSkill') {
-      const p = (st === 'chargeSkill' ? P.chargeK : P.chargeA).slice();
+    if (this.charging()) {
+      const p = (st === 'chargeSkill' ? P.chargeK : st === 'chargeDash' ? P.dodge : st === 'chargeThrow' ? P.smashW : P.chargeA).slice();
       const j = this.chargeU * 2.5;
-      p[1] += this.chargeU * 8;
+      p[1] += this.chargeU * (st === 'chargeJump' ? 16 : 8);
       for (let i = 2; i < 12; i++) p[i] += rnd(-j, j);
       return p;
     }
