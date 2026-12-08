@@ -281,6 +281,8 @@ class Game {
   resolveClash(a, b, ha, hb) {
     a.move.clashed = true; b.move.clashed = true;
     a.move.hitSet.add(b); b.move.hitSet.add(a);
+    if (a.markCombat) a.markCombat(true);
+    if (b.markCombat) b.markCombat(true);
     const x = (Math.max(ha.x, hb.x) + Math.min(ha.x + ha.w, hb.x + hb.w)) / 2;
     const y = (Math.max(ha.y, hb.y) + Math.min(ha.y + ha.h, hb.y + hb.h)) / 2;
     const sa = (1 + (a.move.chargeU || 0) * 2.5) * a.ch.powerMult;
@@ -303,7 +305,7 @@ class Game {
     }
     if (breaks) {
       const win = sa > sb ? a : b, lose = win.opp;
-      this.applyHit(win, lose, { dmg: 110, kb: 1750, dirX: win.facing, dirY: -0.25, grade: 3, px: x, py: y, chargeU: 0.85, isHeavy: true });
+      this.applyHit(win, lose, { dmg: 110, kb: 1750, dirX: win.facing, dirY: -0.25, grade: 3, px: x, py: y, chargeU: 0.85, isHeavy: true, evaporateGrey: true });
     } else {
       const dir = sgn(b.x - a.x || 1);
       a.vx = -dir * 540; b.vx = dir * 540;
@@ -315,11 +317,13 @@ class Game {
 
   applyHit(att, def, h) {
     if (def.invuln > 0 || def.ko) return 'evade';
-    const CB = this.tune.combat, HS = this.tune.hitstopMs;
+    const CB = this.tune.combat, HS = this.tune.hitstopMs, R = CB.regen;
     // 防禦與寬容彈反判定（破防招式直接穿透格擋！）
     if (def.state === 'block' || def.state === 'blockstun') {
       const since = this.time - def.blockStart;
       if (since >= 0 && since <= this.tune.input.parryWindowSec && !h.isSkill && !h.guardBreak) {
+        if (att && att.markCombat) att.markCombat(true);
+        if (def.markCombat) def.markCombat(true);
         this.sfx.parry();
         this.hitstop(CB.parryHitstopMs / 1000, def.idx);
         this.slowmo(CB.parrySlowScale, CB.parrySlowSec);
@@ -335,7 +339,9 @@ class Game {
         this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
         this.fx.text(h.px, h.py - 68, '破防!!', 40, '#ffd400', 0.42, { priority: 2, dx: h.dirX, dy: -0.3 });
       } else {
-        // 普通格擋：Tier 1 微頓點，不彈狀聲詞
+        // 普通格擋：重置雙方脫戰計時、Tier 1 微頓點，不彈狀聲詞
+        if (att && att.markCombat) att.markCombat(false);
+        if (def.markCombat) def.markCombat(true);
         def.hp = Math.max(1, def.hp - h.dmg * CB.guardChip);
         def.vx = sgn(h.dirX || -def.facing) * Math.max(160, h.kb * CB.guardPush);
         def.hitstun = 0.16; def.setState('blockstun');
@@ -351,7 +357,17 @@ class Game {
     const counter = def.charging();
     const dmg = h.dmg * (counter ? 1.2 : 1);
     const kb = Math.min(this.tune.physics.maxSpeed, h.kb * (counter ? 1.18 : 1));
+    if (att && att.markCombat) att.markCombat(false);
+    const isEvaporate = !!(h.evaporateGrey || (h.chargeU || 0) >= 0.98);
     def.hp = Math.max(0, def.hp - dmg);
+    if (isEvaporate) {
+      if (def.evaporateGreyHealth) def.evaporateGreyHealth();
+    } else {
+      if (def.markCombat) def.markCombat(true);
+      if (R && dmg > 0) {
+        def.recoverableHp = Math.min(CB.hp - def.hp, (def.recoverableHp || 0) + dmg * R.greyHealthRatio);
+      }
+    }
     def.flash = 0.10;
     def.move = null;
     def.comboHitCount++;
@@ -595,6 +611,15 @@ class Game {
     bindRange('f2RockTurn', () => ER.rockHomingTurnRate, v => { ER.rockHomingTurnRate = v; });
     bindRange('f2BarrageSec', () => ER.barrageChargeSec, v => { ER.barrageChargeSec = v; });
     bindRange('f2RockBounce', () => ER.rockRicochetBounce, v => { ER.rockRicochetBounce = v; });
+    const RG = g.tune.combat.regen;
+    bindRange('f2RegenDelay', () => RG.regenDelaySec, v => { RG.regenDelaySec = v; });
+    bindRange('f2RegenRate', () => Math.round(RG.regenRatePerSec * 100), v => { RG.regenRatePerSec = v / 100; });
+    bindRange('f2GreyRatio', () => RG.greyHealthRatio, v => { RG.greyHealthRatio = v; });
+    const greyOnlyEl = document.querySelector('#f2RegenGreyOnly');
+    if (greyOnlyEl) {
+      greyOnlyEl.checked = !!RG.regenGreyHealthOnly;
+      greyOnlyEl.addEventListener('change', () => { RG.regenGreyHealthOnly = !!greyOnlyEl.checked; });
+    }
 
     this.input.hooks.push(e => {
       g.sfx.unlock();

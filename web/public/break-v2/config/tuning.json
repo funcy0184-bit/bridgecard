@@ -104,6 +104,13 @@
       "detonationHitstopFrames": 4,
       "detonationShakePx": 7,
       "overloadImpactShakePx": 12
+    },
+    "regen": {
+      "regenDelaySec": 3.5,
+      "regenRatePerSec": 0.07,
+      "regenGreyHealthOnly": true,
+      "greyHealthRatio": 0.55,
+      "wallEvaporateSpeed": 1850
     }
   },
   "director": {

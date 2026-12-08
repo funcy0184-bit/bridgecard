@@ -112,10 +112,69 @@ class Fighter {
     this.spin = 0; this.spinV = 0; this.rot = 0;
     this.coyote = 0; this.airJumps = 1; this.jumpCutArmed = false;
     this.flash = 0; this.squashX = 1; this.squashY = 1; this.squashT = 0;
+    this.earthPose = null;
+    // 脫戰自動回血與白血（可回復血量）系統
+    this.outOfCombatTimer = 0;
+    this.recoverableHp = 0;
+    this.isRegenerating = false;
+    this.regenInterruptFlash = 0;
+    this.regenSparkT = 0;
     this.walkPh = 0; this.after.length = 0; this.afterT = 0;
     this.pose = POSES.idle.slice();
     this.solve();
     this.initTails();
+  }
+
+  // 重置脫戰計時（受傷、格擋、拼拳、撞牆、主動命中對手時呼叫）
+  markCombat(interrupted = false) {
+    if (interrupted && (this.isRegenerating || this.recoverableHp > 0)) {
+      this.regenInterruptFlash = 0.24;
+    }
+    this.outOfCombatTimer = 0;
+    this.isRegenerating = false;
+  }
+
+  // 高速撞牆貫穿 / 滿蓄 TRUE OVERDRIVE / 拼拳敗北：直接蒸發所有殘留白血
+  evaporateGreyHealth() {
+    if (this.recoverableHp > 0 || this.isRegenerating) this.regenInterruptFlash = 0.28;
+    this.recoverableHp = 0;
+    this.outOfCombatTimer = 0;
+    this.isRegenerating = false;
+  }
+
+  stepOutOfCombatRegen(dt) {
+    const g = this.g, R = g.tune.combat.regen;
+    if (this.regenInterruptFlash > 0) this.regenInterruptFlash = Math.max(0, this.regenInterruptFlash - dt);
+    if (!R || this.ko || g.mode === 'ko') { this.isRegenerating = false; return; }
+    // 訓練模式木樁維持原本自動回滿邏輯，不與脫戰回血衝突
+    if (g.playMode === 'practice' && this.idx === 1) return;
+    const maxHp = g.tune.combat.hp;
+    this.outOfCombatTimer += dt;
+    const capHp = R.regenGreyHealthOnly ? Math.min(maxHp, this.hp + this.recoverableHp) : maxHp;
+    if (this.outOfCombatTimer >= R.regenDelaySec && this.hp < capHp - 0.01) {
+      if (!this.isRegenerating) {
+        this.isRegenerating = true;
+        if (g.sfx && g.sfx.regenStart) g.sfx.regenStart();
+      }
+      const heal = Math.min(maxHp * R.regenRatePerSec * dt, capHp - this.hp);
+      this.hp = Math.min(maxHp, this.hp + heal);
+      if (this.recoverableHp > 0) this.recoverableHp = Math.max(0, this.recoverableHp - heal);
+      if (this.hp >= capHp - 0.01) {
+        this.hp = Math.min(maxHp, capHp);
+        this.isRegenerating = false;
+      }
+      // 脫戰回血柔和光點（0 震動、無狀聲詞，偶爾飄出 2~3 顆細微上升光點）
+      this.regenSparkT -= dt;
+      if (this.regenSparkT <= 0 && g.particles) {
+        this.regenSparkT = 0.36;
+        const cnt = 2 + Math.floor(Math.random() * 2);
+        for (let k = 0; k < cnt; k++) {
+          g.particles.spawn(PK.GLOW, this.x + rnd(-18, 18), this.y - rnd(14, 72), rnd(-12, 12), -rnd(42, 78), rnd(0.45, 0.72), rnd(1.8, 3.0), '#7dffca');
+        }
+      }
+    } else if (this.hp >= capHp - 0.01) {
+      this.isRegenerating = false;
+    }
   }
 
   charging() {
@@ -160,6 +219,7 @@ class Fighter {
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
     if (this.slowT > 0) this.slowT = Math.max(0, this.slowT - dt);
     if (this.comboResetT > 0) { this.comboResetT -= dt; if (this.comboResetT <= 0) this.comboStep = 0; }
+    this.stepOutOfCombatRegen(dt);
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * 260) : this.hp;
     this.c = g.inputLock ? NULL_CTRL : this.ctrl;
     this.coyote = this.onGround ? M.coyoteSec : Math.max(0, this.coyote - dt);
@@ -907,13 +967,15 @@ class Fighter {
   }
 
   hitWallX(cells, ox) {
-    const g = this.g, D = g.tune.destruction, w = g.world;
+    const g = this.g, D = g.tune.destruction, R = g.tune.combat.regen, w = g.world;
     const sp = Math.abs(this.vx), dir = sgn(this.vx);
     if (this.launched && sp >= D.wallBreakSpeed && !cells.includes(-1)) {
       const cx = this.x + dir * this.w / 2, cy = this.y - this.h / 2;
       const mult = this.kbDestructMult || 1;
       const r = w.impactCells(cells, sp, mult, { dirX: dir, dirY: 0, power: sp * 0.5 });
       if (r.destroyed > 0) g.wallCrashFX(this, cx, cy, sp, dir, 0, r.destroyed);
+      if (R && sp >= R.wallEvaporateSpeed) this.evaporateGreyHealth();
+      else this.markCombat(true);
       if (sp >= D.penetrateSpeed && !this.overlapCells('x', this.y).length) {
         const keep = mult >= 5 ? 1.0 : D.penetrateKeep;
         const absLoss = mult >= 5 ? 0 : r.absorb * 0.35;
@@ -929,6 +991,7 @@ class Fighter {
       this.vx = -dir * sp * D.wallBounceRestitution * decay;
       this.vy = Math.min(this.vy, -240);
       this.squashX = 0.62; this.squashY = 1.36; this.squashT = 0.10;
+      this.markCombat(true);
       g.wallBounceFX(this, cx, cy, sp, dir, 0);
     } else {
       this.vx = 0;
@@ -936,13 +999,15 @@ class Fighter {
   }
 
   hitWallY(cells, oy) {
-    const g = this.g, D = g.tune.destruction, w = g.world;
+    const g = this.g, D = g.tune.destruction, R = g.tune.combat.regen, w = g.world;
     const sp = Math.abs(this.vy), dir = sgn(this.vy);
     if (this.launched && sp >= D.wallBreakSpeed && !cells.includes(-1)) {
       const cx = this.x, cy = dir > 0 ? this.y : this.y - this.h;
       const mult = this.kbDestructMult || 1;
       const r = w.impactCells(cells, sp, mult, { dirX: 0, dirY: dir, power: sp * 0.5 });
       if (r.destroyed > 0) g.wallCrashFX(this, cx, cy, sp, 0, dir, r.destroyed);
+      if (R && sp >= R.wallEvaporateSpeed) this.evaporateGreyHealth();
+      else this.markCombat(true);
       if (sp >= D.penetrateSpeed && !this.overlapCells('y', oy).length) {
         const keep = mult >= 5 ? 1.0 : D.penetrateKeep;
         const absLoss = mult >= 5 ? 0 : r.absorb * 0.3;

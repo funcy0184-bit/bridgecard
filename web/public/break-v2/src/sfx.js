@@ -159,4 +159,10 @@ class Sfx {
     if (!this.ok('ui', 0.04)) return;
     this.tone({ f0: 660, f1: 990, dur: 0.06, type: 'square', gain: 0.045 });
   }
+  regenStart() {
+    if (!this.ok('rg', 0.25)) return;
+    this.tone({ f0: 523.25, f1: 528, dur: 0.18, type: 'sine', gain: 0.042, a: 0.015 });
+    this.tone({ f0: 659.25, f1: 664, dur: 0.20, type: 'sine', gain: 0.038, a: 0.015, delay: 0.045 });
+    this.tone({ f0: 783.99, f1: 790, dur: 0.24, type: 'triangle', gain: 0.032, a: 0.015, delay: 0.09 });
+  }
 }

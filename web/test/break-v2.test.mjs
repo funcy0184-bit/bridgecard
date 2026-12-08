@@ -837,6 +837,65 @@ describe("Break V2｜V4.3 地葬操岩系（EARTH）深度手感與立體連段"
   });
 });
 
+describe("Break V2｜V4.3 脫戰自動回血與白血（可回復血量）系統", () => {
+  it("一、脫戰 3.5s 觸發回血（每秒 7%），預設受 55% 白血上限約束，關閉開關則回滿 100%", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    const maxHp = g.tune.combat.hp;
+    // 模擬承受 200 傷害 → 保留 55%（110）白血
+    b.hp = maxHp - 200;
+    b.recoverableHp = 200 * g.tune.combat.regen.greyHealthRatio;
+    b.outOfCombatTimer = 0;
+
+    // 脫戰 3.0s 尚未觸發
+    for (let i = 0; i < 180; i++) b.stepOutOfCombatRegen(1 / 60);
+    expect(b.isRegenerating).toBe(false);
+    expect(b.hp).toBe(maxHp - 200);
+
+    // 再過 0.6s（總計 3.6s >= 3.5s）→ 進入回血狀態並開始平滑回血
+    for (let i = 0; i < 36; i++) b.stepOutOfCombatRegen(1 / 60);
+    expect(b.isRegenerating).toBe(true);
+    expect(b.hp).toBeGreaterThan(maxHp - 200);
+
+    // 持續脫戰直到追上白血上限（800 + 110 = 910）即停止
+    for (let i = 0; i < 240; i++) b.stepOutOfCombatRegen(1 / 60);
+    expect(b.hp).toBeCloseTo(maxHp - 200 + 110, 1);
+    expect(b.recoverableHp).toBeCloseTo(0, 1);
+    expect(b.isRegenerating).toBe(false);
+
+    // 關閉 regenGreyHealthOnly → 脫戰可直接回滿 100%
+    g.tune.combat.regen.regenGreyHealthOnly = false;
+    for (let i = 0; i < 180; i++) b.stepOutOfCombatRegen(1 / 60);
+    expect(b.hp).toBeCloseTo(maxHp, 1);
+  });
+
+  it("二、戰鬥重置條件與重擊蒸發白血（100% 滿蓄、高速撞牆 >= 1850、主動打斷）", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    // 打斷回血 → 歸零計時並觸發血條閃爍
+    b.hp = 700; b.recoverableHp = 150; b.outOfCombatTimer = 4.0; b.isRegenerating = true;
+    b.markCombat(true);
+    expect(b.outOfCombatTimer).toBe(0);
+    expect(b.isRegenerating).toBe(false);
+    expect(b.regenInterruptFlash).toBeGreaterThan(0);
+
+    // 高速撞牆（>= 1850 px/s）蒸發白血
+    b.recoverableHp = 150;
+    b.evaporateGreyHealth();
+    expect(b.recoverableHp).toBe(0);
+    expect(b.outOfCombatTimer).toBe(0);
+
+    // 訓練模式木樁不受脫戰回血影響
+    g.playMode = "practice";
+    b.hp = 600; b.recoverableHp = 200; b.outOfCombatTimer = 0;
+    for (let i = 0; i < 300; i++) b.stepOutOfCombatRegen(1 / 60);
+    expect(b.isRegenerating).toBe(false);
+    expect(b.hp).toBe(600);
+    expect(a.outOfCombatTimer).toBe(0);
+  });
+});
+
+
 
 
 

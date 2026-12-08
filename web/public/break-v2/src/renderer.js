@@ -700,6 +700,18 @@ class Renderer {
       ctx.restore();
     }
 
+    // 脫戰回血微光演出（淡淡翠綠／青白柔和呼吸光暈，不搶戲、0 震動）
+    if (f.isRegenerating) {
+      const pulse = 0.24 + 0.16 * Math.sin(T * 5.2);
+      ctx.save();
+      ctx.strokeStyle = `rgba(130,255,208,${pulse.toFixed(2)})`;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y - f.h * 0.52, 26, f.h * 0.56, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 角色專屬蓄力光環與背影演出
     if (f.charging()) this.drawChargeAura(ctx, f, T);
 
@@ -944,11 +956,20 @@ class Renderer {
       const arch = f.archetype || f.ch.archetype || '';
       ctx.fillText(arch ? `${tag} · ${arch}` : tag, i === 0 ? x + 64 * s : x + barW - 64 * s, top + 12 * s);
 
-      // HP 條
+      // HP 條（含可回復白血區間與脫戰回血呼吸閃爍）
       const by = top + 20 * s;
       ctx.fillStyle = 'rgba(8,8,14,.76)';
       ctx.fillRect(x - 2, by - 2, barW + 4, barH + 4);
       const ghostR = clamp(f.hpGhost / maxHp, 0, 1), hpR = clamp(f.hp / maxHp, 0, 1);
+      const recR = clamp((f.hp + (f.recoverableHp || 0)) / maxHp, hpR, 1);
+      if (recR > hpR + 0.001) {
+        const pulse = f.isRegenerating ? (0.52 + 0.28 * Math.sin(g.time * 8)) : 0.44;
+        ctx.fillStyle = f.regenInterruptFlash > 0
+          ? `rgba(255,255,255,${clamp(f.regenInterruptFlash * 3.5, 0.3, 0.9).toFixed(2)})`
+          : `rgba(205,255,230,${pulse.toFixed(2)})`;
+        if (i === 0) ctx.fillRect(x + barW * hpR, by, barW * (recR - hpR), barH);
+        else ctx.fillRect(x + barW * (1 - recR), by, barW * (recR - hpR), barH);
+      }
       ctx.fillStyle = 'rgba(255,215,120,.55)';
       if (i === 0) ctx.fillRect(x, by, barW * ghostR, barH);
       else ctx.fillRect(x + barW * (1 - ghostR), by, barW * ghostR, barH);
