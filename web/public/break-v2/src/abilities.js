@@ -118,12 +118,46 @@ class AbilitySystem {
     g.fx.smear(s.x, s.y, Math.atan2(s.vy, s.vx), 46, 1.4, s.col2, 0.11);
   }
 
-  // ---------- 2. 百鬼之主：百鬼召喚（FIFO 上限 4 隻、自主三態 AI、活體彈珠） ----------
+  // ---------- 2. 百鬼之主：三種實體式神（影獸 hound／冥鴉 crow／巨骸 golem）＋ 4 名額制 ----------
+  usedSlots(owner) {
+    let n = 0;
+    for (const s of this.shikigami) if (s.owner === owner && !s.evictPending) n += (s.slots || 1);
+    return n;
+  }
+
+  freeSlotsFor(owner, needed) {
+    const g = this.g, maxSlots = g.tune.characters.hyakki.ability.maxSlots || 4;
+    while (this.usedSlots(owner) + needed > maxSlots) {
+      // 優先替換閒置或最早召喚、且非重要碰撞／飛彈中的式神
+      let idx = this.shikigami.findIndex(s => s.owner === owner && !s.evictPending && s.aiState !== 'missile' && s.strikeAnim <= 0);
+      if (idx >= 0) {
+        const old = this.shikigami[idx];
+        g.fx.ring(old.x, old.y, 6, 46, 0.22, old.col, 2.5);
+        g.dustBurst(old.x, old.y, 5, 0.5);
+        this.shikigami.splice(idx, 1);
+      } else {
+        // 正在進行重要動作的式神標記延後消散
+        const busy = this.shikigami.find(s => s.owner === owner && !s.evictPending);
+        if (busy) busy.evictPending = true;
+        else break;
+      }
+    }
+  }
+
   castHyakki(f, u, dirX) {
     const g = this.g, cfg = g.tune.characters.hyakki.ability, o = f.opp;
     const isGiant = u >= 0.95;
-    const count = isGiant ? 1 : u >= 0.75 ? cfg.highCount : u >= 0.5 ? cfg.midCount : cfg.smallCount;
-    const scale = isGiant ? 2.4 : lerp(0.85, 1.35, u);
+    // 連續蓄力決定編隊與體型：0% 依戰況喚 1 隻影獸或冥鴉；50% 喚互補組合；100% 喚巨骸＋聯合總攻
+    const specs = [];
+    if (isGiant) {
+      specs.push('golem');
+    } else if (u >= 0.72) {
+      specs.push('hound', 'crow', 'hound');
+    } else if (u >= 0.45) {
+      specs.push('hound', 'crow');
+    } else {
+      specs.push(!o.onGround && o.y < g.world.groundY - 90 ? 'crow' : 'hound');
+    }
 
     g.sfx.summon(u);
     g.fx.ring(f.x, f.y - 30, 12, 95 + u * 165, 0.34, f.ch.color, 4 + u * 4);
@@ -135,46 +169,55 @@ class AbilitySystem {
       g.fx.speed(f.x, f.y - 60, 0.42, 3);
       g.fx.text(f.x, f.y - 140, '轟!!', 48, f.ch.color2, 0.44, { priority: 2, dx: f.facing, dy: -0.4 });
       g.sfx.vacuum(0.10, 0.03, 0.14);
+      // 100% 滿蓄同時安排場上其餘式神進入聯合攻擊狀態
+      for (const s of this.shikigami) if (s.owner === f) { s.coordTimer = 1.8; s.attackCd = 0; }
     }
 
     const dir = dirX || f.facing;
-    for (let i = 0; i < count; i++) {
-      // FIFO 先進先出護欄：超過同時存在上限時，最早那隻化成煙霧消散
-      while (this.shikigami.filter(s => s.owner === f).length >= cfg.maxActive) {
-        const idx = this.shikigami.findIndex(s => s.owner === f);
-        if (idx >= 0) {
-          const old = this.shikigami[idx];
-          g.fx.ring(old.x, old.y, 6, 46, 0.22, old.col, 2.5);
-          g.dustBurst(old.x, old.y, 5, 0.5);
-          this.shikigami.splice(idx, 1);
-        } else break;
-      }
-      const role = isGiant ? 'giant' : (i === 0 ? 'flank' : i === 1 ? 'intercept' : 'aerial');
-      const spawnX = isGiant
-        ? f.x - dir * 55
-        : clamp(f.x + dir * (68 + i * 52), 80, g.world.W - 80);
-      const spawnY = isGiant ? f.y - 110 : g.world.surfaceY(spawnX, f.y - 120) - 24;
+    for (let i = 0; i < specs.length; i++) {
+      const species = specs[i];
+      const slots = species === 'golem' ? 2 : 1;
+      this.freeSlotsFor(f, slots);
+      const scale = species === 'golem' ? lerp(1.9, 2.45, u) : lerp(0.85, 1.38, u);
+      const spawnX = species === 'golem'
+        ? clamp(f.x + dir * 65, 80, g.world.W - 80)
+        : clamp(f.x + dir * (64 + i * 52), 80, g.world.W - 80);
+      const groundY = g.world.surfaceY(spawnX, f.y - 120);
+      const spawnY = species === 'crow' ? groundY - 120 : species === 'golem' ? groundY - 64 : groundY - 24;
       this.shikigami.push({
-        owner: f, role, isGiant, u, scale,
-        aiState: isGiant ? 'giant' : 'pursue', // 'pursue' | 'harass' | 'missile' | 'giant'
-        x: spawnX, y: spawnY, vx: dir * 160, vy: isGiant ? 0 : -180,
+        owner: f, species, role: species, slots,
+        isGiant: species === 'golem', u, scale,
+        aiState: 'emerge', // 'emerge' | 'pursue' | 'guard' | 'intercept' | 'missile'
+        emergeT: cfg.emergeSec || 0.22, emergeMax: cfg.emergeSec || 0.22,
+        x: spawnX, y: spawnY, vx: dir * 120, vy: species === 'crow' ? -120 : -140,
         facing: sgn(o.x - spawnX || dir),
-        life: isGiant ? cfg.giantLifeSec : cfg.lifeSec,
-        maxLife: isGiant ? cfg.giantLifeSec : cfg.lifeSec,
-        attackCd: isGiant ? 0.22 : 0.16 + i * 0.10,
-        hitCd: 0,
-        strikesLeft: isGiant ? 3 : 99,
-        strikeAnim: 0,
-        squashT: 0,
-        bounces: 0,
-        missilePower: 0,
+        hp: species === 'golem' ? 240 + u * 120 : 80 + u * 60,
+        life: species === 'golem' ? cfg.giantLifeSec : cfg.lifeSec,
+        maxLife: species === 'golem' ? cfg.giantLifeSec : cfg.lifeSec,
+        attackCd: species === 'golem' ? 0.22 : 0.18 + i * 0.10,
+        hitCd: 0, coordTimer: isGiant ? 1.8 : 0,
+        strikesLeft: species === 'golem' ? 4 : 99,
+        strikeAnim: 0, squashT: 0, bounces: 0, missilePower: 0, evictPending: false,
         col: f.ch.color, col2: f.ch.color2,
       });
     }
-    return { kind: 'shikigami', count, isGiant, u };
+    return { kind: 'shikigami', count: specs.length, isGiant, species: specs, u };
   }
 
-  // ---------- 3. 地葬之王：地脈構築 ----------
+  // ---------- 3. 地葬之王：4 情境自動構築（防禦壁／地柱／反彈牆／高台）＋安全防卡死＋依序升起 ----------
+  safePillarX(px, w, allowUnderOpp = false, opp = null) {
+    const g = this.g;
+    let x = clamp(px, 100, g.world.W - 100);
+    for (const f of g.fighters) {
+      if (allowUnderOpp && f === opp) continue;
+      const minSep = w * 0.5 + f.w * 0.5 + 14;
+      if (Math.abs(x - f.x) < minSep) {
+        x = clamp(f.x + sgn(x - f.x || f.facing) * minSep, 100, g.world.W - 100);
+      }
+    }
+    return x;
+  }
+
   castEarthKing(f, u, dirX) {
     const g = this.g, cfg = g.tune.characters.earthking.ability, o = f.opp;
     const isFull = u >= 0.95;
@@ -192,39 +235,92 @@ class AbilitySystem {
 
     const spawned = [];
     const pred = CombatDirector.predictPos(o, 0.16);
+    const dirToOpp = dirX || sgn(o.x - f.x || f.facing);
+    const oppDist = Math.abs(o.x - f.x);
+    const oppRushing = (o.state === 'attack' || o.state === 'chase' || o.meteorActive) && oppDist < 260;
+    const oppHighAir = !o.onGround && o.y < g.world.groundY - 130;
 
     for (let i = 0; i < count; i++) {
       while (this.pillars.length >= cfg.maxPillars) this.pillars.shift();
-      let px, tilt = 0, mode = 'wall';
-      if (i === 0 && o.launched && Math.abs(o.vx) > 320) {
-        px = clamp(pred.x + sgn(o.vx) * 95, 110, g.world.W - 110);
+      let rawX, tilt = 0, mode = 'bounceWall', wMul = 1, hMul = 1, telegraph = 0.06;
+      if (i === 0 && o.launched && Math.hypot(o.vx, o.vy) > 320) {
+        // 敵人高速飛行中 → 預測路徑前方生成反彈牆
+        rawX = pred.x + sgn(o.vx || dirToOpp) * 95;
         mode = 'bounceWall';
-        tilt = -sgn(o.vx) * 0.12;
+        tilt = -sgn(o.vx || dirToOpp) * 0.12;
+      } else if (i === 0 && oppRushing) {
+        // 敵人正在衝刺／攻擊靠近 → 在主人前方生成防禦岩壁
+        rawX = f.x + dirToOpp * 78;
+        mode = 'guardWall';
+        wMul = 1.25;
+      } else if (i === 0 && oppHighAir) {
+        // 敵人在高空 → 生成可站立跳躍的高台階梯
+        rawX = (f.x + o.x) * 0.5;
+        mode = 'platform';
+        wMul = 1.65; hMul = 0.62;
       } else if (i === 0 && o.onGround) {
-        px = clamp(o.x + rnd(-12, 12), 110, g.world.W - 110);
+        // 敵人在地面 → 帶地裂預兆的挑空地柱（可閃避）
+        rawX = o.x + rnd(-10, 10);
         mode = 'launchPillar';
+        telegraph = cfg.telegraphSec || 0.20;
       } else {
+        // 多座石柱依序升起形成連環彈射陣列
         const side = i % 2 === 1 ? 1 : -1;
-        px = clamp(o.x + side * (165 + Math.floor(i / 2) * 140), 110, g.world.W - 110);
+        rawX = o.x + side * (165 + Math.floor(i / 2) * 140);
         mode = 'bounceWall';
-        tilt = -side * 0.15;
+        tilt = -side * 0.14;
       }
+      const w = Math.round(lerp(44, 74, u) * (isFull ? 1.18 : 1) * wMul);
+      const h = Math.round(lerp(135, 285, u) * (isFull ? 1.22 : 1) * hMul);
+      const px = this.safePillarX(rawX, w, mode === 'launchPillar', o);
       const groundY = g.world.surfaceY(px, g.world.groundY - 120);
-      const w = Math.round(lerp(42, 74, u) * (isFull ? 1.2 : 1));
-      const h = Math.round(lerp(135, 290, u) * (isFull ? 1.25 : 1));
       const pil = {
-        owner: f, x: px, baseY: groundY, w, h, curH: 12,
+        owner: f, x: px, baseY: groundY, w, h, curH: 0,
         tilt, mode, u,
-        hp: lerp(140, 420, u), maxHp: lerp(140, 420, u),
-        life: cfg.pillarLifeSec, riseT: 0, riseSec: cfg.riseSec,
-        hitOpp: false, col: f.ch.color, col2: f.ch.color2,
+        hp: lerp(150, 440, u) * (mode === 'guardWall' ? 1.35 : 1),
+        maxHp: lerp(150, 440, u) * (mode === 'guardWall' ? 1.35 : 1),
+        life: cfg.pillarLifeSec,
+        delayT: i * (cfg.staggerSec || 0.085),
+        telegraphT: telegraph,
+        telegraphMax: Math.max(0.01, telegraph),
+        riseT: 0, riseSec: cfg.riseSec,
+        shakeT: 0, hitOpp: false, col: f.ch.color, col2: f.ch.color2,
       };
       this.pillars.push(pil);
       spawned.push(pil);
-      g.fx.crack(px, groundY, 55 + u * 90, f.ch.color);
-      g.dustBurst(px, groundY, 8 + Math.round(u * 10), 0.7 + u * 0.6);
+      g.fx.crack(px, groundY, 55 + u * 85, f.ch.color);
     }
-    return { kind: 'pillar', count: spawned.length, isFull, u };
+    return { kind: 'pillar', count: spawned.length, isFull, mode: spawned[0]?.mode, u };
+  }
+
+  // 讓角色（含對手）可站立於地葬之王構築的高台與石柱頂端！
+  standablePillarTop(x, oldFeet, newFeet, halfW = 12) {
+    let bestY = null;
+    for (const p of this.pillars) {
+      if (p.curH < 24 || p.delayT > 0 || p.telegraphT > 0) continue;
+      if (x + halfW < p.x - p.w * 0.5 || x - halfW > p.x + p.w * 0.5) continue;
+      const topY = p.baseY - p.curH;
+      if (oldFeet <= topY + 10 && newFeet >= topY - 2) {
+        if (bestY === null || topY < bestY) bestY = topY;
+      }
+    }
+    return bestY;
+  }
+
+  // 普通攻擊或重擊也能使地葬岩柱震動、龜裂甚至打碎！
+  damagePillarsInBox(box, dmg, dirX = 1) {
+    let hit = false;
+    for (const p of this.pillars) {
+      if (p.curH < 16) continue;
+      const pBox = { x: p.x - p.w / 2, y: p.baseY - p.curH, w: p.w, h: p.curH };
+      if (!overlap(box, pBox)) continue;
+      p.hp -= dmg;
+      p.shakeT = 0.16;
+      hit = true;
+      this.g.dustBurst(p.x - dirX * p.w * 0.4, p.baseY - p.curH * 0.5, 4, 0.55);
+      this.g.sfx.crack(0.5);
+    }
+    return hit;
   }
 
   findNearestPillar(x, y, maxDist = 480) {
@@ -275,6 +371,9 @@ class AbilitySystem {
           continue;
         }
       }
+      if (this.damagePillarsInBox({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, p.dmg * 1.4, sgn(p.vx))) {
+        if (p.pierce > 0) { p.pierce--; p.vx *= 0.85; } else { this.projectiles.splice(i, 1); continue; }
+      }
       if (w.solidAt(p.x, p.y)) {
         const broken = w.damageCircle(p.x, p.y, p.size * (p.isThrowChunk ? 1.45 : 1.15), 110 + p.u * 300, { dirX: sgn(p.vx), dirY: sgn(p.vy) });
         g.dustBurst(p.x, p.y, 5, 0.6);
@@ -288,30 +387,41 @@ class AbilitySystem {
       }
     }
 
-    // 2. 更新百鬼之主式神（三態自主 AI ＋ 騷擾不斷招 ＋ 活體飛彈彈射 ＋ 彈射墊腳石）
+    // 2. 更新百鬼之主三種式神（影獸 hound／冥鴉 crow／巨骸 golem）
     const hCfg = g.tune.characters.hyakki.ability;
     for (let i = this.shikigami.length - 1; i >= 0; i--) {
       const s = this.shikigami[i];
       s.life -= dt;
       if (s.attackCd > 0) s.attackCd -= dt;
       if (s.hitCd > 0) s.hitCd -= dt;
+      if (s.coordTimer > 0) s.coordTimer = Math.max(0, s.coordTimer - dt);
       if (s.strikeAnim > 0) s.strikeAnim = Math.max(0, s.strikeAnim - dt);
       if (s.squashT > 0) s.squashT = Math.max(0, s.squashT - dt);
-      if (s.life <= 0 || (s.isGiant && s.strikesLeft <= 0 && s.strikeAnim <= 0)) {
-        g.fx.ring(s.x, s.y, 8, 42 * s.scale, 0.22, s.col, 2.5);
-        g.dustBurst(s.x, s.y, 4, 0.45);
+
+      // 延後消散或壽命結束／遭到極限重擊歸零 → 化為黑色煙霧消散
+      const busy = s.aiState === 'missile' || s.strikeAnim > 0;
+      if (s.hp <= 0 || (s.evictPending && !busy) || s.life <= 0 || (s.isGiant && s.strikesLeft <= 0 && s.strikeAnim <= 0)) {
+        g.fx.ring(s.x, s.y, 8, 44 * s.scale, 0.22, s.col, 2.5);
+        g.dustBurst(s.x, s.y, 6, 0.55);
         this.shikigami.splice(i, 1);
         continue;
       }
+
+      // 陰影爬出演出
+      if (s.aiState === 'emerge') {
+        s.emergeT -= dt;
+        if (s.emergeT <= 0) s.aiState = s.isGiant ? 'guard' : 'pursue';
+        continue;
+      }
+
       const o = s.owner.opp;
       if (!o || o.ko) continue;
 
-      // (A) 活體飛彈模式：超高速飛行 → 撞敵二次彈射、撞牆彈力球反彈＋衝擊波！
+      // (A) 活體飛彈模式：撞敵二次彈射、撞牆／撞地葬岩柱反彈（帶動能衰減，不無限加速）
       if (s.aiState === 'missile') {
         s.vy += 320 * dt;
         const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
         const sp = Math.hypot(s.vx, s.vy) || 1;
-        // 撞對手
         if (s.hitCd <= 0 && overlap({ x: nx - 28, y: ny - 28, w: 56, h: 56 }, o.hurtbox())) {
           s.hitCd = 0.25;
           g.applyHit(s.owner, o, {
@@ -322,13 +432,14 @@ class AbilitySystem {
           });
           g.fx.text(o.x, o.y - 72, '砸!!', 42, s.col2, 0.42, { priority: 2, dx: s.vx / sp, dy: -0.3 });
           g.fx.ring(o.x, o.y - 44, 10, 96, 0.24, s.col2, 4.5);
-          s.vx = -s.vx * 0.68; s.vy = -Math.abs(s.vy) * 0.55 - 240;
+          s.vx = -s.vx * 0.66; s.vy = -Math.abs(s.vy) * 0.52 - 220;
           s.bounces++;
           if (s.bounces > hCfg.missileMaxBounces) s.aiState = 'pursue';
           continue;
         }
-        // 撞牆壁或地面：彈力球反彈＋小型衝擊波＋破牆！
-        const hitX = w.solidAt(nx + sgn(s.vx) * 18, s.y);
+        // 召喚物與地葬之王構築物的碰撞互動！
+        const hitPillar = this.damagePillarsInBox({ x: nx - 20, y: ny - 20, w: 40, h: 40 }, 110 + s.missilePower * 120, sgn(s.vx));
+        const hitX = hitPillar || w.solidAt(nx + sgn(s.vx) * 18, s.y);
         const hitY = w.solidAt(s.x, ny + sgn(s.vy) * 18);
         if (hitX || hitY) {
           w.damageCircle(nx, ny, 56, 180 + s.missilePower * 180, { dirX: sgn(s.vx), dirY: sgn(s.vy) });
@@ -336,12 +447,12 @@ class AbilitySystem {
           g.dustBurst(nx, ny, 7, 0.75);
           g.sfx.wallBreak(0.55);
           g.cam.shakeTier(sp >= 1100 ? 2 : 1, sgn(s.vx), sgn(s.vy));
-          if (hitX) s.vx = -s.vx * 0.84;
-          if (hitY) s.vy = -s.vy * 0.78;
+          if (hitX) s.vx = -s.vx * 0.80;
+          if (hitY) s.vy = -s.vy * 0.76;
           s.bounces++;
           if (s.bounces >= hCfg.missileMaxBounces) {
-            s.aiState = 'pursue';
-            s.vx *= 0.4; s.vy = -220;
+            s.aiState = s.isGiant ? 'guard' : 'pursue';
+            s.vx *= 0.4; s.vy = -200;
           }
         } else {
           s.x = clamp(nx, 48, w.W - 48);
@@ -351,19 +462,24 @@ class AbilitySystem {
         continue;
       }
 
-      // (B) 巨型式神（100% 滿蓄 K）
-      if (s.isGiant) {
-        const pred = CombatDirector.predictPos(o, o.launched ? 0.10 : 0.04);
-        const tx = pred.x - sgn(o.x - s.owner.x || 1) * 84, ty = pred.y - 72;
+      // (B) 巨骸（golem，2 名額）：護衛蓄力中的主人＋攔截高速飛行敵人＋重擊轟飛！
+      if (s.species === 'golem') {
+        const pred = CombatDirector.predictPos(o, o.launched ? 0.12 : 0.04);
+        const guardMode = s.owner.charging() && Math.abs(o.x - s.owner.x) < 380;
+        const tx = guardMode
+          ? s.owner.x + sgn(o.x - s.owner.x || s.owner.facing) * 76
+          : pred.x - sgn(o.x - s.owner.x || 1) * 78;
+        const ty = guardMode ? s.owner.y - 68 : pred.y - 72;
         const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy) || 1;
-        const spd = hCfg.speed * 1.45;
-        s.vx = lerp(s.vx, (dx / d) * Math.min(spd, d * 10), Math.min(1, dt * 11));
-        s.vy = lerp(s.vy, (dy / d) * Math.min(spd, d * 10), Math.min(1, dt * 11));
+        const spd = hCfg.golemSpeed * (o.launched || s.coordTimer > 0 ? 1.45 : 1.0);
+        s.vx = lerp(s.vx, (dx / d) * Math.min(spd, d * 10), Math.min(1, dt * 10));
+        s.vy = lerp(s.vy, (dy / d) * Math.min(spd, d * 10), Math.min(1, dt * 10));
         s.x += s.vx * dt; s.y += s.vy * dt;
         s.facing = sgn(o.x - s.x || s.facing);
         if (s.attackCd <= 0 && s.strikesLeft > 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 135) {
-          s.strikesLeft--; s.attackCd = 0.55; s.strikeAnim = 0.22;
-          const kx = sgn(o.x - s.owner.x || s.owner.facing), ky = -0.18;
+          s.strikesLeft--; s.attackCd = 0.62; s.strikeAnim = 0.22;
+          const kx = o.launched ? sgn(s.owner.x - o.x || -s.facing) : sgn(o.x - s.owner.x || s.owner.facing);
+          const ky = -0.22;
           g.applyHit(s.owner, o, {
             dmg: hCfg.giantDmg, kb: hCfg.giantKb, dirX: kx, dirY: ky,
             grade: 4, px: o.x, py: o.y - 44, chargeU: 1, isSkill: true,
@@ -376,7 +492,34 @@ class AbilitySystem {
         continue;
       }
 
-      // (C) 一般小鬼：彈射墊腳石（敵人被打飛撞到小鬼 → 壓扁小鬼並把敵人往上彈延長追擊！）
+      // (C) 冥鴉（crow，1 名額）：空中追擊空中敵人，俯衝將敵人向下重砸（接反彈與主人連段）！
+      if (s.species === 'crow') {
+        const pred = CombatDirector.predictPos(o, 0.08);
+        const hoverY = (!o.onGround || o.launched) ? pred.y - 84 : pred.y - 135;
+        const tx = clamp(pred.x + sgn(s.x - pred.x || 1) * 32, 60, w.W - 60);
+        const dx = tx - s.x, dy = hoverY - s.y, d = Math.hypot(dx, dy) || 1;
+        const spd = hCfg.crowSpeed * (s.coordTimer > 0 ? 1.25 : 1);
+        s.vx = lerp(s.vx, (dx / d) * Math.min(spd, d * 9), Math.min(1, dt * 11));
+        s.vy = lerp(s.vy, (dy / d) * Math.min(spd, d * 9), Math.min(1, dt * 11));
+        s.x += s.vx * dt; s.y += s.vy * dt;
+        s.facing = sgn(o.x - s.x || s.facing);
+        // 敵人浮空或聯合總攻時發動俯衝下砸！
+        const canDive = (!o.onGround || o.launched || s.coordTimer > 0) && !(s.owner.state === 'attack' && !o.launched);
+        if (s.attackCd <= 0 && canDive && Math.hypot(o.x - s.x, (o.y - 54) - s.y) < 105) {
+          s.attackCd = 0.72; s.strikeAnim = 0.20;
+          const kx = sgn(s.owner.x - o.x || s.facing) * 0.35, ky = 0.92;
+          g.applyHit(s.owner, o, {
+            dmg: hCfg.crowDiveDmg * (0.85 + s.u * 0.45),
+            kb: hCfg.crowDiveKb * (0.85 + s.u * 0.45),
+            dirX: kx, dirY: ky, grade: 2, px: o.x, py: o.y - 44, chargeU: s.u, isSkill: true,
+          });
+          g.fx.smear(s.x, s.y, Math.PI * 0.45, 44, 1.3, s.col2, 0.12);
+          g.fx.ring(o.x, o.y - 44, 6, 62, 0.2, s.col2, 3);
+        }
+        continue;
+      }
+
+      // (D) 影獸（hound，1 名額）：彈射墊腳石 ＋ 地面奔跑攀牆包夾 ＋ 騷擾不斷招／繞背破防
       if (o.launched && s.hitCd <= 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 58) {
         s.squashT = 0.24;
         s.hitCd = 0.35;
@@ -389,15 +532,15 @@ class AbilitySystem {
         continue;
       }
 
-      // (D) 自主機動追擊（奔跑、遇牆攀爬／跳上屋頂包夾對手）
-      const wantBehind = (o.state === 'block' || o.state === 'blockstun') ? -o.facing * 52 : (s.role === 'flank' ? sgn(o.x - s.owner.x || 1) * 42 : 0);
-      const tx = clamp(o.x + wantBehind, 64, w.W - 64);
+      const guardOwner = s.owner.charging() && Math.abs(o.x - s.owner.x) < 280;
+      const wantOffset = guardOwner
+        ? (s.owner.x + sgn(o.x - s.owner.x || s.owner.facing) * 58) - o.x
+        : (o.state === 'block' || o.state === 'blockstun') ? -o.facing * 52 : sgn(o.x - s.owner.x || 1) * 42;
+      const tx = clamp(o.x + wantOffset, 64, w.W - 64);
       const ty = o.y - 34;
       const dx = tx - s.x, dy = ty - s.y;
       const moveDir = Math.abs(dx) > 12 ? sgn(dx) : 0;
-      const spd = hCfg.speed * (s.role === 'flank' ? 1.08 : 0.96);
-      s.vx = lerp(s.vx, moveDir * spd, Math.min(1, dt * 10));
-      // 遇前牆或目標在較高樓層時自動起跳攀爬
+      s.vx = lerp(s.vx, moveDir * hCfg.speed, Math.min(1, dt * 10));
       const wallAhead = moveDir !== 0 && w.solidAt(s.x + moveDir * 24, s.y - 6);
       const onFloor = w.solidAt(s.x, s.y + 22);
       if (onFloor) {
@@ -405,7 +548,7 @@ class AbilitySystem {
         if (wallAhead || dy < -65) s.vy = -720;
       } else {
         s.vy = Math.min(1100, s.vy + 1800 * dt);
-        if (wallAhead && dy < 0) s.vy = Math.min(s.vy, -460); // 攀牆躍上屋頂
+        if (wallAhead && dy < 0) s.vy = Math.min(s.vy, -460);
       }
       const nx = clamp(s.x + s.vx * dt, 48, w.W - 48);
       if (!w.solidAt(nx + sgn(s.vx) * 16, s.y)) s.x = nx;
@@ -413,21 +556,17 @@ class AbilitySystem {
       if (s.vy > 0 && w.solidAt(s.x, ny + 18)) { s.vy = 0; } else { s.y = ny; }
       s.facing = sgn(o.x - s.x || s.facing);
 
-      // (E) 騷擾不斷招：摸到對手觸發極短微僵直＋減速（Tier 0 零震動、不亂打飛）；若對手正在防禦則繞背破防！
-      if (s.attackCd <= 0 && !o.launched && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 62) {
-        s.attackCd = 0.65;
+      // 主人正在連擊時不亂干擾；其餘時機牽制微僵直＋減速（Tier 0 零震動），對手格擋則繞背破防
+      const ownerComboing = s.owner.state === 'attack' && o.hitstun > 0;
+      if (s.attackCd <= 0 && !o.launched && !ownerComboing && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < 62) {
+        s.attackCd = 0.68;
         s.strikeAnim = 0.18;
         if (o.state === 'block' || o.state === 'blockstun') {
-          // 繞背破防！
-          o.hitstun = 0.36;
-          o.setState('hitstun');
-          o.vx = s.facing * 260;
-          g.sfx.hit(2);
-          g.cam.shakeTier(1, s.facing, 0);
+          o.hitstun = 0.36; o.setState('hitstun'); o.vx = s.facing * 260;
+          g.sfx.hit(2); g.cam.shakeTier(1, s.facing, 0);
           g.fx.ring(o.x, o.y - 44, 8, 68, 0.22, '#ffd400', 4);
           g.fx.text(o.x, o.y - 80, '破!!', 36, '#ffd400', 0.38, { priority: 1, dx: s.facing, dy: -0.3 });
         } else {
-          // 牽制微僵直＋減速（不打飛、零鏡頭震動）
           o.hp = Math.max(g.playMode === 'practice' ? 1 : 0, o.hp - hCfg.harassDmg);
           o.flash = 0.06;
           o.slowT = Math.max(o.slowT || 0, hCfg.harassSlowSec);
@@ -442,17 +581,24 @@ class AbilitySystem {
       }
     }
 
-    // 3. 更新地葬之王石柱與碰撞反彈
+    // 3. 更新地葬之王石柱（依序升起節奏：延遲 → 地裂預兆 → 升起 → 就位反彈與可站立）
     const eCfg = g.tune.characters.earthking.ability;
     const lowSpd = g.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     for (let i = this.pillars.length - 1; i >= 0; i--) {
       const p = this.pillars[i];
       p.life -= dt;
+      if (p.shakeT > 0) p.shakeT = Math.max(0, p.shakeT - dt);
       if (p.life <= 0 || p.hp <= 0) {
         g.dustBurst(p.x, p.baseY - p.curH * 0.5, 10, 0.8);
-        for (let k = 0; k < 7; k++) g.debris.spawn(p.x + rnd(-p.w * 0.4, p.w * 0.4), p.baseY - rnd(0, p.curH), rnd(10, 22), rnd(10, 18), rnd(-240, 240), rnd(-320, -60), p.col2, 2.5);
+        for (let k = 0; k < 7; k++) g.debris.spawn(p.x + rnd(-p.w * 0.4, p.w * 0.4), p.baseY - rnd(0, Math.max(20, p.curH)), rnd(10, 22), rnd(10, 18), rnd(-240, 240), rnd(-320, -60), p.col2, 2.5);
         g.sfx.wallBreak(0.6);
         this.pillars.splice(i, 1);
+        continue;
+      }
+      if (p.delayT > 0) { p.delayT = Math.max(0, p.delayT - dt); continue; }
+      if (p.telegraphT > 0) {
+        p.telegraphT = Math.max(0, p.telegraphT - dt);
+        if (p.telegraphT <= 0) g.dustBurst(p.x, p.baseY, 8, 0.75);
         continue;
       }
       if (p.riseT < p.riseSec) {
@@ -462,7 +608,9 @@ class AbilitySystem {
       const box = { x: p.x - p.w / 2, y: p.baseY - p.curH, w: p.w, h: p.curH };
       for (const f of g.fighters) {
         if (f.ko || !overlap(box, f.body())) continue;
-        if (p.riseT < p.riseSec && f !== p.owner && !p.hitOpp) {
+        // 若角色站立在柱頂，不把人彈飛
+        if (f.y <= p.baseY - p.curH + 14 && !f.launched) continue;
+        if (p.riseT < p.riseSec && f !== p.owner && !p.hitOpp && p.mode === 'launchPillar') {
           p.hitOpp = true;
           g.applyHit(p.owner, f, {
             dmg: eCfg.slamDmg * (0.8 + p.u * 0.9),
@@ -478,6 +626,7 @@ class AbilitySystem {
           const sp = Math.hypot(f.vx, f.vy);
           const normalX = f.x < p.x ? -1 : 1;
           p.hp -= sp * 0.14;
+          p.shakeT = 0.18;
           if (p.hp <= 0) {
             f.vx *= 0.82;
             g.cam.shakeTier(sp >= lowSpd ? 2 : 1, -normalX, 0);
@@ -494,6 +643,11 @@ class AbilitySystem {
             g.fx.ring(p.x + normalX * p.w * 0.5, f.y - 44, 8, 86, 0.26, p.col, 4);
             if (sp >= lowSpd) g.fx.text(p.x, f.y - 68, '彈!!', 36, p.col, 0.38, { priority: 1, dx: normalX, dy: -0.3 });
           }
+        } else if (p.mode === 'guardWall' && f !== p.owner) {
+          // 防禦岩壁實體阻擋敵人衝刺逼近
+          const normalX = f.x < p.x ? -1 : 1;
+          f.x = p.x + normalX * (p.w / 2 + f.w / 2 + 1);
+          if (sgn(f.vx) === -normalX) f.vx = 0;
         }
       }
     }

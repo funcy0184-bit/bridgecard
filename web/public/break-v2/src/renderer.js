@@ -195,22 +195,46 @@ class Renderer {
   }
 
   drawPillars(ctx) {
+    const T = this.g.time;
     for (const p of this.g.abilities.pillars) {
+      if (p.delayT > 0) continue;
+      // 地面預兆裂紋（可閃避提示）
+      if (p.telegraphT > 0) {
+        const k = 1 - p.telegraphT / p.telegraphMax;
+        ctx.save();
+        ctx.strokeStyle = p.col; ctx.lineWidth = 3 + k * 3;
+        ctx.globalAlpha = 0.55 + k * 0.45;
+        ctx.beginPath(); ctx.ellipse(p.x, p.baseY, p.w * (0.45 + k * 0.45), 9, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      if (p.curH <= 2) continue;
+      const jx = p.shakeT > 0 ? Math.sin(T * 180 + p.x) * 4.5 : 0;
       ctx.save();
-      ctx.translate(p.x, p.baseY);
+      ctx.translate(p.x + jx, p.baseY);
       ctx.rotate(p.tilt);
       const x = -p.w / 2, y = -p.curH;
-      // 岩柱主體＋高對比描邊＋金色地脈裂紋
-      ctx.fillStyle = '#3b2c20';
+      ctx.fillStyle = p.mode === 'platform' ? '#473728' : '#2e241b';
       ctx.strokeStyle = '#0a0808';
       ctx.lineWidth = 4;
       ctx.fillRect(x, y, p.w, p.curH);
       ctx.strokeRect(x, y, p.w, p.curH);
+      // 可站立高台頂部亮邊
+      ctx.fillStyle = p.col;
+      ctx.fillRect(x + 2, y, p.w - 4, 4);
       ctx.fillStyle = p.col2;
-      ctx.fillRect(x + 4, y + 4, p.w * 0.28, p.curH - 8);
-      ctx.strokeStyle = p.col; ctx.lineWidth = 2.4;
+      ctx.fillRect(x + 4, y + 6, p.w * 0.24, Math.max(0, p.curH - 10));
+      // 金黃地脈裂紋（隨受損加深）
+      const dmgRatio = 1 - clamp(p.hp / p.maxHp, 0, 1);
+      ctx.strokeStyle = p.col; ctx.lineWidth = 2.2 + dmgRatio * 2;
       ctx.beginPath();
       ctx.moveTo(0, -p.curH + 10); ctx.lineTo(-p.w * 0.18, -p.curH * 0.55); ctx.lineTo(p.w * 0.15, -p.curH * 0.25); ctx.lineTo(0, -6);
+      if (dmgRatio > 0.3) {
+        ctx.moveTo(-p.w * 0.42, -p.curH * 0.72); ctx.lineTo(p.w * 0.35, -p.curH * 0.48);
+      }
+      if (dmgRatio > 0.6) {
+        ctx.moveTo(p.w * 0.4, -p.curH * 0.25); ctx.lineTo(-p.w * 0.35, -p.curH * 0.14);
+      }
       ctx.stroke();
       ctx.restore();
     }
@@ -221,43 +245,72 @@ class Renderer {
     for (const s of this.g.abilities.shikigami) {
       const a = Math.min(1, s.life * 2.5);
       const r = 24 * s.scale;
+      // 陰影爬出演出：從地面墨水影池升起
+      const emergeK = s.aiState === 'emerge' ? 1 - clamp(s.emergeT / (s.emergeMax || 0.22), 0, 1) : 1;
+      if (emergeK < 1) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(12,4,26,0.78)';
+        ctx.beginPath(); ctx.ellipse(s.x, s.y + r * 0.8, r * 1.4 * emergeK, 8, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
       ctx.save();
       const bob = s.aiState === 'missile' ? 0 : Math.sin(T * 8 + s.x) * 4;
-      ctx.translate(s.x, s.y + bob);
+      ctx.translate(s.x, s.y + bob + (1 - emergeK) * r);
       if (s.aiState === 'missile') {
         ctx.rotate(Math.atan2(s.vy, s.vx));
         ctx.scale(1.45, 0.68);
       } else if (s.squashT > 0) {
         ctx.scale(s.facing * 1.45, 0.45);
       } else {
-        ctx.scale(s.facing, 1);
+        ctx.scale(s.facing, Math.max(0.25, emergeK));
       }
-      ctx.globalAlpha = a * 0.92;
+      ctx.globalAlpha = a * 0.94;
       if (s.aiState === 'missile') {
         ctx.strokeStyle = s.col2; ctx.lineWidth = 5;
         ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.stroke();
       }
-      // 陰影靈體輪廓
-      ctx.fillStyle = '#120826';
+      ctx.fillStyle = '#0e071d';
       ctx.strokeStyle = s.col;
       ctx.lineWidth = s.isGiant ? 5 : 3;
-      ctx.beginPath();
-      ctx.moveTo(-r, r * 0.6);
-      ctx.quadraticCurveTo(-r * 1.15, -r * 0.7, 0, -r * 1.1);
-      ctx.quadraticCurveTo(r * 1.1, -r * 0.5, r * 0.9, r * 0.55);
-      ctx.lineTo(r * 0.3, r * 0.2); ctx.lineTo(0, r * 0.75); ctx.lineTo(-r * 0.35, r * 0.25);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      // 雙角＋發光幽藍鬼眼
+      if (s.species === 'crow') {
+        // 冥鴉：展翼黑影＋銳利雙翼
+        const flap = Math.sin(T * 22 + s.x) * r * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.35, -r * 0.2 + flap);
+        ctx.quadraticCurveTo(-r * 0.4, -r * 0.9, r * 0.2, -r * 0.35);
+        ctx.lineTo(r * 1.15, 0);
+        ctx.lineTo(r * 0.2, r * 0.35);
+        ctx.quadraticCurveTo(-r * 0.5, r * 0.45, -r * 1.25, r * 0.15 - flap * 0.6);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else if (s.species === 'golem') {
+        // 巨骸：雙角鬼面重裝巨影
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.95, r * 0.85);
+        ctx.lineTo(-r * 1.1, -r * 0.4);
+        ctx.lineTo(-r * 0.65, -r * 1.35); // 左角
+        ctx.lineTo(-r * 0.25, -r * 0.85);
+        ctx.lineTo(r * 0.25, -r * 0.85);
+        ctx.lineTo(r * 0.65, -r * 1.35);  // 右角
+        ctx.lineTo(r * 1.1, -r * 0.4);
+        ctx.lineTo(r * 0.95, r * 0.85);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else {
+        // 影獸：伏地流線黑影
+        ctx.beginPath();
+        ctx.moveTo(-r, r * 0.6);
+        ctx.quadraticCurveTo(-r * 1.15, -r * 0.7, 0, -r * 1.1);
+        ctx.quadraticCurveTo(r * 1.1, -r * 0.5, r * 0.9, r * 0.55);
+        ctx.lineTo(r * 0.3, r * 0.2); ctx.lineTo(0, r * 0.75); ctx.lineTo(-r * 0.35, r * 0.25);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      }
+      // 白色／幽藍發光鬼眼
       ctx.fillStyle = s.col2;
-      ctx.beginPath();
-      ctx.arc(r * 0.28, -r * 0.25, r * 0.18, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.3, -r * 0.22, r * 0.18, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(r * 0.32, -r * 0.25, r * 0.08, 0, Math.PI * 2);
-      ctx.fill();
-      // 出手爪擊光弧
+      ctx.beginPath(); ctx.arc(r * 0.34, -r * 0.22, r * 0.09, 0, Math.PI * 2); ctx.fill();
       if (s.strikeAnim > 0) {
         ctx.strokeStyle = s.col2; ctx.lineWidth = 4 * s.scale;
         ctx.beginPath(); ctx.arc(r * 0.6, 0, r * 0.95, -0.9, 0.9); ctx.stroke();

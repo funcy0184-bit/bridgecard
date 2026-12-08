@@ -300,3 +300,83 @@ describe("Break V2｜V4.3.5 狀聲詞減法、鏡頭震動分級與兩大流派�
     expect(b.launched).toBe(true);
   });
 });
+
+describe("Break V2｜V4.4 三大角色專屬戰鬥回路與跨角色互動", () => {
+  it("百鬼之主：三種式神（影獸／冥鴉／巨骸）、4 名額制（小1巨2）且不強制打斷飛彈中式神", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters; a.setChar("hyakki");
+    // 50% 蓄力喚出影獸＋冥鴉互補組合
+    const rMid = g.abilities.cast(a, 0.5, 1, 0);
+    expect(rMid.species).toContain("hound");
+    expect(rMid.species).toContain("crow");
+    expect(g.abilities.usedSlots(a)).toBe(2);
+    // 把第一隻轉成飛彈中，再喚巨骸（2 名額）＋多喚一隻小鬼 → 飛彈中的不應立即消失
+    const m0 = g.abilities.shikigami[0];
+    g.abilities.launchShikigamiAsMissile(a, m0, 1, 0, 0.8);
+    const rFull = g.abilities.cast(a, 1.0, 1, 0);
+    expect(rFull.species).toEqual(["golem"]);
+    expect(g.abilities.usedSlots(a)).toBeLessThanOrEqual(4);
+    expect(g.abilities.shikigami).toContain(m0);
+  });
+
+  it("地葬之王：4 情境自動構築（防禦壁／地柱預兆／反彈牆／高台）、依序升起且可站立柱頂", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters; a.setChar("earthking");
+    // 1. 敵人衝刺靠近 → guardWall
+    b.x = a.x + 140; b.state = "chase";
+    expect(g.abilities.cast(a, 0.2, 1, 0).mode).toBe("guardWall");
+    // 2. 敵人在高空 → platform
+    b.state = "air"; b.onGround = false; b.y = g.world.groundY - 220; b.launched = false;
+    expect(g.abilities.cast(a, 0.2, 1, 0).mode).toBe("platform");
+    // 3. 敵人接地 → 帶預兆 launchPillar
+    b.state = "idle"; b.onGround = true; b.y = g.world.groundY;
+    const rLaunch = g.abilities.cast(a, 0.2, 1, 0);
+    expect(rLaunch.mode).toBe("launchPillar");
+    const lastP = g.abilities.pillars[g.abilities.pillars.length - 1];
+    expect(lastP.telegraphT).toBeGreaterThan(0);
+    // 4. 滿蓄 4 柱依序升起（delayT 遞增）
+    g.abilities.pillars.length = 0;
+    const rFull = g.abilities.cast(a, 1.0, 1, 0);
+    expect(rFull.count).toBe(4);
+    expect(g.abilities.pillars[3].delayT).toBeGreaterThan(g.abilities.pillars[0].delayT);
+    // 5. 升起後可站立於柱頂，且可被攻擊扣血龜裂
+    const p0 = g.abilities.pillars[0];
+    p0.delayT = 0; p0.telegraphT = 0; p0.riseT = p0.riseSec; p0.curH = p0.h;
+    const topY = g.abilities.standablePillarTop(p0.x, p0.baseY - p0.curH - 4, p0.baseY - p0.curH + 2, 12);
+    expect(topY).toBe(p0.baseY - p0.curH);
+    const hp0 = p0.hp;
+    expect(g.abilities.damagePillarsInBox({ x: p0.x - 10, y: p0.baseY - 40, w: 20, h: 20 }, 50, 1)).toBe(true);
+    expect(p0.hp).toBe(hp0 - 50);
+  });
+
+  it("跨角色互動與四組對戰矩陣：式神飛彈撞岩柱、Combat Director 角色專屬評分", () => {
+    const { g, get } = bootSim();
+    const CD = get("CombatDirector");
+    const matchups = [
+      ["breaker", "breaker"],
+      ["breaker", "hyakki"],
+      ["breaker", "earthking"],
+      ["hyakki", "earthking"],
+    ];
+    for (const [c1, c2] of matchups) {
+      g.fighters[0].setChar(c1); g.fighters[1].setChar(c2);
+      g.fighters[0].reset(172 * 16, 1); g.fighters[1].reset(184 * 16, -1);
+      const cands = CD.scoreCandidates(g.fighters[0], g.fighters[1], g.world, 1, 0, g.tune);
+      expect(cands.length).toBeGreaterThan(0);
+      expect(cands[0].score).toBeGreaterThan(0);
+    }
+    // 召喚物飛彈撞地葬岩柱：造成岩柱受損並反彈
+    const [h, e] = g.fighters; h.setChar("hyakki"); e.setChar("earthking");
+    g.abilities.cast(e, 0.3, -1, 0);
+    const pil = g.abilities.pillars[0];
+    pil.delayT = 0; pil.telegraphT = 0; pil.riseT = pil.riseSec; pil.curH = pil.h;
+    g.abilities.cast(h, 0.2, 1, 0);
+    const s = g.abilities.shikigami[0];
+    s.x = pil.x - pil.w * 0.5 - 8; s.y = pil.baseY - 50;
+    g.abilities.launchShikigamiAsMissile(h, s, 1, 0, 0.8);
+    const pilHpBefore = pil.hp;
+    g.abilities.update(1 / 60);
+    expect(pil.hp).toBeLessThan(pilHpBefore);
+    expect(s.vx).toBeLessThan(0);
+  });
+});

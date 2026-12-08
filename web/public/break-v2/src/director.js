@@ -26,33 +26,44 @@ const CombatDirector = {
     return o.launched || (!o.onGround && dist > 150) || (dist > D.autoLungeMaxDist && o.hitstun > 0);
   },
 
-  // 依據當下物理與戰場情境，自動決定點按 J 的招式（確保連按三次 J 打出不同變化的動漫連段）
-  pickLightMove(f, o, world, dirX, dirY, tune) {
+  // 依據角色權重與戰場狀態（牆體、石柱、式神、高度、連段）評分選出最佳招式
+  scoreCandidates(f, o, world, dirX, dirY, tune) {
     const D = tune.director;
-    const dx = o.x - f.x, dy = o.y - f.y;
-    const dist = Math.hypot(dx, dy);
+    const W = (f.ch && f.ch.directorWeights) || { wallDrive: 1, upper: 1, diveSmash: 1, synergy: 1 };
+    const dx = o.x - f.x, dy = o.y - f.y, dist = Math.hypot(dx, dy);
     const heightAboveGround = world.surfaceY(f.x, f.y - 10) - f.y;
+    const wall = world.findNearestWall(o.x, o.y, D.wallSeekDist);
+    const pillar = f.g.abilities ? f.g.abilities.findNearestPillar(o.x, o.y, D.wallSeekDist) : null;
+    const shiki = f.g.abilities ? f.g.abilities.findNearestShikigami(f, o.x, o.y, 480) : null;
 
-    // 1. 明確向下意圖 S，或在空中高於地面且連段第 3 段 → 向下重砸
-    if (!f.onGround && (dirY > 0 || (f.comboStep >= 2 && heightAboveGround >= D.smashHeightThreshold))) {
-      return MOVES.diveSmash;
-    }
-    // 2. 空中交鋒：依連段交替空中踢擊與下砸
     if (!f.onGround) {
-      return f.comboStep % 2 === 1 && heightAboveGround > 90 ? MOVES.diveSmash : MOVES.airKick;
+      const diveScore = (dirY > 0 ? 120 : 0) + (heightAboveGround >= D.smashHeightThreshold ? 55 : 15) + (f.comboStep >= 1 ? 35 : 0) * W.diveSmash;
+      const kickScore = 50 + (f.comboStep === 0 ? 35 : 0) + (shiki ? 25 * W.synergy : 0);
+      return [
+        { move: MOVES.diveSmash, score: diveScore },
+        { move: MOVES.airKick, score: kickScore },
+      ].sort((a, b) => b.score - a.score);
     }
-    // 3. 敵人在上方或按著 W → 升空上勾拳
-    if (dirY < 0 || (dy < -85 && dist < 170)) {
-      return MOVES.upper;
-    }
-    // 4. 地面連段第 3 下：如果附近有牆或構築物 → 把人打向牆壁；否則升空挑飛準備空中追擊
-    if (f.comboStep >= 2) {
-      const wall = world.findNearestWall(o.x, o.y, D.wallSeekDist);
-      const pillar = f.g.abilities ? f.g.abilities.findNearestPillar(o.x, o.y, D.wallSeekDist) : null;
-      if (wall || pillar) return MOVES.wallDrive;
-      return MOVES.upper;
-    }
-    return f.comboStep === 1 ? MOVES.jab2 : MOVES.jab1;
+
+    const cands = [
+      { move: MOVES.jab1, score: f.comboStep === 0 ? 75 : 20 },
+      { move: MOVES.jab2, score: f.comboStep === 1 ? 82 : 25 },
+      {
+        move: MOVES.wallDrive,
+        score: (f.comboStep >= 2 ? 70 : 18) + (wall ? 32 : 0) + (pillar ? 42 * W.synergy : 0) + (shiki ? 26 * W.synergy : 0),
+      },
+      {
+        move: MOVES.upper,
+        score: (dirY < 0 ? 130 : 0) + (dy < -85 && dist < 170 ? 95 : 0) + (f.comboStep >= 2 ? 64 : 14) + (shiki && shiki.species === 'crow' ? 35 * W.synergy : 0),
+      },
+    ];
+    cands[2].score *= W.wallDrive;
+    cands[3].score *= W.upper;
+    return cands.sort((a, b) => b.score - a.score);
+  },
+
+  pickLightMove(f, o, world, dirX, dirY, tune) {
+    return this.scoreCandidates(f, o, world, dirX, dirY, tune)[0].move;
   },
 
   // 長按 J 蓄力釋放：依方向與空中狀態選重擊姿勢

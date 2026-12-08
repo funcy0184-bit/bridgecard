@@ -39,9 +39,10 @@ class AIController {
     const toward = dx >= 0 ? 1 : -1;
 
     // 正在蓄力中：到達隨機目標時間後釋放
-    if (this.plan === 'chargeJ' || this.plan === 'chargeK') {
-      this.dx = 0; this.dy = 0;
-      const act = this.plan === 'chargeJ' ? 'attack' : 'skill';
+    if (this.plan === 'chargeJ' || this.plan === 'chargeK' || this.plan === 'chargeD') {
+      if (this.plan !== 'chargeD') this.dx = 0;
+      this.dy = 0;
+      const act = this.plan === 'chargeJ' ? 'attack' : this.plan === 'chargeD' ? 'dash' : 'skill';
       this._set(act, this.planT > 0);
       if (this.planT <= 0) { this.plan = 'pause'; this.planT = rnd(0.28, 0.55); }
       return;
@@ -63,6 +64,31 @@ class AIController {
 
     this._clear();
     this.thinkT = rnd(0.16, 0.34);
+
+    // 角色專屬 AI 戰術判斷
+    if (f.charId === 'hyakki' && this.g.abilities) {
+      const nearM = this.g.abilities.findNearestShikigami(f, f.x, f.y - 40, 150);
+      if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && Math.random() < 0.45) {
+        this.dx = toward; this._tap('interact'); // 把自家小鬼當砲彈擲出！
+        this.plan = 'pause'; this.planT = 0.25;
+        return;
+      }
+      if (f.skillCd <= 0 && this.g.abilities.usedSlots(f) < 2 && Math.random() < 0.52) {
+        this.plan = 'chargeK'; this.planT = rnd(0.22, 0.72);
+        this._set('skill', true);
+        return;
+      }
+    } else if (f.charId === 'earthking' && f.skillCd <= 0) {
+      if ((o.launched && Math.abs(o.vx) > 360 && Math.random() < 0.65) || (o.charging() && dist < 320 && Math.random() < 0.55)) {
+        this._tap('skill'); // 反彈牆攔截或防禦岩壁擋招
+        this.plan = 'pause'; this.planT = 0.25;
+        return;
+      }
+    } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && Math.random() < 0.24) {
+      this.dx = toward; this.plan = 'chargeD'; this.planT = rnd(0.28, 0.55);
+      this._set('dash', true);
+      return;
+    }
 
     // 看到玩家蓄力 → 主動衝過去嘗試打斷，但也保留玩家反制與蓄滿的空間
     if (o.charging() && dist < 340 && Math.random() < 0.55) {
@@ -88,9 +114,9 @@ class AIController {
     if (dist > 140) {
       const r = Math.random();
       if (o.launched && dist < 560 && r < 0.55) {
-        this.dx = toward; this._tap('attack'); // 自動追擊
-      } else if (f.skillCd <= 0 && r < 0.26) {
-        this.plan = 'chargeK'; this.planT = rnd(0.32, 0.85);
+        this.dx = toward; this._tap('attack');
+      } else if (f.skillCd <= 0 && r < 0.28) {
+        this.plan = 'chargeK'; this.planT = rnd(0.32, 0.95);
         this._set('skill', true);
       } else {
         this.dx = toward;

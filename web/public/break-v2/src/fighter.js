@@ -750,11 +750,16 @@ class Fighter {
         this.y += this.vy * sdt;
         const cells = this.overlapCells('y', oy);
         if (cells.length) this.hitWallY(cells, oy);
+        else if (!this.launched && this.vy > 0 && this.g.abilities) {
+          const pTop = this.g.abilities.standablePillarTop(this.x, oy, this.y, this.w * 0.45);
+          if (pTop !== null) { this.y = pTop; this.land(this.vy); }
+        }
       }
     }
     if (!this.onGround && this.vy >= 0) {
       const w = this.g.world, y = this.y + 1;
-      if (w.solidAt(this.x - this.w / 2 + 2, y) || w.solidAt(this.x + this.w / 2 - 2, y) || w.solidAt(this.x, y)) {
+      const onPillar = !this.launched && this.g.abilities && this.g.abilities.standablePillarTop(this.x, this.y - 1, y + 2, this.w * 0.45) !== null;
+      if (onPillar || w.solidAt(this.x - this.w / 2 + 2, y) || w.solidAt(this.x + this.w / 2 - 2, y) || w.solidAt(this.x, y)) {
         if (!this.launched) { if (!this.wasGround) this.land(this.vy); else this.onGround = true; }
         else if (this.vy < 80) this.land(this.vy);
       }

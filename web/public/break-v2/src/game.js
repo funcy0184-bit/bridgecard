@@ -197,14 +197,26 @@ class Game {
     for (const [att, def] of [[a, b], [b, a]]) {
       const box = att.hitbox(), m = att.move;
       if (!box || !m) continue;
-      // 流派 A 聯動：主體揮拳打到自家小鬼 → 把自家小鬼當砲彈轟飛成活體飛彈！
+      // 流派 A 聯動：主體揮拳打到自家小鬼 → 轟飛成活體飛彈；打到敵方式神 → 扣血彈開／極限重擊消散
       for (const s of this.abilities.shikigami) {
-        if (s.owner === att && !s.isGiant && s.aiState !== 'missile' && !m.hitSet.has(s)) {
-          if (overlap(box, { x: s.x - 28, y: s.y - 28, w: 56, h: 56 })) {
-            m.hitSet.add(s);
-            this.abilities.launchShikigamiAsMissile(att, s, att.facing, m.dirY || -0.14, Math.max(0.6, m.chargeU || 0));
-          }
+        if (m.hitSet.has(s)) continue;
+        const r = s.isGiant ? 48 : 28;
+        if (!overlap(box, { x: s.x - r, y: s.y - r, w: r * 2, h: r * 2 })) continue;
+        m.hitSet.add(s);
+        if (s.owner === att && !s.isGiant && s.aiState !== 'missile') {
+          this.abilities.launchShikigamiAsMissile(att, s, att.facing, m.dirY || -0.14, Math.max(0.6, m.chargeU || 0));
+        } else if (s.owner !== att) {
+          const u = m.chargeU || 0;
+          s.hp -= (m.d.charge ? 95 + u * 160 : 42);
+          s.vx = att.facing * (520 + u * 850); s.vy = -260;
+          this.fx.ring(s.x, s.y, 6, 48, 0.18, s.col, 3);
+          this.sfx.hit(u >= 0.5 ? 2 : 0);
         }
+      }
+      // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎！
+      if (!m.hitSet.has('pillar')) {
+        const dmgP = m.d.charge ? (90 + (m.chargeU || 0) * 220) : 38;
+        if (this.abilities.damagePillarsInBox(box, dmgP, att.facing)) m.hitSet.add('pillar');
       }
       if (m.hitSet.has(def) || def.ko || !overlap(box, def.hurtbox())) continue;
       m.hitSet.add(def);

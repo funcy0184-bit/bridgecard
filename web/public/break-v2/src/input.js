@@ -13,7 +13,7 @@ const DEFAULT_KEYS = {
   KeyW: 'jump', ArrowUp: 'jump', Space: 'jump',
   KeyS: 'down', ArrowDown: 'down',
   KeyJ: 'attack', KeyZ: 'attack',
-  KeyK: 'skill', KeyX: 'skill',
+  KeyK: 'skill', KeyX: 'skill', KeyQ: 'skill',
   KeyL: 'defend', KeyC: 'defend',
   ShiftLeft: 'dash', ShiftRight: 'dash',
   KeyE: 'interact',
