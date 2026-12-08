@@ -417,7 +417,7 @@ class Game {
   onCollapse(b, k, n, topple) {
     const x = (b.c0 + b.c1 + 1) / 2 * C.CELL, y = C.GROUND * C.CELL;
     this.sfx.rumble(1, 2.6); this.sfx.crack(1); this.sfx.hit(3); this.cam.shake(1.1, topple, 1, 'collapse');
-    this.fx.text(x, (b.top + 79) / 2 * C.CELL - 40, '倒塌', 70, '#ffffff', 1.4, { rot: -0.1 * topple, vy: -6 });
+    this.fx.text(x, (b.top + 79) / 2 * C.CELL - 40, 'ゴゴゴゴ！！', 70, '#ffffff', 1.4, { rot: -0.1 * topple, vy: -6 });
     if (this.mode === 'fight') this.fx.warning(`建築倒塌（${n} 塊結構）`, 1.6);
     for (let i = 0; i < 40; i++) this.particles.spawn(P.SMOKE, rnd(b.c0, b.c1 + 1) * C.CELL, y - rnd(0, (79 - b.top) * C.CELL * 0.6), rnd(-120, 120), rnd(-120, -20), rnd(1.8, 3.4), 30, '#3a3532', { s2: 120, drag: 0.8 });
     if (!this.collapsedOnce) { this.collapsedOnce = true; this.slowmo(0.5, 0.5); }
@@ -435,7 +435,7 @@ class Game {
     this.cam.shake(0.2 + p * 0.7, dx, dy, destroyed ? 'collapse' : Juice.wallKind(sp)); this.hitstop(destroyed ? 0.025 + p * 0.05 : 0.02);
     this.decals.radial(x, y, 40 + p * 120, { glow: f.kbTier >= 2 ? col : null });
     this.fx.ring(x, y, 6, 50 + p * 120, 0.28, '#ffffff', 3 + p * 4, { squash: dx ? 1.6 : 0.4 });
-    if (p > 0.25) this.fx.text(x, y - 30, p > 0.6 ? '轟！' : '碰', 30 + p * 40, '#ffffff', 0.6);
+    if (p > 0.25) this.fx.text(x, y - 30, p > 0.6 ? 'ドゴォッ！' : 'ドンッ', 30 + p * 40, '#ffffff', 0.6);
     this.fx.speed(f.x, f.y - 44, 0.18 + p * 0.2, 1 + p * 2);
     if (destroyed >= 2 && this.fxBudgetD > 0) { this.fxBudgetD--; this.debris.spawn({ kind: 1, x: x + dx * 20, y: y + dy * 20, w: 32, h: 16, mat: this.world.matAt(x - dx * 18, y - dy * 18) || M.CONCRETE, vx: dx * sp * 0.4 + rnd(-80, 80), vy: dy * sp * 0.4 - rnd(100, 300), tier: f.kbTier, owner: f.kbFrom, life: 7 }); }
   }
@@ -445,7 +445,7 @@ class Game {
     this.cam.shake(0.35 + p * 0.8, dx, dy, Juice.wallKind(sp)); this.hitstop(0.05 + p * 0.06);
     this.decals.radial(x, y, 50 + p * 140, { glow: f.kbTier >= 2 ? col : null, w: 3 + p * 2 });
     this.fx.ring(x, y, 8, 70 + p * 140, 0.3, '#ffffff', 4 + p * 4, { squash: dx ? 1.8 : 0.35 });
-    this.fx.text(x - dx * 30, y - 40, p > 0.5 ? '轟隆！！' : '咚！', 34 + p * 40, '#ffffff', 0.7);
+    this.fx.text(x - dx * 30, y - 40, p > 0.5 ? 'ドォォン！！' : 'ドッ！', 34 + p * 40, '#ffffff', 0.7);
     if (p > 0.55) this.fx.impactFrame(x, y, 0.07);
     for (let k = 0; k < 10 + p * 20; k++) this.particles.spawn(P.ROCK, x, y, -dx * rnd(100, 500) + rnd(-200, 200), -dy * rnd(100, 500) + rnd(-300, 100), rnd(0.5, 1.2), rnd(2, 5), '#77716b');
     this.dustFX(x, y + 20, 6, 0.8);
@@ -466,7 +466,7 @@ class Game {
       this.fx.ring(x, y, 10, 70 + p * 200, 0.4, '#ffffff', 4 + p * 4, { squash: 0.22 });
       this.props.impactCircle(x, y - 20, 90 + p * 160, sp * 0.7, tier, f.kbFrom);
       if (p > 0.5) this.fx.impactFrame(x, y - 30, 0.08);
-      this.fx.text(x, y - 60, p > 0.6 ? '轟———' : '砰！', 34 + p * 40, '#ffffff', 0.7, { rot: 0 });
+      this.fx.text(x, y - 60, p > 0.6 ? 'ドォォォン！！' : 'ドスン！', 34 + p * 40, '#ffffff', 0.7, { rot: 0 });
       for (let k = 0; k < 8 + p * 22; k++) this.particles.spawn(P.ROCK, x + rnd(-30, 30), y - 4, rnd(-400, 400), -rnd(200, 600 + p * 700), rnd(0.6, 1.4), rnd(2, 6), '#5f5a55');
     }
   }
@@ -539,11 +539,11 @@ class Game {
     if (imp) { this.fx.impactFrame(px, py, imp.dur); this.fx.speed(px, py, 0.22 + imp.dur, imp.power); }
     else if (grade >= 3 || kb > 2600 || (counter && grade >= 2)) this.fx.impactFrame(px, py, 0.06 + grade * 0.02);
     if (grade >= 4) this.fx.flashScreen(0.3, col);
-    const ono = ['啪', '砰', '轟', '轟隆', '崩'][Math.min(4, grade)];
+    const ono = ['バシッ', 'ドッ', 'ドゴォッ', 'ドォォン', 'バゴォォン！！'][Math.min(4, grade)];
     this.fx.text(px + rnd(-20, 20), py - 30 - grade * 6, ono, 20 + grade * 11 + p * 16, grade >= 3 ? col : '#ffffff', 0.5 + grade * 0.08);
-    if (counter) this.fx.text(px, py - 74, 'COUNTER', 20, '#ffd400', 0.6, { rot: -0.08 });
+    if (counter) this.fx.text(px, py - 74, 'ビキッ！！', 22, '#ffd400', 0.6, { rot: -0.08 });
     if (tier >= 1 && grade >= 1) for (let k = 0; k < grade + tier - 1; k++) { const a = rnd(Math.PI * 2), r = rnd(40, 100 + tier * 30); this.fx.bolt(px, py, px + Math.cos(a) * r, py + Math.sin(a) * r, 0.12, col, 1.6); }
-    if (h.mark) { this.decals.radial(px, py, 80, { space: true }); this.fx.text(px, py - 100, '崩解', 40, col, 0.8, { rot: -0.1 }); }
+    if (h.mark) { this.decals.radial(px, py, 80, { space: true }); this.fx.text(px, py - 100, 'バキィッ！！', 40, col, 0.8, { rot: -0.1 }); }
     if (kb > 2400 && !def.ko) this.slowmo(0.72, 0.10);
     if (def.launched && kb > 1400) this.fx.speed(def.x, def.y - 44, 0.25, 2);
   }
@@ -552,12 +552,12 @@ class Game {
     this.sfx.block(0.3 + p * 0.7); this.hitstop(0.035 + p * 0.05); this.cam.shake(0.12 + p * 0.4, -def.facing, 0);
     for (let k = 0; k < 6 + p * 12; k++) this.particles.spawn(P.SPARK, px, py, def.facing * rnd(100, 500), rnd(-300, 300), rnd(0.1, 0.25), 2, k % 2 ? '#bfe3ff' : '#ffffff');
     this.fx.ring(px, py, 6, 36 + p * 50, 0.2, '#bfe3ff', 3, { fan: 1.1, ang: def.facing > 0 ? Math.PI : 0, squash: 1.3 });
-    if (kb > 800) this.fx.text(px, py - 50, '擋', 28, '#bfe3ff', 0.45);
+    if (kb > 800) this.fx.text(px, py - 50, 'ガッ', 28, '#bfe3ff', 0.45);
   }
   parryFX(def, att, px, py) {
     this.sfx.parry(); this.cam.shake(0.3);   // 彈反的頓幀與慢動作在 Combat.parry（第一版數值）
     this.fx.ring(px, py, 8, 120, 0.3, '#ffffff', 5); this.fx.ring(px, py, 8, 80, 0.25, '#7ff3ff', 4); this.fx.flashScreen(0.14, '#e8fbff');
-    this.fx.text(px, py - 70, '彈反！', 36, '#7ff3ff', 0.8, { rot: -0.06 });
+    this.fx.text(px, py - 70, 'キィィン！！', 36, '#7ff3ff', 0.8, { rot: -0.06 });
     for (let k = 0; k < 16; k++) { const a = rnd(Math.PI * 2); this.particles.spawn(P.SPARK, px, py, Math.cos(a) * rnd(300, 800), Math.sin(a) * rnd(300, 800), rnd(0.15, 0.3), 2, '#ffffff'); }
   }
   rushClashFX(x, y, a, b) {
@@ -573,7 +573,7 @@ class Game {
     this.fx.bolt(x - 43, y + 37, x + 43, y - 37, 0.14, a.ch.color2, 4);
     this.fx.bolt(x - 40, y - 33, x + 40, y + 33, 0.14, b.ch.color2, 4);
     if (first) {
-      this.fx.text(x, y - 64, '拼拳！', 36, '#fff3d4', 0.47, { rot: -0.08 });
+      this.fx.text(x, y - 64, 'ガガッ！', 36, '#fff3d4', 0.47, { rot: -0.08 });
       if (!this.settings.reduceFlash) this.fx.impactFrame(x, y, 0.043);
     }
     for (let k = 0; k < 16; k++) {
@@ -588,8 +588,8 @@ class Game {
     this.fx.ring(x, y, 10, big ? 300 : 160, 0.4, '#ffffff', 6); this.fx.ring(x, y, 10, big ? 220 : 120, 0.35, a.ch.color, 5, { fan: 1.3, ang: Math.PI }); this.fx.ring(x, y, 10, big ? 220 : 120, 0.35, b.ch.color, 5, { fan: 1.3, ang: 0 });
     for (let k = 0; k < 4; k++) { this.fx.bolt(x, y, x + rnd(-160, 160), y + rnd(-120, 120), 0.2, a.ch.color, 2); this.fx.bolt(x, y, x + rnd(-160, 160), y + rnd(-120, 120), 0.2, b.ch.color, 2); }
     for (let k = 0; k < 40; k++) { const ang = rnd(Math.PI * 2), sp = rnd(300, 1200); this.particles.spawn(P.SPARK, x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, rnd(0.1, 0.35), 2, k % 2 ? a.ch.color : b.ch.color); }
-    this.fx.text(x, y - 90, big ? '激突！！' : '對碰！', big ? 58 : 40, '#ffffff', 0.9, { rot: -0.05 }); this.fx.distort(x, y, big ? 180 : 110, 0.35);
-    if (win) this.fx.text(win.x, win.y - 130, '壓制', 24, win.ch.color, 0.7, { rot: 0 });
+    this.fx.text(x, y - 90, big ? 'ドガァァン！！' : 'ガキンッ！', big ? 58 : 40, '#ffffff', 0.9, { rot: -0.05 }); this.fx.distort(x, y, big ? 180 : 110, 0.35);
+    if (win) this.fx.text(win.x, win.y - 130, 'ズドン！', 24, win.ch.color, 0.7, { rot: 0 });
     if (big || t >= 1) {
       this.lastEnvTier = t;
       this.world.damageCircle(x, y, 40 + t * 14 + Math.min(80, s * 4), clamp(s * 17, 55, 480) * C.DESTRUCT.TIER[t], t, { fromX: x, fromY: y, src: null, power: 400 });

@@ -62,7 +62,7 @@ describe("臨界擊潰：打到 0 不倒、進臨界", () => {
     expect(Critical.damage(a, 100)).toBe(false);
     expect(Critical.damage(a, 100)).toBe(true);
     expect(a.hp).toBe(0); expect(a.ko).toBe(false); expect(Critical.isCritical(a)).toBe(true);
-    expect(texts.map(t => t[2])).toEqual(["臨界"]); expect(banners.map(b => b[0])).toEqual(["臨界！"]);
+    expect(texts.map(t => t[2])).toEqual(["ギィィン…"]); expect(banners.map(b => b[0])).toEqual(["臨界！"]);
     expect(Critical.damage(a, 500)).toBe(false);
     expect(texts).toHaveLength(1);
   });
@@ -128,6 +128,6 @@ describe("FINISHER_TRIGGER（滿蓄／灌籃）", () => {
     expect(seen).toHaveLength(2);
     expect(seen[0]).toMatchObject({ sourceId: 0, targetId: 1, kind: "CRITICAL_CHARGE", position: { x: 3030, y: 1140 }, baseForce: 4200, hitstopFrames: tuning.impact.hitstopFrames.finisherMax });
     expect(seen[0].eventId).not.toBe(seen[1].eventId);
-    expect(texts.map(t => t[2])).toEqual(["終結！！", "終結！！"]);
+    expect(texts.map(t => t[2])).toEqual(["ドゴォォォン！！", "ドゴォォォン！！"]);
   });
 });

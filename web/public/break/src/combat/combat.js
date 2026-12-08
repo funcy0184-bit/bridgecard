@@ -185,7 +185,7 @@ const Combat = {
     def.blockStart = -Infinity;
     def.lastDefense = perfect ? '精準格擋' : '格擋';
     def.kbTier = h.tier || 0; def.kbFrom = att;
-    if (perfect) g.fx.text(px, py - 28, '精準格擋', 20, '#d4efff', 0.45);
+    if (perfect) g.fx.text(px, py - 28, 'キンッ！', 20, '#d4efff', 0.45);
     def.vx = sgn(dx || -def.facing) * Math.max(160, kb * C.GUARD.PUSH); if (!def.onGround) def.vy = Math.min(def.vy, -120);
     def.hitstun = Math.min(0.23, 0.05 + kb * 0.00007) * (perfect ? 0.55 : 1); def.setState('blockstun', 'external'); def.stT = 0;
     if (att && !h.debris) { if (!h.shockwave) att.vx -= att.facing * Math.min(380, kb * 0.18); Momentum.gain(att, (h.gain || 1) * C.POWER.RATE * C.POWER.BLOCKED); }

@@ -548,7 +548,7 @@ class Fighter {
     this.launched = false; this.combo = 0; this.setState('air');
     if (!natural) {
       this.vx *= 0.35; this.vy = Math.min(this.vy * 0.3, -280); this.invuln = 0.2;
-      this.g.fx.ring(this.x, this.y - 44, 8, 60, 0.25, '#ffffff', 3); this.g.fx.text(this.x, this.y - 112, '受身', 18, '#fff', 0.45, { rot: 0 }); this.g.sfx.ui();
+      this.g.fx.ring(this.x, this.y - 44, 8, 60, 0.25, '#ffffff', 3); this.g.fx.text(this.x, this.y - 112, 'シュッ', 18, '#fff', 0.45, { rot: 0 }); this.g.sfx.ui();
     }
   }
   takeDebris(d, sp) {
@@ -738,7 +738,7 @@ class Fighter {
     if (kind === 'ground') { this.vy = 0; this.onGround = true; this.vx = sgn(this.vx || this.facing) * 260; this.setState('tech'); }
     else if (kind === 'wall') { this.vx = -sgn(this.vx) * 260; this.vy = -460; this.setState('air'); }
     else { this.vy = 140; this.vx *= 0.3; this.setState('air'); }
-    g.fx.ring(this.x, this.y - 44, 8, 70, 0.3, '#ffffff', 3); g.fx.text(this.x, this.y - 118, '受身!', 22, '#ffffff', 0.6, { rot: 0 });
+    g.fx.ring(this.x, this.y - 44, 8, 70, 0.3, '#ffffff', 3); g.fx.text(this.x, this.y - 118, 'シュバッ！', 22, '#ffffff', 0.6, { rot: 0 });
     g.sfx.block(0.4); g.hitstop(0.035); g.dustFX(this.x, this.y, 6, 0.6);
     return true;
   }

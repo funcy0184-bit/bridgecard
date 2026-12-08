@@ -67,7 +67,7 @@ const Rally = {
   feedback(g, f, x, y, n, t = TUNE) {
     if (g.hitstop) g.hitstop(Rally.P(t).hitstopFrames / 60, V44.HITSTOP_TIER.HEAVY, f.idx);
     if (f.move) f.move.hitAny = true;   // 抽到也算這招有打到東西（取消窗口照命中）
-    if (g.fx && g.fx.text && !V44.vfxRenderer) g.fx.text(x, y - 60, n > 1 ? `反抽 ×${n}` : '反抽！', 30 + Math.min(4, n) * 6, '#ffffff', 0.6, { rot: -0.05 });
+    if (g.fx && g.fx.text && !V44.vfxRenderer) g.fx.text(x, y - 60, n > 1 ? `バシィッ ×${n}` : 'バシィッ！', 30 + Math.min(4, n) * 6, '#ffffff', 0.6, { rot: -0.05 });
     if (g.sfx && g.sfx.hit) g.sfx.hit(2);
   },
   // 命中資料加上疊層（衝擊波 hitData、殘骸 takeDebris 共用）

@@ -191,8 +191,8 @@ class ClashManager {
         position: { x: pos.x, y: pos.y }, direction: { x: hit.dirX / n, y: hit.dirY / n }, baseForce: hit.kb, hitstopFrames: TUNE.impact.hitstopFrames.finisherMax,
         battleMomentum: typeof Momentum !== 'undefined' ? Momentum.normalized(win) : 0 });
       if (g.bus) g.bus.emit(V44.EVENTS.FINISHER_TRIGGER, e);
-      if (g.fx && !V44.vfxRenderer) g.fx.text(pos.x, pos.y - 120, '貫穿！！', 56, '#ffffff', 0.9, { rot: -0.05 });
-    } else if (g.fx && !V44.vfxRenderer) g.fx.text(pos.x, pos.y - 110, '打穿！', 44, '#ffffff', 0.7, { rot: -0.05 });
+      if (g.fx && !V44.vfxRenderer) g.fx.text(pos.x, pos.y - 120, 'ズガァァン！！', 56, '#ffffff', 0.9, { rot: -0.05 });
+    } else if (g.fx && !V44.vfxRenderer) g.fx.text(pos.x, pos.y - 110, 'ドゴッ！', 44, '#ffffff', 0.7, { rot: -0.05 });
     return { finisher, finisherKind: kind, kb: Math.round(hit.kb), tier: hit.tier, result };
   }
   // 借力拉開：閃避（方向＋L）／高跳上屋頂（Space）／衝刺（Shift）

@@ -52,7 +52,7 @@ describe("抽衝擊波", () => {
     expect(w.dy === 0).toBe(true);
     expect(w.speed).toBeCloseTo(1600 * R.speedMul, 9); expect(w.energy).toBeCloseTo(4000 * R.speedMul, 9);
     expect([...w.hitSet]).toEqual([a]); expect(a.move.hitAny).toBe(true);
-    expect(stops).toEqual([{ f: R.hitstopFrames, tier: V44.HITSTOP_TIER.HEAVY, i: 0 }]); expect(texts).toEqual(["反抽！"]);
+    expect(stops).toEqual([{ f: R.hitstopFrames, tier: V44.HITSTOP_TIER.HEAVY, i: 0 }]); expect(texts).toEqual(["バシィッ！"]);
   });
   it("沒出招（沒有判定）、自己的波、碰不到＝不抽", () => {
     const { g, a, b } = scene();
