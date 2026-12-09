@@ -64,11 +64,13 @@ describe("建築恢復時間（F2 面板）", () => {
 });
 
 describe("丟石頭有回報", () => {
-  it("一般石頭：擊退至少 1500、近水平、grade ≥ 2；重石頭破防；碎片往上 1100；沒丟出去的不改", () => {
+  it("一般石頭：擊退至少 1500、近水平、grade ≥ 2；重石頭破防；碎片固定往上 1100；沒丟出去的不改", () => {
     const h = RockCombat.payoff({ kb: 300, dirX: 1, dirY: 0, grade: 1 }, { thrown: true, vx: -900, mass: 3, rockShot: "fwd" });
     expect(h).toMatchObject({ kb: 1500, dirX: -1, grade: 2, rock: true }); expect(h.unblockable).toBeUndefined();
     expect(RockCombat.payoff({ kb: 300, dirX: 1, dirY: 0 }, { thrown: true, vx: 900, mass: 6 }).unblockable).toBe(true);
     expect(RockCombat.payoff({ kb: 300, dirX: 1, dirY: 0 }, { thrown: true, vx: 900, mass: 2, rockShot: "shard" })).toMatchObject({ kb: 1100, dirY: -1 });
+    // 碎片打得再快也固定 1100（垂直打飛不能飛出地圖頂端；實測照殘骸公式會到 3173）
+    expect(RockCombat.payoff({ kb: 3173, dirX: 0, dirY: -1 }, { thrown: true, vx: 300, mass: 2, rockShot: "shard" }).kb).toBe(1100);
     expect(RockCombat.payoff({ kb: 300, dirX: 1, dirY: 0 }, { thrown: false, vx: 0, mass: 6 })).toEqual({ kb: 300, dirX: 1, dirY: 0 });
   });
 });

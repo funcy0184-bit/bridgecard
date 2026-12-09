@@ -181,7 +181,8 @@ const RockCombat = {
   payoff(h, d) {
     const T = RockCombat.P().thrownRock;
     if (!d.thrown) return h;
-    if (d.rockShot === 'shard') { h.kb = Math.max(h.kb, T.shardKb); h.dirX = sgn(d.vx || 1) * 0.3; h.dirY = -1; }
+    // 碎片＝固定往上挑 shardKb（不是「至少」：碎片飛 1300 px/s，照殘骸公式算的擊退會到 3000 以上，垂直打飛會直接飛出地圖頂端）
+    if (d.rockShot === 'shard') { h.kb = T.shardKb; h.dirX = sgn(d.vx || 1) * 0.3; h.dirY = -1; }
     else { h.kb = Math.max(h.kb, T.minKb); h.dirX = sgn(d.vx || 1); h.dirY = Math.min(h.dirY, 0) * 0.2 - 0.12; }
     if (d.mass >= T.guardBreakMass) h.unblockable = true;   // 重石頭破防
     h.grade = Math.max(h.grade || 0, 2); h.rock = true;
