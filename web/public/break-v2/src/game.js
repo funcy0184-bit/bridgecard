@@ -318,8 +318,9 @@ class Game {
   applyHit(att, def, h) {
     if (def.invuln > 0 || def.ko) return 'evade';
     const CB = this.tune.combat, HS = this.tune.hitstopMs, R = CB.regen;
-    // 防禦與寬容彈反判定（破防招式直接穿透格擋！）
+    // 防禦與寬容彈反判定（破防招式直接穿透格擋！地葬操岩系 L 防禦自帶隨身黑金岩盾）
     if (def.state === 'block' || def.state === 'blockstun') {
+      const isEarthDef = def.charId === 'earthking' || def.archetype === 'EARTH';
       const since = this.time - def.blockStart;
       if (since >= 0 && since <= this.tune.input.parryWindowSec && !h.isSkill && !h.guardBreak) {
         if (att && att.markCombat) att.markCombat(true);
@@ -328,10 +329,15 @@ class Game {
         this.hitstop(CB.parryHitstopMs / 1000, def.idx);
         this.slowmo(CB.parrySlowScale, CB.parrySlowSec);
         this.cam.shakeTier(1, -att.facing, 0);
-        this.fx.ring(h.px, h.py, 10, 130, 0.3, '#7ff3ff', 5);
+        this.fx.ring(h.px, h.py, 10, 130, 0.3, isEarthDef ? '#f4b938' : '#7ff3ff', 5);
         this.fx.flashScreen(0.16, '#e8fbff');
-        this.fx.text(h.px, h.py - 64, '彈!!', 40, '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
+        this.fx.text(h.px, h.py - 64, '彈!!', 40, isEarthDef ? '#f4b938' : '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
         att.vx = -att.facing * 520; att.hitstun = 0.42; att.move = null; att.setState('hitstun');
+        // 地葬岩盾彈反：順勢震出 2 顆懸浮地葬石立刻反打！
+        if (isEarthDef && this.abilities && this.abilities.spawnHoverRock) {
+          this.abilities.spawnHoverRock(def, def.x + def.facing * 64, def.y - 16);
+          this.abilities.spawnHoverRock(def, def.x - def.facing * 48, def.y - 24);
+        }
         return 'parry';
       }
       if (h.guardBreak) {
@@ -339,16 +345,22 @@ class Game {
         this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
         this.fx.text(h.px, h.py - 68, '破防!!', 40, '#ffd400', 0.42, { priority: 2, dx: h.dirX, dy: -0.3 });
       } else {
-        // 普通格擋：重置雙方脫戰計時、Tier 1 微頓點，不彈狀聲詞
+        // 普通格擋：重置雙方脫戰計時、Tier 1 微頓點，不彈狀聲詞；地葬岩盾減傷 70%＋剝落 1 顆浮石反擊！
         if (att && att.markCombat) att.markCombat(false);
         if (def.markCombat) def.markCombat(true);
-        def.hp = Math.max(1, def.hp - h.dmg * CB.guardChip);
-        def.vx = sgn(h.dirX || -def.facing) * Math.max(160, h.kb * CB.guardPush);
-        def.hitstun = 0.16; def.setState('blockstun');
+        const chipMul = isEarthDef ? CB.guardChip * 0.30 : CB.guardChip;
+        const pushMul = isEarthDef ? CB.guardPush * 0.45 : CB.guardPush;
+        def.hp = Math.max(1, def.hp - h.dmg * chipMul);
+        def.vx = sgn(h.dirX || -def.facing) * Math.max(isEarthDef ? 80 : 160, h.kb * pushMul);
+        def.hitstun = isEarthDef ? 0.12 : 0.16; def.setState('blockstun');
         this.sfx.block(0.6);
         this.hitstop(0.04, def.idx);
         this.cam.shakeTier(1, h.dirX, 0);
-        this.fx.ring(h.px, h.py, 6, 48, 0.2, '#bfe3ff', 3);
+        this.fx.ring(h.px, h.py, 6, isEarthDef ? 64 : 48, 0.2, isEarthDef ? '#f4b938' : '#bfe3ff', 3);
+        if (isEarthDef && this.abilities && this.abilities.spawnHoverRock) {
+          this.dustBurst(def.x + def.facing * 32, def.y - 44, 5, 0.6);
+          this.abilities.spawnHoverRock(def, def.x + def.facing * 68, def.y - 14);
+        }
         return 'block';
       }
     }

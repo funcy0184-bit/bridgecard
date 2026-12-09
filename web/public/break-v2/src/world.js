@@ -128,15 +128,15 @@ class World {
             const innerWall = L.w >= 16 && c === midCol && r > ceilR && (r < floorR - 1 || s > 0);
             const pillar = (c - c0) % 5 === 0 && !edge;
             if (r === ceilR) {
-              // 樓板為單向（往上可穿、往下可站，被打飛照樣撞碎）
-              this.place(c, r, MAT.CONCRETE, id, s < L.storeys - 1 ? 1 : 0);
+              // 所有樓板與屋頂皆為單向（往上跳可直衝樓頂不卡頭、往下可站立，被打飛照樣撞碎！）
+              this.place(c, r, MAT.CONCRETE, id, 1);
             } else if (edge) {
               const isWin = r > ceilR + 1 && r < floorR && (s > 0 && R() < 0.38);
               this.place(c, r, isWin ? MAT.GLASS : wallM, id, 0);
-            } else if (innerWall) {
-              // 建築內部隔間牆（增加撞穿與連環碎裂層次）
+            } else if (innerWall && s > 0) {
+              // 高樓層內部隔間牆（一樓保持暢通避免角色卡牆，高空撞穿依舊層層碎裂）
               this.place(c, r, s % 2 === 0 ? MAT.CONCRETE : MAT.BRICK, id, 0);
-            } else if (pillar && s < 3) {
+            } else if (pillar && s === 1) {
               this.place(c, r, MAT.STEEL, id, 0);
             }
           }
