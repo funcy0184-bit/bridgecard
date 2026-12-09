@@ -919,7 +919,31 @@ describe("Break V2｜V4.3 脫戰自動回血與白血（可回復血量）系統
     g.abilities.spawnHoverRock(b, b.x + 68, b.y - 14);
     expect(g.abilities.projectiles.filter(p => p.owner === b && p.stoneMode === "HOVER").length).toBe(1);
   });
+
+  it("四、殘血終局廢墟化（FINAL OVERDRIVE）：停止建築再生打成焦土，Dramatic Finish 鎖定敗者鏡頭", () => {
+    const { g } = bootSim();
+    const w = g.world, [, b] = g.fighters;
+    const c = 164, r = w.groundRow - 2;
+    w.destroyCell(c, r, {});
+    expect(w.pending.size).toBeGreaterThan(0);
+
+    // 進入 FINAL OVERDRIVE：建築立刻停止再生並清空待再生清單
+    g.finalOverdriveActive = true;
+    g.time = 999;
+    w.regenClock = 0;
+    w.updateRegen(0.1);
+    expect(w.pending.size).toBe(0);
+    expect(w.mat[w.idx(c, r)]).toBe(0);
+
+    // Dramatic Finish 鏡頭緊貼敗者
+    b.x = 3100; b.y = w.groundY - 120; b.vx = 2400; b.vy = -800;
+    g.cam.dramaticTarget = b;
+    const t = g.cam.target();
+    expect(Math.abs(t.x - b.x)).toBeLessThan(200);
+    expect(t.z).toBeGreaterThanOrEqual(1.1);
+  });
 });
+
 
 
 

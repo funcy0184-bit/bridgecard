@@ -13,11 +13,22 @@ class Camera {
     this.mz = 0; this.mzT = 0; this.mzMax = 0.14;
     this.zp = 1; this.zpT = 0;
     this.focusX = 0; this.focusY = 0; this.focusT = 0; this.focusMax = 0.3;
+    this.dramaticTarget = null;
     this.t = 0;
   }
   target() {
     const g = this.g, C = g.tune.camera, [a, b] = g.fighters;
     const asp = g.W / g.H;
+    // Dramatic Finish 終結鏡頭：貼著敗者一路貫穿殘樓直飛天際
+    if (this.dramaticTarget) {
+      const d = this.dramaticTarget;
+      const z = clamp(1.14, C.zMin, C.zMax);
+      return {
+        x: d.x + clamp(d.vx * 0.08, -160, 160),
+        y: d.y - 48 + clamp(d.vy * 0.06, -120, 120),
+        z,
+      };
+    }
     const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
     const y0 = Math.min(a.y - a.h, b.y - b.h), y1 = Math.max(a.y, b.y);
     // 高空戰自動增加垂直視野

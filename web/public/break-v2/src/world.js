@@ -326,6 +326,10 @@ class World {
       st.t -= dt;
       if (st.t <= 0) this.buildingShake.delete(bid);
     }
+    if (this.g.finalOverdriveActive) {
+      if (this.pending.size) this.pending.clear();
+      return;
+    }
     if (!this.pending.size) return;
     this.regenClock -= dt;
     if (this.regenClock > 0) return;

@@ -108,7 +108,7 @@ class Renderer {
   }
 
   drawSky(ctx, v, W, H, dt) {
-    const g = this.g, s = v.scale;
+    const g = this.g, s = v.scale, fo = g.finalOverdriveT || 0;
     const gy = H / 2 + (g.world.groundY - v.cy) * s;
     const sky = ctx.createLinearGradient(0, 0, 0, Math.max(H * 0.65, gy));
     sky.addColorStop(0, '#090714');
@@ -117,15 +117,35 @@ class Renderer {
     sky.addColorStop(1, '#b84c35');
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
 
-    // 末日夕陽／紅月
+    // 終局廢墟化（FINAL OVERDRIVE）：天空撕裂轉為低飽和血紅／暴風暗色
+    if (fo > 0.005) {
+      const fsky = ctx.createLinearGradient(0, 0, 0, Math.max(H * 0.72, gy));
+      fsky.addColorStop(0, `rgba(12,3,7,${(0.92 * fo).toFixed(2)})`);
+      fsky.addColorStop(0.48, `rgba(54,8,15,${(0.88 * fo).toFixed(2)})`);
+      fsky.addColorStop(0.85, `rgba(116,16,22,${(0.86 * fo).toFixed(2)})`);
+      fsky.addColorStop(1, `rgba(42,8,12,${(0.90 * fo).toFixed(2)})`);
+      ctx.fillStyle = fsky; ctx.fillRect(0, 0, W, H);
+      // 天空撕裂暴風斜紋
+      ctx.save();
+      ctx.strokeStyle = `rgba(210,36,44,${(0.22 * fo).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        const bx = ((i * 270 - g.time * 95) % (W + 300) + W + 300) % (W + 300) - 150;
+        ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx - 160, H * 0.58); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 末日夕陽／終局血月
     const mx = W * 0.76 - v.cx * 0.008, my = H * 0.24 + (v.cy - 900) * 0.015, mr = Math.min(W, H) * 0.095;
     const mg = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 3.4);
-    mg.addColorStop(0, 'rgba(255,140,85,.42)');
+    mg.addColorStop(0, fo > 0.3 ? 'rgba(220,28,38,.55)' : 'rgba(255,140,85,.42)');
     mg.addColorStop(1, 'rgba(255,60,30,0)');
     ctx.fillStyle = mg; ctx.fillRect(mx - mr * 3.4, my - mr * 3.4, mr * 6.8, mr * 6.8);
-    ctx.fillStyle = '#ffe2c2'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = fo > 0.3 ? '#ff4a4a' : '#ffe2c2';
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
 
-    // 三層視差剪影城市
+    // 三層視差剪影城市（終局時進一步壓暗以突顯高對比霓虹角色）
     const ls = H / g.tune.camera.viewH;
     for (const L of this.layers) {
       const tw = L.cv.width * ls, th = L.cv.height * ls;
@@ -136,11 +156,15 @@ class Renderer {
       ctx.fillStyle = L === this.layers[2] ? '#0d070d' : L === this.layers[1] ? '#160b14' : '#23111c';
       if (base < H) ctx.fillRect(0, base - 1, W, H - base + 1);
     }
+    if (fo > 0.01) {
+      ctx.fillStyle = `rgba(10,3,6,${(0.42 * fo).toFixed(2)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     // 漂浮餘燼
-    ctx.fillStyle = 'rgba(255,195,145,.45)';
+    ctx.fillStyle = fo > 0.3 ? 'rgba(255,70,65,.62)' : 'rgba(255,195,145,.45)';
     for (const e of this.embers) {
-      e.y -= e.v * dt; e.x += Math.sin(g.time * 0.8 + e.w) * 0.004 * dt;
+      e.y -= e.v * (1 + fo * 1.1) * dt; e.x += Math.sin(g.time * 0.8 + e.w) * 0.004 * dt;
       if (e.y < 0) { e.y = 1; e.x = Math.random(); }
       const x = ((e.x * W - v.cx * s * 0.35) % W + W) % W;
       ctx.fillRect(x, e.y * H, e.s, e.s);
@@ -685,6 +709,7 @@ class Renderer {
   }
 
   drawFighterFull(ctx, f) {
+    if (f.blastedToSky) return;
     const g = this.g, T = g.time;
     // 殘影
     if (f.after.length) {
@@ -957,12 +982,35 @@ class Renderer {
   }
 
   drawScreenOverlays(ctx, W, H) {
+    const g = this.g, fo = g.finalOverdriveT || 0;
     const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.hypot(W, H) * 0.62);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.48)');
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, fo > 0.05 ? `rgba(${Math.round(lerp(0, 62, fo))},4,8,${lerp(0.48, 0.68, fo).toFixed(2)})` : 'rgba(0,0,0,.48)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-    if (this.g.fx.flash > 0) {
-      ctx.globalAlpha = Math.min(0.6, this.g.fx.flash);
-      ctx.fillStyle = this.g.fx.flashCol;
+    // Dramatic Finish 天際閃光星點（敗者轟飛出天際化為十字星芒）
+    if (g.dramaticStar && g.dramaticStar.t < g.dramaticStar.max) {
+      const st = g.dramaticStar, k = st.t / st.max;
+      const sx = W * st.sx, sy = H * st.sy;
+      const pulse = k < 0.2 ? easeOut(k / 0.2) : Math.max(0, 1 - (k - 0.2) / 0.8);
+      const len = Math.min(W, H) * 0.14 * pulse;
+      const th = Math.max(1.5, len * 0.10);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(0.18 + k * 0.45);
+      ctx.globalAlpha = clamp(pulse * 1.2, 0, 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-len, 0); ctx.lineTo(0, -th); ctx.lineTo(len, 0); ctx.lineTo(0, th);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -len * 0.72); ctx.lineTo(th, 0); ctx.lineTo(0, len * 0.72); ctx.lineTo(-th, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, Math.max(3, th * 1.8), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    if (g.fx.flash > 0) {
+      ctx.globalAlpha = Math.min(0.6, g.fx.flash);
+      ctx.fillStyle = g.fx.flashCol;
       ctx.fillRect(0, 0, W, H);
       ctx.globalAlpha = 1;
     }

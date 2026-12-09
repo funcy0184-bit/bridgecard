@@ -64,6 +64,12 @@ class Game {
     this.input.clear();
     this.hitstopT = 0; this.postSlow = null; this.slowT = 0; this.acc = 0;
     this.koT = 0; this.winner = null;
+    this.finalOverdriveActive = false;
+    this.finalOverdriveT = 0;
+    this.dramaticLoser = null;
+    this.dramaticStar = null;
+    this.cam.dramaticTarget = null;
+    a.blastedToSky = false; b.blastedToSky = false;
     this.cam.snap();
     this.showHud = mode !== 'title';
     this.inputLock = false;
@@ -134,9 +140,34 @@ class Game {
       }
     }
     this.cam.update(real);
+    // 殘血終局廢墟化（FINAL OVERDRIVE）：任一方 HP < 25% 啟動，天空轉血紅、建築停止再生打成焦土
+    if (this.mode === 'fight' && this.playMode !== 'practice') {
+      const threshold = this.tune.combat.hp * 0.25;
+      const [fa, fb] = this.fighters;
+      if (!this.finalOverdriveActive && ((fa.hp > 0 && fa.hp < threshold) || (fb.hp > 0 && fb.hp < threshold))) {
+        this.finalOverdriveActive = true;
+        this.world.pending.clear();
+        this.sfx.rumble(0.55, 0.85);
+        this.fx.flashScreen(0.14, '#2a050b');
+      }
+    }
+    if (this.finalOverdriveActive) {
+      this.finalOverdriveT = Math.min(1, (this.finalOverdriveT || 0) + real * 1.6);
+    }
     if (this.mode === 'ko') {
       this.koT += real;
-      if (this.koT >= 2.2) {
+      if (this.dramaticLoser && !this.dramaticStar) {
+        const d = this.dramaticLoser;
+        const nearSky = d.y <= this.world.groundY - 460 || d.x <= 88 || d.x >= this.world.W - 88;
+        if (this.koT >= 1.15 || nearSky) {
+          this.dramaticStar = { sx: d.vx >= 0 ? 0.78 : 0.22, sy: 0.20, t: 0, max: 1.15 };
+          d.blastedToSky = true;
+          this.cam.dramaticTarget = null;
+          this.sfx.parry();
+        }
+      }
+      if (this.dramaticStar) this.dramaticStar.t += real;
+      if (this.koT >= 2.4) {
         const res = document.querySelector('#result');
         const rt = document.querySelector('#resTitle');
         if (res && res.hidden) {
@@ -418,9 +449,22 @@ class Game {
     } else if (def.hp <= 0 && this.mode === 'fight') {
       def.ko = true;
       this.mode = 'ko'; this.winner = att; this.koT = 0;
-      this.slowmo(0.24, 1.1);
+      this.finalOverdriveActive = true;
+      this.finalOverdriveT = 1;
+      this.world.pending.clear();
+      // Dramatic Finish：0.15x 極致慢動作，貼著敗者一路貫穿殘樓直飛天際！
+      const finKb = Math.max(kb, 2650);
+      const finDir = sgn(dx || (att ? att.facing : 1));
+      def.vx = finDir * finKb;
+      def.vy = Math.min(def.vy, -finKb * 0.36);
+      def.kbDestructMult = 8.0;
+      def.onGround = false;
+      this.dramaticLoser = def;
+      this.dramaticStar = null;
+      this.cam.dramaticTarget = def;
+      this.slowmo(0.15, 1.55);
       this.fx.impactFrame(h.px, h.py, 0.18);
-      this.fx.showBanner('K.O.', `${att.ch.name} 擊倒 ${def.ch.name}`, att.ch.color, 2.2);
+      this.fx.showBanner('DRAMATIC FINISH', `${att.ch.name} 擊倒 ${def.ch.name}`, att.ch.color, 2.4);
     }
 
     if (kb >= CB.launchThreshold || def.ko || !def.onGround) {
