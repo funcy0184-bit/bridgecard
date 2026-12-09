@@ -93,10 +93,17 @@ class PrismSystem {
       this.spawnShards(m.cx, m.cy, 10, f.ch.color, 640, m);
       // 建築震盪破壞（只打建築，不傷自己）
       g.world.damageCircle(m.cx, m.cy, R * 0.55, C.shatterDestruct, { dirX: 0, dirY: -1 });
-      // 清掉範圍內的敵方小鬼
+      // 碎鏡擴散（200px）：範圍內的敵方小鬼直接被震飛化為稜鏡飛彈反砸召喚師！
       for (const s of g.abilities.shikigami) {
-        if (s.owner === f) continue;
-        if (Math.hypot(s.x - m.cx, s.y - m.cy) <= R) { s.hp = 0; g.fx.ring(s.x, s.y, 4, 40, 0.18, '#ffffff', 2); }
+        if (s.owner === f || s.hp <= 0) continue;
+        if (Math.hypot(s.x - m.cx, s.y - m.cy) <= R) {
+          if (g.abilities.convertImpToBowlingMissile) {
+            g.abilities.convertImpToBowlingMissile(f, s, 1600, 0.28);
+          } else {
+            s.hp = 0;
+          }
+          g.fx.ring(s.x, s.y, 4, 48, 0.18, '#ffffff', 2.5);
+        }
       }
       // 敵人：向外斜上方擊飛（每次爆裂只吃一下）
       if (!hitOpp && o && !o.ko && Math.hypot(o.x - m.cx, (o.y - 44) - m.cy) <= R + 20) {
@@ -257,23 +264,33 @@ class PrismSystem {
     if (!hit) return false;
     m.lastBounce.set(e, now);
 
-    // 標準向量反射 × 1.45，速度上限 2600
+    // 智慧獵殺折射：標準向量反射 × 1.50（上限 2600），並混入 35% 朝向敵方本體當前位置的智慧角度修正
     const vx = e.vx, vy = e.vy, inSp = Math.hypot(vx, vy);
     const dot = vx * m.nx + vy * m.ny;
     let ox = vx - 2 * dot * m.nx, oy = vy - 2 * dot * m.ny;
     const on = Math.hypot(ox, oy) || 1;
+    ox /= on; oy /= on;
+    const owner = m.owner, opp = owner.opp;
+    const wAim = C.prismSmartAimWeight ?? 0.35;
+    if (e !== owner && opp && !opp.ko && wAim > 0) {
+      const tx = opp.x - hit.hx, ty = (opp.y - 44) - hit.hy;
+      const tl = Math.hypot(tx, ty) || 1;
+      ox = ox * (1 - wAim) + (tx / tl) * wAim;
+      oy = oy * (1 - wAim) + (ty / tl) * wAim;
+      const fl = Math.hypot(ox, oy) || 1;
+      ox /= fl; oy /= fl;
+    }
     let outSp = inSp * C.prismSpeedMult;
-    if (kind === 'fighter' && e !== m.owner && inSp < C.minLaunchSpeed) outSp = C.floorSpeed;
+    if (kind === 'fighter' && e !== owner && inSp < C.minLaunchSpeed) outSp = C.floorSpeed;
     if (kind === 'shikigami' && outSp < C.floorSpeed) outSp = C.floorSpeed;
     outSp = Math.min(outSp, C.prismMaxSpeed);
-    ox = ox / on * outSp; oy = oy / on * outSp;
+    ox *= outSp; oy *= outSp;
     e.vx = ox; e.vy = oy;
     // 放回接觸點外側一點點（剩下的位移交給下一 tick，避免一幀內又穿回去）
     const px = hit.hx + m.nx * hit.side * 2, py = hit.hy + m.ny * hit.side * 2;
     if (kind === 'fighter') { e.x = px; e.y = py + 44; } else { e.x = px; e.y = py; }
     this.prev.set(e, { x: px, y: py });
 
-    const owner = m.owner;
     if (kind === 'fighter') {
       if (e === owner) {
         e.dodgeT = Math.max(e.dodgeT, C.dashExtendSec);
@@ -284,11 +301,27 @@ class PrismSystem {
         e.launched = true; e.onGround = false;
         e.launchT = 0;
         e.hitstun = Math.max(e.hitstun || 0, C.bounceHitstunSec);
-        e.kbDestructMult = Math.max(e.kbDestructMult || 1, C.boostDestructMult);
+        e.prismMirrorHits = (e.prismMirrorHits || 0) + 1;
+        const ownerMirrors = this.mirrors.filter(mm => mm.owner === owner).length;
+        const dualSonic = ownerMirrors >= 2 && e.prismMirrorHits >= 2;
+        if (dualSonic) {
+          // 雙鏡共振「音爆貫穿」：閃現高能虹光、賦予建築貫穿屬性並蒸發白血！
+          m.pulse = 0.45;
+          e.prismPierceT = 1.25;
+          e.kbDestructMult = Math.max(e.kbDestructMult || 1, 6.0);
+          if (e.evaporateGreyHealth) e.evaporateGreyHealth();
+          else e.recoverableHp = 0;
+          this.addFlare(hit.hx, hit.hy, 1.8, '#ff5ce6');
+          g.fx.ring(hit.hx, hit.hy, 12, 130, 0.3, '#ff5ce6', 5);
+          g.fx.text(hit.hx, hit.hy - 56, '貫!!', 46, '#2dd4bf', 0.44, { priority: 2, dx: sgn(ox), dy: -0.2 });
+          if (g.registerComboHit) g.registerComboHit(owner, e, { speed: outSp, tag: 'PRISM SONIC', isFinisher: true });
+        } else {
+          e.kbDestructMult = Math.max(e.kbDestructMult || 1, C.boostDestructMult);
+          if (g.registerComboHit) g.registerComboHit(owner, e, { speed: outSp, tag: 'PRISM BOUNCE' });
+        }
         e.spinV = sgn(ox || 1) * 16;
         if (e.setState && e.state !== 'launched') e.setState('launched');
-        if (g.registerComboHit) g.registerComboHit(owner, e, { speed: outSp, tag: 'PRISM BOUNCE' });
-        g.odAddHeat(owner, { grade: 2, chargeU: 0.5 });
+        g.odAddHeat(owner, { grade: dualSonic ? 3 : 2, chargeU: dualSonic ? 0.9 : 0.5 });
         if (e.markCombat) e.markCombat(true);
       }
     } else if (kind === 'projectile') {

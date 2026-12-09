@@ -660,11 +660,26 @@ class Game {
       return 'chip';
     }
 
+    // OVERCHARGE 輕型霸體（一般蓄力 0.25s 後開啟，熱機狀態 0.05s 近乎瞬開）：吃下輕擊／小鬼騷擾不斷蓄力
+    if (def.hasLightArmor && def.hasLightArmor() && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
+      if (att && att.markCombat) att.markCombat(false);
+      if (def.markCombat) def.markCombat(true);
+      const chip = h.dmg * 0.6;
+      def.hp = Math.max(1, def.hp - chip);
+      if (R && chip > 0) def.recoverableHp = Math.min(CB.hp - def.hp, (def.recoverableHp || 0) + chip * R.greyHealthRatio);
+      def.flash = 0.06;
+      this.sfx.block(0.5);
+      this.fx.ring(h.px, h.py, 6, 44, 0.16, '#ff6b38', 3);
+      return 'armor';
+    }
+
     // 正式命中（蓄力中會被打斷）
     const counter = def.charging();
     const dmg = h.dmg * (counter ? 1.2 : 1);
     const kb = Math.min(this.tune.physics.maxSpeed, h.kb * (counter ? 1.18 : 1));
     if (att && att.markCombat) att.markCombat(false);
+    // OVERCHARGE 熱機慣性：蓄力技 (u >= 0.5) 命中敵人賦予 2.8s 熱機狀態
+    if (att && att.triggerThermalMomentum && (h.chargeU || 0) >= 0.5) att.triggerThermalMomentum();
     const isEvaporate = !!(h.evaporateGrey || (h.chargeU || 0) >= 0.98);
     def.hp = Math.max(0, def.hp - dmg);
     if (isEvaporate) {
@@ -949,17 +964,21 @@ class Game {
     bindRange('f2LMax', () => BK.ironWaveMaxSec, v => { BK.ironWaveMaxSec = v; });
     bindRange('f2EMax', () => BK.throwMaxSec, v => { BK.throwMaxSec = v; });
     bindRange('f2IronRad', () => BK.ironWaveMaxRadius, v => { BK.ironWaveMaxRadius = v; });
+    bindRange('f2ThermalSec', () => BK.thermalMomentumSec, v => { BK.thermalMomentumSec = v; });
+    bindRange('f2ThermalStart', () => BK.thermalStartCharge, v => { BK.thermalStartCharge = v; });
     const jumpDownEl = document.querySelector('#f2JumpDown');
     if (jumpDownEl) {
       jumpDownEl.checked = !!BK.jumpChargeRequiresDown;
       jumpDownEl.addEventListener('change', () => { BK.jumpChargeRequiresDown = !!jumpDownEl.checked; });
     }
-    const ER = g.tune.characters.earthking.ability.earthRocks;
+    const EA = g.tune.characters.earthking.ability;
+    const ER = EA.earthRocks;
     bindRange('f2MaxRocks', () => ER.maxHoverRocks, v => { ER.maxHoverRocks = v; });
     bindRange('f2RockHover', () => ER.rockHoverDuration, v => { ER.rockHoverDuration = v; });
     bindRange('f2RockTurn', () => ER.rockHomingTurnRate, v => { ER.rockHomingTurnRate = v; });
     bindRange('f2BarrageSec', () => ER.barrageChargeSec, v => { ER.barrageChargeSec = v; });
     bindRange('f2RockBounce', () => ER.rockRicochetBounce, v => { ER.rockRicochetBounce = v; });
+    bindRange('f2PillarWarn', () => EA.earthPillarWarningSec ?? EA.telegraphSec, v => { EA.earthPillarWarningSec = v; EA.telegraphSec = v; });
     const RG = g.tune.combat.regen;
     bindRange('f2RegenDelay', () => RG.regenDelaySec, v => { RG.regenDelaySec = v; });
     bindRange('f2RegenRate', () => Math.round(RG.regenRatePerSec * 100), v => { RG.regenRatePerSec = v / 100; });
@@ -976,6 +995,7 @@ class Game {
     const PZ = g.tune.characters.prism && g.tune.characters.prism.ability;
     if (PZ) {
       bindRange('f2PrismSpeedMult', () => PZ.prismSpeedMult, v => { PZ.prismSpeedMult = v; });
+      bindRange('f2PrismSmartAimWeight', () => PZ.prismSmartAimWeight, v => { PZ.prismSmartAimWeight = v; });
       bindRange('f2PrismMaxSpeed', () => PZ.prismMaxSpeed, v => { PZ.prismMaxSpeed = v; });
       bindRange('f2PrismMaxCount', () => PZ.prismMaxCount, v => { PZ.prismMaxCount = v; });
       bindRange('f2PrismDurationSec', () => PZ.prismDurationSec, v => { PZ.prismDurationSec = v; });

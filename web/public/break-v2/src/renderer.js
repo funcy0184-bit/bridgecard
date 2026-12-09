@@ -936,6 +936,19 @@ class Renderer {
       ctx.restore();
     }
 
+    // OVERCHARGE 熱機慣性（Thermal Momentum）：熾紅光暈（零 UI 條）
+    if (f.thermalT > 0) {
+      const pulse = 0.35 + 0.22 * Math.sin(T * 14);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(255,72,36,${pulse.toFixed(2)})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y - f.h * 0.5, 30, f.h * 0.58, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 角色專屬蓄力光環與背影演出
     if (f.charging()) this.drawChargeAura(ctx, f, T);
 

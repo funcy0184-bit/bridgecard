@@ -210,10 +210,11 @@ class AbilitySystem {
       p.locked = false; p.lockFlash = 0.14; p.lockFlashMax = 0.14;
       p.life = Math.max(p.life, 1.85);
     } else if (mode === 'AIR_HOMING') {
+      const sp = (p.isBarrage && ER && ER.barrageSpeed) ? ER.barrageSpeed : SH.homingSpeed;
       p.popT = 0;
       p.homingT = ER ? ER.barrageHomingSec : SH.airHomingSec;
-      p.vx = (dx / L) * SH.homingSpeed;
-      p.vy = (dy / L) * SH.homingSpeed;
+      p.vx = (dx / L) * sp;
+      p.vy = (dy / L) * sp;
       p.locked = true; p.lockFlash = 0.14; p.lockFlashMax = 0.14;
       p.life = Math.max(p.life, 1.85);
       g.fx.ring(p.x, p.y, 4, 48, 0.18, '#5ee7ff', 3);
@@ -229,7 +230,7 @@ class AbilitySystem {
     return p;
   }
 
-  // 萬石齊發（Rock Barrage）：場上所有 HOVER 浮石以每顆間隔 0.06s 錯落俯衝軟鎖定（0.45s 轉向修正）
+  // 貫穿型萬石齊發（Rock Barrage）：1750 px/s 錯落俯衝軟鎖定，撞飛敵方小鬼後繼續鎖定敵方本體
   triggerRockBarrage(owner) {
     const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
     const rocks = this.projectiles.filter(p => p.owner === owner && p.stoneMode === 'HOVER' && !p.barrageArmed);
@@ -237,6 +238,7 @@ class AbilitySystem {
     if (owner.triggerEarthPose) owner.triggerEarthPose('barrageRelease', 0.22, 3.0);
     rocks.forEach((p, idx) => {
       p.barrageArmed = true;
+      p.isBarrage = true;
       p.barrageDelay = idx * (ER.barrageStaggerSec || 0.06);
       p.lockFlash = 0.14; p.lockFlashMax = 0.14;
       p.life = Math.max(p.life, 2.2);
@@ -923,6 +925,99 @@ class AbilitySystem {
     return n;
   }
 
+  // OVERCHARGE 反震保齡球 / PRISM 碎鏡稜鏡飛彈：將敵方小鬼轉化為高速軟鎖定貫穿砲彈倒射回召喚師本體（命中蒸發白血）
+  convertImpToBowlingMissile(attacker, s, speedOverride = null, homingSec = null) {
+    if (!attacker || !s || s.hp <= 0) return false;
+    const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
+    const sp = speedOverride || BK.impBowlingSpeed || 1650;
+    const o = attacker.opp;
+    const tx = o ? o.x : s.x + attacker.facing * 420;
+    const ty = o ? o.y - 44 : s.y;
+    const dx = tx - s.x, dy = ty - s.y, L = Math.hypot(dx, dy) || 1;
+    s.owner = attacker;
+    s.aiState = 'missile';
+    s.isBowling = true;
+    s.evaporateGrey = true;
+    s.homingT = homingSec ?? (BK.impBowlingHomingSec || 0.25);
+    s.missilePower = 1.0;
+    s.vx = (dx / L) * sp;
+    s.vy = (dy / L) * sp;
+    s.bounces = 0;
+    s.hitCd = 0;
+    s.col = attacker.ch.color;
+    s.col2 = attacker.ch.color2;
+    s.life = Math.max(s.life, 2.2);
+    g.fx.ring(s.x, s.y, 8, 62, 0.2, attacker.ch.color2, 4);
+    g.sfx.whoosh(0.9);
+    return true;
+  }
+
+  // EARTH 連鎖共振（Chain Tremor）：破土石柱頂中敵人／小鬼／浮石時，全場 HOVER 浮石同步原地炸開 140px 震盪波
+  triggerChainTremor(owner) {
+    const g = this.g, eCfg = g.tune.characters.earthking.ability;
+    const rad = eCfg.chainTremorRadius || 140;
+    const o = owner.opp;
+    let count = 0;
+    for (const p of this.projectiles) {
+      if (p.owner !== owner || p.stoneMode !== 'HOVER') continue;
+      count++;
+      g.fx.ring(p.x, p.y, 12, rad, 0.24, '#f4b938', 4.5);
+      g.dustBurst(p.x, p.y, 6, 0.7);
+      for (const s of this.shikigami) {
+        if (s.owner !== owner && s.hp > 0 && Math.hypot(s.x - p.x, s.y - p.y) <= rad) {
+          const d = sgn(s.x - p.x || owner.facing);
+          s.vx = d * 1100; s.vy = -620;
+          s.repelT = 0.7;
+          s.hp -= 35;
+        }
+      }
+      if (o && !o.ko && Math.hypot(o.x - p.x, (o.y - 44) - p.y) <= rad) {
+        o.vy = Math.min(o.vy, -620);
+        o.onGround = false;
+        o.launched = true;
+        o.hitstun = Math.max(o.hitstun, 0.36);
+        if (g.registerComboHit) g.registerComboHit(owner, o, { dmg: 18, speed: Math.hypot(o.vx, o.vy), tag: 'CHAIN TREMOR' });
+        o.hp = Math.max(1, o.hp - 18);
+      }
+    }
+    if (count > 0) {
+      g.sfx.earthRise(0.65);
+      g.cam.shakeTier(1, 0, -1);
+    }
+    return count;
+  }
+
+  // EARTH 蓄力 K 打牆「推土機巨型岩板（Bulldozer Slab）」：撕下巨型鋼筋水泥岩板 1350 px/s 無損碾碎小鬼與投射物
+  spawnBulldozerSlab(owner, u = 0.5) {
+    const g = this.g, eCfg = g.tune.characters.earthking.ability;
+    const sp = eCfg.bulldozerSpeed || 1350;
+    const sx = owner.x + owner.facing * 56, sy = owner.y - 46;
+    g.world.damageCircle(sx, sy, 52, 520, { dirX: owner.facing, dirY: 0 });
+    const slab = {
+      owner, x: sx, y: sy,
+      vx: owner.facing * sp, vy: 0,
+      size: 66, u,
+      isEarthRock: true,
+      isBulldozerSlab: true,
+      stoneMode: 'DIRECT',
+      trailHistory: [],
+      dmg: 84 + u * 48,
+      kb: 1520 + u * 360,
+      life: 1.55,
+      pierce: 99,
+      rot: 0, vr: 0,
+      col: '#5e5347',
+    };
+    this.initRockGeometry(slab);
+    this.projectiles.push(slab);
+    g.sfx.wallBreak(0.95);
+    g.cam.shakeTier(2, owner.facing, 0);
+    g.dustBurst(sx, sy, 12, 1.0, owner.facing);
+    g.fx.ring(sx, sy, 12, 92, 0.24, '#f4b938', 5);
+    g.fx.text(sx, sy - 58, '裂!!', 42, '#ffd36b', 0.40, { priority: 2, dx: owner.facing, dy: -0.2 });
+    return slab;
+  }
+
   findNearestPillar(x, y, maxDist = 480) {
     let best = null, bd = maxDist;
     for (const p of this.pillars) {
@@ -1071,7 +1166,33 @@ class AbilitySystem {
         }
       }
 
-      if (opp && !opp.ko && !(p.isBatteringRam && p.hitOppRam)) {
+      // EARTH 推土機巨型岩板（無損碾碎所有敵方小鬼與敵方投射物不減速）＋ 貫穿型萬石齊發（撞飛敵方小鬼並繼續飛行鎖定）
+      if (p.isBulldozerSlab || p.isBarrage) {
+        for (const s of this.shikigami) {
+          if (s.owner === p.owner || s.hp <= 0) continue;
+          if (Math.hypot(p.x - s.x, p.y - s.y) <= p.size * 0.5 + 34) {
+            s.vx = sgn(p.vx || p.owner.facing) * 1250;
+            s.vy = -540;
+            s.hp = 0;
+            g.dustBurst(s.x, s.y, 5, 0.6);
+            g.fx.ring(s.x, s.y, 6, 48, 0.16, '#f4b938', 3);
+          }
+        }
+        if (p.isBulldozerSlab) {
+          for (let j = this.projectiles.length - 1; j >= 0; j--) {
+            if (j === i) continue;
+            const other = this.projectiles[j];
+            if (other.owner === p.owner || other.isBulldozerSlab) continue;
+            if (Math.hypot(p.x - other.x, p.y - other.y) <= (p.size + other.size) * 0.55) {
+              g.dustBurst(other.x, other.y, 4, 0.5);
+              this.projectiles.splice(j, 1);
+              if (j < i) i--;
+            }
+          }
+        }
+      }
+
+      if (opp && !opp.ko && !(p.isBatteringRam && p.hitOppRam) && !(p.isBulldozerSlab && p.hitOppSlab)) {
         const hb = opp.hurtbox();
         if (overlap({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, hb)) {
           if (p.isOverloaded) {
@@ -1083,28 +1204,32 @@ class AbilitySystem {
               p.hitOppRam = true;
               g.cam.shakeTier(3, p.vx / sp, p.vy / sp, 18, ER ? ER.ramShakeDecay : 0.70);
               g.fx.text(p.x, p.y - 52, '碎!!', 46, '#ffd36b', 0.44, { priority: 2, dx: p.vx / sp, dy: p.vy / sp });
+            } else if (p.isBulldozerSlab) {
+              p.hitOppSlab = true;
+              g.cam.shakeTier(3, p.vx / sp, 0);
+              g.fx.text(p.x, p.y - 56, '轟!!', 46, '#ffd36b', 0.44, { priority: 2, dx: p.vx / sp, dy: -0.1 });
             } else if (p.isThrowChunk && p.u >= 0.5) {
               g.fx.text(p.x, p.y - 44, '砸!!', 42, '#ffd36b', 0.42, { priority: 2, dx: p.vx / sp, dy: p.vy / sp });
             }
           }
           g.dustBurst(p.x, p.y, 6, 0.7);
-          if (!p.isBatteringRam) {
+          if (!p.isBatteringRam && !p.isBulldozerSlab) {
             this.projectiles.splice(i, 1);
             continue;
           }
         }
       }
-      if (this.damagePillarsInBox({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, p.isBatteringRam ? 600 : p.dmg * 1.4, sgn(p.vx))) {
+      if (this.damagePillarsInBox({ x: p.x - p.size * 0.5, y: p.y - p.size * 0.5, w: p.size, h: p.size }, (p.isBatteringRam || p.isBulldozerSlab) ? 600 : p.dmg * 1.4, sgn(p.vx))) {
         if (p.isOverloaded) this.triggerOverloadBlast(p, p.x, p.y);
-        if (p.isBatteringRam) { /* 無損貫穿 */ }
+        if (p.isBatteringRam || p.isBulldozerSlab) { /* 無損貫穿 */ }
         else if (p.pierce > 0) { p.pierce--; p.vx *= 0.85; } else { this.projectiles.splice(i, 1); continue; }
       }
       if (w.solidAt(p.x, p.y)) {
         if (p.isOverloaded) this.triggerOverloadBlast(p, p.x, p.y);
-        const broken = w.damageCircle(p.x, p.y, p.size * (p.isBatteringRam ? 1.55 : p.isThrowChunk ? 1.45 : 1.15), p.isBatteringRam ? 900 : 110 + p.u * 300, { dirX: sgn(p.vx), dirY: sgn(p.vy) });
+        const broken = w.damageCircle(p.x, p.y, p.size * ((p.isBatteringRam || p.isBulldozerSlab) ? 1.55 : p.isThrowChunk ? 1.45 : 1.15), (p.isBatteringRam || p.isBulldozerSlab) ? 900 : 110 + p.u * 300, { dirX: sgn(p.vx), dirY: sgn(p.vy) });
         g.dustBurst(p.x, p.y, 5, 0.6);
         g.sfx.crack(0.45 + p.u * 0.4);
-        if (p.isBatteringRam && broken > 0) {
+        if ((p.isBatteringRam || p.isBulldozerSlab) && broken > 0) {
           g.cam.shakeTier(2, sgn(p.vx), sgn(p.vy), 13, ER ? ER.ramShakeDecay : 0.70);
         } else if (p.pierce > 0 && broken > 0) {
           p.pierce--;
@@ -1146,7 +1271,18 @@ class AbilitySystem {
       if (!o || o.ko) continue;
 
       if (s.aiState === 'missile') {
-        s.vy += 320 * dt;
+        if (s.homingT > 0) {
+          s.homingT = Math.max(0, s.homingT - dt);
+          const curAng = Math.atan2(s.vy, s.vx);
+          const desAng = Math.atan2((o.y - 44) - s.y, o.x - s.x);
+          const diff = normAng(desAng - curAng);
+          const nextAng = curAng + clamp(diff, -6.5 * dt, 6.5 * dt);
+          const spd = Math.hypot(s.vx, s.vy) || 1650;
+          s.vx = Math.cos(nextAng) * spd;
+          s.vy = Math.sin(nextAng) * spd;
+        } else {
+          s.vy += 320 * dt;
+        }
         let nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
         // 防穿樓：超過 1500 px/s 的小鬼飛彈沿線段取樣，第一個碰牆的點就當這一步的終點
         const mSp = Math.hypot(s.vx, s.vy);
@@ -1161,10 +1297,12 @@ class AbilitySystem {
         if (s.hitCd <= 0 && overlap({ x: nx - 28, y: ny - 28, w: 56, h: 56 }, o.hurtbox())) {
           s.hitCd = 0.25;
           g.applyHit(s.owner, o, {
-            dmg: hCfg.missileDmg * (0.8 + s.missilePower * 0.6),
-            kb: hCfg.missileKb * (0.85 + s.missilePower * 0.55),
+            dmg: hCfg.missileDmg * (0.8 + s.missilePower * 0.6) * (s.isBowling ? 1.25 : 1),
+            kb: hCfg.missileKb * (0.85 + s.missilePower * 0.55) * (s.isBowling ? 1.25 : 1),
             dirX: s.vx / sp, dirY: s.vy / sp - 0.25,
             grade: 3, px: o.x, py: o.y - 44, chargeU: s.missilePower, isSkill: true, isThrow: true,
+            evaporateGrey: !!s.evaporateGrey,
+            comboTag: s.isBowling ? 'IMP BOWLING' : '',
           });
           g.fx.text(o.x, o.y - 72, '砸!!', 42, s.col2, 0.42, { priority: 2, dx: s.vx / sp, dy: -0.3 });
           g.fx.ring(o.x, o.y - 44, 10, 96, 0.24, s.col2, 4.5);
@@ -1462,6 +1600,26 @@ class AbilitySystem {
         }
       }
 
+      // EARTH 連鎖共振（Chain Tremor）：破土石柱頂中敵方小鬼或既有浮石時亦觸發全場浮石 140px 震盪波
+      if (wasRising && p.mode === 'launchPillar' && !p.chainTremorFired) {
+        let hitEntity = false;
+        for (const s of this.shikigami) {
+          if (s.hp > 0 && overlap(box, { x: s.x - 24, y: s.y - 24, w: 48, h: 48 })) {
+            s.vy = -880; s.vx = sgn(s.x - p.x || 1) * 420;
+            hitEntity = true;
+          }
+        }
+        for (const pr of this.projectiles) {
+          if (pr.stoneMode === 'HOVER' && overlap(box, { x: pr.x - pr.size * 0.5, y: pr.y - pr.size * 0.5, w: pr.size, h: pr.size })) {
+            hitEntity = true;
+          }
+        }
+        if (hitEntity) {
+          p.chainTremorFired = true;
+          this.triggerChainTremor(p.owner);
+        }
+      }
+
       for (const f of g.fighters) {
         if (f.ko || !overlap(box, f.body())) continue;
         if (p.ghostPassSet.has(f)) continue; // 幽靈穿出期間不阻擋
@@ -1478,6 +1636,10 @@ class AbilitySystem {
           });
           f.vy = Math.min(f.vy, eCfg.launchVy * (0.9 + p.u * 0.35));
           f.onGround = false;
+          if (!p.chainTremorFired) {
+            p.chainTremorFired = true;
+            this.triggerChainTremor(p.owner);
+          }
         } else if (!wasRising && f.launched && Math.hypot(f.vx, f.vy) > 420) {
           const sp = Math.hypot(f.vx, f.vy);
           const normalX = f.x < p.x ? -1 : 1;

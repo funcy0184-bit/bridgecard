@@ -198,6 +198,18 @@ class Fighter {
       || this.state === 'chargeJump' || this.state === 'chargeDash' || this.state === 'chargeThrow';
   }
   isOvercharge() { return this.ch && this.ch.archetype === 'OVERCHARGE'; }
+  isPrism() { return this.charId === 'prism' || (this.ch && this.ch.archetype === 'PRISM'); }
+  triggerThermalMomentum() {
+    if (!this.isOvercharge()) return;
+    const BK = this.g.tune.characters.breaker.allKeyCharge;
+    this.thermalT = Math.max(this.thermalT || 0, BK.thermalMomentumSec || 2.8);
+  }
+  hasLightArmor() {
+    if (!this.isOvercharge() || !this.charging()) return false;
+    const BK = this.g.tune.characters.breaker.allKeyCharge;
+    const delay = (this.thermalT || 0) > 0 ? (BK.thermalArmorDelaySec ?? 0.05) : (BK.lightArmorDelaySec ?? 0.25);
+    return (this.chargeT || 0) >= delay;
+  }
   body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
   // 腳底這一點站得住嗎：門／柱子隔間（oneWay 2）只擋被打飛的人；正在往下穿樓板時單向板不算
   standSolidAt(x, y) {
@@ -261,6 +273,14 @@ class Fighter {
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
     if (this.slowT > 0) this.slowT = Math.max(0, this.slowT - dt);
     if (this.dropT > 0) this.dropT = Math.max(0, this.dropT - dt);
+    if (this.thermalT > 0) {
+      this.thermalT = Math.max(0, this.thermalT - dt);
+      if (Math.random() < dt * 10 && g.particles) {
+        g.particles.spawn(PK.DUST, this.x + rnd(-14, 14), this.y - rnd(24, 72), rnd(-24, 24), -rnd(75, 130), 0.34, rnd(3.5, 6), '#f5f8ff', 0.35);
+      }
+    }
+    if (this.prismPierceT > 0) this.prismPierceT = Math.max(0, this.prismPierceT - dt);
+    if (!this.launched && this.prismMirrorHits) this.prismMirrorHits = 0;
     if (this.comboResetT > 0) { this.comboResetT -= dt; if (this.comboResetT <= 0) this.comboStep = 0; }
     this.stepOutOfCombatRegen(dt);
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * 260) : this.hp;
@@ -636,7 +656,13 @@ class Fighter {
     this.move = null;
     this.chargeKind = kind;
     this.airHoverT = 0;
-    this.chargeT = kind === 'jump' ? 0.04 : (isOC ? (BK.tapThresholdMs || 110) / 1000 : this.g.tune.input.holdThresholdSec);
+    let startT = kind === 'jump' ? 0.04 : (isOC ? (BK.tapThresholdMs || 110) / 1000 : this.g.tune.input.holdThresholdSec);
+    // OVERCHARGE 熱機慣性（Thermal Momentum）：熱機期間任意蓄力直接從 50% (u = 0.5) 起跳！
+    if (isOC && (this.thermalT || 0) > 0) {
+      const startU = clamp(BK.thermalStartCharge ?? 0.5, 0, 0.9);
+      startT = Math.max(startT, maxSec * startU);
+    }
+    this.chargeT = startT;
     this.chargeU = clamp(this.chargeT / maxSec, 0, 1);
     this.lastCue = 0;
     this.faceOpp();
@@ -718,13 +744,17 @@ class Fighter {
       g.applyHit(this, o, { dmg: 0, kb: 780 + u * 520, dirX: dx, dirY: -0.65, grade: u >= 0.75 ? 2 : 1, px: o.x, py: o.y - 44, chargeU: u, isSkill: true });
     }
     for (const s of g.abilities.shikigami) {
-      if (Math.hypot(s.x - this.x, s.y - this.y) < rad) {
-        s.vx = sgn(s.x - this.x || 1) * 950; s.vy = -520;
+      if (s.hp > 0 && Math.hypot(s.x - this.x, s.y - this.y) < rad) {
+        if (s.owner !== this && g.abilities.convertImpToBowlingMissile) {
+          g.abilities.convertImpToBowlingMissile(this, s);
+        } else {
+          s.vx = sgn(s.x - this.x || 1) * 950; s.vy = -520;
+        }
       }
     }
   }
 
-  // OVERCHARGE：蓄力人形流星衝撞（滿蓄撞碎已受損龜裂建築且維持動能，途中可隨時 J/K/E 取消）
+  // OVERCHARGE：蓄力人形流星衝撞（滿蓄撞碎已受損龜裂建築＋無雙碾壓小鬼加速 +15% 上限 2400，途中可隨時 J/K/E 取消）
   releaseMeteorDash(u, dirX, dirY) {
     const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
     const dx = dirX || this.facing, dy = this.onGround ? 0 : (dirY || 0);
@@ -746,7 +776,24 @@ class Fighter {
 
   stepMeteorDash() {
     const g = this.g, w = g.world, o = this.opp, u = this.meteorU;
-    // 撞碎前方建築：滿蓄時對已龜裂區塊（hp < maxHp * 0.6）直接粉粹並保持衝刺動能
+    const BK = g.tune.characters.breaker.allKeyCharge;
+    // 流星撞「無雙碾壓」：進度 >= 0.25 撞到敵方小鬼不中斷、無長 Hitstop，直接撞碎並使衝刺速度 +15%（上限 2400）
+    if (u >= 0.25 && g.abilities) {
+      for (const s of g.abilities.shikigami) {
+        if (s.owner === this || s.hp <= 0) continue;
+        if (Math.hypot(s.x - this.x, s.y - (this.y - 44)) <= 46) {
+          s.hp = 0;
+          s.vx = this.facing * 1450; s.vy = -620;
+          const curSp = Math.hypot(this.vx, this.vy) || 1;
+          const boosted = Math.min(BK.meteorMaxSpeed || 2400, curSp * (1 + (BK.meteorImpSpeedBoost || 0.15)));
+          this.vx = (this.vx / curSp) * boosted;
+          this.vy = (this.vy / curSp) * boosted;
+          g.dustBurst(s.x, s.y, 6, 0.7);
+          g.fx.ring(s.x, s.y, 8, 56, 0.18, this.ch.color2, 3.5);
+        }
+      }
+    }
+    // 撞碎前方建築：滿蓄時對已龜裂區塊（hp < maxHp * 0.6）直接粉粹並保持衝刺動能；碎牆觸發熱機慣性
     const frontX = this.x + this.facing * 26, midY = this.y - 44;
     if (w.solidAt(frontX, midY)) {
       let dmgPow = 260 + u * 320;
@@ -759,6 +806,7 @@ class Fighter {
       }
       const broken = w.damageCircle(frontX, midY, 44 + u * 26, dmgPow, { dirX: this.facing, dirY: 0 });
       if (broken > 0) {
+        this.triggerThermalMomentum();
         g.dustBurst(frontX, midY, 6, 0.7, -this.facing);
         g.sfx.wallBreak(0.55);
       }
@@ -774,7 +822,7 @@ class Fighter {
     }
   }
 
-  // OVERCHARGE：L 蓄力鐵壁反震氣浪（190~280px 極低傷害高擊飛、震開小鬼、反彈敵方飛石／投射物）
+  // OVERCHARGE：L 蓄力鐵壁反震氣浪（190~280px 極低傷害高擊飛、敵方小鬼化為 1650 px/s 反震保齡球倒射召喚師）
   releaseIronWave(u) {
     const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
     const rad = lerp(BK.ironWaveMinRadius || 190, BK.ironWaveMaxRadius || 280, u);
@@ -795,9 +843,10 @@ class Fighter {
       });
     }
     for (const s of g.abilities.shikigami) {
-      if (Math.hypot(s.x - this.x, s.y - (this.y - 44)) < rad) {
+      if (s.hp > 0 && Math.hypot(s.x - this.x, s.y - (this.y - 44)) < rad) {
         const dx = sgn(s.x - this.x || this.facing);
         if (s.owner === this) g.abilities.launchShikigamiAsMissile(this, s, dx, -0.15, u);
+        else if (g.abilities.convertImpToBowlingMissile) g.abilities.convertImpToBowlingMissile(this, s);
         else { s.vx = dx * 1200; s.vy = -380; }
       }
     }
@@ -851,6 +900,12 @@ class Fighter {
     if (!m.activeOn && m.t >= d.st) {
       m.activeOn = true;
       this.onMoveActive(m);
+    }
+    // PRISM 零硬直瞬立鏡：允許在 J1 / J2 連段中無縫插鏡變招
+    if (this.isPrism() && this.skillCd <= 0 && (inp.kTap || (!inp.kH && this.c.pressed('skill')))) {
+      this.c.pressed('skill');
+      this.releaseSkill(0, dirX, dirY);
+      return;
     }
     // 自由連段取消網（Cancel Web）：J1/J2/J3 或破防重擊命中敵人／浮石瞬間，立即開放 K、L/Shift 衝刺（含空衝）與 OVERCHARGE 長按 J 蓄力！
     if (m.hitAny) {
@@ -916,15 +971,24 @@ class Fighter {
     if (u >= 0.25 && !(d.charge && u >= 0.95)) {
       g.fx.burst('wind', this.x + this.facing * 38, this.y - 46, windX, windY, this.ch.color, 60 + 95 * u, 0.15);
     }
+    // EARTH 蓄力 K 打牆「推土機巨型岩板（Bulldozer Slab）」：u >= 0.35 且前方有建築牆面 → 撕下巨型鋼筋水泥岩板平推！
+    if ((this.charId === 'earthking' || this.archetype === 'EARTH') && u >= (g.tune.characters.earthking.ability.bulldozerMinU || 0.35)) {
+      const hasWallAhead = g.world.solidAt(this.x + this.facing * 44, this.y - 44) || g.world.solidAt(this.x + this.facing * 72, this.y - 44);
+      if (hasWallAhead && g.abilities && g.abilities.spawnBulldozerSlab) {
+        g.abilities.spawnBulldozerSlab(this, u);
+      }
+    }
     // 蓄力放出時把纏上來的敵方小鬼震開（蓄力角色對召喚流的反擊手段）
     if (d.charge && u >= 0.5 && g.abilities && g.abilities.repelShikigami) g.abilities.repelShikigami(this, 150 + u * 110, u);
     // 揮空也有拳風，命中才觸發全畫面演出。
     if (d.charge && u >= 0.95 && g.fullChargeMoment) g.fullChargeMoment(this, this.x + this.facing * 40, this.y - 48, windX, windY);
-    // 崩壞者滿蓄釋放：前方衝擊波走廊清空整排建築
+    // 崩壞者滿蓄釋放：前方衝擊波走廊清空整排建築＋觸發熱機慣性
     if (d.charge && u >= 0.95 && this.charId === 'breaker') {
+      let totalBroken = 0;
       for (let step = 1; step <= 4; step++) {
-        g.world.damageCircle(this.x + this.facing * (70 * step), this.y - 46, 54, 340, { dirX: this.facing, dirY: 0 });
+        totalBroken += g.world.damageCircle(this.x + this.facing * (70 * step), this.y - 46, 54, 340, { dirX: this.facing, dirY: 0 });
       }
+      if (totalBroken > 0) this.triggerThermalMomentum();
     }
   }
 

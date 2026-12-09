@@ -1024,6 +1024,91 @@ describe("Break V2｜V4.3 脫戰自動回血與白血（可回復血量）系統
     expect(aiEasy.thinkT).toBeGreaterThan(0);
     expect(aiHard.thinkT).toBeGreaterThan(0);
   });
+
+  it("七、V4.4 全角色超模升格：OVERCHARGE / EARTH / PRISM 強化機制對抗百鬼", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+
+    // --- A. OVERCHARGE：熱機慣性(50%起跳 + 0.05s 霸體)、反震保齡球(1650)、流星撞無雙碾壓(+15%) ---
+    a.setChar("breaker"); b.setChar("hyakki");
+    a.x = 2400; b.x = 2620;
+    a.triggerThermalMomentum();
+    expect(a.thermalT).toBeCloseTo(2.8, 1);
+    a.enterCharge("skill");
+    expect(a.chargeU).toBeGreaterThanOrEqual(0.5);
+    expect(a.hasLightArmor()).toBe(true);
+
+    g.abilities.castHyakki(b, 0, -1, 0);
+    const imp = g.abilities.shikigami[0];
+    imp.aiState = "pursue"; imp.x = a.x + 60; imp.y = a.y - 40;
+    a.releaseIronWave(0.6);
+    expect(imp.owner).toBe(a);
+    expect(imp.aiState).toBe("missile");
+    expect(imp.evaporateGrey).toBe(true);
+    expect(Math.hypot(imp.vx, imp.vy)).toBeGreaterThanOrEqual(1600);
+
+    g.abilities.reset();
+    g.abilities.castHyakki(b, 0, -1, 0);
+    const imp2 = g.abilities.shikigami[0];
+    imp2.aiState = "pursue"; imp2.x = a.x + 25; imp2.y = a.y - 44;
+    a.releaseMeteorDash(0.5, 1, 0);
+    const beforeSp = Math.hypot(a.vx, a.vy);
+    a.stepMeteorDash();
+    expect(imp2.hp).toBeLessThanOrEqual(0);
+    expect(Math.hypot(a.vx, a.vy)).toBeGreaterThan(beforeSp * 1.1);
+
+    // --- B. EARTH：連鎖共振、推土機巨型岩板(1350)、貫穿型萬石齊發(1750) ---
+    g.abilities.reset();
+    a.setChar("earthking");
+    const rock = g.abilities.spawnHoverRock(a, a.x + 70, a.y - 60);
+    b.x = rock.x + 40; b.y = rock.y + 44; b.vy = 120; b.onGround = false;
+    expect(g.abilities.triggerChainTremor(a)).toBe(1);
+    expect(b.vy).toBeLessThanOrEqual(-600);
+
+    const slab = g.abilities.spawnBulldozerSlab(a, 0.5);
+    expect(slab.isBulldozerSlab).toBe(true);
+    expect(Math.abs(slab.vx)).toBeCloseTo(1350, 0);
+
+    g.abilities.triggerRockBarrage(a);
+    expect(rock.isBarrage).toBe(true);
+    rock.barrageDelay = 0;
+    g.abilities.update(1 / 60);
+    expect(Math.hypot(rock.vx, rock.vy)).toBeGreaterThanOrEqual(1700);
+
+    // --- C. PRISM：1.50x 智慧折射、雙鏡音爆貫穿＋蒸發白血、0.35s 碎鏡轉小鬼為飛彈 ---
+    g.abilities.reset();
+    if (g.prism) {
+      g.prism.reset();
+      a.setChar("prism");
+      const m1 = g.prism.placeMirror(a, 0);
+      a.facing = -1;
+      const m2 = g.prism.placeMirror(a, 0);
+      expect(g.prism.mirrors.length).toBe(2);
+      expect(g.prism.cfg().prismSpeedMult).toBeCloseTo(1.5, 2);
+      expect(g.prism.cfg().prismSmartAimWeight).toBeCloseTo(0.35, 2);
+      expect(g.prism.cfg().shatterHoldSec).toBeCloseTo(0.35, 2);
+      expect(g.prism.cfg().prismShatterRadius).toBe(200);
+
+      // 雙鏡共振音爆貫穿＋蒸發白血
+      b.launched = true; b.prismMirrorHits = 1; b.recoverableHp = 180;
+      b.x = m1.cx - 40; b.y = m1.cy + 44; b.vx = 1000; b.vy = 0;
+      g.prism.capture();
+      b.x = m1.cx + 10;
+      g.prism.update(1 / 60);
+      expect(b.prismMirrorHits).toBe(2);
+      expect(b.prismPierceT).toBeGreaterThan(0);
+      expect(b.recoverableHp).toBe(0);
+
+      // 碎鏡擴散(200px)將敵方小鬼化為稜鏡飛彈
+      g.abilities.castHyakki(b, 0, -1, 0);
+      const imp3 = g.abilities.shikigami[0];
+      imp3.aiState = "pursue"; imp3.x = m2.cx + 120; imp3.y = m2.cy;
+      g.prism.shatterNova(a);
+      expect(g.prism.mirrors.length).toBe(0);
+      expect(imp3.owner).toBe(a);
+      expect(imp3.aiState).toBe("missile");
+    }
+  });
 });
 
 
