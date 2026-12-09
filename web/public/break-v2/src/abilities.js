@@ -281,6 +281,36 @@ class AbilitySystem {
     const baseAng = Math.atan2(ty - p.y, tx - p.x);
 
     if (!isHeavy) {
+      // 方向 × 石頭：同一顆石頭，按住不同方向打出不同東西（手感深度，不加任何數值）
+      const dY = m.dirY || 0, dX = m.dirX || 0;
+      const toOpp = o ? sgn(o.x - att.x || att.facing) : att.facing;
+      if (dY < 0) {
+        // W+J：挑高吊球，繞過掩體從頭頂追下去
+        this.convertRockToMode(p, 'POP_HOMING', 0.35);
+        if (att.triggerEarthPose) att.triggerEarthPose('punchRock', 0.14, 1.5);
+        g.sfx.crack(0.5);
+        return 'lob';
+      }
+      if (dY > 0 && att.onGround) {
+        // S+J：貼地滾石，沿地面一路滑過去鏟腳——跳得過、站著就被絆飛到空中，正好接追擊
+        this.convertRockToMode(p, 'DIRECT', 0.25);
+        const sp = (ER && ER.skimSpeed) || 1050;
+        p.skim = true;
+        p.vx = (dX || toOpp) * sp; p.vy = 0;
+        p.y = g.world.surfaceY(p.x, p.y - 20) - p.size * 0.5 - 2;
+        p.life = Math.max(p.life, 1.6);
+        g.dustBurst(p.x, p.y + p.size * 0.5, 5, 0.5);
+        g.sfx.crack(0.5);
+        return 'skim';
+      }
+      if (dX && dX !== toOpp) {
+        // 背向對手打：純水平射出去拆建築、清路、或打給自己的小鬼／柱子做彈射
+        this.convertRockToMode(p, 'DIRECT', 0.25);
+        const sp = Math.hypot(p.vx, p.vy) || 1400;
+        p.vx = dX * sp; p.vy = -40;
+        g.sfx.crack(0.55);
+        return 'away';
+      }
       // 1. 普攻 J：超高速直射（1400 px/s，0 鏡頭震動）
       this.convertRockToMode(p, 'DIRECT', 0.25);
       if (att.triggerEarthPose) att.triggerEarthPose('punchRock', 0.14, 1.5);
@@ -758,9 +788,21 @@ class AbilitySystem {
         ghostTimers: new Map(),
         shakeT: 0, hitOpp: false, col: f.ch.color, col2: f.ch.color2,
       };
+      if (mode === 'launchPillar') {
+        // 地裂追蹤：裂縫從腳前竄出、沿地面「追著」對手跑過去，到了才開始預兆倒數——
+        // 對手看得到它來（可以跳／閃），但站著不動一定吃到；比原本「長在原地等人走開」有威脅多了
+        const sx = clamp(f.x + dirToOpp * 70, 100, g.world.W - 100);
+        const sp = cfg.seismicSpeed || 1250;
+        pil.seekT = cfg.seismicMaxSec || 0.75;   // 上限時間；追到對手腳下就提早停
+        pil.seekSpeed = sp;
+        pil.seekTarget = o;
+        pil.x = sx;
+        pil.baseY = g.world.surfaceY(sx, g.world.groundY - 120);
+        pil.telegraphT = pil.telegraphMax = cfg.seismicTelegraphSec || 0.14;
+      }
       this.pillars.push(pil);
       spawned.push(pil);
-      g.fx.crack(px, groundY, 55 + u * 85, f.ch.color);
+      if (!pil.seekT) g.fx.crack(pil.x, pil.baseY, 55 + u * 85, f.ch.color);
     }
     return { kind: 'pillar', count: spawned.length, isFull, mode: spawned[0]?.mode, u };
   }
@@ -793,6 +835,82 @@ class AbilitySystem {
       this.g.sfx.crack(0.5);
     }
     return hit;
+  }
+
+  // 投射物分工：輕的＝「釘子」（不打斷，但背後有牆就把人釘在牆上，給你衝過去接的時間）；
+  // 重的＝「大砲」（壓平角度、加大擊退，直接變成撞牆彈射的開球）
+  isHeavyProjectile(p) {
+    const PR = this.g.tune.combat.projectileRole || {};
+    return !!(p.isBatteringRam || p.isThrowChunk || p.isOverloaded || p.impBoosted || (p.isEarthRock && p.stoneMode !== 'HOVER')
+      || (p.u || 0) >= (PR.heavyMinU ?? 0.4) || (p.size || 0) >= (PR.heavyMinSize ?? 34));
+  }
+  wallBehind(o, dir, range) {
+    const w = this.g.world, y = o.y - 44, r = Math.floor(y / w.cell);
+    for (let d = o.w * 0.5; d <= range; d += w.cell * 0.5) {
+      const c = Math.floor((o.x + dir * d) / w.cell);
+      if (!w.inside(c, r)) return null;
+      const i = r * w.cols + c;
+      if (w.mat[i] && w.mat[i] !== MAT.GLASS && w.oneWay[i] !== 1) return { x: o.x + dir * d, dist: d };
+    }
+    return null;
+  }
+  projectileHit(p, o, sp) {
+    const g = this.g, PR = g.tune.combat.projectileRole || {};
+    const dx = p.vx / sp, dir = sgn(p.vx);
+    if (p.skim) {
+      // 鏟腳：輕傷但一定把人絆到半空（剛好接追擊／小鬼回傳）
+      g.applyHit(p.owner, o, { dmg: p.dmg * 0.7, kb: (PR.skimKb ?? 820), dirX: dir * 0.25, dirY: -1, grade: 2, px: p.x, py: p.y, chargeU: 0, isSkill: true });
+      return 'trip';
+    }
+    const grade = p.isBatteringRam ? 4 : p.isThrowChunk ? (p.u >= 0.75 ? 4 : 3) : (p.u >= 0.75 ? 3 : p.u >= 0.4 ? 2 : 1);
+    if (this.isHeavyProjectile(p)) {
+      g.applyHit(p.owner, o, {
+        dmg: p.dmg, kb: p.isBatteringRam ? p.kb : p.kb * (PR.heavyKbMult ?? 1.35),
+        dirX: dir, dirY: p.isBatteringRam ? -0.08 : (PR.heavyDirY ?? -0.22),
+        grade, px: p.x, py: p.y, chargeU: p.u, isSkill: true, isThrow: !!p.isThrowChunk,
+        destructMult: p.isBatteringRam ? 6.5 : (PR.heavyDestructMult ?? 3.2),
+      });
+      return 'heavy';
+    }
+    const wall = this.wallBehind(o, dir, PR.pinRangePx ?? 120);
+    if (wall && !o.launched) {
+      // 釘牆：短硬直＋貼牆，牆面龜裂；這 0.45 秒就是你衝上去的邀請函
+      g.applyHit(p.owner, o, { dmg: p.dmg, kb: 300, dirX: dir, dirY: 0, grade: 2, px: p.x, py: p.y, chargeU: 0, isSkill: true });
+      if (!o.ko) {
+        o.launched = false; o.vx = dir * 360; o.vy = 0;
+        o.hitstun = Math.max(o.hitstun || 0, PR.pinStunSec ?? 0.45);
+        if (o.setState) o.setState('hitstun');
+      }
+      g.world.damageCircle(wall.x, o.y - 44, 22, 70, { dirX: dir, dirY: 0 });
+      if (g.fx.crack) g.fx.crack(wall.x, o.y - 44, 34, '#ffffff');
+      g.sfx.crack(0.6);
+      g.fx.text(o.x, o.y - 96, '釘!!', 40, '#ffffff', 0.4, { priority: 2, dx: -dir, dy: -0.4 });
+      return 'pin';
+    }
+    g.applyHit(p.owner, o, {
+      dmg: p.dmg * (PR.lightChipMult ?? 0.6), kb: p.kb, dirX: dx, dirY: 0,
+      grade: 1, px: p.x, py: p.y, chargeU: 0, isSkill: true, noInterrupt: true,
+    });
+    return 'chip';
+  }
+
+  // 蓄力放招的瞬間把身邊的敵方小鬼全部震飛（u 越高範圍越大、飛越遠）——蓄力流對召喚流的解答
+  repelShikigami(f, radius, u = 0.5) {
+    const g = this.g;
+    let n = 0;
+    for (const s of this.shikigami) {
+      if (s.owner === f || s.hp <= 0 || s.isGiant || s.aiState === 'missile') continue;
+      const dx = s.x - f.x, dy = s.y - (f.y - 44);
+      if (Math.hypot(dx, dy) > radius) continue;
+      s.repelT = 0.5 + u * 0.35;
+      s.vx = sgn(dx || f.facing) * (700 + u * 500);
+      s.vy = -420 - u * 220;
+      s.attackCd = Math.max(s.attackCd || 0, 1.1 + u * 0.6);
+      g.particles.spawn(PK.SPARK, s.x, s.y, s.vx * 0.3, -120, 0.2, 3, '#ffffff');
+      n++;
+    }
+    if (n > 0) g.fx.ring(f.x, f.y - 44, 14, radius, 0.26, '#ffffff', 3.5);
+    return n;
   }
 
   findNearestPillar(x, y, maxDist = 480) {
@@ -897,6 +1015,12 @@ class AbilitySystem {
         const spd = Math.max(SH.homingSpeed, Math.hypot(p.vx, p.vy));
         p.vx = Math.cos(nextAng) * spd;
         p.vy = Math.sin(nextAng) * spd;
+      } else if (p.skim) {
+        // 貼地滾：黏著地表走，遇到牆才撞
+        p.vy = 0;
+        const sy = g.world.surfaceY(p.x + p.vx * dt, p.y - 30) - p.size * 0.5 - 2;
+        if (Math.abs(sy - p.y) < 40) p.y = sy;
+        if (Math.random() < 0.4) g.particles.spawn(PK.SPARK, p.x - sgn(p.vx) * p.size * 0.4, p.y + p.size * 0.4, -p.vx * 0.1, rnd(-140, -40), 0.18, 2.4, '#c9a57a');
       } else if (p.stoneMode === 'DIRECT') {
         if (!p.isBatteringRam) p.vy += 90 * dt;
       } else {
@@ -933,12 +1057,7 @@ class AbilitySystem {
             this.triggerOverloadBlast(p, p.x, p.y);
           } else {
             const sp = Math.hypot(p.vx, p.vy) || 1;
-            g.applyHit(p.owner, opp, {
-              dmg: p.dmg, kb: p.kb, dirX: p.vx / sp, dirY: p.stoneMode === 'DIRECT' ? -0.08 : p.vy / sp - 0.18,
-              grade: p.isBatteringRam ? 4 : p.isThrowChunk ? (p.u >= 0.75 ? 4 : 3) : (p.u >= 0.75 ? 3 : p.u >= 0.4 ? 2 : 1),
-              px: p.x, py: p.y, chargeU: p.u, isSkill: true, isThrow: !!p.isThrowChunk,
-              destructMult: p.isBatteringRam ? 6.5 : undefined,
-            });
+            this.projectileHit(p, opp, sp);
             if (p.isBatteringRam) {
               p.hitOppRam = true;
               g.cam.shakeTier(3, p.vx / sp, p.vy / sp, 18, ER ? ER.ramShakeDecay : 0.70);
@@ -1159,6 +1278,17 @@ class AbilitySystem {
         }
       }
 
+      // 被震飛中：純拋物線飛走，不追人也不咬人
+      if (s.repelT > 0) {
+        s.repelT -= dt;
+        s.vy = Math.min(1100, s.vy + 1800 * dt);
+        s.vx *= Math.exp(-dt * 2.2);
+        const rx = clamp(s.x + s.vx * dt, 48, w.W - 48);
+        if (!w.solidAt(rx + sgn(s.vx) * 16, s.y)) s.x = rx; else s.vx = -s.vx * 0.4;
+        const ry = clamp(s.y + s.vy * dt, g.tune.physics.ceilY + 40, w.groundY - 14);
+        if (s.vy > 0 && w.solidAt(s.x, ry + 18)) s.vy = 0; else s.y = ry;
+        continue;
+      }
       const guardOwner = s.owner.charging() && Math.abs(o.x - s.owner.x) < 280;
       const wantOffset = guardOwner
         ? (s.owner.x + sgn(o.x - s.owner.x || s.owner.facing) * 58) - o.x
@@ -1193,10 +1323,19 @@ class AbilitySystem {
           g.fx.ring(o.x, o.y - 44, 8, 68, 0.22, '#ffd400', 4);
           g.fx.text(o.x, o.y - 80, '破!!', 36, '#ffd400', 0.38, { priority: 1, dx: s.facing, dy: -0.3 });
         } else {
+          if (o.charging()) {
+            // 蓄力霸體：小鬼咬得到肉但咬不斷氣——只削一半血，自己被彈開、要隔久一點才能再咬
+            o.hp = Math.max(g.playMode === 'practice' ? 1 : 0, o.hp - hCfg.harassDmg * 0.5);
+            o.flash = 0.05;
+            s.repelT = 0.42; s.vx = -s.facing * 560; s.vy = -380; s.attackCd = 1.3;
+            g.sfx.block(0.4);
+            g.fx.ring(o.x, o.y - 44, 6, 46, 0.18, '#ffffff', 2.5);
+            continue;
+          }
           o.hp = Math.max(g.playMode === 'practice' ? 1 : 0, o.hp - hCfg.harassDmg);
           o.flash = 0.06;
           o.slowT = Math.max(o.slowT || 0, hCfg.harassSlowSec);
-          if (o.canAct() || o.charging()) {
+          if (o.canAct()) {
             o.hitstun = Math.max(o.hitstun, hCfg.harassStunSec);
             o.setState('hitstun');
           }
@@ -1223,6 +1362,24 @@ class AbilitySystem {
         continue;
       }
       if (p.delayT > 0) { p.delayT = Math.max(0, p.delayT - dt); continue; }
+      if (p.seekT > 0 && p.mode === 'launchPillar') {
+        // 地裂一路追過去：每幀朝對手目前 x 前進，留下一串裂縫與塵土
+        p.seekT = Math.max(0, p.seekT - dt);
+        const tgt = p.seekTarget && !p.seekTarget.ko ? p.seekTarget.x : p.x;
+        const step = p.seekSpeed * dt;
+        const ddx = tgt - p.x;
+        p.x = Math.abs(ddx) <= step ? tgt : p.x + sgn(ddx) * step;
+        p.x = clamp(p.x, 100, g.world.W - 100);
+        p.baseY = g.world.surfaceY(p.x, g.world.groundY - 120);
+        p.trailT = (p.trailT || 0) - dt;
+        if (p.trailT <= 0) {
+          p.trailT = 0.03;   // 只留短命火花當「地底有東西在跑」的提示，裂痕只在到站那一下畫一次（畫面減法）
+          g.particles.spawn(PK.SPARK, p.x, p.baseY - 4, rnd(-60, 60), rnd(-300, -140), 0.16, 3, p.col);
+        }
+        if (Math.abs(ddx) <= step) p.seekT = 0;
+        if (p.seekT <= 0) { g.dustBurst(p.x, p.baseY, 6, 0.6); g.sfx.crack(0.5); g.fx.crack(p.x, p.baseY, 40, p.col); }
+        continue;
+      }
       if (p.telegraphT > 0) {
         p.telegraphT = Math.max(0, p.telegraphT - dt);
         if (p.telegraphT <= 0) g.dustBurst(p.x, p.baseY, 8, 0.75);

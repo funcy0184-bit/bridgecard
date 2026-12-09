@@ -55,6 +55,17 @@
     "cues": [0.25, 0.50, 0.75, 1.0]
   },
   "combat": {
+    "projectileRole": {
+      "heavyMinU": 0.4,
+      "heavyMinSize": 34,
+      "heavyKbMult": 1.35,
+      "heavyDirY": -0.22,
+      "heavyDestructMult": 3.2,
+      "lightChipMult": 0.6,
+      "pinRangePx": 120,
+      "pinStunSec": 0.45,
+      "skimKb": 820
+    },
     "hp": 1000,
     "baseLightDmg": 38,
     "baseLightKb": 520,
@@ -109,11 +120,15 @@
       "regenDelaySec": 3.5,
       "regenRatePerSec": 0.07,
       "regenGreyHealthOnly": true,
+      "safeDistPx": 560,
+      "safeDelayMult": 0.6,
+      "safeRegenMult": 2.2,
       "greyHealthRatio": 0.55,
       "wallEvaporateSpeed": 1850
     }
   },
   "director": {
+    "envIntentRangePx": 120,
     "autoLungeMaxDist": 220,
     "autoLungeSpeed": 980,
     "chaseMaxDist": 920,
@@ -183,8 +198,9 @@
     "bounceDecay": 0.80,
     "maxBounces": 4,
     "collapseSupportRatio": 0.44,
-    "regenDelaySec": 10.5,
-    "regenStepSec": 0.06,
+    "regenDelaySec": 18,
+    "collapseRegenExtraSec": 14,
+    "regenStepSec": 0.09,
     "regenBudget": 36,
     "craterVy": 880,
     "ghostSlideDelaySec": 0.30,
@@ -339,6 +355,9 @@
         "maxPillars": 6,
         "pillarLifeSec": 9.0,
         "telegraphSec": 0.20,
+        "seismicSpeed": 1250,
+        "seismicMaxSec": 0.75,
+        "seismicTelegraphSec": 0.14,
         "staggerSec": 0.085,
         "riseSec": 0.14,
         "bounceBoost": 1.18,

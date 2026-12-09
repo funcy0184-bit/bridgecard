@@ -93,6 +93,8 @@ class Camera {
     else if (tier === 2) { px = px || ST.tier2Px; decay = ST.tier2Decay; }
     else { px = px || ST.tier3Px; decay = ST.tier3Decay; }
     if (customDecay > 0) decay = customDecay < 1 ? (-Math.log(customDecay) * 60) : customDecay;
+    // 震動減法：小震（tier 1/2）在畫面還在晃的時候不重複疊加，連打不會一直抖；大震永遠優先
+    if (tier <= 2 && !customPx && !customDecay && this.shakeTierCur >= tier && this.shakeAmp >= px * 0.6) return;
     const n = Math.hypot(dx, dy);
     if (px >= this.shakeAmp * 0.8) {
       this.sdx = n > 0.01 ? dx / n : 0;

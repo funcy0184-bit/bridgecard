@@ -151,12 +151,18 @@ class Fighter {
     const maxHp = g.tune.combat.hp;
     this.outOfCombatTimer += dt;
     const capHp = R.regenGreyHealthOnly ? Math.min(maxHp, this.hp + this.recoverableHp) : maxHp;
-    if (this.outOfCombatTimer >= R.regenDelaySec && this.hp < capHp - 0.01) {
+    // 喘口氣：離對手夠遠、或躲到牆／建築後面看不到 → 更快開始回、回得更快（逼對手追進來，形成拉扯）
+    const o = this.opp;
+    const safe = !!(R.safeDistPx && o && !o.ko && (Math.abs(o.x - this.x) + Math.abs(o.y - this.y) * 0.5 >= R.safeDistPx || this.hiddenFromOpp()));
+    this.regenSafe = safe;
+    const delay = R.regenDelaySec * (safe ? (R.safeDelayMult || 1) : 1);
+    const rateMul = safe ? (R.safeRegenMult || 1) : 1;
+    if (this.outOfCombatTimer >= delay && this.hp < capHp - 0.01) {
       if (!this.isRegenerating) {
         this.isRegenerating = true;
         if (g.sfx && g.sfx.regenStart) g.sfx.regenStart();
       }
-      const heal = Math.min(maxHp * R.regenRatePerSec * dt, capHp - this.hp);
+      const heal = Math.min(maxHp * R.regenRatePerSec * rateMul * dt, capHp - this.hp);
       this.hp = Math.min(maxHp, this.hp + heal);
       if (this.recoverableHp > 0) this.recoverableHp = Math.max(0, this.recoverableHp - heal);
       if (this.hp >= capHp - 0.01) {
@@ -166,8 +172,8 @@ class Fighter {
       // 脫戰回血柔和光點（0 震動、無狀聲詞，偶爾飄出 2~3 顆細微上升光點）
       this.regenSparkT -= dt;
       if (this.regenSparkT <= 0 && g.particles) {
-        this.regenSparkT = 0.36;
-        const cnt = 2 + Math.floor(Math.random() * 2);
+        this.regenSparkT = safe ? 0.2 : 0.36;
+        const cnt = 2 + Math.floor(Math.random() * 2) + (safe ? 2 : 0);
         for (let k = 0; k < cnt; k++) {
           g.particles.spawn(PK.GLOW, this.x + rnd(-18, 18), this.y - rnd(14, 72), rnd(-12, 12), -rnd(42, 78), rnd(0.45, 0.72), rnd(1.8, 3.0), '#7dffca');
         }
@@ -183,6 +189,32 @@ class Fighter {
   }
   isOvercharge() { return this.ch && this.ch.archetype === 'OVERCHARGE'; }
   body() { return { x: this.x - this.w / 2, y: this.y - this.h, w: this.w, h: this.h }; }
+  // 腳底這一點站得住嗎：門／柱子隔間（oneWay 2）只擋被打飛的人；正在往下穿樓板時單向板不算
+  standSolidAt(x, y) {
+    const w = this.g.world, c = Math.floor(x / w.cell), r = Math.floor(y / w.cell);
+    if (!w.solidCell(c, r)) return false;
+    if (!w.inside(c, r)) return true;
+    const ow = w.oneWay[r * w.cols + c], pass = !this.launched && !this.ko;
+    if (ow === 2 && pass) return false;
+    if (ow === 1 && pass && this.dropT > 0) return false;
+    return true;
+  }
+  standingOnOneWay() {
+    const w = this.g.world, c = Math.floor(this.x / w.cell), r = Math.floor((this.y + 1) / w.cell);
+    return w.inside(c, r) && w.mat[r * w.cols + c] !== 0 && w.oneWay[r * w.cols + c] === 1;
+  }
+  // 對手看不到我（中間隔著牆／建築）：脫戰回血的「躲起來喘口氣」
+  hiddenFromOpp() {
+    const o = this.opp, w = this.g.world; if (!o) return false;
+    const ax = this.x, ay = this.y - 50, bx = o.x, by = o.y - 50, n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / 12));
+    for (let k = 1; k < n; k++) {
+      const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n, c = Math.floor(x / w.cell), r = Math.floor(y / w.cell);
+      if (!w.inside(c, r)) continue;
+      const i = r * w.cols + c;
+      if (w.mat[i] && w.mat[i] !== MAT.GLASS && w.oneWay[i] !== 1) return true;
+    }
+    return false;
+  }
   hurtbox() {
     if (this.state === 'knockdown' || this.state === 'ko') return { x: this.x - 40, y: this.y - 26, w: 80, h: 26 };
     return { x: this.x - this.w / 2 - 4, y: this.y - this.h, w: this.w + 8, h: this.h };
@@ -218,6 +250,7 @@ class Fighter {
     if (this.chaseCd > 0) this.chaseCd = Math.max(0, this.chaseCd - dt);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
     if (this.slowT > 0) this.slowT = Math.max(0, this.slowT - dt);
+    if (this.dropT > 0) this.dropT = Math.max(0, this.dropT - dt);
     if (this.comboResetT > 0) { this.comboResetT -= dt; if (this.comboResetT <= 0) this.comboStep = 0; }
     this.stepOutOfCombatRegen(dt);
     this.hpGhost = this.hpGhost > this.hp ? Math.max(this.hp, this.hpGhost - dt * 260) : this.hp;
@@ -461,6 +494,11 @@ class Fighter {
       }
     }
     const maxSp = M.runSpeed * spMul;
+    // 蹲下就掉：站在單向樓板／屋頂上按住 S（不按左右）0.18 秒 → 穿下去一層（出入大樓不用打洞）
+    if (this.onGround && dirY > 0 && !dirX && this.standingOnOneWay()) {
+      this.dropHoldT = (this.dropHoldT || 0) + dt;
+      if (this.dropHoldT >= 0.18) { this.dropHoldT = 0; this.dropT = 0.26; this.onGround = false; this.y += 2; this.vy = Math.max(this.vy, 160); this.setState('air'); return; }
+    } else this.dropHoldT = 0;
     if (this.onGround) {
       if (dirX) {
         const wasIdle = Math.abs(this.vx) < 80;
@@ -518,12 +556,14 @@ class Fighter {
 
   triggerLightOrChase(dirX, dirY) {
     const g = this.g, o = this.opp;
-    if (CombatDirector.shouldAutoChase(this, o, g.tune)) {
+    // 意圖優先：拉反方向、或面前就有牆／石頭／岩柱而對手比較遠 → 原地打那個東西，不自動衝去打人
+    const it = CombatDirector.intent(this, o, dirX, g.tune);
+    if (!it.env && CombatDirector.shouldAutoChase(this, o, g.tune, dirX)) {
       this.startChase();
       return;
     }
     const move = CombatDirector.pickLightMove(this, o, g.world, dirX, dirY, g.tune);
-    this.startMove(move, 0, dirX, dirY);
+    this.startMove(move, 0, dirX, dirY, false, it.env ? it.dir : 0);
   }
 
   startChase() {
@@ -533,8 +573,7 @@ class Fighter {
     this.move = null;
     this.setState('chase');
     g.sfx.whoosh(0.95);
-    g.fx.speed(this.x, this.y - 44, 0.22, 2);
-    g.fx.ring(this.x, this.y - 44, 8, 68, 0.22, this.ch.color2, 3);
+    g.fx.ring(this.x, this.y - 44, 8, 52, 0.18, this.ch.color2, 2);
   }
 
   updateChase(dt, dirX, dirY, inp) {
@@ -613,7 +652,7 @@ class Fighter {
         const fxY = this.J.hf ? this.J.hf.y : this.y - 48;
         g.fx.ring(fxX, fxY, 6, 48 + cue * 76, 0.24, cue >= 0.99 ? '#ffffff' : this.ch.color2, 3 + cue * 3);
         if (cue >= 0.99) {
-          g.cam.shakeTier(1, 0, 1);
+          // 蓄滿那一下不震：用一道白光環「預告」，把震動留給放出去的瞬間（反差）
           g.fx.ring(this.x, this.y - 44, 12, 160, 0.34, this.ch.color, 5);
         }
       }
@@ -689,7 +728,6 @@ class Fighter {
     this.meteorActive = true; this.meteorU = u; this.meteorHit = false;
     this.setState('dodge');
     g.fx.ring(this.x, this.y - 44, 10, 96 + u * 70, 0.24, this.ch.color, 4.5, { fan: 0.7, ang: this.facing > 0 ? 0 : Math.PI });
-    g.fx.speed(this.x, this.y - 44, 0.24, 2);
     g.sfx.whoosh(1.0);
     g.cam.shakeTier(u >= 0.75 ? 2 : 1, dx, dy);
   }
@@ -776,12 +814,13 @@ class Fighter {
     g.abilities.cast(this, u, dirX, dirY);
   }
 
-  startMove(def, chargeU = 0, dirX = 0, dirY = 0, guardBreak = false) {
+  startMove(def, chargeU = 0, dirX = 0, dirY = 0, guardBreak = false, envDir = 0) {
     const o = this.opp;
-    if (dirX) this.facing = dirX;
+    if (envDir) this.facing = envDir;               // 打環境：面向玩家要打的那個東西
+    else if (dirX) this.facing = dirX;
     else if (o && Math.abs(o.x - this.x) > 8) this.facing = sgn(o.x - this.x);
     this.move = {
-      d: def, t: 0, chargeU, dirX, dirY, guardBreak,
+      d: def, t: 0, chargeU, dirX, dirY, guardBreak, envIntent: !!envDir,
       activeOn: false, hitAny: false, hitSet: new Set(), clashed: false,
       fromPose: this.pose.slice(),
     };
@@ -839,7 +878,9 @@ class Fighter {
     const g = this.g, d = m.d, u = m.chargeU || 0, o = this.opp;
     const dist = o ? Math.abs(o.x - this.x) : 999;
     let lunge = d.lunge * (1 + u * 0.65);
-    if (o && dist < g.tune.director.autoLungeMaxDist && this.facing * (o.x - this.x) > 0) {
+    if (m.envIntent) lunge *= 0.3;                  // 打牆／石頭：只踏半步，不滑走
+    else if (o && dist < g.tune.director.autoLungeMaxDist && this.facing * (o.x - this.x) > 0
+      && CombatDirector.envAhead(this, this.facing, dist) >= dist) {
       lunge = Math.max(lunge, Math.min(g.tune.director.autoLungeSpeed, dist * 5.2));
     }
     this.vx = this.facing * lunge;
@@ -847,16 +888,17 @@ class Fighter {
     if (d.dive && !this.onGround) { this.vy = Math.max(this.vy, 680 + u * 520); }
     g.sfx.whoosh(0.35 + u * 0.65);
     const smearAng = d.rise ? -Math.PI * 0.45 : d.dive ? Math.PI * 0.4 : (this.facing > 0 ? 0 : Math.PI);
-    g.fx.smear(this.x + this.facing * 26, this.y - 46, smearAng, 44 + u * 34, 1.35, u >= 0.5 ? this.ch.color2 : this.ch.color, 0.11);
+    // 畫面減法：輕拳不畫刀光，2 級招只畫一道細的；越蓄越粗
+    if (d.grade >= 2 || u >= 0.25) g.fx.smear(this.x + this.facing * 26, this.y - 46, smearAng, 36 + u * 46, d.grade >= 3 || u >= 0.5 ? 1.35 : 0.8, u >= 0.5 ? this.ch.color2 : this.ch.color, 0.1);
     if (u >= 0.25) {
       g.fx.ring(this.x + this.facing * 38, this.y - 46, 10, 56 + u * 110, 0.24, this.ch.color, 3 + u * 4, { fan: 0.75, ang: this.facing > 0 ? 0 : Math.PI, squash: 0.55 });
     }
-    // 崩壞者滿蓄釋放：前方衝擊波走廊清空整排建築＋0.84x 鏡頭拉遠
+    // 蓄力放出時把纏上來的敵方小鬼震開（蓄力角色對召喚流的反擊手段）
+    if (d.charge && u >= 0.5 && g.abilities && g.abilities.repelShikigami) g.abilities.repelShikigami(this, 150 + u * 110, u);
+    // 100% 滿蓄：全遊戲唯一的「大場面」——全屏速度線、黑白衝擊幀、慢動作、最大震動、大字
+    if (d.charge && u >= 0.95 && g.fullChargeMoment) g.fullChargeMoment(this, this.x + this.facing * 40, this.y - 48, this.facing, 0);
+    // 崩壞者滿蓄釋放：前方衝擊波走廊清空整排建築
     if (d.charge && u >= 0.95 && this.charId === 'breaker') {
-      g.cam.zoomPulse(g.tune.camera.fullChargeZoomOut, g.tune.camera.fullChargeZoomSec);
-      g.cam.shakeTier(3, this.facing, 0);
-      g.fx.speed(this.x, this.y - 48, 0.40, 3);
-      g.fx.text(this.x, this.y - 115, '轟!!', 50, '#ffffff', 0.44, { priority: 2, dx: this.facing, dy: -0.2 });
       for (let step = 1; step <= 4; step++) {
         g.world.damageCircle(this.x + this.facing * (70 * step), this.y - 46, 54, 340, { dirX: this.facing, dirY: 0 });
       }
@@ -922,7 +964,9 @@ class Fighter {
       for (let c = c0; c <= c1; c++) {
         if (!w.solidCell(c, r)) continue;
         const i = w.inside(c, r) ? r * w.cols + c : -1;
+        if (i >= 0 && w.oneWay[i] === 2 && passOneWay) continue;   // 門／內部柱子隔間：走路穿過，被打飛才是牆
         if (i >= 0 && w.oneWay[i] && passOneWay) {
+          if (this.dropT > 0) continue;                             // 正在往下穿樓板
           if (axis !== 'y' || this.vy <= 0) continue;
           if (oldFeet > r * cs + 1.5) continue;
         }
@@ -957,9 +1001,10 @@ class Fighter {
       }
     }
     if (!this.onGround && this.vy >= 0) {
-      const w = this.g.world, y = this.y + 1;
+      const y = this.y + 1;
       const onPillar = !this.launched && this.g.abilities && this.g.abilities.standablePillarTop(this.x, this.y - 1, y + 2, this.w * 0.45) !== null;
-      if (onPillar || w.solidAt(this.x - this.w / 2 + 2, y) || w.solidAt(this.x + this.w / 2 - 2, y) || w.solidAt(this.x, y)) {
+      const st = x => this.standSolidAt(x, y);
+      if (onPillar || st(this.x - this.w / 2 + 2) || st(this.x + this.w / 2 - 2) || st(this.x)) {
         if (!this.launched) { if (!this.wasGround) this.land(this.vy); else this.onGround = true; }
         else if (this.vy < 80) this.land(this.vy);
       }

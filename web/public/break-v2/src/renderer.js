@@ -167,8 +167,11 @@ class Renderer {
           oy = Math.cos(T * 165 + bid * 1.7) * a * 0.55;
         }
         const d = MAT_DEF[m], x = c * cs + ox, y = r * cs + oy;
+        const door = w.oneWay[i] === 2;
+        if (door) ctx.globalAlpha = 0.5;   // 門／隔間：半透明＝走得過去（被打飛時才是實牆）
         ctx.fillStyle = d.col;
         ctx.fillRect(x, y, cs + 0.5, cs + 0.5);
+        if (door) ctx.globalAlpha = 1;
         if (m === MAT.GLASS) {
           ctx.fillStyle = 'rgba(180,232,255,.32)';
           ctx.fillRect(x + 2, y + 2, cs - 4, cs - 4);

@@ -128,16 +128,18 @@ class World {
             const innerWall = L.w >= 16 && c === midCol && r > ceilR && (r < floorR - 1 || s > 0);
             const pillar = (c - c0) % 5 === 0 && !edge;
             if (r === ceilR) {
-              // 樓板為單向（往上可穿、往下可站，被打飛照樣撞碎）
-              this.place(c, r, MAT.CONCRETE, id, s < L.storeys - 1 ? 1 : 0);
+              // 樓板與屋頂都是單向（往上可穿、往下可站、蹲下可掉；被打飛照樣撞碎）
+              this.place(c, r, MAT.CONCRETE, id, 1);
             } else if (edge) {
               const isWin = r > ceilR + 1 && r < floorR && (s > 0 && R() < 0.38);
-              this.place(c, r, isWin ? MAT.GLASS : wallM, id, 0);
+              // 一樓外牆下半段是「門」（oneWay 2）：走路直接穿過進出，被打飛撞上照樣是牆、照樣撞碎
+              const door = s === 0 && r >= floorR - 5;
+              this.place(c, r, isWin ? MAT.GLASS : wallM, id, door ? 2 : 0);
             } else if (innerWall) {
-              // 建築內部隔間牆（增加撞穿與連環碎裂層次）
-              this.place(c, r, s % 2 === 0 ? MAT.CONCRETE : MAT.BRICK, id, 0);
+              // 建築內部隔間牆：走路穿過（oneWay 2），被打飛時是一層層撞穿的牆
+              this.place(c, r, s % 2 === 0 ? MAT.CONCRETE : MAT.BRICK, id, 2);
             } else if (pillar && s < 3) {
-              this.place(c, r, MAT.STEEL, id, 0);
+              this.place(c, r, MAT.STEEL, id, 2);
             }
           }
         }
@@ -211,7 +213,10 @@ class World {
       this.pending.set(i, this.g.time + this.g.tune.destruction.regenDelaySec);
     }
     if (bid > 0 && this.buildings[bid - 1]) {
-      this.buildings[bid - 1].dirty = true;
+      // 拆樓的成就感：這棟樓只要還在挨打就不長回來，安靜 regenDelaySec 秒後才從底部慢慢長
+      const b = this.buildings[bid - 1];
+      b.quietUntil = Math.max(b.quietUntil || 0, this.g.time + this.g.tune.destruction.regenDelaySec);
+      b.dirty = true;
       this.shakeBuilding(bid, 5.5, 0.22);
     }
     this.g.onCellDestroyed(c, r, m, o);
@@ -304,6 +309,8 @@ class World {
             }
           }
           if (count > 8) {
+            // 整棟倒塌：多躺 collapseRegenExtraSec 秒，讓廢墟留在場上當戰場
+            b.quietUntil = Math.max(b.quietUntil || 0, this.g.time + this.g.tune.destruction.regenDelaySec + (this.g.tune.destruction.collapseRegenExtraSec || 0));
             this.collapses++;
             this.g.onCollapse(b, count);
           }
@@ -328,6 +335,8 @@ class World {
     const sorted = [...this.pending.entries()].sort((a, b) => b[0] - a[0]); // 由下往上長回來
     for (const [i, readyAt] of sorted) {
       if (this.g.time < readyAt) continue;
+      const qb = this.origBid[i] > 0 ? this.buildings[this.origBid[i] - 1] : null;
+      if (qb && this.g.time < (qb.quietUntil || 0)) continue;
       const c = i % this.cols, r = (i / this.cols) | 0;
       if (this.cellOccupied(c, r)) continue;
       this.place(c, r, this.origMat[i], this.origBid[i], this.origOneWay[i]);
@@ -362,7 +371,7 @@ class World {
         const c = c0 + dir * d;
         if (!this.inside(c, r)) continue;
         const m = this.mat[this.idx(c, r)];
-        if (m && m !== MAT.GLASS && !this.oneWay[this.idx(c, r)]) {
+        if (m && m !== MAT.GLASS && this.oneWay[this.idx(c, r)] !== 1) {
           best = { dir, x: c * this.cell, dist: d * this.cell };
           return best;
         }

@@ -18,8 +18,57 @@ const MOVES = {
 
 const CombatDirector = {
   // 判斷這次點按 J 是否自動啟動高速追擊（敵人剛被打飛／在空中中遠距離）
-  shouldAutoChase(f, o, tune) {
+  // 玩家面前 range 內最近的「可打環境」距離（自己的浮石、岩柱、胸口高度的牆／建築）；沒有回 Infinity
+  envAhead(f, dir, range = 140) {
+    if (!dir) return Infinity;
+    const g = f.g, w = g.world, cy = f.y - 46;
+    let best = Infinity;
+    const A = g.abilities;
+    if (A) {
+      for (const p of A.projectiles || []) {
+        if (p.owner !== f || !p.isEarthRock) continue;
+        if (!(p.stoneMode === 'HOVER' || Math.hypot(p.vx, p.vy) < 220)) continue;
+        const dx = (p.x - f.x) * dir;
+        if (dx > -10 && dx < range && Math.abs(p.y - cy) < 90) best = Math.min(best, Math.max(0, dx));
+      }
+      for (const p of A.pillars || []) {
+        const dx = (p.x - f.x) * dir - (p.w || 40) * 0.5;
+        const top = p.baseY - p.curH;
+        if (dx > -20 && dx < range && cy > top - 30 && cy < p.baseY + 10) best = Math.min(best, Math.max(0, dx));
+      }
+    }
+    if (w && w.inside) {
+      for (let d = 12; d < Math.min(range, best); d += w.cell * 0.5) {
+        const x = f.x + dir * d, c = Math.floor(x / w.cell);
+        let hit = false;
+        for (const yy of [cy - 18, cy, cy + 18]) {
+          const r = Math.floor(yy / w.cell);
+          if (!w.inside(c, r)) continue;
+          const i = r * w.cols + c;
+          if (w.mat[i] && w.oneWay[i] !== 1) { hit = true; break; }
+        }
+        if (hit) { best = Math.min(best, d); break; }
+      }
+    }
+    return best;
+  },
+
+  // 意圖優先：玩家拉反方向，或面前近距離就有可打的環境而對手更遠 → 這下是「打環境」，不要自作主張衝去打人
+  intent(f, o, dirX, tune) {
+    const R = (tune && tune.director && tune.director.envIntentRangePx) || 120;
+    if (!o || o.ko) return { env: false, dir: 0 };
+    const toOpp = sgn(o.x - f.x) || f.facing;
+    const oppDist = Math.hypot(o.x - f.x, o.y - f.y);
+    if (dirX && dirX !== toOpp && oppDist > 70) return { env: true, dir: dirX };
+    const look = dirX || f.facing;
+    const e = this.envAhead(f, look, R);
+    if (e < R && e + 40 < oppDist * (look === toOpp ? 1 : 99)) return { env: true, dir: look };
+    return { env: false, dir: 0 };
+  },
+
+  shouldAutoChase(f, o, tune, dirX = 0) {
     if (!o || o.ko || f.chaseCd > 0) return false;
+    if (dirX && dirX !== (sgn(o.x - f.x) || f.facing)) return false;   // 拉反方向 = 不追
     const D = tune.director;
     const dist = Math.hypot(o.x - f.x, (o.y - 44) - (f.y - 44));
     if (dist < D.chaseReachPx + 24 || dist > D.chaseMaxDist) return false;

@@ -353,6 +353,26 @@ class Game {
       }
     }
 
+    // 輕投射物：只削血＋推一把，不打斷招式（打斷權留給近身與重投射物）
+    if (h.noInterrupt) {
+      if (att && att.markCombat) att.markCombat(false);
+      if (def.markCombat) def.markCombat(true);
+      const chip = h.dmg;
+      def.hp = Math.max(this.playMode === 'practice' ? 1 : 0, def.hp - chip);
+      if (R && chip > 0) def.recoverableHp = Math.min(CB.hp - def.hp, (def.recoverableHp || 0) + chip * R.greyHealthRatio);
+      def.flash = 0.06;
+      def.vx += sgn(h.dirX || 1) * Math.min(260, h.kb * 0.3);
+      this.sfx.hit(0);
+      this.fx.ring(h.px, h.py, 4, 30, 0.14, '#ffffff', 2);
+      if (def.hp <= 0 && this.mode === 'fight' && this.playMode !== 'practice') {
+        def.ko = true; this.mode = 'ko'; this.winner = att; this.koT = 0;
+        this.slowmo(0.24, 1.1);
+        this.fx.showBanner('K.O.', `${att.ch.name} 擊倒 ${def.ch.name}`, att.ch.color, 2.2);
+        def.launched = true; def.onGround = false; def.vy = -500; def.setState('launched');
+      }
+      return 'chip';
+    }
+
     // 正式命中（蓄力中會被打斷）
     const counter = def.charging();
     const dmg = h.dmg * (counter ? 1.2 : 1);
@@ -440,6 +460,21 @@ class Game {
       this.fx.text(h.px, h.py - 46, isPeak ? '轟!!' : '爆!!', isPeak ? 48 : 40, isPeak ? col : '#ffffff', 0.42, { priority: isPeak ? 2 : 1, dx, dy });
     }
     return 'hit';
+  }
+
+  // 100% 滿蓄放出的「那一瞬間」：全遊戲唯一同時給齊速度線＋黑白衝擊幀＋慢動作＋最大震動＋大字的時刻。
+  // 不管有沒有打中都給——憋滿這件事本身就值得被慶祝；其他招式一律不准用這套，反差才出得來。
+  fullChargeMoment(f, x, y, dx = 1, dy = 0) {
+    if (this.fullChargeLockT > this.time) return;
+    this.fullChargeLockT = this.time + 0.4;
+    this.fx.impactFrame(x, y, Math.max(0.09, this.tune.fx.impactFrameMs / 1000));
+    this.fx.speed(x, y, 0.42, 3);
+    this.fx.flashScreen(0.22, '#ffffff');
+    this.fx.ring(x, y, 12, 220, 0.32, f.ch.color2 || '#ffffff', 7);
+    this.cam.shakeTier(3, dx, dy);
+    this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
+    this.slowmo(0.35, 0.22);
+    this.fx.text(x, y - 70, '全力!!', 68, '#ffffff', 0.45, { priority: 3, dx: dx * 0.3, dy: -1 });
   }
 
   hitstop(sec, targetIdx = -1) {

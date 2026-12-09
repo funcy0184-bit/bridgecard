@@ -114,6 +114,17 @@ class FX {
     const cfg = (this.g && this.g.tune && this.g.tune.fx && this.g.tune.fx.ono) || { maxOnScreen: 2, popInSec: 0.08, maxLifeSec: 0.45 };
     const priority = o.priority ?? 1;
     const clampedLife = Math.min(life, cfg.maxLifeSec);
+    // 稀缺才有份量：小字（priority 1）畫面上有任何字、或 1 秒內剛跳過小字就不跳；
+    // 同等級大字 0.3 秒內只留第一個；priority 3（100% 滿蓄）永遠插隊並清場
+    const now = this.clock || 0;
+    if (priority <= 1) {
+      if (this.texts.length > 0 || now - (this.lastSmallTextT ?? -99) < 1.0) return;
+      this.lastSmallTextT = now;
+    } else if (priority === 2) {
+      if (this.texts.some(t => t.priority >= 2 && t.max - t.life < 0.3)) return;
+    } else {
+      this.texts.length = 0;
+    }
     // 同屏上限鎖死 1~2 個：若已滿，高階事件覆蓋最低優先級（或最舊）的文字
     if (this.texts.length >= cfg.maxOnScreen) {
       let lowIdx = 0;
@@ -148,6 +159,7 @@ class FX {
     this.banner = { big, sub, col, t: dur, max: dur };
   }
   update(dt) {
+    this.clock = (this.clock || 0) + dt;
     for (const r of this.rings) r.life -= dt;
     for (const s of this.smears) s.life -= dt;
     for (const c of this.cracks) c.life -= dt;
