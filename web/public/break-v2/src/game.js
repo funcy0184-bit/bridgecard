@@ -445,6 +445,7 @@ class Game {
     this.particles.update(dt, this.world);
     this.debris.update(dt, this.world);
     this.fx.update(dt);
+    for (const f of this.fighters) this.fx.trackFlight(f, dt);
     if (this.step % 6 === 0) this.world.updateStructure();
     this.world.updateRegen(dt);
   }
@@ -566,9 +567,8 @@ class Game {
     this.cam.shakeTier(breaks ? 3 : 2, 0, 0);
     this.cam.focusPoint(x, y, 0.32);
     if (breaks) this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
-    this.fx.ring(x, y, 10, 220, 0.36, '#ffffff', 6);
-    this.fx.ring(x, y, 10, 160, 0.3, a.ch.color, 4);
-    this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000);
+    this.fx.burst('clash', x, y, b.x - a.x, b.y - a.y, a.ch.color, breaks ? 155 : 112, 0.22, b.ch.color);
+    if (breaks) this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000);
     this.fx.text(x, y - 68, breaks ? '破!!' : '彈!!', 46, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1 });
     this.world.damageCircle(x, y, 85, 220, { power: 360 });
     for (let k = 0; k < 28; k++) {
@@ -602,7 +602,7 @@ class Game {
         this.hitstop(CB.parryHitstopMs / 1000, def.idx);
         this.slowmo(CB.parrySlowScale, CB.parrySlowSec);
         this.cam.shakeTier(1, -att.facing, 0);
-        this.fx.ring(h.px, h.py, 10, 130, 0.3, isEarthDef ? '#f4b938' : '#7ff3ff', 5);
+        this.fx.burst('parry', h.px, h.py, -att.facing, 0, isEarthDef ? '#f4b938' : '#7ff3ff', 116, 0.19);
         this.fx.flashScreen(0.16, '#e8fbff');
         this.fx.text(h.px, h.py - 64, '彈!!', 40, isEarthDef ? '#f4b938' : '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
         att.vx = -att.facing * 520; att.hitstun = 0.42; att.move = null; att.setState('hitstun');
@@ -649,7 +649,7 @@ class Game {
       def.flash = 0.06;
       def.vx += sgn(h.dirX || 1) * Math.min(260, h.kb * 0.3);
       this.sfx.hit(0);
-      this.fx.ring(h.px, h.py, 4, 30, 0.14, '#ffffff', 2);
+      this.fx.burst('hit', h.px, h.py, h.dirX || 1, h.dirY || 0, att?.ch.color || '#fff', 23, 0.09);
       if (def.hp <= 0 && this.mode === 'fight' && this.playMode !== 'practice') {
         def.ko = true; this.mode = 'ko'; this.winner = att; this.koT = 0;
         this.odKO(def, sgn(h.dirX || 1), -0.5);
@@ -755,34 +755,23 @@ class Game {
     }
 
     const col = att ? att.ch.color : '#ffffff';
-    this.fx.ring(h.px, h.py, 6, 40 + h.grade * 28 + u * 80, 0.22, '#ffffff', 3 + h.grade);
-    this.fx.ring(h.px, h.py, 10, 68 + h.grade * 40, 0.25, col, 4 + h.grade, { fan: 0.75, ang: Math.atan2(dy, dx), squash: 0.6 });
-    const nSparks = 8 + h.grade * 7;
+    const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
+    this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
+    const nSparks = isLight ? 5 : 6 + h.grade * 3;
     for (let k = 0; k < nSparks; k++) {
       const a = Math.atan2(dy, dx) + rnd(-0.75, 0.75), sp = rnd(280, 950 + h.grade * 260);
       this.particles.spawn(PK.SPARK, h.px, h.py, Math.cos(a) * sp, Math.sin(a) * sp, rnd(0.09, 0.24), 2 + h.grade * 0.5, k % 3 ? '#ffffff' : col);
     }
     // 狀聲詞減法：僅在高階／100% 滿蓄重擊命中時登場，輕拳一律不顯示！
     if (isPeak || (u >= 0.75 && h.grade >= 3)) {
-      this.fx.text(h.px, h.py - 46, isPeak ? '轟!!' : '爆!!', isPeak ? 48 : 40, isPeak ? col : '#ffffff', 0.42, { priority: isPeak ? 2 : 1, dx, dy });
+      this.fx.text(h.px, h.py - (isPeak ? 113 : 82), isPeak ? '轟!!' : '爆!!', isPeak ? 48 : 40, isPeak ? col : '#ffffff', 0.34, { priority: isPeak ? 3 : 1, dx: -dx, dy: -1 });
     }
     this.odAddHeat(att, h);
     return 'hit';
   }
 
-  // 100% 滿蓄放出的「那一瞬間」：全遊戲唯一同時給齊速度線＋黑白衝擊幀＋慢動作＋最大震動＋大字的時刻。
-  // 不管有沒有打中都給——憋滿這件事本身就值得被慶祝；其他招式一律不准用這套，反差才出得來。
   fullChargeMoment(f, x, y, dx = 1, dy = 0) {
-    if (this.fullChargeLockT > this.time) return;
-    this.fullChargeLockT = this.time + 0.4;
-    this.fx.impactFrame(x, y, Math.max(0.09, this.tune.fx.impactFrameMs / 1000));
-    this.fx.speed(x, y, 0.42, 3);
-    this.fx.flashScreen(0.22, '#ffffff');
-    this.fx.ring(x, y, 12, 220, 0.32, f.ch.color2 || '#ffffff', 7);
-    this.cam.shakeTier(3, dx, dy);
-    this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
-    this.slowmo(0.35, 0.22);
-    this.fx.text(x, y - 70, '全力!!', 68, '#ffffff', 0.45, { priority: 3, dx: dx * 0.3, dy: -1 });
+    this.fx.burst('wind', x, y, dx, dy, f.ch.color, 225, 0.19);
   }
 
   hitstop(sec, targetIdx = -1) {
@@ -803,6 +792,7 @@ class Game {
   }
 
   chargeEnvironmentFX(f, u, kind) {
+    if (u >= 0.99) return; // 滿蓄時收束到手部亮點
     const x = f.x, y = f.y;
     if (u > 0.2 && f.onGround) {
       this.fx.crack(x, y, 28 + u * 72, u > 0.6 ? f.ch.color : null);
@@ -845,7 +835,7 @@ class Game {
     this.cam.shakeTier(tier, dx, dy);
     if (tier >= 2) this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
     this.fx.crack(x, y, 48 + p * 110);
-    this.fx.ring(x, y, 8, 60 + p * 120, 0.28, '#ffffff', 3.5 + p * 3);
+    this.fx.burst('break', x, y, dx, dy, '#ffce87', 64 + p * 123, 0.21);
     this.dustBurst(x, y, 8 + Math.round(p * 10), 0.7 + p * 0.6, -dx);
     if (sp >= lowSpd && destroyed >= 2) {
       this.cam.focusPoint(x + dx * 120, y, 0.38);
@@ -862,7 +852,7 @@ class Game {
     this.cam.shakeTier(tier, dx, dy);
     if (tier >= 1) this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
     this.fx.crack(x, y, 40 + p * 90);
-    this.fx.ring(x, y, 8, 56 + p * 95, 0.26, '#ffffff', 3.5);
+    this.fx.burst('break', x, y, -dx, -dy, '#ffce87', 52 + p * 85, 0.16);
     this.dustBurst(x, y, 7, 0.75, -dx);
     if (sp >= 1150) {
       this.fx.text(x, y - 42, '碎!!', 38, '#ffffff', 0.40, { priority: 1, dx: -dx, dy: -0.2 });
@@ -878,7 +868,7 @@ class Game {
     const tier = sp < lowSpd ? 0 : sp >= 1500 ? 3 : 2;
     this.cam.shakeTier(tier, 0, 1);
     this.fx.crack(f.x, f.y, 75 + p * 130);
-    this.fx.ring(f.x, f.y, 12, 95 + p * 170, 0.36, '#ffffff', 5, { squash: 0.24 });
+    for (const side of [-1, 1]) this.fx.burst('break', f.x, f.y, side, -0.22, '#ffce87', 90 + p * 150, 0.23);
     this.dustBurst(f.x, f.y, 12 + Math.round(p * 12), 0.9 + p * 0.6);
     if (sp >= 1150) {
       this.fx.text(f.x, f.y - 60, '轟!!', 42, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1, rot: 0 });
