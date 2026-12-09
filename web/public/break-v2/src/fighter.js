@@ -666,16 +666,12 @@ class Fighter {
         g.sfx.chargeCue(cue);
         const fxX = this.J.hf ? this.J.hf.x : this.x + this.facing * 20;
         const fxY = this.J.hf ? this.J.hf.y : this.y - 48;
-        g.fx.ring(fxX, fxY, 6, 48 + cue * 76, 0.24, cue >= 0.99 ? '#ffffff' : this.ch.color2, 3 + cue * 3);
-        if (cue >= 0.99) {
-          // 蓄滿那一下不震：用一道白光環「預告」，把震動留給放出去的瞬間（反差）
-          g.fx.ring(this.x, this.y - 44, 12, 160, 0.34, this.ch.color, 5);
-        }
+        g.fx.burst('focus', fxX, fxY, 1, 0, this.ch.color2, 24 + cue * 34, 0.13);
       }
     }
 
     this.chargeSoundT -= dt;
-    if (this.chargeSoundT <= 0) { this.chargeSoundT = 0.095; g.sfx.chargeHum(this.chargeU); }
+    if (this.chargeSoundT <= 0) { this.chargeSoundT = 0.095; if (this.chargeU < 0.99) g.sfx.chargeHum(this.chargeU); }
     this.chargePulseT -= dt;
     if (this.chargePulseT <= 0) {
       this.chargePulseT = 0.16;
@@ -915,13 +911,15 @@ class Fighter {
     const smearAng = d.rise ? -Math.PI * 0.45 : d.dive ? Math.PI * 0.4 : (this.facing > 0 ? 0 : Math.PI);
     // 畫面減法：輕拳不畫刀光，2 級招只畫一道細的；越蓄越粗
     if (d.grade >= 2 || u >= 0.25) g.fx.smear(this.x + this.facing * 26, this.y - 46, smearAng, 36 + u * 46, d.grade >= 3 || u >= 0.5 ? 1.35 : 0.8, u >= 0.5 ? this.ch.color2 : this.ch.color, 0.1);
-    if (u >= 0.25) {
-      g.fx.ring(this.x + this.facing * 38, this.y - 46, 10, 56 + u * 110, 0.24, this.ch.color, 3 + u * 4, { fan: 0.75, ang: this.facing > 0 ? 0 : Math.PI, squash: 0.55 });
+    const windX = (d.rise || d.dive) ? this.facing * Math.abs(Math.cos(smearAng)) : this.facing;
+    const windY = Math.sin(smearAng);
+    if (u >= 0.25 && !(d.charge && u >= 0.95)) {
+      g.fx.burst('wind', this.x + this.facing * 38, this.y - 46, windX, windY, this.ch.color, 60 + 95 * u, 0.15);
     }
     // 蓄力放出時把纏上來的敵方小鬼震開（蓄力角色對召喚流的反擊手段）
     if (d.charge && u >= 0.5 && g.abilities && g.abilities.repelShikigami) g.abilities.repelShikigami(this, 150 + u * 110, u);
-    // 100% 滿蓄：全遊戲唯一的「大場面」——全屏速度線、黑白衝擊幀、慢動作、最大震動、大字
-    if (d.charge && u >= 0.95 && g.fullChargeMoment) g.fullChargeMoment(this, this.x + this.facing * 40, this.y - 48, this.facing, 0);
+    // 揮空也有拳風，命中才觸發全畫面演出。
+    if (d.charge && u >= 0.95 && g.fullChargeMoment) g.fullChargeMoment(this, this.x + this.facing * 40, this.y - 48, windX, windY);
     // 崩壞者滿蓄釋放：前方衝擊波走廊清空整排建築
     if (d.charge && u >= 0.95 && this.charId === 'breaker') {
       for (let step = 1; step <= 4; step++) {

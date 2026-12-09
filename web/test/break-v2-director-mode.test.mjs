@@ -46,8 +46,9 @@ function bootSim({ realGame = false } = {}) {
     },
   };
   if (realGame) {
+    g.odHeat = [0, 0];
     const Game = get("Game");
-    for (const k of ["applyHit", "fullChargeMoment", "hitstop", "slowmo"]) g[k] = Game.prototype[k].bind(g);
+    for (const k of ["applyHit", "fullChargeMoment", "hitstop", "slowmo", "registerComboHit", "odAddHeat"]) g[k] = Game.prototype[k].bind(g);
   }
   g.world = new World(g);
   g.fx = new FX(g);
@@ -274,7 +275,7 @@ describe("脫戰喘口氣：離得遠或躲起來回得更快", () => {
   });
 });
 
-describe("畫面減法：狀聲詞稀缺、震動不疊、100% 滿蓄獨佔大場面", () => {
+describe("畫面減法：狀聲詞稀缺、震動不疊、滿蓄命中才放大場面", () => {
   it("小字 1 秒內只跳一個；priority 3 清場插隊", () => {
     const { g } = bootSim();
     g.fx.text(0, 0, "碎!!", 38, "#fff", 0.4, { priority: 1 });
@@ -297,18 +298,50 @@ describe("畫面減法：狀聲詞稀缺、震動不疊、100% 滿蓄獨佔大�
     expect(g.cam.shakeAmp).toBeGreaterThanOrEqual(18);
   });
 
-  it("fullChargeMoment：衝擊幀＋速度線＋Tier3 震動＋priority 3 大字，0.4 秒內不重複", () => {
+  it("滿蓄揮空只有拳風，確認命中才有衝擊幀與震動", () => {
     const { g } = bootSim({ realGame: true });
-    const [a] = g.fighters;
+    const [a, b] = g.fighters;
     g.cam.shakeAmp = 0;
-    g.fullChargeMoment(a, a.x, a.y - 48, 1, 0);
+    g.fullChargeMoment(a, a.x, a.y - 48, -1, 0);
+    expect(g.fx.bursts[0]).toMatchObject({ kind: "wind", ang: Math.PI });
+    expect(g.fx.impact).toBeNull();
+    expect(g.fx.lines).toBeNull();
+    expect(g.cam.shakeAmp).toBe(0);
+    expect(g.fx.texts).toHaveLength(0);
+    expect(g.slowT || 0).toBe(0);
+    g.applyHit(a, b, { dmg: 20, kb: 1500, dirX: 1, dirY: 0, grade: 4,
+      px: b.x, py: b.y - 48, chargeU: 1, isHeavy: true });
     expect(g.fx.impact).toBeTruthy();
-    expect(g.fx.lines && g.fx.lines.power).toBe(3);
+    expect(g.fx.lines.power).toBe(3);
     expect(g.cam.shakeAmp).toBeGreaterThanOrEqual(18);
-    expect(g.fx.texts.some(t => t.str === "全力!!" && t.priority === 3)).toBe(true);
-    g.fx.texts.length = 0;
-    g.fullChargeMoment(a, a.x, a.y - 48, 1, 0);
-    expect(g.fx.texts.length).toBe(0);
+    expect(g.fx.bursts.at(-1).kind).toBe("peak");
+    expect(g.fx.texts.at(-1).priority).toBe(3);
+    g.fx.updateReal(0.5);
+    expect(g.fx.bursts).toHaveLength(0);
+    expect(g.fx.lines).toBeNull();
+  });
+
+  it("輕拳依擊退方向顯示短星芒，不產生大圈或衝擊幀", () => {
+    const { g } = bootSim({ realGame: true });
+    const [a, b] = g.fighters;
+    g.applyHit(a, b, { dmg: 5, kb: 180, dirX: 0, dirY: -1, grade: 1, px: b.x, py: b.y });
+    expect(g.fx.bursts[0]).toMatchObject({ kind: "hit", ang: -Math.PI / 2 });
+    expect(g.fx.rings).toHaveLength(0);
+    expect(g.fx.impact).toBeNull();
+  });
+
+  it("高速尾跡保留反彈折角，瞬移不連線，重開清除", () => {
+    const { g } = bootSim();
+    const f = g.fighters[0];
+    f.launched = true;
+    f.vx = 1800;
+    for (const x of [10, 40, 20, 700]) {
+      f.x = x;
+      g.fx.trackFlight(f, 1 / 60);
+    }
+    expect(g.fx.wakes[0].map(p => p.cut)).toEqual([true, false, false, true]);
+    g.fx.reset();
+    expect(g.fx.wakes[0]).toHaveLength(0);
   });
 
   it("輕拳不畫刀光、不放速度線", () => {
