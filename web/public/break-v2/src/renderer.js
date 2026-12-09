@@ -105,6 +105,8 @@ class Renderer {
     this.drawScreenOverlays(ctx, W, H);
     if (g.showHud) this.drawHUD(ctx, W, H);
     this.drawBanner(ctx, W, H);
+    // 最後一層：演出導演疊層（終局氣象／逆轉閃光／KO 黑邊與星芒），螢幕座標
+    if (g.od) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); g.od.renderOverlay(ctx, W, H); }
   }
 
   drawSky(ctx, v, W, H, dt) {
@@ -988,7 +990,7 @@ class Renderer {
     vg.addColorStop(1, fo > 0.05 ? `rgba(${Math.round(lerp(0, 62, fo))},4,8,${lerp(0.48, 0.68, fo).toFixed(2)})` : 'rgba(0,0,0,.48)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     // Dramatic Finish 天際閃光星點（敗者轟飛出天際化為十字星芒）
-    if (g.dramaticStar && g.dramaticStar.t < g.dramaticStar.max) {
+    if (g.dramaticStar && g.dramaticStar.t < g.dramaticStar.max && !g.od) {   // 有演出導演時星芒交給它，只留一顆
       const st = g.dramaticStar, k = st.t / st.max;
       const sx = W * st.sx, sy = H * st.sy;
       const pulse = k < 0.2 ? easeOut(k / 0.2) : Math.max(0, 1 - (k - 0.2) / 0.8);

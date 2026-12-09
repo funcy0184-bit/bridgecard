@@ -18,6 +18,9 @@ class Game {
     this.human = new HumanCtrl(this.input);
     this.ai = [new AIController(this, this.fighters[0]), new AIController(this, this.fighters[1])];
     this.cam = new Camera(this);
+    // 外掛：動態戰鬥音場＋終局演出導演（檔案沒載入就整套略過，不影響遊戲）
+    this.od = typeof OverdriveDirector !== 'undefined' ? new OverdriveDirector() : null;
+    this.odHeat = [0, 0];
     this.renderer = new Renderer(this);
     this.pad = new TouchPad(this);
     if (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search))) {
@@ -70,6 +73,8 @@ class Game {
     this.dramaticStar = null;
     this.cam.dramaticTarget = null;
     a.blastedToSky = false; b.blastedToSky = false;
+    this.odHeat = [0, 0];
+    if (this.od) this.od.reset();
     this.cam.snap();
     this.showHud = mode !== 'title';
     this.inputLock = false;
@@ -126,6 +131,8 @@ class Game {
       let sc = 1;
       if (this.slowT > 0) { this.slowT -= real; sc = this.slowScale; }
       else this.slowScale = 1;
+      // 演出導演的建議倍率取「較慢的那個」，不跟既有慢動作相乘疊加；頓幀（frozen）完全不受影響
+      if (this.od) sc = Math.min(sc, this.od.getRecommendedTimeScale());
       this.acc += (real - frozen) * sc;
       while (this.acc >= P.dt && n < P.maxSteps) {
         this.input.stamp = ts;
@@ -163,7 +170,7 @@ class Game {
           this.dramaticStar = { sx: d.vx >= 0 ? 0.78 : 0.22, sy: 0.20, t: 0, max: 1.15 };
           d.blastedToSky = true;
           this.cam.dramaticTarget = null;
-          this.sfx.parry();
+          if (!this.od) this.sfx.parry();   // 有演出導演時改由它的星芒「叮」，避免兩聲
         }
       }
       if (this.dramaticStar) this.dramaticStar.t += real;
@@ -178,7 +185,52 @@ class Game {
         }
       }
     }
+    this.updateOverdriveDirector(real);
     return n;
+  }
+
+  // ---------- 演出導演串接（只餵數字、只收倍率，不碰物理） ----------
+  toScreen(x, y) {
+    const v = this.cam.view();
+    return { x: this.W / 2 + (x - v.cx) * v.scale, y: this.H / 2 + (y - v.cy) * v.scale };
+  }
+  // 熱度：命中加溫、自然冷卻（隱藏值，只拿來驅動音場，沒有任何 UI）
+  odAddHeat(att, h) {
+    if (!att || att.idx === undefined) return;
+    const add = 0.07 + (h.grade || 0) * 0.03 + ((h.chargeU || 0) >= 0.5 ? 0.08 : 0);
+    this.odHeat[att.idx] = Math.min(1, this.odHeat[att.idx] + add);
+  }
+  // 動能逆轉（彈反、拼拳打破）：反轉方搶走對方的熱度＋逆轉閃光
+  odStealHeat(taker, victim, x, y) {
+    if (!this.od || !taker || !victim) return;
+    const i = taker.idx, j = victim.idx;
+    this.odHeat[i] = Math.min(1, Math.max(this.odHeat[i], this.odHeat[j]) + 0.12);
+    this.odHeat[j] *= 0.3;
+    const p = this.toScreen(x, y);
+    this.od.triggerHeatSteal(p.x, p.y, taker.ch.color);
+  }
+  odKO(def, dx, dy) {
+    if (!this.od) return;
+    const p = this.toScreen(def.x, def.y - 44);
+    this.od.triggerKO(p.x, p.y, dx, dy);
+  }
+  updateOverdriveDirector(real) {
+    if (!this.od) return;
+    const cool = real * (this.mode === 'fight' ? 0.14 : 0.6);
+    this.odHeat[0] = Math.max(0, this.odHeat[0] - cool);
+    this.odHeat[1] = Math.max(0, this.odHeat[1] - cool);
+    const st = {
+      heatLevel: this.mode === 'fight' ? Math.max(this.odHeat[0], this.odHeat[1]) : 0,
+      isFinalPhase: !!this.finalOverdriveActive && this.mode !== 'title',
+    };
+    if (this.mode === 'ko' && this.dramaticStar) {
+      // 遊戲判定「轟飛上天」的那一刻：給一個剛好出上緣的點，星芒跟原本的時機同步炸在天際
+      st.loserX = this.W * this.dramaticStar.sx; st.loserY = -24;
+    } else if (this.mode === 'ko' && this.dramaticLoser) {
+      const p = this.toScreen(this.dramaticLoser.x, this.dramaticLoser.y - 44);
+      st.loserX = p.x; st.loserY = p.y;
+    }
+    this.od.update(real, st);
   }
 
   tick(dt) {
@@ -336,6 +388,7 @@ class Game {
     }
     if (breaks) {
       const win = sa > sb ? a : b, lose = win.opp;
+      this.odStealHeat(win, lose, x, y);
       this.applyHit(win, lose, { dmg: 110, kb: 1750, dirX: win.facing, dirY: -0.25, grade: 3, px: x, py: y, chargeU: 0.85, isHeavy: true, evaporateGrey: true });
     } else {
       const dir = sgn(b.x - a.x || 1);
@@ -369,6 +422,7 @@ class Game {
           this.abilities.spawnHoverRock(def, def.x + def.facing * 64, def.y - 16);
           this.abilities.spawnHoverRock(def, def.x - def.facing * 48, def.y - 24);
         }
+        this.odStealHeat(def, att, h.px, h.py);
         return 'parry';
       }
       if (h.guardBreak) {
@@ -409,6 +463,7 @@ class Game {
       this.fx.ring(h.px, h.py, 4, 30, 0.14, '#ffffff', 2);
       if (def.hp <= 0 && this.mode === 'fight' && this.playMode !== 'practice') {
         def.ko = true; this.mode = 'ko'; this.winner = att; this.koT = 0;
+        this.odKO(def, sgn(h.dirX || 1), -0.5);
         this.slowmo(0.24, 1.1);
         this.fx.showBanner('K.O.', `${att.ch.name} 擊倒 ${def.ch.name}`, att.ch.color, 2.2);
         def.launched = true; def.onGround = false; def.vy = -500; def.setState('launched');
@@ -463,6 +518,7 @@ class Game {
       this.dramaticStar = null;
       this.cam.dramaticTarget = def;
       this.slowmo(0.15, 1.55);
+      this.odKO(def, finDir, -0.36);
       this.fx.impactFrame(h.px, h.py, 0.18);
       this.fx.showBanner('DRAMATIC FINISH', `${att.ch.name} 擊倒 ${def.ch.name}`, att.ch.color, 2.4);
     }
@@ -515,6 +571,7 @@ class Game {
     if (isPeak || (u >= 0.75 && h.grade >= 3)) {
       this.fx.text(h.px, h.py - 46, isPeak ? '轟!!' : '爆!!', isPeak ? 48 : 40, isPeak ? col : '#ffffff', 0.42, { priority: isPeak ? 2 : 1, dx, dy });
     }
+    this.odAddHeat(att, h);
     return 'hit';
   }
 
