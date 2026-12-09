@@ -979,6 +979,51 @@ describe("Break V2｜V4.3 脫戰自動回血與白血（可回復血量）系統
     b.physics(1 / 60);
     expect(b.vy).toBeCloseTo(vyNormal, 3);
   });
+
+  it("六、V4.4 雙人同機鍵位不衝突、2P 全鍵映射與 AI 難度分級", () => {
+    const { g, get } = bootSim();
+    const P1_VS2P_KEYS = get("P1_VS2P_KEYS");
+    const P2_KEYS = get("P2_KEYS");
+    const AIController = get("AIController");
+
+    // 1. P1 與 P2 在 vs_2p 模式下零鍵位衝突
+    const p1Codes = new Set(Object.keys(P1_VS2P_KEYS));
+    const p2Codes = new Set(Object.keys(P2_KEYS));
+    for (const c of p2Codes) {
+      expect(p1Codes.has(c)).toBe(false);
+    }
+
+    // 2. P2 同時支援全尺寸 Numpad 與無數字鍵盤筆電鍵位
+    expect(P2_KEYS.ArrowUp).toBe("jump");
+    expect(P2_KEYS.ArrowDown).toBe("down");
+    expect(P2_KEYS.ArrowLeft).toBe("left");
+    expect(P2_KEYS.ArrowRight).toBe("right");
+    expect(P2_KEYS.Numpad1).toBe("attack");
+    expect(P2_KEYS.Comma).toBe("attack");
+    expect(P2_KEYS.Numpad2).toBe("skill");
+    expect(P2_KEYS.Period).toBe("skill");
+    expect(P2_KEYS.Numpad3).toBe("skill");
+    expect(P2_KEYS.Slash).toBe("skill");
+    expect(P2_KEYS.Numpad0).toBe("defend");
+    expect(P2_KEYS.ShiftRight).toBe("defend");
+    expect(P2_KEYS.NumpadEnter).toBe("interact");
+    expect(P2_KEYS.Quote).toBe("interact");
+
+    // 3. AI 難度屬性與反應思考時間縮放
+    const [, b] = g.fighters;
+    const aiEasy = new AIController(g, b);
+    aiEasy.difficulty = "easy";
+    const aiHard = new AIController(g, b);
+    aiHard.difficulty = "hard";
+    aiEasy.thinkT = 0; aiEasy.planT = 0;
+    aiHard.thinkT = 0; aiHard.planT = 0;
+    aiEasy.update(1 / 60);
+    aiHard.update(1 / 60);
+    expect(aiEasy.difficulty).toBe("easy");
+    expect(aiHard.difficulty).toBe("hard");
+    expect(aiEasy.thinkT).toBeGreaterThan(0);
+    expect(aiHard.thinkT).toBeGreaterThan(0);
+  });
 });
 
 

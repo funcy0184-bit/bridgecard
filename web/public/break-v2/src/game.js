@@ -2,12 +2,20 @@
 // =====================================================================
 // 遊戲主迴圈（固定步長、雙時鐘 Hit Stop、拼拳碰撞、3 角色切換、快速重開）
 // =====================================================================
+const ARCHETYPE_TO_CHAR = {
+  OVERCHARGE: 'breaker', BREAKER: 'breaker', breaker: 'breaker',
+  SUMMONER: 'hyakki', PUPPETEER: 'hyakki', hyakki: 'hyakki',
+  EARTH: 'earthking', TERRAFORMER: 'earthking', earthking: 'earthking',
+};
+const CHAR_TO_ARCHETYPE = { breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH' };
+
 class Game {
   constructor(tune) {
     this.tune = tune;
     this.canvas = document.querySelector('#game');
     this.W = 1280; this.H = 720;
     this.input = new Input(tune);
+    this.input2 = typeof P2_KEYS !== 'undefined' ? new Input(tune, P2_KEYS) : new Input(tune);
     this.sfx = new Sfx();
     this.world = new World(this);
     this.particles = new Particles(tune.fx.maxParticles);
@@ -16,7 +24,9 @@ class Game {
     this.abilities = new AbilitySystem(this);
     this.fighters = [new Fighter(this, 0, 'breaker'), new Fighter(this, 1, 'hyakki')];
     this.human = new HumanCtrl(this.input);
+    this.human2 = new HumanCtrl(this.input2);
     this.ai = [new AIController(this, this.fighters[0]), new AIController(this, this.fighters[1])];
+    this.extAI = null;
     this.cam = new Camera(this);
     // 外掛：動態戰鬥音場＋終局演出導演（檔案沒載入就整套略過，不影響遊戲）
     this.od = typeof OverdriveDirector !== 'undefined' ? new OverdriveDirector() : null;
@@ -29,8 +39,13 @@ class Game {
 
     this.p1Char = 'breaker';
     this.cpuChar = 'hyakki';
-    this.playMode = 'vs'; // 'vs' | 'practice' | 'watch'
-    this.mode = 'title'; // 'title' | 'fight' | 'ko'
+    this.aiDifficulty = 'normal'; // 'easy' | 'normal' | 'hard'
+    this.playMode = 'vs_ai';      // 'vs_ai' | 'vs_2p' | 'practice' | 'watch'
+    this.mode = 'title';          // 'title' | 'fight' | 'ko'
+    this.lobbyOpen = true;
+    this.currentConfig = { mode: 'vs_ai', aiDifficulty: 'normal', p1Archetype: 'OVERCHARGE', p2Archetype: 'SUMMONER' };
+    this.matchBestCombo = [0, 0];
+    this.selectScreen = null;
     this.showHud = false;
     this.inputLock = false;
     this.paused = false;
@@ -41,18 +56,36 @@ class Game {
 
     if (typeof window !== 'undefined') {
       window.BTL2 = this;
+      window.startMatch = cfg => this.startMatch(cfg);
       this.renderer.resize();
       window.addEventListener('resize', () => this.renderer.resize());
       this.bindUI();
+      if (typeof OverdriveSelectScreen !== 'undefined') {
+        this.selectScreen = OverdriveSelectScreen;
+        const titleEl = document.querySelector('#title');
+        if (titleEl) titleEl.hidden = true;
+        OverdriveSelectScreen.init({
+          onStartMatch: cfg => this.startMatch(cfg, true),
+          initialConfig: this.currentConfig,
+        });
+      }
       this.newMatch('title');
       this.last = performance.now();
       requestAnimationFrame(ts => this.frame(ts));
     }
   }
 
+  _normalizeMode(m) {
+    if (m === 'training' || m === 'practice') return 'practice';
+    if (m === 'vs_2p') return 'vs_2p';
+    if (m === 'watch') return 'watch';
+    return 'vs_ai';
+  }
+
   newMatch(mode = 'fight', playMode = this.playMode) {
     this.mode = mode;
-    this.playMode = playMode;
+    this.playMode = this._normalizeMode(playMode);
+    this.lobbyOpen = mode === 'title';
     this.world.generate(2026);
     this.particles.reset();
     this.debris.reset();
@@ -64,9 +97,16 @@ class Game {
     a.reset(172 * 16, 1);
     b.reset(190 * 16, -1);
     this.ai[0].reset(); this.ai[1].reset();
+    this.ai[0].difficulty = this.aiDifficulty;
+    this.ai[1].difficulty = this.aiDifficulty;
+    this.extAI = (typeof window !== 'undefined' && window.OverdriveBattleAI && typeof window.OverdriveBattleAI.create === 'function')
+      ? window.OverdriveBattleAI.create(this, b, this.aiDifficulty)
+      : null;
     this.input.clear();
+    if (this.input2) this.input2.clear();
     this.hitstopT = 0; this.postSlow = null; this.slowT = 0; this.acc = 0;
     this.koT = 0; this.winner = null;
+    this.matchBestCombo = [0, 0];
     this.finalOverdriveActive = false;
     this.finalOverdriveT = 0;
     this.dramaticLoser = null;
@@ -79,38 +119,82 @@ class Game {
     this.showHud = mode !== 'title';
     this.inputLock = false;
     if (mode === 'fight') {
-      const label = playMode === 'practice' ? '訓練場' : playMode === 'watch' ? 'AI 對戰觀戰' : '開戰！';
+      const label = this.playMode === 'practice' ? '訓練場' : this.playMode === 'vs_2p' ? '2P 對戰！' : this.playMode === 'watch' ? 'AI 對戰觀戰' : '開戰！';
       this.fx.showBanner(label, `${a.ch.name}  VS  ${b.ch.name}`, a.ch.color, 1.0);
       this.sfx.hit(2);
     }
   }
 
-  startFight(playMode = this.playMode) {
-    this.playMode = playMode;
+  // 統一開局入口（相容 selectScreen.js 與既有 #title 大廳）
+  startMatch(config = {}, fromLobby = false) {
+    const mode = this._normalizeMode(config.mode || this.currentConfig.mode || this.playMode);
+    const aiDifficulty = config.aiDifficulty || this.currentConfig.aiDifficulty || this.aiDifficulty || 'normal';
+    const p1Id = ARCHETYPE_TO_CHAR[config.p1Archetype] || this.p1Char;
+    const p2Id = ARCHETYPE_TO_CHAR[config.p2Archetype] || this.cpuChar;
+    this.p1Char = p1Id;
+    this.cpuChar = p2Id;
+    this.aiDifficulty = aiDifficulty;
+    this.currentConfig = {
+      mode: mode === 'practice' ? 'training' : mode,
+      aiDifficulty,
+      p1Archetype: CHAR_TO_ARCHETYPE[p1Id] || 'OVERCHARGE',
+      p2Archetype: CHAR_TO_ARCHETYPE[p2Id] || 'SUMMONER',
+    };
     this.sfx.unlock();
     this.sfx.ui();
+    if (typeof document !== 'undefined' && document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
     const title = document.querySelector('#title');
     const res = document.querySelector('#result');
     const bar = document.querySelector('#hudHint');
     if (title) title.hidden = true;
     if (res) res.hidden = true;
     if (bar) bar.hidden = false;
-    this.input.capture = playMode !== 'watch';
-    this.pad.show(playMode !== 'watch');
-    this.newMatch('fight', playMode);
+    if (!fromLobby && this.selectScreen && this.selectScreen.hide) this.selectScreen.hide();
+
+    // 2P 同機切換不衝突鍵位；單人模式保留方向鍵給 1P
+    if (mode === 'vs_2p' && typeof P1_VS2P_KEYS !== 'undefined') {
+      this.input.setBindings(P1_VS2P_KEYS);
+      this.input.capture = true;
+      this.input2.capture = true;
+    } else {
+      if (typeof DEFAULT_KEYS !== 'undefined') this.input.setBindings(DEFAULT_KEYS);
+      this.input.capture = mode !== 'watch';
+      this.input2.capture = false;
+      this.input2.clear();
+    }
+    this.pad.show(mode !== 'watch' && mode !== 'vs_2p');
+    this.newMatch('fight', mode);
     if (this.canvas) this.canvas.focus();
+  }
+
+  startFight(playMode = this.playMode) {
+    this.startMatch({
+      mode: playMode,
+      aiDifficulty: this.aiDifficulty,
+      p1Archetype: CHAR_TO_ARCHETYPE[this.p1Char],
+      p2Archetype: CHAR_TO_ARCHETYPE[this.cpuChar],
+    });
   }
 
   toTitle() {
     const title = document.querySelector('#title');
     const res = document.querySelector('#result');
     const bar = document.querySelector('#hudHint');
-    if (title) title.hidden = false;
     if (res) res.hidden = true;
     if (bar) bar.hidden = true;
     this.input.capture = false;
+    this.input.clear();
+    if (this.input2) { this.input2.capture = false; this.input2.clear(); }
     this.pad.show(false);
     this.newMatch('title');
+    if (this.selectScreen && this.selectScreen.show) {
+      if (title) title.hidden = true;
+      this.selectScreen.show(this.currentConfig);
+    } else if (title) {
+      title.hidden = false;
+    }
   }
 
   frame(ts) {
@@ -122,6 +206,11 @@ class Game {
   }
 
   advance(real, ts) {
+    // 選角大廳開啟期間完全暫停物理更新與戰鬥判定，防止背景互毆或按鍵誤觸
+    if (this.mode === 'title') {
+      this.cam.update(real);
+      return 0;
+    }
     const P = this.tune.physics;
     this.fx.updateReal(real);
     const frozen = Math.min(real, this.hitstopT);
@@ -136,6 +225,7 @@ class Game {
       this.acc += (real - frozen) * sc;
       while (this.acc >= P.dt && n < P.maxSteps) {
         this.input.stamp = ts;
+        if (this.input2) this.input2.stamp = ts;
         this.tick(P.dt);
         this.acc -= P.dt; n++;
         if (this.hitstopT > 0) { this.acc = 0; break; }
@@ -177,10 +267,15 @@ class Game {
       if (this.koT >= 2.4) {
         const res = document.querySelector('#result');
         const rt = document.querySelector('#resTitle');
+        const rs = document.querySelector('#resStats');
         if (res && res.hidden) {
-          if (rt) rt.textContent = this.winner === this.fighters[0] ? `${this.fighters[0].ch.name} 勝利！` : `${this.fighters[1].ch.name} 勝出`;
+          const p1Won = this.winner === this.fighters[0];
+          if (rt) rt.textContent = p1Won ? `1P WIN! (${this.fighters[0].ch.name})` : `2P WIN! (${this.fighters[1].ch.name})`;
+          const best = Math.max(this.matchBestCombo[0], this.matchBestCombo[1]);
+          if (rs) rs.textContent = `本局最高連段：${best} HITS  ·  1P ${this.matchBestCombo[0]} / 2P ${this.matchBestCombo[1]}`;
           res.hidden = false;
           this.input.capture = false;
+          if (this.input2) this.input2.capture = false;
           this.pad.show(false);
         }
       }
@@ -235,6 +330,9 @@ class Game {
       }
     }
     if (isFinisher) cs.hasFinisher = true;
+    if (this.matchBestCombo && att.idx !== undefined && cs.count > this.matchBestCombo[att.idx]) {
+      this.matchBestCombo[att.idx] = cs.count;
+    }
     const startHit = C.gravityScalingStartHit || 6;
     cs.scalingLevel = Math.max(0, cs.count - startHit);
     def.comboScalingLevel = cs.scalingLevel;
@@ -308,12 +406,22 @@ class Game {
     this.step++;
     this.time += dt;
     this.input.prune();
+    if (this.input2) this.input2.prune();
     const [a, b] = this.fighters;
     const isWatch = this.mode === 'title' || this.playMode === 'watch';
     a.ctrl = isWatch ? this.ai[0] : this.human;
-    b.ctrl = this.mode !== 'title' && this.playMode === 'practice' ? NULL_CTRL : this.ai[1];
+    if (this.playMode === 'vs_2p' && this.mode !== 'title') {
+      b.ctrl = this.human2;
+    } else if (this.playMode === 'practice' && this.mode !== 'title') {
+      b.ctrl = NULL_CTRL;
+    } else if (this.extAI && this.mode !== 'title') {
+      b.ctrl = this.extAI;
+    } else {
+      b.ctrl = this.ai[1];
+    }
     if (a.ctrl === this.ai[0]) this.ai[0].update(dt);
     if (b.ctrl === this.ai[1]) this.ai[1].update(dt);
+    else if (b.ctrl === this.extAI && typeof this.extAI.update === 'function') this.extAI.update(dt, b, a, this);
     if (this.mode === 'fight' && this.playMode === 'practice') {
       if (b.state === 'idle' && b.hp < this.tune.combat.hp) b.hp = Math.min(this.tune.combat.hp, b.hp + 260 * dt);
       if (a.hp < this.tune.combat.hp) a.hp = Math.min(this.tune.combat.hp, a.hp + 260 * dt);
@@ -795,10 +903,21 @@ class Game {
       document.querySelectorAll('[data-cpu]').forEach(b => b.classList.toggle('sel', b === btn));
       g.newMatch('title');
     }));
-    document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => g.startFight(btn.dataset.mode)));
-    document.querySelector('#btnAgain')?.addEventListener('click', () => g.startFight(g.playMode));
+    document.querySelectorAll('[data-diff]').forEach(btn => btn.addEventListener('click', () => {
+      g.aiDifficulty = btn.dataset.diff;
+      g.currentConfig.aiDifficulty = g.aiDifficulty;
+      g.sfx.unlock(); g.sfx.ui();
+      document.querySelectorAll('[data-diff]').forEach(b => b.classList.toggle('sel', b === btn));
+    }));
+    document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => g.startMatch({
+      mode: btn.dataset.mode,
+      aiDifficulty: g.aiDifficulty,
+      p1Archetype: CHAR_TO_ARCHETYPE[g.p1Char],
+      p2Archetype: CHAR_TO_ARCHETYPE[g.cpuChar],
+    })));
+    document.querySelector('#btnAgain')?.addEventListener('click', () => g.startMatch(g.currentConfig));
     document.querySelector('#btnTitle')?.addEventListener('click', () => g.toTitle());
-    document.querySelector('#btnQuickReset')?.addEventListener('click', () => g.startFight(g.playMode));
+    document.querySelector('#btnQuickReset')?.addEventListener('click', () => g.startMatch(g.currentConfig));
     document.querySelector('#btnQuickTitle')?.addEventListener('click', () => g.toTitle());
 
     const f2 = document.querySelector('#f2Panel');
@@ -859,11 +978,13 @@ class Game {
     this.input.hooks.push(e => {
       g.sfx.unlock();
       if (e.code === 'F2' && f2) { e.preventDefault(); f2.hidden = !f2.hidden; return false; }
-      if (e.code === 'F3') { e.preventDefault(); g.cycleArchetype(0); return false; }
-      if (e.code === 'F4') { e.preventDefault(); g.cycleArchetype(1); return false; }
-      if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startFight(); return false; }
+      if (e.code === 'F3' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(0); return false; }
+      if (e.code === 'F4' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(1); return false; }
+      if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'Space' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Escape' && g.mode !== 'title') { e.preventDefault(); g.toTitle(); return false; }
-      if (e.code === 'Enter' && g.mode !== 'fight') { e.preventDefault(); g.startFight(); return false; }
+      if (e.code === 'Enter' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'Enter' && g.mode === 'title' && !g.selectScreen) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       return true;
     });
   }

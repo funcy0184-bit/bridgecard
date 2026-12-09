@@ -64,30 +64,35 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
   </div>
 
   <div class="cpuRow">
-    <span>對手：</span>
+    <span>2P / 對手：</span>
     <button class="pill" data-cpu="breaker" style="--c:#ff382e">崩壞者</button>
     <button class="pill sel" data-cpu="hyakki" style="--c:#9b51ff">百鬼之主</button>
     <button class="pill" data-cpu="earthking" style="--c:#f4b938">地葬之王</button>
+    <span style="margin-left:10px">AI 難度：</span>
+    <button class="pill" data-diff="easy" style="--c:#7dffca">簡單</button>
+    <button class="pill sel" data-diff="normal" style="--c:#ffd84d">普通</button>
+    <button class="pill" data-diff="hard" style="--c:#ff4d4d">困難</button>
   </div>
 
   <div class="row">
-    <button id="btnStart" class="cta" data-mode="vs">開始對戰</button>
-    <button id="btnPractice" class="pill" data-mode="practice" style="--c:#5ee7ff;padding:13px 26px;font-size:16px">訓練場</button>
-    <button id="btnWatch" class="pill" data-mode="watch" style="--c:#f4b938;padding:13px 26px;font-size:16px">AI vs AI 觀戰</button>
+    <button id="btnStart" class="cta" data-mode="vs_ai">單人打 AI</button>
+    <button id="btnVs2P" class="pill" data-mode="vs_2p" style="--c:#ff8642;padding:13px 24px;font-size:16px">雙人同機 2P</button>
+    <button id="btnPractice" class="pill" data-mode="training" style="--c:#5ee7ff;padding:13px 24px;font-size:16px">訓練場</button>
+    <button id="btnWatch" class="pill" data-mode="watch" style="--c:#f4b938;padding:13px 22px;font-size:15px">AI 觀戰</button>
   </div>
 
   <div class="keys">
-    <b>A / D</b> 移動 ・ <b>W</b> 跳躍（崩壞者 <b>S+W</b> 蓄力超級跳） ・ <b>Shift</b> 衝刺（長按流星衝撞）<br>
-    <b>J 攻擊</b>（點按普攻／追擊・長按蓄力破防＆重擊）・ <b>K 術式</b>（點按／長按強化術式）<br>
-    <b>L 防禦</b>（點按閃避・長按格擋／崩壞者放開反震）・ <b>E 抓投</b>（蓄力碎石投擲／把小鬼當砲彈擲出）
+    <b>1P</b>：<b>W/A/S/D</b> 移動跳躍 ・ <b>J</b> 輕攻／三段連擊 ・ <b>K</b> 術式蓄力 ・ <b>L / Shift</b> 防禦閃避 ・ <b>E</b> 抓投<br>
+    <b>2P</b>：<b>方向鍵</b> 移動跳躍 ・ <b>Num1 / ,</b> 輕攻 ・ <b>Num2 / . / Num3 / /</b> 蓄力＆術 ・ <b>Num0 / 右Shift</b> 防閃 ・ <b>NumEnter / '</b> 抓投
   </div>
 </div>
 
 <div id="result" class="overlay" hidden>
-  <div id="resTitle" class="title">勝利！</div>
+  <div id="resTitle" class="title">1P WIN!</div>
+  <div id="resStats" class="sub" style="margin-bottom:14px;color:#ffd84d;font-weight:900">本局最高連段：0 HITS</div>
   <div class="row">
-    <button id="btnAgain" class="cta">再戰一場</button>
-    <button id="btnTitle" class="pill" style="--c:#fff;padding:12px 24px;font-size:15px">切換角色</button>
+    <button id="btnAgain" class="cta">再戰一場 (R / Space)</button>
+    <button id="btnTitle" class="pill" style="--c:#fff;padding:12px 24px;font-size:15px">回選角大廳 (Esc)</button>
   </div>
 </div>
 
@@ -197,6 +202,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 <script src="src/ai.js"></script>
 <script src="src/renderer.js"></script>
 <script src="src/overdriveDirector.js"></script>
+<script src="src/selectScreen.js"></script>
 <script src="src/game.js"></script>
 </body>
 </html>

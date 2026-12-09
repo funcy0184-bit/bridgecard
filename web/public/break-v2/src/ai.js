@@ -9,6 +9,7 @@ class AIController {
     this.g = g;
     this.f = f;
     this.human = false;
+    this.difficulty = (g && g.aiDifficulty) || 'normal';
     this.reset();
   }
   reset() {
@@ -107,11 +108,15 @@ class AIController {
     }
 
     this._clear();
-    const aggroMul = this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0;
-    this.thinkT = rnd(0.15, 0.32);
+    const diff = this.difficulty || 'normal';
+    const diffAggro = diff === 'hard' ? 1.28 : diff === 'easy' ? 0.72 : 1.0;
+    const diffThink = diff === 'hard' ? 0.68 : diff === 'easy' ? 1.55 : 1.0;
+    const diffFeint = diff === 'hard' ? 0.03 : diff === 'easy' ? 0.22 : 0.08;
+    const aggroMul = (this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0) * diffAggro;
+    this.thinkT = rnd(0.15, 0.32) * diffThink;
 
     // 偶發合理失誤／停頓（保持對戰像真人對決）
-    if (Math.random() < 0.08) {
+    if (Math.random() < diffFeint) {
       this._recordPlan('feint'); this.planT = rnd(0.18, 0.30);
       return;
     }

@@ -19,10 +19,29 @@ const DEFAULT_KEYS = {
   KeyE: 'interact',
 };
 
+// 雙人同機（vs_2p）專用不衝突鍵位：1P 與 2P 各自獨立，同時相容全尺寸鍵盤與無數字區筆電
+const P1_VS2P_KEYS = {
+  KeyA: 'left', KeyD: 'right', KeyW: 'jump', Space: 'jump', KeyS: 'down',
+  KeyJ: 'attack', KeyZ: 'attack',
+  KeyK: 'skill', KeyX: 'skill', KeyQ: 'skill',
+  KeyL: 'defend', KeyC: 'defend',
+  ShiftLeft: 'dash',
+  KeyE: 'interact',
+};
+
+const P2_KEYS = {
+  ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down',
+  Numpad1: 'attack', Comma: 'attack',
+  Numpad2: 'skill', Period: 'skill',
+  Numpad3: 'skill', Slash: 'skill',
+  Numpad0: 'defend', ShiftRight: 'defend',
+  NumpadEnter: 'interact', Quote: 'interact',
+};
+
 class Input {
-  constructor(tune) {
+  constructor(tune, keyMap = DEFAULT_KEYS) {
     this.tune = tune;
-    this.bindings = { ...DEFAULT_KEYS };
+    this.bindings = { ...keyMap };
     this.down = {};       // action -> Set<source>
     this.q = [];          // buffered press edges: { a, stamp, x, y }
     this.stamp = 0;
@@ -34,6 +53,10 @@ class Input {
       window.addEventListener('keyup', e => this._onKey(e, false));
       window.addEventListener('blur', () => this.clear());
     }
+  }
+  setBindings(keyMap) {
+    this.clear();
+    this.bindings = { ...keyMap };
   }
   _onKey(e, on) {
     if (on) {
