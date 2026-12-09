@@ -502,13 +502,14 @@ class Fighter {
     if (this.onGround) {
       if (dirX) {
         const wasIdle = Math.abs(this.vx) < 80;
-        this.vx = approach(this.vx, dirX * maxSp, M.groundAccel * dt);
+        const reversing = this.vx !== 0 && Math.sign(this.vx) !== dirX;
+        this.vx = approach(this.vx, dirX * maxSp, M.groundAccel * (reversing ? 2.4 : 1.15) * dt);
         this.facing = dirX;
         this.setState('run');
         if (wasIdle) g.dustBurst(this.x, this.y, 4, 0.45, -dirX);
       } else {
         if (Math.abs(this.vx) > 380 && Math.random() < dt * 16) g.dustBurst(this.x, this.y, 1, 0.4, sgn(this.vx));
-        this.vx = approach(this.vx, 0, M.groundFriction * dt);
+        this.vx = approach(this.vx, 0, M.groundFriction * 1.45 * dt);
         this.setState('idle');
       }
     } else {
@@ -976,7 +977,22 @@ class Fighter {
     return out;
   }
 
+  // 防卡牆自動脫困：若角色不慎與實心磚格重疊（例如倒地起身、擠壓或牆面殘塊），立即平順推往最近空位
+  resolveWallStuck() {
+    if (this.launched) return;
+    if (!this.overlapCells('x', this.y).length) return;
+    const ox = this.x, oy = this.y;
+    for (let dist = 4; dist <= 48; dist += 4) {
+      for (const [dx, dy] of [[dist, 0], [-dist, 0], [0, -dist], [dist, -dist], [-dist, -dist]]) {
+        this.x = ox + dx; this.y = oy + dy;
+        if (!this.overlapCells('x', this.y).length) return;
+      }
+    }
+    this.x = ox; this.y = oy;
+  }
+
   collide(dt) {
+    this.resolveWallStuck();
     const sp = Math.hypot(this.vx, this.vy);
     const steps = Math.max(1, Math.ceil(sp * dt / 6));
     const sdt = dt / steps;
@@ -1014,6 +1030,15 @@ class Fighter {
   hitWallX(cells, ox) {
     const g = this.g, D = g.tune.destruction, R = g.tune.combat.regen, w = g.world;
     const sp = Math.abs(this.vx), dir = sgn(this.vx);
+    // 自動跨階（Auto Step-Up）：非擊飛時遇到 1~2 格矮碎塊直接平順跨上，不死卡牆角
+    if (!this.launched && this.wasGround) {
+      const oy = this.y;
+      for (const lift of [w.cell, w.cell * 2]) {
+        this.y = oy - lift;
+        if (!this.overlapCells('x', this.y).length) return;
+      }
+      this.y = oy;
+    }
     if (this.launched && sp >= D.wallBreakSpeed && !cells.includes(-1)) {
       const cx = this.x + dir * this.w / 2, cy = this.y - this.h / 2;
       const mult = this.kbDestructMult || 1;
@@ -1046,6 +1071,15 @@ class Fighter {
   hitWallY(cells, oy) {
     const g = this.g, D = g.tune.destruction, R = g.tune.combat.regen, w = g.world;
     const sp = Math.abs(this.vy), dir = sgn(this.vy);
+    // 頭頂削角滑過（Corner Correction）：往上跳擦到屋簷／牆角時自動往旁滑過 6~18px，絕不卡頭掉下來！
+    if (dir < 0 && !this.launched) {
+      const ox = this.x;
+      for (const nudge of [6, -6, 12, -12, 18, -18]) {
+        this.x = ox + nudge;
+        if (!this.overlapCells('y', oy).length) return;
+      }
+      this.x = ox;
+    }
     if (this.launched && sp >= D.wallBreakSpeed && !cells.includes(-1)) {
       const cx = this.x, cy = dir > 0 ? this.y : this.y - this.h;
       const mult = this.kbDestructMult || 1;

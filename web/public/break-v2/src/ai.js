@@ -99,6 +99,10 @@ class AIController {
       else if (this.plan === 'retreat') this.dx = -toward;
       else if (this.plan === 'feint') this.dx = Math.sin(this.g.time * 6) > 0 ? toward : -toward;
       else this.dx = 0;
+      // 防 AI 卡牆：前方有實心牆壁阻擋時自動起跳翻越（空中則直接破牆或二段跳）
+      if (this.dx !== 0 && this.g.world && this.g.world.solidAt(f.x + this.dx * 26, f.y - 36)) {
+        this._tap('jump');
+      }
       return;
     }
 

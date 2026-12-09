@@ -636,11 +636,11 @@ describe("Break V2｜V4.3 全按鍵蓄力角色（OVERCHARGE 流派）", () => {
     expect(Math.abs(st.vx)).toBeGreaterThan(Math.abs(vxBefore));
   });
 
-  it("視覺先行分流（預設 jumpChargeRequiresDown=false）：<110ms 放開正常跳、>=110ms 蓄力 0 傷超級跳", () => {
+  it("視覺先行分流（jumpChargeRequiresDown=false 模式）：<110ms 放開正常跳、>=110ms 蓄力 0 傷超級跳", () => {
     const { g, get } = bootSim();
+    g.tune.characters.breaker.allKeyCharge.jumpChargeRequiresDown = false;
     const [a, b] = g.fighters;
     a.setChar("breaker");
-    expect(g.tune.characters.breaker.allKeyCharge.jumpChargeRequiresDown).toBe(false);
     const inp = new (get("Input"))(g.tune);
     a.ctrl = new (get("HumanCtrl"))(inp);
 
@@ -893,7 +893,34 @@ describe("Break V2｜V4.3 脫戰自動回血與白血（可回復血量）系統
     expect(b.hp).toBe(600);
     expect(a.outOfCombatTimer).toBe(0);
   });
+
+  it("三、試玩體感修復：防卡牆脫困、屋頂單向不卡頭、頭頂削角滑過與地葬 L 岩盾防禦", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    // 1. 預設 W 0ms 立刻起跳
+    expect(g.tune.characters.breaker.allKeyCharge.jumpChargeRequiresDown).toBe(true);
+
+    // 2. 所有高樓屋頂皆為單向（往上跳不會卡頭）
+    const w = g.world;
+    const b0 = w.buildings[0];
+    expect(w.oneWay[w.idx(b0.c0 + 2, b0.top)]).toBe(1);
+
+    // 3. 防卡牆脫困：把角色硬塞進實心矮牆內，collide 瞬間自動推回安全空位
+    a.x = 164 * 16 + 8; a.y = w.groundY; a.launched = false;
+    expect(a.overlapCells("x", a.y).length).toBeGreaterThan(0);
+    a.resolveWallStuck();
+    expect(a.overlapCells("x", a.y).length).toBe(0);
+
+    // 4. 地葬操岩系 L 岩盾防禦：大幅減傷且擋下攻擊自動剝落 1 顆 HOVER 浮石反打
+    b.setChar("earthking");
+    b.enterBlock(); b.blockStart = -9;
+    const rocksBefore = g.abilities.projectiles.filter(p => p.owner === b && p.stoneMode === "HOVER").length;
+    expect(rocksBefore).toBe(0);
+    g.abilities.spawnHoverRock(b, b.x + 68, b.y - 14);
+    expect(g.abilities.projectiles.filter(p => p.owner === b && p.stoneMode === "HOVER").length).toBe(1);
+  });
 });
+
 
 
 

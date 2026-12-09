@@ -242,7 +242,7 @@
       "allKeyCharge": {
         "tapThresholdMs": 110,
         "shortHoldSec": 0.11,
-        "jumpChargeRequiresDown": false,
+        "jumpChargeRequiresDown": true,
         "jMaxSec": 0.55,
         "jGuardBreakKbMin": 750,
         "jGuardBreakKbMax": 1050,

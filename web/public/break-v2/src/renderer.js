@@ -718,6 +718,34 @@ class Renderer {
     // 角色專屬蓄力光環與背影演出
     if (f.charging()) this.drawChargeAura(ctx, f, T);
 
+    // 地葬操岩系（EARTH）L 防禦：隨身黑金岩盾（硬邊賽璐珞＋發光琥珀裂紋）
+    if ((f.charId === 'earthking' || f.archetype === 'EARTH') && (f.state === 'block' || f.state === 'blockstun')) {
+      const sx = f.x + f.facing * 26, sy = f.y - 48;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(f.facing, 1);
+      ctx.fillStyle = '#2d251f';
+      ctx.strokeStyle = '#09090d';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(-6, -34); ctx.lineTo(12, -26); ctx.lineTo(16, 4);
+      ctx.lineTo(10, 34); ctx.lineTo(-8, 30); ctx.lineTo(-4, 0);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      // 岩盾受光斜面與琥珀金裂紋
+      ctx.fillStyle = '#5c4c3d';
+      ctx.beginPath();
+      ctx.moveTo(-5, -32); ctx.lineTo(11, -24); ctx.lineTo(8, -2); ctx.lineTo(-4, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = EARTH_VFX_CONFIG.veinHoverCore;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-2, -16); ctx.lineTo(9, -6); ctx.lineTo(4, 14); ctx.lineTo(10, 22);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Hitstop 高頻微幅抖動＋擠壓拉伸
     let jx = 0, jy = 0;
     if (g.hitstopT > 0) {
