@@ -16,7 +16,7 @@ class AIController {
   press(a) { if (a === 'jump') this.jumpUntil = this.g.time + (this.shortHop ? 0 : 0.5); this.q.push({ a, s: this.g.step, stamp: this.g.combatStamp, x: this.dirX(), y: Number(this.held('down')) - Number(this.held('up')) }); if (this.q.length > 16) this.q.shift(); }
   setDir(d) { this.hold.delete('left'); this.hold.delete('right'); if (d > 0) this.hold.add('right'); else if (d < 0) this.hold.add('left'); }
   after(t, fn) { this.seq.push({ t, fn }); }
-  reset() { this.hold.clear(); this.q.length = 0; this.seq.length = 0; this.snaps.length = 0; this.think = 0.3; this.clashKey = null; this.clashPlan = null; this.diving = false; this.act = null; }
+  reset() { this.hold.clear(); this.q.length = 0; this.seq.length = 0; this.snaps.length = 0; this.think = 0.3; this.clashKey = null; this.clashPlan = null; this.diving = false; this.act = null; this.fin = null; this.finPlan = null; this.finCool = 0; this.dunking = false; this.navStuck = 0; this.navX = undefined; this.navBreach = null; this.navGiveUp = null; this.oppFloorY = undefined; this.oppFloorT = undefined; this.navDir = 0; this.navDigAt = null; this.finFails = 0; this.navPat = null; this.navPause = 0; this.navBackAt = null; }
   get aggro() { return this.g.dbg.aggro; }
   get react() { return this.aggro ? 0.1 : 0.17; }
   perceive() {
@@ -44,6 +44,8 @@ class AIController {
       return;
     }
     if (this.mode === 'DUMMY' && !forced) { this.hold.clear(); this.seq.length = 0; return; }   // V4.4 木樁：只受擊、會受身（上面那段）
+    if (AINav.track(this, dt)) return;                // 按著方向卻沒前進＝卡牆；同一層追人前面是洞＝這一步起跳（src/ai/ai-nav.js）
+    if (!forced && AIFinish.step(this, dt)) return;   // 對手臨界：走近、蓄滿 K／抓人灌籃去終結（src/ai/ai-finish.js）
     this.think -= dt;
     if (this.think > 0 || this.seq.length || !o) return;
     this.think = this.aggro ? 0.075 : 0.13;
@@ -62,6 +64,7 @@ class AIController {
     }
     if (f.state === 'chargeHeavy') return;
     this.act = null;
+    if (AINav.think(this, o)) return;   // 繞路：下樓、上樓（地鐵口／破洞）、跳過或打穿擋路的牆
     if (AIModes.think(this, o, { dx, gap, dir, hadBlock })) return;   // V4.4 熱血對轟／立體鬼魅自己的招（src/ai/ai-modes.js）
     if (o.state === 'launched' && gap > C.CHASE.MIN_GAP && !f.carried) {
       this.setDir(dir); this.press('dash'); this.after(0.17, () => this.hold.add('light'));

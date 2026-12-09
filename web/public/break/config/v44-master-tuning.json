@@ -59,6 +59,10 @@
     "ai": { "clashTellDelaySec": 0.06, "clashTendencyChance": 0.8, "clashHighChargeLevel": 0.5, "phantomFeintChance": 0.5, "phantomFeintAtSec": 0.14,
       "brawlerThrowMinGapPx": 150, "brawlerHeavyChance": 0.35, "brawlerChargeSec": 0.6, "phantomDiveMinGapPx": 120, "phantomDiveMaxGapPx": 340,
       "phantomDiveRangePx": 60, "phantomWallGapPx": 70, "phantomScrapeScanPx": 400 },
+    "aiPlus": {
+      "finish": { "approachGapPx": 900, "startGapPx": 96, "abortGapPx": 190, "releaseGapPx": 112, "releaseDyPx": 55, "levelMargin": 0.03, "maxHoldSec": 3.2, "retrySec": 0.8, "dunkChance": 0.35, "dunkChancePerFail": 0.25, "dunkGapPx": 52 },
+      "nav": { "aboveTrigPx": 110, "belowTrigPx": 100, "exitScanPx": 900, "wallProbePx": 30, "hopMaxPx": 300, "stuckSec": 1.0, "stuckMovePx": 10, "doubleJumpDelaySec": 0.28, "breachTries": 3, "giveUpSec": 6, "holeProbePx": 56, "holeJumpMaxPx": 200, "floorMemorySec": 2.5, "patienceSec": 8 }
+    },
     "critical": { "finisherKbScale": 1.8, "finisherMinTier": 4, "nextRoundSec": 3 },
     "render": { "holdRampSec": 0.25, "hitstopJitterPx": { "LIGHT": 1.5, "HEAVY": 3, "CHARGE_MID": 4.5, "CHARGE_FULL": 6, "FINISHER": 9 }, "hitstopJitterOtherScale": 0.5,
       "stretchMax": 0.45, "stretchSpeed": 1760, "landSquashMax": 0.22, "landSquashSpeed": 1600, "landSquashSec": 0.12,

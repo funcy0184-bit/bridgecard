@@ -1850,6 +1850,104 @@ check(oi.ledgeTall.none, '緣攀翻：牆太高（構不到）就不翻', oi.led
 check(!oi.linesJab && !oi.linesHeavy, '速度線：普通 J／K 命中不畫', { jab: oi.linesJab, heavy: oi.linesHeavy });
 check(oi.linesCharge !== null && oi.linesCharge >= 0.75, '速度線：蓄力到 75% 才開始畫', oi.linesCharge);
 
+
+// ===================== 遊玩大問題修正：AI 會終結（src/ai/ai-finish.js）、AI 繞路（src/ai/ai-nav.js） =====================
+// 探針實測：AI 對 AI 進臨界後好幾分鐘終結不了（AI 按 K 最長 0.85 秒，到不了滿蓄 0.8、也不灌籃）；
+// 掉進地鐵隧道撞支撐柱、站在單向樓板上對樓下的人空揮、走路掉進街上的地鐵口。真的跑 AI（同一套按鍵介面），AI 的亂數換成固定值，玩家那邊站著不動
+legacyWave = false;
+const NAV_KIT = () => {
+  const g = BTL, [a, b] = g.fighters, ai = g.ai[1];
+  window.NK = {
+    acts: [], fins: [],
+    step() { g.hitstopT = 0; const s0 = g.step; while (g.step === s0) GB.frame(); if (ai.act && ai.act !== this.acts[this.acts.length - 1]) this.acts.push(ai.act); },
+    rule(m) { const s = document.querySelector('#dMatch'); s.value = m; s.dispatchEvent(new Event('change')); },
+    mode(m, rng) { const s = document.querySelector('#dAiMode'); s.value = m; s.dispatchEvent(new Event('change')); ai.rng = () => rng; g.dbg.ai = true; ai.reset(); },
+    listen() { g.bus.on('FINISHER_TRIGGER', e => this.fins.push({ kind: e.kind, src: e.sourceId })); },
+    // 放好兩個人（腳底 y），AI 那邊先釘住 x 讓他落地站穩
+    put(ax, ay, bx, by) {
+      GB.clearRocks(); g.dbg.ai = false; a.reset(ax, 1); b.reset(bx, -1); a.y = ay; b.y = by; a.vy = b.vy = 0; a.onGround = b.onGround = false; g.input.clear();
+      for (let i = 0; i < 60; i++) { this.step(); b.x = bx; b.vx = 0; }
+      this.acts.length = 0;
+    },
+    lv() { return b.state === 'chargeHeavy' ? b.charge / C.CHARGE.CAP[b.tier] : 0; },
+  };
+};
+await fresh();
+await page.evaluate(NAV_KIT);
+const aiFix = await page.evaluate(() => {
+  const g = BTL, [a, b] = g.fighters, ai = g.ai[1], out = {}, FULL = TUNE.chargeAndShockwave.shockwaveHeavyThreshold;
+  NK.listen(); NK.rule('CRITICAL');
+  out.cfg = { finish: { ...TUNE.trackA.aiPlus.finish }, nav: { ...TUNE.trackA.aiPlus.nav } };
+  // 1 滿蓄終結：對手臨界、站在 260 px 外 → 走近、原地蓄到 ≥ 0.8＋余裕、對手在範圍內才放 → CRITICAL_CHARGE
+  NK.put(3000, 1280, 3260, 1280); NK.mode('BRAWLER', 0.99); a.hp = 0;
+  let t0 = g.time, rel = null, startGap = null;
+  for (let i = 0; i < 120 * 10 && !a.ko; i++) {
+    const lv = NK.lv(), was = ai.act; NK.step();
+    if (startGap === null && b.state === 'chargeHeavy') startGap = Math.round(Math.abs(a.x - b.x));
+    if (rel === null && ai.act === 'finishRelease' && was !== 'finishRelease') rel = { lv: Math.round(lv * 1000) / 1000, gap: Math.round(Math.abs(a.x - b.x)) };
+  }
+  out.charge = { acts: NK.acts.slice(0, 8), fins: NK.fins.slice(), ko: a.ko, sec: Math.round((g.time - t0) * 100) / 100, rel, startGap, full: FULL };
+  // 2 灌籃終結：這輪擲到灌籃 → 走到貼身、E 抓人、S＋E → CRITICAL_DUNK
+  GB.arena(); NK.rule('CRITICAL'); NK.fins.length = 0;
+  NK.put(3000, 1280, 3400, 1280); NK.mode('BRAWLER', 0); a.hp = 0; t0 = g.time;
+  for (let i = 0; i < 120 * 6 && !a.ko; i++) NK.step();
+  out.dunk = { acts: NK.acts.slice(0, 8), fins: NK.fins.slice(), ko: a.ko, sec: Math.round((g.time - t0) * 100) / 100 };
+  // 3 蓄到一半對手跑掉：取消蓄力（不對空氣揮）、回去追，最後還是終結
+  GB.arena(); NK.rule('CRITICAL'); NK.fins.length = 0;
+  NK.put(3000, 1280, 3080, 1280); NK.mode('BRAWLER', 0.99); a.hp = 0;
+  for (let i = 0; i < 240 && b.state !== 'chargeHeavy'; i++) NK.step();
+  const charging = b.state === 'chargeHeavy';
+  for (let i = 0; i < 40; i++) NK.step();
+  a.x = 3420; a.vx = 0;
+  let abortAt = null, swung = false;
+  for (let i = 0; i < 120 && abortAt === null; i++) { NK.step(); if (b.state === 'attack') swung = true; if (ai.act === 'finishAbort') abortAt = Math.round(Math.abs(a.x - b.x)); }
+  const after = b.state;
+  for (let i = 0; i < 120 * 10 && !a.ko; i++) NK.step();
+  out.abort = { charging, abortAt, swung, after, acts: NK.acts.slice(0, 10), ko: a.ko, fins: NK.fins.map(f => f.kind) };
+  // 4 單向樓板：AI 站在樓上的單向樓板、對手在樓下街上 → S＋Space 穿下去／走到洞口掉下去，追到同一層
+  NK.rule('SANDBOX'); GB.arena(); g.dbg.ai = false;
+  const W = g.world, cs = C.CELL; let slab = null;
+  for (let r = 20; r < C.GROUND - 12 && !slab; r++) for (let c = 40; c < C.COLS - 40 && !slab; c++) {
+    const i = r * C.COLS + c; if (!W.oneWay[i] || !W.oneWay[i - 1] || !W.oneWay[i + 1]) continue;
+    let room = true; for (let k = 1; k <= 7; k++) for (const cc of [c - 1, c, c + 1]) if (W.solidCell(cc, r - k)) room = false;
+    if (room) slab = { x: c * cs + 8, y: r * cs };
+  }
+  if (slab) {
+    NK.put(slab.x + 300, C.GROUND * cs, slab.x, slab.y); NK.mode('BRAWLER', 0.5); const y0 = b.y, ts0 = g.time; let reach = null;
+    for (let i = 0; i < 120 * 8 && reach === null; i++) { a.hp = Math.max(a.hp, 500); NK.step(); if (Math.abs(b.y - a.y) < 60 && Math.abs(b.x - a.x) < 160) reach = Math.round((g.time - ts0) * 100) / 100; }
+    out.drop = { slab, y0: Math.round(y0), acts: NK.acts.slice(0, 8), reach, by: Math.round(b.y), ay: Math.round(a.y) };
+  } else out.drop = { slab: null };
+  // 5 地鐵隧道：AI 在隧道裡（3700）、對手在上面街上 → 蓄力打穿擋路的混凝土支撐柱（短按打不穿）、走到地鐵口、跳＋二段跳爬出去
+  GB.arena(); NK.rule('SANDBOX');
+  const pillar = () => { let n = 0; for (let r = 89; r < 100; r++) for (const c of [234, 235]) if (W.solidCell(c, r)) n++; return n; };
+  NK.put(3300, 1280, 3700, 1600); NK.mode('BRAWLER', 0.5);
+  const p0 = pillar(); let out5 = null, tStart = g.time, minY = b.y;
+  for (let i = 0; i < 120 * 12 && out5 === null; i++) { a.hp = Math.max(a.hp, 500); NK.step(); minY = Math.min(minY, b.y); if (b.onGround && b.y <= 1290) out5 = Math.round((g.time - tStart) * 100) / 100; }
+  out.tunnel = { acts: NK.acts.slice(0, 10), pillarBefore: p0, pillarAfter: pillar(), outSec: out5, by: Math.round(b.y), bx: Math.round(b.x) };
+  // 6 街上的地鐵口（84～88 列＝1344～1424 px 的洞）：走過去要終結臨界的對手、中間是洞 → 跳過去，不掉進隧道
+  //   （一般對打距離 AI 常常直接衝刺打過去，用「走過去終結」的路線才每次都是用走的碰到洞口）
+  GB.arena(); NK.rule('CRITICAL');
+  NK.put(1220, 1280, 1480, 1280); NK.mode('BRAWLER', 0.99); a.hp = 0;
+  let maxY = b.y, topY = b.y, crossed = null; tStart = g.time;
+  for (let i = 0; i < 120 * 5 && crossed === null; i++) { a.x = 1220; a.vx = 0; NK.step(); maxY = Math.max(maxY, b.y); topY = Math.min(topY, b.y); if (b.x < 1340) crossed = Math.round((g.time - tStart) * 100) / 100; }
+  out.leap = { acts: NK.acts.slice(0, 6), crossed, maxY: Math.round(maxY), minY: Math.round(topY), bx: Math.round(b.x) };
+  return out;
+});
+const AF = aiFix;
+check(AF.charge.ko && AF.charge.fins.length === 1 && AF.charge.fins[0].kind === 'CRITICAL_CHARGE' && AF.charge.fins[0].src === 1 && AF.charge.acts.join().startsWith('finishApproach,finishCharge,finishRelease')
+  && AF.charge.startGap <= AF.cfg.finish.startGapPx + 4 && AF.charge.rel && AF.charge.rel.lv >= AF.charge.full + AF.cfg.finish.levelMargin - 0.005 && AF.charge.rel.gap <= AF.cfg.finish.releaseGapPx && AF.charge.sec < 6,
+  'AI 終結：對手臨界在 260 px 外 → 走近到 startGapPx 才原地蓄力，蓄到 ≥ 滿蓄門檻＋余裕、對手在範圍內才放 → 滿蓄終結（6 秒內）', AF.charge);
+check(AF.dunk.ko && AF.dunk.fins.length === 1 && AF.dunk.fins[0].kind === 'CRITICAL_DUNK' && AF.dunk.fins[0].src === 1 && AF.dunk.acts.join().startsWith('finishApproach,finishGrab,finishDunk') && AF.dunk.sec < 3,
+  'AI 終結：擲到灌籃 → 走到貼身 E 抓人，抓到就 S＋E 灌籃終結（3 秒內）', AF.dunk);
+check(AF.abort.charging && AF.abort.abortAt !== null && AF.abort.abortAt > AF.cfg.finish.abortGapPx && !AF.abort.swung && AF.abort.after !== 'chargeHeavy' && AF.abort.ko && AF.abort.fins.length === 1,
+  'AI 終結：蓄到一半對手跑出 abortGapPx → 取消蓄力（沒對空氣揮）回去追，最後還是終結', AF.abort);
+check(AF.drop.slab && AF.drop.acts[0] === 'navDrop' && AF.drop.reach !== null && AF.drop.reach < 8 && Math.abs(AF.drop.by - AF.drop.ay) < 60,
+  'AI 繞路：站在樓上單向樓板、對手在樓下 → 先 S＋Space 穿下去，8 秒內追到同一層', AF.drop);
+check(AF.tunnel.acts.includes('navBreach') && AF.tunnel.acts.includes('navClimb') && AF.tunnel.pillarAfter < AF.tunnel.pillarBefore && AF.tunnel.outSec !== null && AF.tunnel.outSec < 9,
+  'AI 繞路：掉在地鐵隧道、對手在街上 → 蓄力打穿擋路的混凝土支撐柱、走到地鐵口跳出去（9 秒內回到街上）', AF.tunnel);
+check(AF.leap.acts.join().startsWith('finishApproach,navLeap') && AF.leap.crossed !== null && AF.leap.minY < 1240 && AF.leap.maxY <= 1290,
+  'AI 繞路：走過去終結對手、中間是街上的地鐵口 → 跳過去，沒掉進隧道', AF.leap);
+
 check(pageErrors.length === 0, '整個過程頁面沒有錯誤', pageErrors.slice(0, 5));
 await browser.close();
-console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { oi, o3, o2, o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
+console.log(JSON.stringify({ passed: passed.length, names: passed, detail: { aiFix, oi, o3, o2, o1, rally, v44, mob, up, wave, grab4, ai6, crit7, rs8, slot8, sm, live, edgeIn, stale, edgeOut, plain, weight, cleanup, carry, wallRelease, drag, embed, clash, cancel, throwRel, charge, broken, dive, summon } }, null, 2));
