@@ -41,13 +41,15 @@
     { id: 'training', zh: '訓練模式', en: 'TRAINING' },
     { id: 'vs_ai', zh: '單人打 AI', en: 'VS AI' },
     { id: 'vs_2p', zh: '雙人同機', en: '2P VERSUS' },
+    { id: 'watch', zh: 'AI 對決', en: 'AI VS AI' },
   ];
   const DIFFS = [
     { id: 'easy', zh: '新手', en: 'EASY' },
     { id: 'normal', zh: '熱血', en: 'NORMAL' },
     { id: 'hard', zh: '鬼神', en: 'HARD' },
   ];
-  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P' };
+  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P', watch: 'AI-2' };
+  const SELF_LABEL = { watch: 'AI-1' };
   const ARCH_IDS = ARCH.map(a => a.id);
   // 主遊戲角色 id 對照（整合時方便用）
   const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism' };
@@ -314,37 +316,38 @@
     const mode = S.cfg.mode, two = mode === 'vs_2p';
     for (const b of modes.children) b.classList.toggle(`${P}-on`, b.dataset.mode === mode);
 
-    if (mode === 'vs_ai') {
-      sub.innerHTML = `<span style="font-weight:900;margin-right:4px">AI 難度</span>` +
+    if (mode === 'vs_ai' || mode === 'watch') {
+      sub.innerHTML = `<span style="font-weight:900;margin-right:4px">${mode === 'watch' ? '雙方 AI 難度' : 'AI 難度'}</span>` +
         DIFFS.map(d => `<button type="button" tabindex="-1" class="${P}-btn ${P}-pill${S.cfg.aiDifficulty === d.id ? ` ${P}-on` : ''}" data-diff="${d.id}">${d.zh} ${d.en}</button>`).join('') +
-        `<span style="margin-left:8px">${kbd('Z')}${kbd('C')} 切難度</span>`;
+        `<span style="margin-left:8px">${kbd('Z')}${kbd('C')} 切難度${mode === 'watch' ? `　觀戰中 ${kbd('Esc')} 回大廳` : ''}</span>`;
     } else if (mode === 'training') {
       sub.innerHTML = `訓練熱鍵：${kbd('R')} 重置　${kbd('T')} 生牆　${kbd('Tab')} 假人　${kbd('F2')} 調參`;
     } else {
       sub.innerHTML = `1P ${kbd('A')}${kbd('D')} 選角 ${kbd('J')} 鎖定 ${kbd('K')} 取消　｜　2P ${kbd('←')}${kbd('→')} 選角 ${kbd('Enter')} 鎖定 ${kbd('Del')} 取消`;
     }
 
-    const lbl = OPP_LABEL[mode];
+    const lbl = OPP_LABEL[mode], selfLbl = SELF_LABEL[mode] || '1P';
     [...cards.children].forEach((c, i) => {
       c.classList.toggle(`${P}-cur1`, S.cur.p1 === i);
       c.classList.toggle(`${P}-cur2`, S.cur.p2 === i);
       const m1 = c.querySelector(`.${P}-mk1`), m2 = c.querySelector(`.${P}-mk2`);
       m2.textContent = lbl;
+      m1.textContent = selfLbl;
       m1.classList.toggle(`${P}-lock`, S.lock.p1);
       m2.classList.toggle(`${P}-lock`, S.lock.p2);
       m1.classList.toggle(`${P}-focus`, !two && S.focus === 'p1' || two && !S.lock.p1);
       m2.classList.toggle(`${P}-focus`, !two && S.focus === 'p2' || two && !S.lock.p2);
     });
 
-    opp.innerHTML = `<b>${lbl === '2P' ? '2P 流派' : lbl === 'CPU' ? 'AI 對手' : '假人流派'}</b>` +
+    opp.innerHTML = `<b>${lbl === '2P' ? '2P 流派' : lbl === 'CPU' ? 'AI 對手' : lbl === 'AI-2' ? 'AI-2 流派' : '假人流派'}</b>` +
       ARCH.map((a, i) => `<button type="button" tabindex="-1" class="${P}-btn ${P}-chip${S.cur.p2 === i ? ` ${P}-on` : ''}" style="--c:${a.color}" data-p2="${i}">${a.zh}</button>`).join('') +
-      `<span style="font-weight:400;font-size:11.5px;color:#bdb6cc;margin-left:6px">（卡片：左鍵 1P／右鍵 ${lbl}）</span>`;
+      `<span style="font-weight:400;font-size:11.5px;color:#bdb6cc;margin-left:6px">（卡片：左鍵 ${selfLbl}／右鍵 ${lbl}）</span>`;
 
     if (two) {
-      hint.innerHTML = `${kbd('1')}${kbd('2')}${kbd('3')} 或 ${kbd('Q')}${kbd('E')} 切模式　雙方都 LOCK 後自動開打`;
+      hint.innerHTML = `${kbd('1')}${kbd('2')}${kbd('3')}${kbd('4')} 或 ${kbd('Q')}${kbd('E')} 切模式　雙方都 LOCK 後自動開打`;
     } else {
-      const step = S.focus === 'p1' ? '選 1P 流派' : S.focus === 'p2' ? `選${lbl}流派` : '準備開打';
-      hint.innerHTML = `${kbd('1')}${kbd('2')}${kbd('3')} 或 ${kbd('Q')}${kbd('E')} 切模式　${kbd('A')}${kbd('D')} 選角　${kbd('J')}/${kbd('Space')} 確定　${kbd('K')} 返回　<b style="color:#ffd400">▶ ${step}</b>`;
+      const step = S.focus === 'p1' ? `選 ${selfLbl} 流派` : S.focus === 'p2' ? `選${lbl}流派` : '準備開打';
+      hint.innerHTML = `${kbd('1')}${kbd('2')}${kbd('3')}${kbd('4')} 或 ${kbd('Q')}${kbd('E')} 切模式　${kbd('A')}${kbd('D')} 選角　${kbd('J')}/${kbd('Space')} 確定　${kbd('K')} 返回　<b style="color:#ffd400">▶ ${step}</b>`;
     }
     const ready = two ? (S.lock.p1 && S.lock.p2) : S.focus === 'ready';
     fight.classList.toggle(`${P}-ready`, ready);
@@ -439,10 +442,12 @@
     if (k === 'Digit1' || k === 'Numpad7') return setMode('training');
     if (k === 'Digit2' || k === 'Numpad8') return setMode('vs_ai');
     if (k === 'Digit3' || k === 'Numpad9') return setMode('vs_2p');
+    if (k === 'Digit4') return setMode('watch');
     if (k === 'KeyQ') return cycleMode(-1);
     if (k === 'KeyE') return cycleMode(1);
-    if (S.cfg.mode === 'vs_ai' && k === 'KeyZ') return cycleDiff(-1);
-    if (S.cfg.mode === 'vs_ai' && k === 'KeyC') return cycleDiff(1);
+    const hasDiff = S.cfg.mode === 'vs_ai' || S.cfg.mode === 'watch';
+    if (hasDiff && k === 'KeyZ') return cycleDiff(-1);
+    if (hasDiff && k === 'KeyC') return cycleDiff(1);
 
     if (two) {
       if (k === 'KeyA') return move('p1', -1);
@@ -588,7 +593,7 @@
 /* ─────────────────────── 極簡串接小抄（交給整合的人） ───────────────────────
  1. index.html 在 game.js 前加：<script src="src/selectScreen.js"></script>
  2. 開機：OverdriveSelectScreen.init({ onStartMatch: p => game.startFromLobby(p), initialConfig: { mode: 'training' } });
-    p = { mode: 'training'|'vs_ai'|'vs_2p', aiDifficulty: 'easy'|'normal'|'hard', p1Archetype, p2Archetype }
+    p = { mode: 'training'|'vs_ai'|'vs_2p'|'watch', aiDifficulty: 'easy'|'normal'|'hard', p1Archetype, p2Archetype }
     流派 → 角色 id：OverdriveSelectScreen.ARCHETYPE_TO_CHAR（SUMMONER→hyakki、OVERCHARGE→breaker、EARTH→earthking、PRISM→prism）
  3. 對戰中按 Esc 回大廳：OverdriveSelectScreen.show(上次的 p)；只想關掉不開打：OverdriveSelectScreen.hide()
  4. 大廳開著時遊戲鍵全被攔（Esc／F 鍵放行）；onStartMatch 觸發前已拆監聽＋blur，主遊戲第一幀就能收鍵
