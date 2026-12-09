@@ -24,12 +24,67 @@ const EARTH_VFX_CONFIG = {
   satelliteCountMax: 3,
 };
 
+// V4.4 J1 / J2 / J3 三段普攻純視覺骨架與 Smear 殘影集中參數（100% 純視覺層，零速度線、零震動）
+const J_COMBO_ANIM_CONFIG = {
+  // 三拍節奏時間占比：壓縮蓄勢 → Out-Expo 瞬間爆發過衝 → 彈性慣性收招
+  anticipationEnd: 0.14,
+  burstEnd: 0.36,
+  overshootAmp: 0.12,
+  // Hit-Cancel 姿態平滑過渡緩衝秒數（0.03 ~ 0.04s，防止關節瞬移抽搐）
+  blendSec: 0.035,
+  // Hitstop 卡肉期間打擊端與輪廓微震幅（px）
+  hitstopJitterPx: 1.5,
+  // 三大流派 Smear 外緣主題色（核心維持純白）
+  archetypeColors: {
+    SUMMONER:   { edge: '#c66bff', mid: '#7d38ff', core: '#ffffff' },
+    OVERCHARGE: { edge: '#ff4e24', mid: '#ff9234', core: '#ffffff' },
+    EARTH:      { edge: '#f4b938', mid: '#4be8d8', core: '#ffffff' },
+  },
+  // J1 極速刺拳（Snap Jab）
+  j1: {
+    pelvisShiftX: 7,
+    pelvisDropY: 3,
+    shoulderScale: 0.85,          // 胸腔微側轉（肩寬縮 15%）
+    armStretch: 1.18,             // 爆發幀打擊手臂拉伸 1.18 倍
+    smearStart: 0.16,
+    smearEnd: 0.32,
+    smearWidth: 11,
+    smearLen: 64,
+  },
+  // J2 轉身擺拳（Pivoting Cross-Hook）
+  j2: {
+    pelvisShiftX: 16,
+    pelvisDropY: 9,
+    torsoLeanDeg: 24,
+    armStretch: 1.14,
+    smearStart: 0.18,
+    smearEnd: 0.38,
+    smearThickness: 22,
+    smearRadius: 56,
+    centrifugalWhipPx: 18,        // 轉腰離心力對圍巾／衣擺的視覺橫甩量
+  },
+  // J3 終結推踢（Thrust Push-Kick）
+  j3: {
+    pelvisShiftX: 10,
+    pelvisDropY: 5,
+    leanBackDeg: -38,             // 上半身向後仰倒 35°~45° 反作用力配重
+    legStretch: 1.28,             // 小腿與鞋底透視拉長至 1.28 倍
+    footScale: 1.42,              // 腳掌透視放大倍率
+    smearStart: 0.20,
+    smearEnd: 0.40,
+    airPopStart: 0.22,
+    airPopDur: 0.10,              // 頂點 0.10s 緊湊局部空氣壓縮環
+    airPopMaxRadiusRatio: 0.38,   // 嚴格 <= 0.4 倍角色身高
+  },
+};
+
 class Renderer {
   constructor(g) {
     this.g = g;
     this.cv = g.canvas;
     this.ctx = this.cv.getContext('2d', { alpha: false });
     this.dpr = 1;
+    this._poseVisualCache = [null, null];
     this.layers = [
       { p: 0.08, py: 0.06, cv: this.makeSkyline(11, 2200, 480, '#23111c', [70, 150], [130, 360], '#ff9e68') },
       { p: 0.18, py: 0.14, cv: this.makeSkyline(29, 2400, 560, '#160b14', [90, 190], [180, 460], '#ffd28e') },
@@ -93,7 +148,7 @@ class Renderer {
     for (const f of g.fighters) this.drawShadow(ctx, f);
     this.drawShikigami(ctx);
     const order = g.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
-    for (const i of order) this.drawFighterFull(ctx, g.fighters[i]);
+    for (const i of order) this.drawFighterFull(ctx, g.fighters[i], realDt);
     this.drawProjectiles(ctx);
     this.drawDust(ctx, v, false);
     this.drawFXWorld(ctx);
@@ -710,9 +765,10 @@ class Renderer {
     ctx.beginPath(); ctx.ellipse(f.x, sy, 26 * (1 - d / 650), 5.5, 0, 0, Math.PI * 2); ctx.fill();
   }
 
-  drawFighterFull(ctx, f) {
+  drawFighterFull(ctx, f, realDt = 1 / 60) {
     if (f.blastedToSky) return;
     const g = this.g, T = g.time;
+    const vis = this.computeJComboVisualPose(f, realDt);
     // 殘影
     if (f.after.length) {
       ctx.save();
@@ -773,18 +829,406 @@ class Renderer {
       ctx.restore();
     }
 
-    // Hitstop 高頻微幅抖動＋擠壓拉伸
+    // Hitstop 高頻微幅抖動＋擠壓拉伸（J1/J2/J3 攻擊者採俐落 1.5px 受力微震，受擊者維持既有回饋）
     let jx = 0, jy = 0;
     if (g.hitstopT > 0) {
-      const amp = (g.hitstopTarget === f.idx ? 5.5 : 2.5);
+      const amp = vis.isJCombo
+        ? J_COMBO_ANIM_CONFIG.hitstopJitterPx
+        : (g.hitstopTarget === f.idx ? 5.5 : 2.5);
       jx = Math.sin(g.cam.t * 340 + f.idx * 2) * amp;
       jy = Math.cos(g.cam.t * 280 + f.idx) * amp * 0.6;
     }
     ctx.save();
     ctx.translate(f.x + jx, f.y + jy);
-    ctx.scale(f.squashX, f.squashY);
+    ctx.scale(f.squashX * vis.squashX, f.squashY * vis.squashY);
     ctx.translate(-f.x, -f.y);
-    this.drawSkeleton(ctx, f, null);
+    this.drawSkeleton(ctx, f, null, vis);
+    if (vis.smear) this.drawJComboSmear(ctx, f, vis);
+    ctx.restore();
+  }
+
+  // 純視覺層：計算 J1 / J2 / J3 三段普攻的三拍非線性骨架姿態、偽 3D 轉腰、Hit-Cancel 混合與 Smear 規格
+  computeJComboVisualPose(f, realDt) {
+    const C = J_COMBO_ANIM_CONFIG;
+    const g = this.g;
+    const m = f.state === 'attack' ? f.move : null;
+    const mid = m && m.d ? m.d.id : '';
+    const isJCombo = mid === 'jab1' || mid === 'jab2' || mid === 'jab3';
+    const fc = f.facing;
+    const raw = f.J;
+    const keys = ['hip', 'kf', 'ff', 'kn', 'fn', 'neck', 'shF', 'shN', 'head', 'ef', 'hf', 'en', 'hn'];
+
+    const copyRaw = () => ({
+      hip: { x: raw.hip.x, y: raw.hip.y },
+      kf: { x: raw.kf.x, y: raw.kf.y },
+      ff: { x: raw.ff.x, y: raw.ff.y },
+      kn: { x: raw.kn.x, y: raw.kn.y },
+      fn: { x: raw.fn.x, y: raw.fn.y },
+      neck: { x: raw.neck.x, y: raw.neck.y },
+      shF: { x: raw.sh.x, y: raw.sh.y },
+      shN: { x: raw.sh.x, y: raw.sh.y },
+      head: { x: raw.head.x, y: raw.head.y },
+      ef: { x: raw.ef.x, y: raw.ef.y },
+      hf: { x: raw.hf.x, y: raw.hf.y },
+      en: { x: raw.en.x, y: raw.en.y },
+      hn: { x: raw.hn.x, y: raw.hn.y },
+    });
+
+    const target = copyRaw();
+    let swapArms = false;
+    let footScale = 1;
+    let shoulderWidthScale = 1;
+    let squashX = 1, squashY = 1;
+    let centrifugalWhip = 0;
+    let strikeLimbKey = null;
+    let smear = null;
+
+    if (isJCombo) {
+      const d = m.d;
+      const total = Math.max(0.08, (d.st || 0.04) + (d.ac || 0.07) + (d.rc || 0.12));
+      let t = clamp((m.t || 0) / total, 0, 1);
+      // J3 命中 Hitstop 期間鎖定最具張力的「全力踹出定格（Impact Hold）」
+      if (mid === 'jab3' && g.hitstopT > 0 && t >= 0.16 && t <= 0.45) {
+        t = 0.28;
+      }
+
+      // 三拍非線性動畫節奏曲線：
+      // 1) t in [0, 0.14] 壓縮蓄勢（anticipation: 0 → -1）
+      // 2) t in [0.14, 0.36] Out-Expo 瞬間爆發過衝（burst: 0 → 1 + overshoot）
+      // 3) t in [0.36, 1.00] 彈性慣性緩衝收招（recover: 1 → 0 帶輕微回彈）
+      const tA = C.anticipationEnd, tB = C.burstEnd;
+      let ant = 0, burst = 0;
+      if (t < tA) {
+        const u = t / tA;
+        ant = Math.sin(u * Math.PI * 0.5);
+      } else if (t < tB) {
+        const u = (t - tA) / (tB - tA);
+        const outExpo = u >= 1 ? 1 : 1 - Math.pow(2, -10 * u);
+        burst = outExpo + Math.sin(u * Math.PI) * C.overshootAmp;
+        ant = (1 - outExpo) * 0.4;
+      } else {
+        const u = (t - tB) / (1 - tB);
+        const settle = Math.pow(1 - u, 2.1);
+        const rebound = Math.sin(u * Math.PI * 2.2) * 0.08 * (1 - u);
+        burst = Math.max(0, settle + rebound);
+      }
+
+      const pt = (o, angDeg, len) => ({
+        x: o.x + Math.sin(angDeg * DEG) * len * fc,
+        y: o.y + Math.cos(angDeg * DEG) * len,
+      });
+
+      const B = (typeof BONES !== 'undefined') ? BONES : { hip: 48, torso: 28, upper: 17, fore: 17, thigh: 24, shin: 24 };
+      const arch = f.archetype || (f.charId === 'hyakki' ? 'SUMMONER' : f.charId === 'earthking' ? 'EARTH' : 'OVERCHARGE');
+      const pal = C.archetypeColors[arch] || C.archetypeColors.OVERCHARGE;
+
+      if (mid === 'jab1') {
+        // ---------- J1：極速刺拳（Snap Jab｜輕快、直線、針刺感） ----------
+        const cfg = C.j1;
+        const hipX = f.x + (-3 * ant + cfg.pelvisShiftX * burst) * fc;
+        const hipY = f.y - B.hip + (4 * ant + cfg.pelvisDropY * burst);
+        const lean = (-6 * ant + 13 * burst) * DEG;
+        shoulderWidthScale = lerp(1, cfg.shoulderScale, clamp(burst, 0, 1));
+
+        target.hip = { x: hipX, y: hipY };
+        target.neck = { x: hipX + Math.sin(lean) * B.torso * fc, y: hipY - Math.cos(lean) * B.torso };
+        // 胸腔微側轉：出拳肩（shN）大幅前送，護衛肩（shF）微收
+        target.shN = { x: target.neck.x + (5 * burst - 3 * ant) * fc, y: target.neck.y + 3 };
+        target.shF = { x: target.neck.x - (5 * burst) * fc, y: target.neck.y + 3.5 };
+        target.head = { x: target.neck.x + Math.sin(lean * 0.65) * 11 * fc, y: target.neck.y - Math.cos(lean * 0.65) * 11 };
+
+        // 前腳掌踩實、後腳跟微踮，重心集中於前腳
+        target.kn = pt(target.hip, 20 + 18 * burst - 6 * ant, B.thigh);
+        target.fn = pt(target.kn, 4 - 4 * burst, B.shin);
+        target.kf = pt(target.hip, -18 - 14 * burst, B.thigh);
+        target.ff = pt(target.kf, -34 - 16 * burst, B.shin * 0.96);
+
+        // 爆發幀打擊手臂拉伸至原長 1.18 倍，另一手緊收於下巴側邊維持防禦架式
+        const stretch = lerp(1, cfg.armStretch, clamp(burst, 0, 1.12));
+        const punchAng = lerp(35, 92, clamp(burst, 0, 1.06)) - 25 * ant;
+        const foreAng = lerp(115, 90, clamp(burst, 0, 1.04)) - 15 * ant;
+        target.en = pt(target.shN, punchAng, B.upper * stretch);
+        target.hn = pt(target.en, foreAng, B.fore * stretch);
+        target.ef = pt(target.shF, 24 - 8 * burst, B.upper * 0.95);
+        target.hf = { x: target.head.x + 8 * fc, y: target.head.y + 9 }; // 護衛手緊貼下巴
+        strikeLimbKey = 'hn';
+
+        if (t >= cfg.smearStart && t <= cfg.smearEnd) {
+          const sk = (t - cfg.smearStart) / (cfg.smearEnd - cfg.smearStart);
+          smear = { type: 'j1', k: sk, pal, tip: target.hn, elbow: target.en, shoulder: target.shN };
+        }
+      } else if (mid === 'jab2') {
+        // ---------- J2：轉身擺拳（Pivoting Cross-Hook｜厚重、橫掃、>120° 偽 3D 轉腰） ----------
+        const cfg = C.j2;
+        const hipX = f.x + (-8 * ant + cfg.pelvisShiftX * burst) * fc;
+        const hipY = f.y - B.hip + (10 * ant + cfg.pelvisDropY * burst);
+        const lean = (-10 * ant + cfg.torsoLeanDeg * burst) * DEG;
+        // 胸腔橫向甩腰超過 120°：肩寬在轉身中段收窄並反轉層級
+        const twist = clamp((burst - 0.15) / 0.85, 0, 1);
+        swapArms = twist > 0.32;
+        shoulderWidthScale = Math.max(0.32, Math.abs(Math.cos((twist - 0.18) * Math.PI * 0.82)));
+        centrifugalWhip = Math.sin(clamp(burst, 0, 1) * Math.PI) * cfg.centrifugalWhipPx;
+
+        target.hip = { x: hipX, y: hipY };
+        target.neck = { x: hipX + Math.sin(lean) * B.torso * fc, y: hipY - Math.cos(lean) * B.torso };
+        const shSpread = lerp(-10, 11, twist);
+        target.shF = { x: target.neck.x + shSpread * fc, y: target.neck.y + 2.5 }; // 後手（遠肩）甩到身前
+        target.shN = { x: target.neck.x - shSpread * 0.85 * fc, y: target.neck.y + 4 }; // 前手（近肩）後拉平衡
+        // 頭部刻意晚 1 幀跟上視線（用較慢的 twist^1.4 曲線）
+        const headLag = Math.pow(twist, 1.45);
+        const headAng = lean * lerp(0.35, 0.88, headLag);
+        target.head = { x: target.neck.x + Math.sin(headAng) * 11 * fc, y: target.neck.y - Math.cos(headAng) * 11 };
+
+        // 雙腿低跨弓步壓進敵人懷裡
+        target.kn = pt(target.hip, 26 + 26 * burst - 8 * ant, B.thigh);
+        target.fn = pt(target.kn, -4 - 8 * burst, B.shin);
+        target.kf = pt(target.hip, -28 - 22 * burst, B.thigh);
+        target.ff = pt(target.kf, -48 - 18 * burst, B.shin);
+
+        // 後手（ef/hf）從身後大幅橫甩至身前；原本前手（en/hn）順勢往後方拉開作反作用力平衡
+        const stretch = lerp(1, cfg.armStretch, clamp(burst, 0, 1.1));
+        const hookUpper = lerp(-58, 86, clamp(burst, 0, 1.06)) - 22 * ant;
+        const hookFore = lerp(-12, 108, clamp(burst, 0, 1.08));
+        target.ef = pt(target.shF, hookUpper, B.upper * stretch);
+        target.hf = pt(target.ef, hookFore, B.fore * stretch);
+        target.en = pt(target.shN, lerp(45, -56, clamp(burst, 0, 1)), B.upper);
+        target.hn = pt(target.en, lerp(110, -24, clamp(burst, 0, 1)), B.fore);
+        strikeLimbKey = 'hf';
+
+        if (t >= cfg.smearStart && t <= cfg.smearEnd) {
+          const sk = (t - cfg.smearStart) / (cfg.smearEnd - cfg.smearStart);
+          smear = { type: 'j2', k: sk, pal, center: target.neck, tip: target.hf };
+        }
+      } else {
+        // ---------- J3：終結推踢（Thrust Push-Kick｜後仰 38° 配重、小腿鞋底 1.28x 透視拉伸） ----------
+        const cfg = C.j3;
+        const hipX = f.x + (-5 * ant + cfg.pelvisShiftX * burst) * fc;
+        const hipY = f.y - B.hip + (8 * ant + cfg.pelvisDropY * burst);
+        // 上半身大幅向後仰倒約 38° 作為強力配重平衡
+        const lean = (8 * ant + cfg.leanBackDeg * burst) * DEG;
+        // 支撐腿踩死地面時給極輕微 Squash
+        if (burst > 0.55) { squashX = 1.05; squashY = 0.95; }
+
+        target.hip = { x: hipX, y: hipY };
+        target.neck = { x: hipX + Math.sin(lean) * B.torso * fc, y: hipY - Math.cos(lean) * B.torso };
+        target.shN = { x: target.neck.x - 4 * burst * fc, y: target.neck.y + 3 };
+        target.shF = { x: target.neck.x + 3 * burst * fc, y: target.neck.y + 3.5 };
+        target.head = { x: target.neck.x + Math.sin(lean * 0.72) * 11 * fc, y: target.neck.y - Math.cos(lean * 0.72) * 11 };
+
+        // 支撐腿（遠側腿 kf/ff）微彎踩死地面
+        target.kf = pt(target.hip, -12 - 14 * burst, B.thigh);
+        target.ff = pt(target.kf, -6 + 10 * burst, B.shin);
+
+        // 打擊腿（近側腿 kn/fn）：2 幀高提膝緊收蓄力 → 爆發完全繃直前踹，峰值 1.28x 透視拉長＋放大鞋底
+        const kickStretch = lerp(1, cfg.legStretch, clamp((t - 0.16) / 0.14, 0, 1) * clamp(burst, 0, 1.08));
+        footScale = lerp(1, cfg.footScale, clamp(burst, 0, 1));
+        const thighAng = lerp(18, 108, clamp(burst, 0, 1.05)) + 74 * ant; // 蓄勢高提膝
+        const shinAng = lerp(8, 96, clamp(burst, 0, 1.08)) - 42 * ant;   // 蓄勢緊收小腿 → 爆發繃直前踹
+        target.kn = pt(target.hip, thighAng, B.thigh * (1 + (kickStretch - 1) * 0.35));
+        target.fn = pt(target.kn, shinAng, B.shin * kickStretch);
+
+        // 雙臂向後張開平衡重心
+        target.en = pt(target.shN, -48 - 28 * burst, B.upper);
+        target.hn = pt(target.en, -22 - 20 * burst, B.fore);
+        target.ef = pt(target.shF, -26 - 36 * burst, B.upper);
+        target.hf = pt(target.ef, 12 - 26 * burst, B.fore);
+        strikeLimbKey = 'fn';
+
+        const airPopEnd = cfg.airPopStart + cfg.airPopDur;
+        const airPopK = (t >= cfg.airPopStart && t <= airPopEnd) ? (t - cfg.airPopStart) / cfg.airPopDur : -1;
+        if ((t >= cfg.smearStart && t <= cfg.smearEnd) || airPopK >= 0) {
+          const sk = clamp((t - cfg.smearStart) / Math.max(0.01, cfg.smearEnd - cfg.smearStart), 0, 1);
+          smear = {
+            type: 'j3',
+            k: sk,
+            showFan: t >= cfg.smearStart && t <= cfg.smearEnd,
+            airPopK,
+            pal,
+            hip: target.hip,
+            knee: target.kn,
+            foot: target.fn,
+            maxRingR: (f.h || 96) * cfg.airPopMaxRadiusRatio,
+          };
+        }
+      }
+
+      // Hitstop 期間僅讓打擊端肢體做極細微 1.5px 高頻受力抖動
+      if (g.hitstopT > 0 && strikeLimbKey && target[strikeLimbKey]) {
+        const j = C.hitstopJitterPx;
+        target[strikeLimbKey].x += Math.sin(g.cam.t * 460 + f.idx) * j;
+        target[strikeLimbKey].y += Math.cos(g.cam.t * 410 + f.idx) * j;
+      }
+    }
+
+    // 0.035s Hit-Cancel 姿態平滑過渡緩衝（防止 J1→J2→J3 或取消接 K/術/衝刺時關節瞬移抽搐）
+    const moveKey = isJCombo ? `${mid}:${m.t < 0.03 ? 's' : 'm'}` : `${f.state}:${mid}`;
+    const idx = f.idx || 0;
+    let cache = this._poseVisualCache[idx];
+    const dt = clamp(realDt || 1 / 60, 0, 0.05);
+    if (!cache) {
+      cache = { key: moveKey, prev: target, blendT: 0, last: target };
+      this._poseVisualCache[idx] = cache;
+    } else {
+      const baseKey = moveKey.split(':')[0];
+      const prevBase = cache.key.split(':')[0];
+      if (baseKey !== prevBase) {
+        cache.prev = cache.last;
+        cache.blendT = C.blendSec;
+        cache.key = moveKey;
+      }
+    }
+
+    let outJ = target;
+    if (cache.blendT > 0) {
+      cache.blendT = Math.max(0, cache.blendT - dt);
+      const alpha = easeOut(1 - cache.blendT / C.blendSec);
+      const blended = {};
+      for (const k of keys) {
+        const a = cache.prev[k] || target[k], b = target[k];
+        blended[k] = { x: lerp(a.x, b.x, alpha), y: lerp(a.y, b.y, alpha) };
+      }
+      outJ = blended;
+    }
+    cache.last = outJ;
+
+    return {
+      isJCombo,
+      J: outJ,
+      swapArms,
+      footScale,
+      shoulderWidthScale,
+      squashX,
+      squashY,
+      centrifugalWhip,
+      smear,
+    };
+  }
+
+  // 純視覺層：繪製 J1 針狀直線突刺 / J2 賽璐珞新月橫掃 / J3 扇形掀腿＋鞋底局部空氣壓縮環（零速度線、零雜亂粒子）
+  drawJComboSmear(ctx, f, vis) {
+    const sm = vis.smear;
+    if (!sm) return;
+    const C = J_COMBO_ANIM_CONFIG;
+    const fc = f.facing;
+    const { edge, mid, core } = sm.pal;
+
+    ctx.save();
+    if (sm.type === 'j1') {
+      // J1：針狀直線突刺殘影（Needle Thrust Smear）—— 前粗後尖高對比直線，絕無大弧度與速度線
+      const fade = Math.sin(clamp(sm.k, 0, 1) * Math.PI);
+      const dx = sm.tip.x - sm.shoulder.x, dy = sm.tip.y - sm.shoulder.y;
+      const L = Math.hypot(dx, dy) || 1;
+      const ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+      const len = C.j1.smearLen * (0.75 + 0.35 * (1 - sm.k));
+      const hw = C.j1.smearWidth * 0.5 * (1 - sm.k * 0.45);
+      const tipX = sm.tip.x + ux * 8, tipY = sm.tip.y + uy * 8;
+      const tailX = tipX - ux * len, tailY = tipY - uy * len;
+
+      ctx.globalAlpha = fade * 0.92;
+      // 外緣流派主題色
+      ctx.fillStyle = edge;
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - ux * 12 + nx * hw, tipY - uy * 12 + ny * hw);
+      ctx.lineTo(tailX, tailY);
+      ctx.lineTo(tipX - ux * 12 - nx * hw, tipY - uy * 12 - ny * hw);
+      ctx.closePath();
+      ctx.fill();
+      // 內層純白銳利核心
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.moveTo(tipX - ux * 2, tipY - uy * 2);
+      ctx.lineTo(tipX - ux * 13 + nx * hw * 0.48, tipY - uy * 13 + ny * hw * 0.48);
+      ctx.lineTo(tipX - ux * (len * 0.78), tipY - uy * (len * 0.78));
+      ctx.lineTo(tipX - ux * 13 - nx * hw * 0.48, tipY - uy * 13 - ny * hw * 0.48);
+      ctx.closePath();
+      ctx.fill();
+    } else if (sm.type === 'j2') {
+      // J2：厚實新月橫掃弧面（Crescent Arc Smear）—— 內凹銳利、外緣厚實＋兩條撕裂刻痕
+      const fade = Math.sin(clamp(sm.k, 0, 1) * Math.PI);
+      const R = C.j2.smearRadius;
+      const thick = C.j2.smearThickness * (1 - sm.k * 0.32);
+      const cx = sm.center.x + fc * 8, cy = sm.center.y + 4;
+      const a0 = -1.25 + sm.k * 0.45, a1 = 0.78 + sm.k * 0.22;
+
+      ctx.translate(cx, cy);
+      ctx.scale(fc, 1);
+      ctx.globalAlpha = fade * 0.94;
+
+      const drawCrescent = (rOut, rIn, col) => {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        const steps = 14;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps, a = lerp(a0, a1, u);
+          const r = rOut + Math.sin(u * Math.PI) * 5;
+          const x = Math.cos(a) * r, y = Math.sin(a) * r * 0.72;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        for (let i = steps; i >= 0; i--) {
+          const u = i / steps, a = lerp(a0, a1, u);
+          const pinch = Math.sin(u * Math.PI);
+          const r = lerp(rOut, rIn, pinch);
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.72);
+        }
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      drawCrescent(R + 4, R - thick, edge);
+      drawCrescent(R + 1, R - thick * 0.68, mid);
+      drawCrescent(R - 1, R - thick * 0.42, core);
+
+      // 兩條極細撕裂刻痕（賽璐珞銳利感）
+      ctx.strokeStyle = '#09090d';
+      ctx.lineWidth = 2.0;
+      for (const frac of [0.38, 0.66]) {
+        const a = lerp(a0, a1, frac);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (R - thick * 0.85), Math.sin(a) * (R - thick * 0.85) * 0.72);
+        ctx.lineTo(Math.cos(a + 0.08) * (R + 3), Math.sin(a + 0.08) * (R + 3) * 0.72);
+        ctx.stroke();
+      }
+    } else if (sm.type === 'j3') {
+      // J3：扇形掀腿殘影 ＋ 頂點 0.10s 鞋底緊湊局部空氣壓縮環（Air-Pop Ring <= 0.4x 身高）
+      if (sm.showFan) {
+        const fade = Math.sin(clamp(sm.k, 0, 1) * Math.PI);
+        const dx = sm.foot.x - sm.hip.x, dy = sm.foot.y - sm.hip.y;
+        const L = Math.hypot(dx, dy) || 1;
+        const aEnd = Math.atan2(dy, dx);
+        const aStart = aEnd + fc * 0.72;
+        ctx.globalAlpha = fade * 0.86;
+        ctx.fillStyle = edge;
+        ctx.beginPath();
+        ctx.moveTo(sm.hip.x, sm.hip.y);
+        ctx.arc(sm.hip.x, sm.hip.y, L * 1.04, Math.min(aStart, aEnd), Math.max(aStart, aEnd));
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.moveTo(sm.knee.x, sm.knee.y);
+        ctx.arc(sm.hip.x, sm.hip.y, L * 0.96, Math.min(aStart + (aEnd - aStart) * 0.4, aEnd), Math.max(aStart + (aEnd - aStart) * 0.4, aEnd));
+        ctx.closePath();
+        ctx.fill();
+      }
+      if (sm.airPopK >= 0) {
+        const k = clamp(sm.airPopK, 0, 1);
+        const rad = lerp(8, sm.maxRingR, easeOut(k));
+        const rx = sm.foot.x + fc * 10, ry = sm.foot.y;
+        ctx.globalAlpha = (1 - k) * 0.95;
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = lerp(5.5, 1.5, k);
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, rad * 0.34, rad, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = core;
+        ctx.lineWidth = lerp(2.8, 0.8, k);
+        ctx.beginPath();
+        ctx.ellipse(rx + fc * 2, ry, rad * 0.24, rad * 0.82, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
   }
 
@@ -841,8 +1285,14 @@ class Renderer {
     ctx.restore();
   }
 
-  drawSkeleton(ctx, f, mono) {
-    const J = f.J, fc = f.facing, col1 = f.ch.color, col2 = f.ch.color2;
+  drawSkeleton(ctx, f, mono, vis = null) {
+    const J = (vis && vis.J) || f.J;
+    const shF = J.shF || J.sh, shN = J.shN || J.sh;
+    const swapArms = !!(vis && vis.swapArms);
+    const footScale = (vis && vis.footScale) || 1;
+    const shScale = (vis && vis.shoulderWidthScale) || 1;
+    const whip = (vis && vis.centrifugalWhip) || 0;
+    const fc = f.facing, col1 = f.ch.color, col2 = f.ch.color2;
     const bulk = f.charId === 'breaker' ? 1.15 : f.charId === 'earthking' ? 1.18 : 0.96;
     const fl = f.flash > 0 && !mono ? '#ffffff' : null;
     const pick = c => mono || fl || c;
@@ -851,23 +1301,34 @@ class Renderer {
 
     for (let pass = 0; pass < 2; pass++) {
       const o = pass === 0, K = o ? (mono || '#07060a') : null, add = o ? 4.2 : 0;
-      // 遠側肢體
+      // 遠側腿
       seg(J.hip, J.kf, 11 * bulk + add, K || pick('#1b1a24'));
       seg(J.kf, J.ff, 9.5 * bulk + add, K || pick('#15141c'));
-      seg(J.sh, J.ef, 8.5 * bulk + add, K || pick(shade(col1, 0.65)));
-      seg(J.ef, J.hf, 7.5 * bulk + add, K || pick('#e8b896'));
-      // 飄動頭帶／披風
+      // 遠側手臂（J2 轉腰過半時動態切換前後層級）
+      if (!swapArms) {
+        seg(shF, J.ef, 8.5 * bulk + add, K || pick(shade(col1, 0.65)));
+        seg(J.ef, J.hf, 7.5 * bulk + add, K || pick('#e8b896'));
+      } else {
+        seg(shN, J.en, 8.5 * bulk + add, K || pick(shade(col1, 0.65)));
+        seg(J.en, J.hn, 7.5 * bulk + add, K || pick('#e8b896'));
+      }
+      // 飄動頭帶／披風（J2 轉腰時順著離心力猛烈橫甩）
       for (const t of f.tails) {
         const pts = t.pts;
         ctx.strokeStyle = K || pick(t.col);
         for (let i = 1; i < pts.length; i++) {
-          ctx.lineWidth = lerp(t.w0, t.w1, i / (pts.length - 1)) + add;
-          ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
+          const k0 = (i - 1) / Math.max(1, pts.length - 1);
+          const k1 = i / Math.max(1, pts.length - 1);
+          ctx.lineWidth = lerp(t.w0, t.w1, k1) + add;
+          ctx.beginPath();
+          ctx.moveTo(pts[i - 1].x - fc * whip * k0, pts[i - 1].y - whip * 0.25 * k0);
+          ctx.lineTo(pts[i].x - fc * whip * k1, pts[i].y - whip * 0.25 * k1);
+          ctx.stroke();
         }
       }
-      // 軀幹
+      // 軀幹（雙肩寬度隨偽 3D 轉腰角度動態縮放）
       const nx = J.neck.x - J.hip.x, ny = J.neck.y - J.hip.y, L = Math.hypot(nx, ny) || 1, px = -ny / L, py = nx / L;
-      const ws = 11 * bulk + add / 2, wh = 8 * bulk + add / 2;
+      const ws = (11 * shScale) * bulk + add / 2, wh = 8 * bulk + add / 2;
       ctx.fillStyle = K || pick(f.charId === 'hyakki' ? '#1c1236' : f.charId === 'earthking' ? '#3a2b1c' : '#26171a');
       ctx.beginPath();
       ctx.moveTo(J.hip.x + px * wh, J.hip.y + py * wh);
@@ -889,13 +1350,27 @@ class Renderer {
         ctx.fillStyle = col2;
         ctx.fillRect(J.head.x + fc * 3, J.head.y - 1.5, fc * 4.5, 2.4);
       }
-      // 近側腿與手
+      // 近側腿（J3 終結推踢峰值時透視放大鞋底輪廓）
       seg(J.hip, J.kn, 11.5 * bulk + add, K || pick('#262433'));
       seg(J.kn, J.fn, 10 * bulk + add, K || pick('#1b1924'));
-      seg(J.sh, J.en, 9 * bulk + add, K || pick(col1));
-      seg(J.en, J.hn, 8 * bulk + add, K || pick(col2));
-      ctx.fillStyle = K || pick(col2);
-      ctx.beginPath(); ctx.arc(J.hn.x, J.hn.y, 5.8 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();
+      if (footScale > 1.05) {
+        ctx.fillStyle = K || pick(col2);
+        ctx.beginPath();
+        ctx.ellipse(J.fn.x + fc * 3, J.fn.y, 4.8 * footScale + add / 2, 7.6 * footScale + add / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // 近側手臂（J2 轉腰過半時由甩到身前的後手佔據前景層級）
+      if (!swapArms) {
+        seg(shN, J.en, 9 * bulk + add, K || pick(col1));
+        seg(J.en, J.hn, 8 * bulk + add, K || pick(col2));
+        ctx.fillStyle = K || pick(col2);
+        ctx.beginPath(); ctx.arc(J.hn.x, J.hn.y, 5.8 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();
+      } else {
+        seg(shF, J.ef, 9 * bulk + add, K || pick(col1));
+        seg(J.ef, J.hf, 8 * bulk + add, K || pick(col2));
+        ctx.fillStyle = K || pick(col2);
+        ctx.beginPath(); ctx.arc(J.hf.x, J.hf.y, 6.2 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();
+      }
     }
   }
 
