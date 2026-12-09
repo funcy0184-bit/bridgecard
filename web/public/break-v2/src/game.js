@@ -278,6 +278,9 @@ class Game {
           const best = Math.max(this.matchBestCombo[0], this.matchBestCombo[1]);
           if (rs) rs.textContent = `本局最高連段：${best} HITS  ·  1P ${this.matchBestCombo[0]} / 2P ${this.matchBestCombo[1]}`;
           res.hidden = false;
+          // 結算面板一出來就收掉戰鬥橫幅與狀聲詞：慢動作讓橫幅計時（遊戲時間）拖很長，不收會跟「1P WIN!」疊字
+          this.fx.banner = null;
+          this.fx.texts.length = 0;
           this.input.capture = false;
           if (this.input2) this.input2.capture = false;
           this.pad.show(false);

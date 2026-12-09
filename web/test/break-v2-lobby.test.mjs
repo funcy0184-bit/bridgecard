@@ -20,4 +20,12 @@ describe("選角大廳模式", () => {
     expect(game).toContain("const isWatch = this.mode === 'title' || this.playMode === 'watch';");
     expect(game).toContain("this.input.capture = mode !== 'watch';");
   });
+
+  it("KO 結算面板出現時收掉戰鬥橫幅與狀聲詞，不跟「1P WIN!」疊字", () => {
+    const game = read("src/game.js");
+    const i = game.indexOf("res.hidden = false;");
+    const block = game.slice(i, i + 400);
+    expect(block).toContain("this.fx.banner = null;");
+    expect(block).toContain("this.fx.texts.length = 0;");
+  });
 });
