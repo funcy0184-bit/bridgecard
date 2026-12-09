@@ -39,6 +39,7 @@ const J_COMBO_ANIM_CONFIG = {
     SUMMONER:   { edge: '#c66bff', mid: '#7d38ff', core: '#ffffff' },
     OVERCHARGE: { edge: '#ff4e24', mid: '#ff9234', core: '#ffffff' },
     EARTH:      { edge: '#f4b938', mid: '#4be8d8', core: '#ffffff' },
+    PRISM:      { edge: '#2dd4bf', mid: '#a78bfa', core: '#ffffff' },
   },
   // J1 極速刺拳（Snap Jab）
   j1: {
@@ -150,6 +151,7 @@ class Renderer {
     const order = g.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
     for (const i of order) this.drawFighterFull(ctx, g.fighters[i], realDt);
     this.drawProjectiles(ctx);
+    if (g.prism) g.prism.draw(ctx);
     this.drawDust(ctx, v, false);
     this.drawFXWorld(ctx);
 

@@ -6,8 +6,9 @@ const ARCHETYPE_TO_CHAR = {
   OVERCHARGE: 'breaker', BREAKER: 'breaker', breaker: 'breaker',
   SUMMONER: 'hyakki', PUPPETEER: 'hyakki', hyakki: 'hyakki',
   EARTH: 'earthking', TERRAFORMER: 'earthking', earthking: 'earthking',
+  PRISM: 'prism', prism: 'prism',
 };
-const CHAR_TO_ARCHETYPE = { breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH' };
+const CHAR_TO_ARCHETYPE = { breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH', prism: 'PRISM' };
 
 class Game {
   constructor(tune) {
@@ -22,6 +23,8 @@ class Game {
     this.debris = new DebrisPool(tune.fx.maxDebris);
     this.fx = new FX(this);
     this.abilities = new AbilitySystem(this);
+    // 鏡界（PRISM）力場鏡系統：檔案沒載入就整套略過
+    this.prism = typeof PrismSystem !== 'undefined' ? new PrismSystem(this) : null;
     this.fighters = [new Fighter(this, 0, 'breaker'), new Fighter(this, 1, 'hyakki')];
     this.human = new HumanCtrl(this.input);
     this.human2 = new HumanCtrl(this.input2);
@@ -91,6 +94,7 @@ class Game {
     this.debris.reset();
     this.fx.reset();
     this.abilities.reset();
+    if (this.prism) this.prism.reset();
     const [a, b] = this.fighters;
     a.setChar(this.p1Char);
     b.setChar(this.cpuChar);
@@ -427,11 +431,13 @@ class Game {
       if (a.hp < this.tune.combat.hp) a.hp = Math.min(this.tune.combat.hp, a.hp + 260 * dt);
     }
 
+    if (this.prism) this.prism.capture();
     a.update(dt);
     b.update(dt);
     this.separate();
     this.stepCombat();
     this.abilities.update(dt);
+    if (this.prism) this.prism.update(dt);
     this.stepComboStates(dt);
     this.particles.update(dt, this.world);
     this.debris.update(dt, this.world);
@@ -891,7 +897,7 @@ class Game {
       g.p1Char = btn.dataset.p1; g.sfx.unlock(); g.sfx.ui();
       document.querySelectorAll('[data-p1]').forEach(b => b.classList.toggle('sel', b === btn));
       // 自動挑另一名角色當對手
-      const all = ['breaker', 'hyakki', 'earthking'].filter(id => id !== g.p1Char);
+      const all = ['breaker', 'hyakki', 'earthking', 'prism'].filter(id => id !== g.p1Char);
       if (g.cpuChar === g.p1Char) {
         g.cpuChar = all[0];
         document.querySelectorAll('[data-cpu]').forEach(b => b.classList.toggle('sel', b.dataset.cpu === g.cpuChar));
@@ -974,6 +980,14 @@ class Game {
     bindRange('f2JComboWin', () => CB.jComboWindowSec, v => { CB.jComboWindowSec = v; });
     bindRange('f2GravStart', () => CB.gravityScalingStartHit, v => { CB.gravityScalingStartHit = v; });
     bindRange('f2GravPerHit', () => CB.gravityScalingPerHit, v => { CB.gravityScalingPerHit = v; });
+    const PZ = g.tune.characters.prism && g.tune.characters.prism.ability;
+    if (PZ) {
+      bindRange('f2PrismSpeedMult', () => PZ.prismSpeedMult, v => { PZ.prismSpeedMult = v; });
+      bindRange('f2PrismMaxSpeed', () => PZ.prismMaxSpeed, v => { PZ.prismMaxSpeed = v; });
+      bindRange('f2PrismMaxCount', () => PZ.prismMaxCount, v => { PZ.prismMaxCount = v; });
+      bindRange('f2PrismDurationSec', () => PZ.prismDurationSec, v => { PZ.prismDurationSec = v; });
+      bindRange('f2PrismShatterRadius', () => PZ.prismShatterRadius, v => { PZ.prismShatterRadius = v; });
+    }
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
@@ -990,13 +1004,14 @@ class Game {
   }
 
   cycleArchetype(idx) {
-    const order = ['breaker', 'hyakki', 'earthking'];
+    const order = ['hyakki', 'breaker', 'earthking', 'prism'];   // SUMMONER → OVERCHARGE → EARTH → PRISM
     const f = this.fighters && this.fighters[idx];
     if (!f) return null;
     const nextId = order[(order.indexOf(f.charId) + 1) % order.length];
     f.charId = nextId;
     f.ch = this.tune.characters[nextId];
-    f.archetype = f.ch.archetype || (nextId === 'breaker' ? 'OVERCHARGE' : nextId === 'hyakki' ? 'SUMMONER' : 'EARTH');
+    f.archetype = f.ch.archetype || CHAR_TO_ARCHETYPE[nextId] || 'OVERCHARGE';
+    if (this.prism) this.prism.mirrors = this.prism.mirrors.filter(m => m.owner !== f);
     f.initTails();
     if (idx === 0) this.p1Char = nextId; else this.cpuChar = nextId;
     this.sfx.ui();

@@ -61,6 +61,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
       <div class="tag">真實地形・物理彈射控場</div>
       <div class="desc"><b>蓄力特色</b>：依戰況自動升起防禦壁／地柱／反彈牆／高台，可站立可破壞<br><b>100% 滿蓄</b>：依序震出 4 座巨型岩柱改寫整片戰場</div>
     </button>
+    <button class="card" data-p1="prism" style="--c:#2dd4bf">
+      <h3>鏡界 <small style="font-size:11px;opacity:.7">PRISM</small></h3>
+      <div class="tag">斜角加速力場鏡・超音速彈珠台</div>
+      <div class="desc"><b>術</b>：面前架力場鏡（上＝上折、下＝下折），撞鏡 1.45 倍速折射<br><b>長按 0.4s</b>：全部鏡面碎鏡爆裂</div>
+    </button>
   </div>
 
   <div class="cpuRow">
@@ -68,6 +73,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
     <button class="pill" data-cpu="breaker" style="--c:#ff382e">崩壞者</button>
     <button class="pill sel" data-cpu="hyakki" style="--c:#9b51ff">百鬼之主</button>
     <button class="pill" data-cpu="earthking" style="--c:#f4b938">地葬之王</button>
+    <button class="pill" data-cpu="prism" style="--c:#2dd4bf">鏡界</button>
     <span style="margin-left:10px">AI 難度：</span>
     <button class="pill" data-diff="easy" style="--c:#7dffca">簡單</button>
     <button class="pill sel" data-diff="normal" style="--c:#ffd84d">普通</button>
@@ -179,6 +185,19 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
     <label style="display:flex;justify-content:space-between">每段重力增幅 <span id="f2GravPerHitVal">0.08</span></label>
     <input id="f2GravPerHit" type="range" min="0.02" max="0.20" step="0.01" style="width:100%">
   </details>
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#2dd4bf;cursor:pointer;user-select:none">鏡界（PRISM）</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">折射加速倍率 prismSpeedMult <span id="f2PrismSpeedMultVal">1.45</span></label>
+    <input id="f2PrismSpeedMult" type="range" min="1.0" max="2.0" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">折射速度上限 prismMaxSpeed <span id="f2PrismMaxSpeedVal">2600</span></label>
+    <input id="f2PrismMaxSpeed" type="range" min="1200" max="3200" step="50" style="width:100%">
+    <label style="display:flex;justify-content:space-between">鏡面上限 prismMaxCount <span id="f2PrismMaxCountVal">2</span></label>
+    <input id="f2PrismMaxCount" type="range" min="1" max="4" step="1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">鏡面存續(s) prismDurationSec <span id="f2PrismDurationSecVal">8</span></label>
+    <input id="f2PrismDurationSec" type="range" min="2" max="15" step="0.5" style="width:100%">
+    <label style="display:flex;justify-content:space-between">碎鏡半徑 prismShatterRadius <span id="f2PrismShatterRadiusVal">170</span></label>
+    <input id="f2PrismShatterRadius" type="range" min="80" max="300" step="5" style="width:100%">
+  </details>
 </div>
 
 <div id="touchPad" hidden>
@@ -198,6 +217,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 <script src="src/camera.js"></script>
 <script src="src/director.js"></script>
 <script src="src/abilities.js"></script>
+<script src="src/prism.js"></script>
 <script src="src/fighter.js"></script>
 <script src="src/ai.js"></script>
 <script src="src/renderer.js"></script>

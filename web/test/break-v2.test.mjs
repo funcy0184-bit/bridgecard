@@ -58,7 +58,7 @@ describe("Break V2｜集中參數與減法設計", () => {
     expect(get("validateTuning")(tuning)).toEqual([]);
     expect(tuning.momentumEnabled).toBe(false);
     expect(tuning.charge.allowFullAtStart).toBe(true);
-    expect(Object.keys(tuning.characters).sort()).toEqual(["breaker", "earthking", "hyakki"]);
+    expect(Object.keys(tuning.characters).sort()).toEqual(["breaker", "earthking", "hyakki", "prism"]);
   });
 
   it("鍵位綁定符合 J 攻擊、K 術式、L 防禦、W 跳、S 向下", () => {

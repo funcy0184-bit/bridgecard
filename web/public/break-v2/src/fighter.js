@@ -275,8 +275,10 @@ class Fighter {
     if (jH) { if (!this.jDown) { this.jDown = true; this.jHoldT = 0; this.jConsumed = false; } else this.jHoldT += dt; }
     else if (this.jDown) { if (!this.jConsumed && this.jHoldT < holdSec) jTap = true; this.jDown = false; this.jHoldT = 0; this.jConsumed = false; }
 
-    if (kH) { if (!this.kDown) { this.kDown = true; this.kHoldT = 0; this.kConsumed = false; } else this.kHoldT += dt; }
+    if (kH) { if (!this.kDown) { this.kDown = true; this.kHoldT = 0; this.kConsumed = false; this.kPressDirY = this.c.dirY(); } else this.kHoldT += dt; }
     else if (this.kDown) { if (!this.kConsumed && this.kHoldT < INP.holdThresholdSec) kTap = true; this.kDown = false; this.kHoldT = 0; this.kConsumed = false; }
+    // 按下與放開落在同一幀（快速點按）時 held 看不到，改讀輸入緩衝裡「按下那一刻」的方向
+    if (!kH && !this.kDown) { const pe = this.c.pressed && this.c.pressed('skill', false); if (pe && pe.y) this.kPressDirY = pe.y; }
 
     if (lH) { if (!this.lDown) { this.lDown = true; this.lHoldT = 0; this.lConsumed = false; lJust = true; } else this.lHoldT += dt; }
     else if (this.lDown) { if (!this.lConsumed && this.lHoldT < INP.holdThresholdSec) lTap = true; this.lDown = false; this.lHoldT = 0; this.lConsumed = false; }
@@ -819,6 +821,7 @@ class Fighter {
   releaseSkill(u, dirX, dirY) {
     const g = this.g;
     if (dirX) this.facing = dirX; else this.faceOpp();
+    this.skillHoldT = this.chargeKind === 'skill' ? this.chargeT : 0;   // setState 會清 chargeT，先記住按了多久
     this.skillCd = this.ch.ability.cooldownSec;
     // 雙軌取消（術 → 跳躍／衝刺）：開啟 0.15s 機動取消窗並重置閃避冷卻以便搶先起跳追擊
     this.skillCancelT = g.tune.combat.skillMoveCancelSec || 0.15;

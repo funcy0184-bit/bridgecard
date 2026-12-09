@@ -19,6 +19,15 @@ class AbilitySystem {
   cast(f, u, dirX, dirY) {
     const uClamped = clamp(u || 0, 0, 1);
     const o = f.opp;
+    // 鏡界（PRISM）：點按架鏡；長按 0.40s 放開且場上有鏡 → 碎鏡爆裂
+    if (this.g.prism && typeof PrismSystem !== 'undefined' && PrismSystem.isPrism(f)) {
+      const PZ = this.g.prism;
+      if ((f.skillHoldT || 0) >= PZ.cfg().shatterHoldSec && PZ.mirrors.some(m => m.owner === f)) return PZ.shatterNova(f);
+      // 方向以「放開時還按著的」為準，放開前已鬆開就用「按下術那一刻」的方向（W+K 點按時 W 常常先放）
+      const dy = dirY || f.kPressDirY || 0;
+      f.kPressDirY = 0;
+      return PZ.placeMirror(f, dy);
+    }
     const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
     if (isEarth) {
       const ER = this.g.tune.characters.earthking.ability.earthRocks;
@@ -1033,8 +1042,18 @@ class AbilitySystem {
         p.trailHistory.push({ x: p.x, y: p.y });
         if (p.trailHistory.length > 12) p.trailHistory.shift();
       }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      // 防穿樓：速度 > 1500 px/s 的投射物切 3 步以上子步進，碰到第一格實心就停在那裡交給下面的撞牆判定
+      const pSp = Math.hypot(p.vx, p.vy);
+      if (pSp > 1500) {
+        const nSub = Math.max(3, Math.ceil(pSp * dt / (w.cell * 0.5)));
+        for (let k = 0; k < nSub; k++) {
+          p.x += p.vx * dt / nSub; p.y += p.vy * dt / nSub;
+          if (w.solidAt(p.x, p.y)) break;
+        }
+      } else {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
       p.rot += p.vr * dt;
       if (p.isOverloaded && Math.random() < 0.65) {
         g.particles.spawn(PK.SPARK, p.x, p.y, -p.vx * 0.15 + rnd(-60, 60), -p.vy * 0.15 + rnd(-60, 60), 0.16, 2.8, Math.random() < 0.5 ? '#5ee7ff' : '#ff6a2b');
@@ -1128,7 +1147,16 @@ class AbilitySystem {
 
       if (s.aiState === 'missile') {
         s.vy += 320 * dt;
-        const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
+        let nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
+        // 防穿樓：超過 1500 px/s 的小鬼飛彈沿線段取樣，第一個碰牆的點就當這一步的終點
+        const mSp = Math.hypot(s.vx, s.vy);
+        if (mSp > 1500) {
+          const nSub = Math.max(3, Math.ceil(mSp * dt / (w.cell * 0.5)));
+          for (let k = 1; k <= nSub; k++) {
+            const sx = s.x + s.vx * dt * k / nSub, sy = s.y + s.vy * dt * k / nSub;
+            if (w.solidAt(sx + sgn(s.vx) * 18, sy) || w.solidAt(sx, sy + sgn(s.vy) * 18)) { nx = sx; ny = sy; break; }
+          }
+        }
         const sp = Math.hypot(s.vx, s.vy) || 1;
         if (s.hitCd <= 0 && overlap({ x: nx - 28, y: ny - 28, w: 56, h: 56 }, o.hurtbox())) {
           s.hitCd = 0.25;

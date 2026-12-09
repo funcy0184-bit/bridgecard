@@ -140,6 +140,21 @@ class AIController {
         this._recordPlan('skill'); this.planT = 0.26;
         return;
       }
+    } else if (f.charId === 'prism' && f.skillCd <= 0 && this.g.prism && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
+      // 鏡界：敵人被打飛靠近自家鏡面就長按引爆；身前沒鏡就架一面（敵人在空中用下折鏡砸回地面）
+      const mine = this.g.prism.mirrors.filter(m => m.owner === f);
+      const nearMirror = mine.some(m => Math.hypot(o.x - m.cx, (o.y - 44) - m.cy) < 160);
+      if (nearMirror && Math.random() < 0.55) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.46, 0.6);
+        this._set('skill', true);
+        return;
+      }
+      if (mine.length < 2 && dist < 380 && Math.random() < 0.42 * aggroMul) {
+        this.dy = (o.launched && o.y < f.y - 90) ? 1 : 0;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.22;
+        return;
+      }
     } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && !this._wasRecent('chargeD') && Math.random() < 0.26 * aggroMul) {
       this.dx = toward; this._recordPlan('chargeD'); this.planT = rnd(0.26, 0.55);
       this._set('dash', true);

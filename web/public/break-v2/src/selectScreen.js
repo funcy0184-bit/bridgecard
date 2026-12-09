@@ -30,6 +30,12 @@
       // 破土而出的三根石柱＋一顆浮石
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 58 L12 30 L20 26 L22 58 Z" fill="currentColor"/><path d="M26 58 L28 16 L36 10 L40 58 Z" fill="currentColor"/><path d="M44 58 L46 34 L54 30 L58 58 Z" fill="currentColor"/><path d="M48 8 L56 12 L54 20 L46 18 Z" fill="var(--odss-acc)"/><path d="M2 58 H62" stroke="currentColor" stroke-width="4"/></svg>',
     },
+    {
+      id: 'PRISM', zh: '鏡界', color: '#2DD4BF', accent: '#A78BFA',
+      line: '斜角加速力場鏡 × 超音速彈珠台', tags: ['斜角立鏡', '1.45x 加速', '碎鏡爆裂'],
+      // 一面斜鏡＋一道被折角的光
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 54 L50 10" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><path d="M4 32 H30 L30 6" fill="none" stroke="var(--odss-acc)" stroke-width="4"/><path d="M24 12 L30 4 L36 12" fill="none" stroke="var(--odss-acc)" stroke-width="4"/><path d="M44 40 L60 40 M52 32 L52 48" stroke="#fff" stroke-width="3"/></svg>',
+    },
   ];
   const MODES = [
     { id: 'training', zh: '訓練模式', en: 'TRAINING' },
@@ -44,7 +50,7 @@
   const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P' };
   const ARCH_IDS = ARCH.map(a => a.id);
   // 主遊戲角色 id 對照（整合時方便用）
-  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking' };
+  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism' };
   // 大廳顯示時會吞掉（不讓主遊戲收到）的按鍵；Esc、F 鍵、Ctrl/⌘ 組合鍵一律放行
   const SWALLOW = /^(Key[A-Z]|Digit\d|Numpad\w+|Arrow\w+|Space|Enter|Backspace|Delete|Tab|ShiftLeft|ShiftRight|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Slash|Backslash)$/;
 
@@ -71,8 +77,8 @@
 .${P}-pill[data-diff="hard"].${P}-on{background:#ff2e4d;color:#fff}
 .${P}-pill[data-diff="easy"].${P}-on{background:#5ee7ff}
 .${P}-kbd{display:inline-block;min-width:18px;padding:2px 5px 1px;border:1.5px solid #000;border-radius:4px;background:#efeaf8;color:#000;font:900 10px/1.3 system-ui,sans-serif;text-align:center;box-shadow:0 2px 0 #000;margin:0 2px}
-.${P}-cards{display:flex;gap:clamp(10px,2vw,22px);justify-content:center;flex-wrap:wrap;width:100%;max-width:1060px}
-.${P}-card{--c:#fff;--odss-acc:#fff;position:relative;flex:1 1 280px;max-width:330px;min-height:268px;background:#000;padding:4px;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);cursor:pointer;transition:transform .1s}
+.${P}-cards{display:flex;gap:clamp(8px,1.6vw,18px);justify-content:center;flex-wrap:wrap;width:100%;max-width:1220px}
+.${P}-card{--c:#fff;--odss-acc:#fff;position:relative;flex:1 1 230px;max-width:300px;min-height:268px;background:#000;padding:4px;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);cursor:pointer;transition:transform .1s}
 .${P}-card .${P}-in{position:relative;height:100%;min-height:260px;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);background:#16131f;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 30%,#16131f) 0%,#14111c 55%,#0c0a12 100%);padding:16px 34px 16px 38px;display:flex;flex-direction:column;gap:8px}
 .${P}-card .${P}-in::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.07) 48%,transparent 56%);pointer-events:none}
 .${P}-card.${P}-cur1,.${P}-card.${P}-cur2{transform:translateY(-6px)}
@@ -96,7 +102,7 @@
 .${P}-opp b{transform:skewX(-12deg);background:#2ee6ff;color:#000;padding:4px 10px;border:2px solid #000}
 .${P}-chip{transform:skewX(-14deg);border:2px solid #000;background:#221e2c;padding:6px 12px;font-weight:900;font-size:13px;box-shadow:3px 3px 0 #000;color:#fff}
 .${P}-chip.${P}-on{background:var(--c);color:#000}
-.${P}-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;max-width:1060px;flex-wrap:wrap}
+.${P}-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;max-width:1220px;flex-wrap:wrap}
 .${P}-hint{font-size:12.5px;color:#d6d0e4;line-height:1.7;max-width:640px}
 .${P}-fight{position:relative;transform:skewX(-14deg);background:#000;padding:4px;margin-left:auto}
 .${P}-fight>span{display:block;background:#ffd400;color:#000;font:italic 900 34px/1 system-ui,sans-serif;padding:12px 40px 10px;letter-spacing:.04em;box-shadow:inset 0 -6px 0 #ff4d2e}
@@ -583,7 +589,7 @@
  1. index.html 在 game.js 前加：<script src="src/selectScreen.js"></script>
  2. 開機：OverdriveSelectScreen.init({ onStartMatch: p => game.startFromLobby(p), initialConfig: { mode: 'training' } });
     p = { mode: 'training'|'vs_ai'|'vs_2p', aiDifficulty: 'easy'|'normal'|'hard', p1Archetype, p2Archetype }
-    流派 → 角色 id：OverdriveSelectScreen.ARCHETYPE_TO_CHAR（SUMMONER→hyakki、OVERCHARGE→breaker、EARTH→earthking）
+    流派 → 角色 id：OverdriveSelectScreen.ARCHETYPE_TO_CHAR（SUMMONER→hyakki、OVERCHARGE→breaker、EARTH→earthking、PRISM→prism）
  3. 對戰中按 Esc 回大廳：OverdriveSelectScreen.show(上次的 p)；只想關掉不開打：OverdriveSelectScreen.hide()
  4. 大廳開著時遊戲鍵全被攔（Esc／F 鍵放行）；onStartMatch 觸發前已拆監聽＋blur，主遊戲第一幀就能收鍵
 ─────────────────────────────────────────────────────────────────────────── */
