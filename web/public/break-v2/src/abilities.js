@@ -28,6 +28,12 @@ class AbilitySystem {
       f.kPressDirY = 0;
       return PZ.placeMirror(f, dy);
     }
+    // 鎖魂（ANCHOR）：八方向萬物鎖鏈（Omni-Chain）
+    if (this.g.anchor && typeof AnchorSystem !== 'undefined' && AnchorSystem.isAnchor(f)) {
+      const dy = dirY || f.kPressDirY || 0;
+      f.kPressDirY = 0;
+      return this.g.anchor.fire(f, uClamped, dirX, dy);
+    }
     const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
     if (isEarth) {
       const ER = this.g.tune.characters.earthking.ability.earthRocks;
@@ -880,7 +886,9 @@ class AbilitySystem {
         dmg: p.dmg, kb: p.isBatteringRam ? p.kb : p.kb * (PR.heavyKbMult ?? 1.35),
         dirX: dir, dirY: p.isBatteringRam ? -0.08 : (PR.heavyDirY ?? -0.22),
         grade, px: p.x, py: p.y, chargeU: p.u, isSkill: true, isThrow: !!p.isThrowChunk,
-        destructMult: p.isBatteringRam ? 6.5 : (PR.heavyDestructMult ?? 3.2),
+        destructMult: p.isBatteringRam ? 6.5 : p.isBuildingRip ? 5.5 : (PR.heavyDestructMult ?? 3.2),
+        evaporateGrey: !!p.evaporateGrey,
+        comboTag: p.isBuildingRip ? 'BUILDING RIP' : '',
       });
       return 'heavy';
     }

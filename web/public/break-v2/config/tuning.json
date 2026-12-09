@@ -466,6 +466,42 @@
         "speedLineSpeed": 1800,
         "substepSpeed": 1500
       }
+    },
+    "anchor": {
+      "id": "anchor",
+      "archetype": "ANCHOR",
+      "name": "鎖魂",
+      "en": "ANCHOR",
+      "title": "萬物鎖鏈飛盪・扯樓流星錘",
+      "summary": "八方向射出鋼鐵鎖鏈，鉤人過肩重摔或重力拽落、鉤樓立體機動飛盪、長按直接扯下龜裂大樓砸人。",
+      "chargeTrait": "點按術鉤敵人／小鬼／浮石／建築飛盪；長按 0.38s 鉤中龜裂建築直接扯下整塊巨型樓塊甩砸",
+      "fullChargeDesc": "扯樓流星錘：從龜裂建築撕下巨型樓塊 1600 px/s 貫穿砸敵並蒸發白血。",
+      "color": "#f97316",
+      "color2": "#fed7aa",
+      "accent": "#ffffff",
+      "powerMult": 1.08,
+      "kbMult": 1.15,
+      "destructMult": 1.28,
+      "speedMult": 1.05,
+      "directorWeights": { "wallDrive": 1.35, "upper": 1.15, "diveSmash": 1.30, "synergy": 1.35 },
+      "ability": {
+        "name": "萬物鎖鏈",
+        "cooldownSec": 0.16,
+        "anchorMaxRange": 480,
+        "chainSpeed": 2400,
+        "decisionWindowSec": 0.38,
+        "parryBreakFrames": 4,
+        "anchorZipSpeed": 1650,
+        "zipStopOffsetPx": 35,
+        "anchorRipChargeSec": 0.38,
+        "crackedHpRatio": 0.65,
+        "ripChunkSpeed": 1600,
+        "overheadSlamSpeed": 1550,
+        "skyDragVy": 1450,
+        "bolaHijackSpeed": 1750,
+        "anchorWhiffRecoverySec": 0.28,
+        "shakeDecay": 0.70
+      }
     }
   }
 }

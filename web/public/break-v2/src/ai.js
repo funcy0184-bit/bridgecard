@@ -155,6 +155,35 @@ class AIController {
         this._recordPlan('skill'); this.planT = 0.22;
         return;
       }
+    } else if (f.charId === 'anchor' && this.g.anchor && f.skillCd <= 0) {
+      const ch = this.g.anchor.chains.get(f);
+      if (ch && ch.state === 'hookEnemy') {
+        // 鉤住對手後智慧處置：對手在空中 → 下+攻重力拽落；否則後+攻過肩重摔或前拉近
+        if (!o.onGround && o.y < f.y - 40) { this.dx = 0; this.dy = 1; }
+        else if (Math.random() < 0.65) { this.dx = -f.facing; this.dy = 0; }
+        else { this.dx = f.facing; this.dy = 0; }
+        this._tap('attack');
+        this._recordPlan('skill'); this.planT = 0.22;
+        return;
+      }
+      // 遇到敵方小鬼或地葬石在射程內 → 主動出鏈借物反甩（Bola Hijack）
+      const nearImp = this.g.abilities.shikigami.find(s => s.owner !== f && s.hp > 0 && Math.hypot(s.x - f.x, s.y - (f.y - 44)) < 430);
+      const nearRock = this.g.abilities.projectiles.find(p => p.owner !== f && Math.hypot(p.x - f.x, p.y - (f.y - 44)) < 430);
+      if ((nearImp || nearRock) && Math.random() < 0.48 * aggroMul) {
+        const tgt = nearImp || nearRock;
+        this.dx = sgn(tgt.x - f.x || toward); this.dy = tgt.y < f.y - 90 ? -1 : 0;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.26;
+        return;
+      }
+      // 中距離射鏈鉤人接重摔／追擊或殘血鉤建築立體機動飛盪
+      if (dist > 140 && dist < 450 && Math.random() < 0.44 * aggroMul) {
+        this.dx = (f.hp < this.g.tune.combat.hp * 0.35 && Math.random() < 0.4) ? -toward : toward;
+        this.dy = dy < -70 ? -1 : (f.hp < this.g.tune.combat.hp * 0.35 ? -1 : 0);
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.28;
+        return;
+      }
     } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && !this._wasRecent('chargeD') && Math.random() < 0.26 * aggroMul) {
       this.dx = toward; this._recordPlan('chargeD'); this.planT = rnd(0.26, 0.55);
       this._set('dash', true);

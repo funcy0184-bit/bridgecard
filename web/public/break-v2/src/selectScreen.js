@@ -32,9 +32,15 @@
     },
     {
       id: 'PRISM', zh: '鏡界', color: '#2DD4BF', accent: '#A78BFA',
-      line: '斜角加速力場鏡 × 超音速彈珠台', tags: ['斜角立鏡', '1.45x 加速', '碎鏡爆裂'],
+      line: '斜角加速力場鏡 × 超音速彈珠台', tags: ['斜角立鏡', '1.50x 加速', '碎鏡爆裂'],
       // 一面斜鏡＋一道被折角的光
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 54 L50 10" stroke="currentColor" stroke-width="7" stroke-linecap="square"/><path d="M4 32 H30 L30 6" fill="none" stroke="var(--odss-acc)" stroke-width="4"/><path d="M24 12 L30 4 L36 12" fill="none" stroke="var(--odss-acc)" stroke-width="4"/><path d="M44 40 L60 40 M52 32 L52 48" stroke="#fff" stroke-width="3"/></svg>',
+    },
+    {
+      id: 'ANCHOR', zh: '鎖魂', color: '#F97316', accent: '#FED7AA',
+      line: '萬物鎖鏈飛盪 × 扯下整棟大樓砸人', tags: ['萬物鉤爪', '立體機動', '扯樓砸人'],
+      // 鎖鏈與發光三角錨頭
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><line x1="10" y1="54" x2="42" y2="22" stroke="currentColor" stroke-width="5" stroke-dasharray="8 5" stroke-linecap="round"/><polygon points="56,8 46,32 41,23 32,18" fill="var(--odss-acc)" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>',
     },
   ];
   const MODES = [
@@ -52,7 +58,7 @@
   const SELF_LABEL = { watch: 'AI-1' };
   const ARCH_IDS = ARCH.map(a => a.id);
   // 主遊戲角色 id 對照（整合時方便用）
-  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism' };
+  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor' };
   // 大廳顯示時會吞掉（不讓主遊戲收到）的按鍵；Esc、F 鍵、Ctrl/⌘ 組合鍵一律放行
   const SWALLOW = /^(Key[A-Z]|Digit\d|Numpad\w+|Arrow\w+|Space|Enter|Backspace|Delete|Tab|ShiftLeft|ShiftRight|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Slash|Backslash)$/;
 

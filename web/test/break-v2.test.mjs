@@ -12,12 +12,12 @@ function bootSim() {
     performance: { now: () => 1000 },
     Math,
   });
-  for (const f of ["src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js", "src/camera.js", "src/director.js", "src/abilities.js", "src/fighter.js", "src/ai.js"]) {
+  for (const f of ["src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js", "src/camera.js", "src/director.js", "src/abilities.js", "src/prism.js", "src/anchor.js", "src/fighter.js", "src/ai.js"]) {
     vm.runInContext(read(f), ctx, { filename: f });
   }
   const get = n => vm.runInContext(n, ctx);
   const World = get("World"), Particles = get("Particles"), DebrisPool = get("DebrisPool");
-  const FX = get("FX"), AbilitySystem = get("AbilitySystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
+  const FX = get("FX"), AbilitySystem = get("AbilitySystem"), PrismSystem = get("PrismSystem"), AnchorSystem = get("AnchorSystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
 
   const g = {
     tune: JSON.parse(JSON.stringify(tuning)),
@@ -32,6 +32,8 @@ function bootSim() {
     wallCrashFX() {},
     wallBounceFX() {},
     groundSmashFX() {},
+    odAddHeat() {},
+    odStealHeat() {},
     hitstop(s) { this.hitstopT = Math.max(this.hitstopT, s); },
     slowmo() {},
     applyHit(att, def, h) {
@@ -44,6 +46,8 @@ function bootSim() {
   g.world = new World(g);
   g.fx = new FX(g);
   g.abilities = new AbilitySystem(g);
+  g.prism = new PrismSystem(g);
+  g.anchor = new AnchorSystem(g);
   g.fighters = [new Fighter(g, 0, "breaker"), new Fighter(g, 1, "hyakki")];
   g.cam = new Camera(g);
   g.world.generate(2026);
@@ -53,12 +57,12 @@ function bootSim() {
 }
 
 describe("Break V2｜集中參數與減法設計", () => {
-  it("tuning.json 通過驗證、戰勢停用、開場即可 100% 蓄力、包含三名角色", () => {
+  it("tuning.json 通過驗證、戰勢停用、開場即可 100% 蓄力、包含五名角色", () => {
     const { get } = bootSim();
     expect(get("validateTuning")(tuning)).toEqual([]);
     expect(tuning.momentumEnabled).toBe(false);
     expect(tuning.charge.allowFullAtStart).toBe(true);
-    expect(Object.keys(tuning.characters).sort()).toEqual(["breaker", "earthking", "hyakki", "prism"]);
+    expect(Object.keys(tuning.characters).sort()).toEqual(["anchor", "breaker", "earthking", "hyakki", "prism"]);
   });
 
   it("鍵位綁定符合 J 攻擊、K 術式、L 防禦、W 跳、S 向下", () => {
@@ -1108,6 +1112,82 @@ describe("Break V2｜V4.3 脫戰自動回血與白血（可回復血量）系統
       expect(imp3.owner).toBe(a);
       expect(imp3.aiState).toBe("missile");
     }
+  });
+
+  it("八、V4.4 第五角色鎖魂（ANCHOR）：鉤人三處置、格擋斷鏈、ODM 飛盪、扯樓流星錘、借物反甩與防死鎖", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("anchor"); b.setChar("hyakki");
+    const streetX = 172 * 16;
+    a.x = streetX; a.y = g.world.groundY; a.facing = 1;
+    b.x = streetX + 200; b.y = g.world.groundY; b.facing = -1;
+
+    // 1. 鉤敵人 → 過肩重摔（後 + 攻，1550 px/s 砸向鎖魂身後）
+    g.anchor.fire(a, 0, 1, 0);
+    for (let k = 0; k < 10; k++) g.anchor.update(1 / 60);
+    let ch = g.anchor.chains.get(a);
+    expect(ch && ch.state).toBe("hookEnemy");
+    g.anchor.resolveEnemyDecision(a, ch, -1, 0, true);
+    expect(b.vx).toBeLessThan(-1200);
+    expect(g.anchor.chains.has(a)).toBe(false);
+
+    // 2. 鉤敵人 → 重力拽落（下 + 攻，vy >= 1450）
+    b.x = streetX + 200; b.y = g.world.groundY - 120; b.launched = false; b.vx = 0; b.vy = 0; b.onGround = false;
+    g.anchor.fire(a, 0, 1, -0.5);
+    for (let k = 0; k < 12; k++) g.anchor.update(1 / 60);
+    ch = g.anchor.chains.get(a);
+    expect(ch && ch.state).toBe("hookEnemy");
+    g.anchor.resolveEnemyDecision(a, ch, 0, 1, true);
+    expect(b.vy).toBeGreaterThanOrEqual(1450);
+
+    // 3. 敵人 4 幀內精準格擋 → 彈斷鎖鏈反震鎖魂
+    b.x = streetX + 180; b.y = g.world.groundY; b.launched = false; b.state = "block";
+    g.anchor.fire(a, 0, 1, 0);
+    for (let k = 0; k < 10; k++) g.anchor.update(1 / 60);
+    expect(g.anchor.chains.has(a)).toBe(false);
+    expect(a.state).toBe("hitstun");
+    a.hitstun = 0; a.setState("idle"); b.state = "idle";
+
+    // 4. 借物流星錘（Bola Hijack）：鉤走敵方小鬼以 1750 px/s 反甩
+    b.x = streetX + 340;
+    g.abilities.castHyakki(b, 0, -1, 0);
+    const imp = g.abilities.shikigami[0];
+    imp.aiState = "pursue"; imp.x = streetX + 150; imp.y = g.world.groundY - 48;
+    g.anchor.fire(a, 0, 1, 0);
+    for (let k = 0; k < 20; k++) g.anchor.update(1 / 60);
+    expect(imp.owner).toBe(a);
+    expect(imp.aiState).toBe("missile");
+    expect(Math.hypot(imp.vx, imp.vy)).toBeGreaterThanOrEqual(1650);
+
+    // 5. 長按 0.38s 鉤中已龜裂建築（hp <= 65%）→ 扯樓流星錘（1600 px/s + evaporateGrey）
+    g.abilities.reset();
+    b.x = streetX - 200; // 把敵人移開避免先鉤中敵人
+    const w = g.world;
+    let wallCol = -1, wallRow = w.groundRow - 3;
+    for (let c = 174; c < 220; c++) {
+      if (w.solidCell(c, wallRow)) { wallCol = c; break; }
+    }
+    expect(wallCol).toBeGreaterThan(0);
+    for (let r = wallRow - 2; r <= wallRow + 1; r++) {
+      if (w.solidCell(wallCol, r)) {
+        const wIdx = w.idx(wallCol, r);
+        w.hp[wIdx] = w.maxHp[wIdx] * 0.5;
+      }
+    }
+    a.x = wallCol * w.cell - 120; a.y = w.groundY; a.facing = 1;
+    a.skillHoldT = 0.40;
+    g.anchor.fire(a, 1, 1, 0);
+    for (let k = 0; k < 24; k++) g.anchor.update(1 / 60);
+    const ripProj = g.abilities.projectiles.find(p => p.isBuildingRip);
+    expect(ripProj).toBeTruthy();
+    expect(ripProj.evaporateGrey).toBe(true);
+    expect(Math.hypot(ripProj.vx, ripProj.vy)).toBeGreaterThanOrEqual(1550);
+
+    // 6. 空鉤收鏈硬直（0.28s）與目標消失防死鎖
+    a.skillHoldT = 0; a.x = streetX; a.y = w.groundY; b.x = 4000;
+    g.anchor.fire(a, 0, 0, -1); // 往正上方空射
+    for (let k = 0; k < 25; k++) g.anchor.update(1 / 60);
+    expect(a.hitstun).toBeGreaterThan(0);
   });
 });
 
