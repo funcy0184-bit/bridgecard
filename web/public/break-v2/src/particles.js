@@ -79,6 +79,9 @@ class DebrisPool {
 class FX {
   constructor(g) { this.g = g; this.reset(); }
   reset() {
+    this.bursts = [];
+    this.wakes = [[], []];
+    this.serial = 0;
     this.rings = [];
     this.cracks = [];
     this.texts = [];
@@ -88,6 +91,25 @@ class FX {
     this.flash = 0;
     this.flashCol = '#fff';
     this.banner = null;
+  }
+  // Seeds stay fixed across frames.
+  burst(kind, x, y, dx, dy, col, size, life, accent = null) {
+    if (this.bursts.length >= 32) this.bursts.shift();
+    this.bursts.push({ kind, x, y, ang: Math.atan2(dy, dx), col, size, life, max: life,
+      accent, seed: ++this.serial * 37 });
+  }
+  trackFlight(f, dt) {
+    const path = this.wakes[f.idx];
+    for (const p of path) p.age += dt;
+    while (path.length && path[0].age > 0.16) path.shift();
+    const speed = Math.hypot(f.vx, f.vy);
+    if (!f.launched || f.blastedToSky || speed < 600) return;
+    const last = path[path.length - 1], x = f.x, y = f.y - 44;
+    const gap = last ? Math.hypot(x - last.x, y - last.y) : Infinity;
+    if (gap < 6 && last.age < 0.025) return;
+    path.push({ x, y, age: 0, cut: !last || gap > 130 || last.age > 0.045,
+      power: clamp((speed - 600) / 1900, 0, 1), col: f.ch.color });
+    if (path.length > 32) path.shift();
   }
   ring(x, y, r0, r1, life, col, width = 3, o = {}) {
     this.rings.push({ x, y, r0, r1, life, max: life, col, width, sq: o.squash || 1, fan: o.fan || 0, ang: o.ang || 0, add: o.add !== false });
@@ -168,11 +190,14 @@ class FX {
     this.smears = this.smears.filter(s => s.life > 0);
     this.cracks = this.cracks.filter(c => c.life > 0);
     this.texts = this.texts.filter(t => t.life > 0);
-    if (this.lines && (this.lines.life -= dt) <= 0) this.lines = null;
     this.flash = Math.max(0, this.flash - dt * 4.5);
     if (this.banner && (this.banner.t -= dt) <= 0) this.banner = null;
   }
   updateReal(dt) {
+    // Repeated wall hitstop must not stack old flashes over the next collision.
+    for (const b of this.bursts) b.life -= dt;
+    this.bursts = this.bursts.filter(b => b.life > 0);
+    if (this.lines && (this.lines.life -= dt) <= 0) this.lines = null;
     if (this.impact && (this.impact.t -= dt) <= 0) this.impact = null;
   }
 }

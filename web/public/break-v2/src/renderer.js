@@ -85,6 +85,7 @@ class Renderer {
     this.cv = g.canvas;
     this.ctx = this.cv.getContext('2d', { alpha: false });
     this.dpr = 1;
+    this.framePoses = [];
     this._poseVisualCache = [null, null];
     this.layers = [
       { p: 0.08, py: 0.06, cv: this.makeSkyline(11, 2200, 480, '#23111c', [70, 150], [130, 360], '#ff9e68') },
@@ -147,12 +148,15 @@ class Renderer {
     this.drawDebris(ctx, v);
     this.drawDust(ctx, v, true);
     for (const f of g.fighters) this.drawShadow(ctx, f);
+    this.drawFlight(ctx);
+    this.drawBursts(ctx, false);
     this.drawShikigami(ctx);
     const order = g.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
     for (const i of order) this.drawFighterFull(ctx, g.fighters[i], realDt);
     this.drawProjectiles(ctx);
     if (g.prism) g.prism.draw(ctx);
     this.drawDust(ctx, v, false);
+    this.drawBursts(ctx, true);
     this.drawFXWorld(ctx);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -710,6 +714,139 @@ class Renderer {
     ctx.restore();
   }
 
+  // All marks are in local coordinates. The long axis follows the impulse.
+  // Keep broad shapes behind the fighters and put only the contact glint in front.
+  blade(ctx, x, y, angle, length, width, color, bend = 0) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(length * 0.29, bend - width, length, 0);
+    ctx.quadraticCurveTo(length * 0.23, bend + width, 0, 0);
+    ctx.fill(); ctx.restore();
+  }
+
+  drawBursts(ctx, front) {
+    for (const b of this.g.fx.bursts) {
+      const age = clamp(1 - b.life / b.max, 0, 1);
+      const t = b.kind === 'peak' ? age * age : age, e = easeOut(t);
+      const s = b.size, rand = i => hash(b.seed + i);
+      const peak = b.kind === 'peak', clash = b.kind === 'clash';
+      const contact = peak || clash || b.kind === 'hit' || b.kind === 'parry';
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang);
+      ctx.globalAlpha = Math.min(1, (1 - t) * 1.65);
+      if (front) {
+        if (contact || b.kind === 'focus') {
+          const r = Math.min(36, s * 0.43) * (1 - t);
+          for (let i = 0; i < 4; i++) {
+            const a = i * Math.PI / 2 + (clash ? 0.1 : -0.42 + rand(1) * 0.4);
+            this.blade(ctx, 0, 0, a, r * (i % 2 ? 1.1 : 0.7), r * 0.25, '#fffdeb');
+          }
+        }
+      } else if (b.kind === 'wind') {
+        // A hollow cone. Its two torn edges leave the fist and the target visible.
+        for (const side of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            const x = s * (0.24 * e + i * 0.04), y = side * (10 + i * 4 + 18 * e);
+            this.blade(ctx, x, y, side * (0.12 + i * 0.093), s * (0.48 + e * 0.6 - i * 0.09),
+              (i ? 5 : 13) * (1 - t), i % 2 ? b.col : '#fff8df', side * (20 + 12 * e));
+          }
+        }
+      } else if (b.kind === 'break') {
+        for (let i = 0; i < 17; i++) {
+          const a = (rand(i) - 0.5) * 2.65, d = s * (0.12 + e * (0.3 + rand(i + 21)));
+          this.blade(ctx, Math.cos(a) * d, Math.sin(a) * d, a,
+            s * (0.12 + rand(i + 40) * 0.4) * (1 - t), 2 + rand(i + 63) * 8, i % 3 ? b.col : '#fff8df');
+        }
+      } else if (contact) {
+        const n = peak ? 23 : clash ? 16 : 10;
+        for (let i = 0; i < n; i++) {
+          const a = clash ? (i % 2 ? 1 : -1) * (1.57 + rand(i) - 0.5)
+            : i % 4 ? (rand(i) - 0.5) * 2.5 : rand(i) * Math.PI * 2;
+          const d = s * e * (0.12 + 0.42 * rand(i + 22));
+          const len = s * (0.55 + 0.58 * e) * (0.3 + rand(i + 55) * 0.9) * (1 - t * 0.62);
+          const w = s * (0.045 + 0.14 * rand(i + 82)) * (1 - t);
+          const x = d * Math.cos(a), y = d * Math.sin(a);
+          const ink = clash && Math.cos(a) > 0 ? b.accent : b.col;
+          this.blade(ctx, x, y, a, len, w + 4, '#120c1c');
+          this.blade(ctx, x, y, a, len * 0.96, w, ink);
+          this.blade(ctx, x, y, a, len * 0.72, w * 0.44, '#fff9df');
+        }
+        if (peak) this.drawFracture(ctx, b, e);
+        if (clash || b.kind === 'parry') {
+          for (const side of [-1, 1]) {
+            this.blade(ctx, 0, 0, side * Math.PI / 2 + 0.16, s * (1.15 + e), 10 * (1 - t), '#eaffff');
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  drawFracture(ctx, b, e) {
+    // The same broken contours survive the cut from monochrome to colour.
+    for (let i = 0; i < 6; i++) {
+      ctx.save(); ctx.rotate((i - 2.5) * 0.81 + hash(b.seed + i) * 0.35);
+      const r = b.size * (0.92 + e * 0.8) * (0.65 + hash(b.seed + i + 7) * 0.6);
+      const sign = i % 2 ? 1 : -1;
+      ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(r * 0.46, r * 0.11 * sign);
+      ctx.lineTo(r * 0.38, -r * 0.025 * sign); ctx.lineTo(r, r * 0.09 * sign);
+      ctx.lineTo(r * 0.49, r * 0.02 * sign); ctx.lineTo(r * 0.6, r * 0.17 * sign);
+      ctx.closePath(); ctx.strokeStyle = '#100916'; ctx.lineWidth = 6; ctx.stroke();
+      ctx.fillStyle = b.col; ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  drawFlight(ctx) {
+    for (const path of this.g.fx.wakes) {
+      for (let i = 1; i < path.length; i++) {
+        const p = path[i], q = path[i - 1];
+        if (p.cut) continue;
+        const fade = 1 - p.age / 0.16;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(q.y - p.y, q.x - p.x));
+        const len = Math.hypot(q.x - p.x, q.y - p.y) + 1;
+        ctx.globalAlpha = fade * (0.35 + p.power * 0.55);
+        ctx.fillStyle = p.col;
+        const w = (3 + 16 * p.power) * fade;
+        ctx.fillRect(0, -w, len, w * 2);
+        ctx.fillStyle = '#fff9e8'; ctx.fillRect(0, -w * 0.35, len, w * 0.7);
+        if (p.power > 0.3) {
+          for (const side of [-1, 1]) {
+            ctx.fillRect(0, side * (23 + (1 - fade) * 18), len, 1.4 + p.power);
+            if (i === path.length - 1 && p.power > 0.55) {
+              this.blade(ctx, -26, side * 13, side * 0.49, 112 * p.power, 10, '#fffcef', side * 16);
+            }
+          }
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  drawDustPuff(ctx, p, t, cap) {
+    // Chips lead the dust. Three overlapping lobes share one outline per tone.
+    const u = clamp((t - 0.08) / 0.92, 0, 1);
+    if (!u) return;
+    const r = lerp(p.size, p.s2, easeOut(u)) * (1 - 0.32 * u);
+    ctx.translate(p.x, p.y); ctx.scale(r, r * 0.83);
+    ctx.rotate(Math.sin(p.rot) * 0.48);
+    ctx.globalAlpha = Math.min(0.72, cap * 1.65) * p.alpha * Math.min(1, u * 8) * (1 - u);
+    ctx.fillStyle = '#352e3b';
+    ctx.beginPath();
+    ctx.moveTo(-1, 0.23);
+    ctx.quadraticCurveTo(-1.14, -0.35, -0.53, -0.46);
+    ctx.bezierCurveTo(-0.35, -1.13, 0.4, -1.02, 0.55, -0.45);
+    ctx.bezierCurveTo(1.23, -0.39, 1, 0.55, 0.52, 0.57);
+    ctx.quadraticCurveTo(-0.22, 0.96, -1, 0.23); ctx.fill();
+    ctx.fillStyle = p.col; ctx.beginPath(); ctx.moveTo(-0.97, 0.04);
+    ctx.quadraticCurveTo(-0.92, -0.46, -0.48, -0.39);
+    ctx.bezierCurveTo(-0.19, -1.15, 0.48, -0.81, 0.49, -0.31);
+    ctx.quadraticCurveTo(0.89, -0.33, 0.88, 0.08);
+    ctx.lineTo(0.33, -0.07); ctx.lineTo(0.07, 0.17); ctx.lineTo(-0.35, -0.1); ctx.fill();
+    this.blade(ctx, -0.47, -0.45, -0.48, 0.61, 0.093, '#efc69d', -0.13);
+  }
+
   drawDebris(ctx, v) {
     for (const d of this.g.debris.list) {
       if (d.x < v.x0 - 40 || d.x > v.x1 + 40) continue;
@@ -737,9 +874,7 @@ class Renderer {
       const sz = lerp(p.size, p.s2, k);
       ctx.save();
       if (isDust) {
-        ctx.globalAlpha = (1 - k) * cap * p.alpha;
-        ctx.fillStyle = p.col;
-        ctx.beginPath(); ctx.arc(p.x, p.y, sz, 0, Math.PI * 2); ctx.fill();
+        this.drawDustPuff(ctx, p, k, cap);
       } else if (p.kind === PK.SPARK) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = (1 - k) * 0.95;
@@ -771,6 +906,7 @@ class Renderer {
     if (f.blastedToSky) return;
     const g = this.g, T = g.time;
     const vis = this.computeJComboVisualPose(f, realDt);
+    this.framePoses[f.idx] = vis;
     // 殘影
     if (f.after.length) {
       ctx.save();
@@ -846,6 +982,15 @@ class Renderer {
     ctx.translate(-f.x, -f.y);
     this.drawSkeleton(ctx, f, null, vis);
     if (vis.smear) this.drawJComboSmear(ctx, f, vis);
+    if (f.charging() && f.chargeU >= 0.99) {
+      const hand = vis.J.hf, pulse = 1 + 0.06 * Math.sin(T * 19);
+      for (let i = 0; i < 4; i++) {
+        const a = i * Math.PI / 2 - 0.21;
+        this.blade(ctx, hand.x, hand.y, a, (i % 2 ? 17 : 36) * pulse, 8, f.ch.color);
+        this.blade(ctx, hand.x, hand.y, a, (i % 2 ? 13 : 29) * pulse, 4, '#ffffff');
+      }
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hand.x, hand.y, 4, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -1237,46 +1382,49 @@ class Renderer {
   drawChargeAura(ctx, f, T) {
     const u = f.chargeU, x = f.x, y = f.y - 46;
     ctx.save();
-    if (f.charId === 'hyakki') {
-      // 百鬼之主：腳下陰影擴散＋身後浮現巨型式神輪廓與亮起鬼眼
-      ctx.fillStyle = `rgba(22,8,48,${0.32 + u * 0.45})`;
-      ctx.beginPath(); ctx.ellipse(f.x, f.y, 44 + u * 110, 10 + u * 14, 0, 0, Math.PI * 2); ctx.fill();
-      const sr = 34 + u * 95;
-      ctx.fillStyle = `rgba(38,14,76,${0.25 + u * 0.45})`;
-      ctx.beginPath(); ctx.arc(f.x - f.facing * 26, f.y - 68 - u * 45, sr, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = f.ch.color2;
-      ctx.globalAlpha = 0.45 + u * 0.55;
-      ctx.beginPath();
-      ctx.arc(f.x - f.facing * 26 - 14 * (0.5 + u), f.y - 76 - u * 45, 4 + u * 6, 0, Math.PI * 2);
-      ctx.arc(f.x - f.facing * 26 + 14 * (0.5 + u), f.y - 76 - u * 45, 4 + u * 6, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (f.charId === 'earthking') {
-      // 地葬操岩系：地表金光隆起＋向內收縮的細銳引力風環（萬石齊發蓄力）
-      ctx.strokeStyle = f.ch.color; ctx.lineWidth = 3 + u * 4;
-      ctx.globalAlpha = 0.5 + u * 0.45;
-      ctx.beginPath(); ctx.ellipse(f.x, f.y, 38 + u * 115, 12 + u * 16, 0, 0, Math.PI * 2); ctx.stroke();
-      for (let k = 0; k < 2; k++) {
-        const ph = (T * 2.4 + k * 0.5) % 1;
-        const rad = lerp(96 + u * 36, 22, easeOut(ph));
-        ctx.strokeStyle = ph > 0.7 ? '#ffffff' : EARTH_VFX_CONFIG.veinHoverCore;
-        ctx.lineWidth = 1.6 + (1 - ph) * 1.4;
-        ctx.globalAlpha = Math.sin(ph * Math.PI) * (0.55 + u * 0.4);
-        ctx.beginPath();
-        ctx.arc(x, y, rad, ph * 4, ph * 4 + Math.PI * 1.35);
-        ctx.stroke();
+    const hand = f.J.hf || { x, y };
+    // Collapse every silhouette into the same small ready cue at full charge.
+    if (u < 0.99 && f.charId === 'hyakki') {
+      ctx.translate(x - f.facing * 24, y - 30 - 34 * u);
+      const r = 40 + u * 49;
+      ctx.globalAlpha = 0.5 + 0.38 * u;
+      ctx.fillStyle = '#210e34';
+      ctx.beginPath(); ctx.moveTo(-r, -r); ctx.lineTo(-0.36 * r, -0.51 * r);
+      ctx.lineTo(0.36 * r, -0.51 * r); ctx.lineTo(r, -r); ctx.lineTo(0.62 * r, 0.27 * r);
+      ctx.lineTo(0, r); ctx.lineTo(-0.62 * r, 0.27 * r); ctx.fill();
+      for (const side of [-1, 1]) {
+        this.blade(ctx, side * r * 0.09, 0, side > 0 ? -0.4 : Math.PI + 0.4, r * 0.39, 8, f.ch.color2);
+        for (let i = 0; i < 4; i++) this.blade(ctx, side * r * 0.46, r * 0.4, -1.57 + side * (0.25 + i * 0.09),
+          r * (1.13 + 0.22 * Math.sin(T * 6 + i)), 9, '#2a1244', side * 12);
       }
-    } else {
-      // 崩壞者：高壓赤紅能量場＋滿蓄拳頭空間扭曲環
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = u >= 0.95 ? '#ffffff' : f.ch.color;
-      ctx.lineWidth = 3 + u * 4;
-      ctx.globalAlpha = 0.45 + u * 0.45;
-      ctx.beginPath(); ctx.arc(x, y, 36 + u * 48 + Math.sin(T * 28) * 4, 0, Math.PI * 2); ctx.stroke();
-      if (u >= 0.85 && f.J.hf) {
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(f.J.hf.x, f.J.hf.y, 18 + Math.sin(T * 42) * 5, 0, Math.PI * 2); ctx.stroke();
+    } else if (u < 0.99 && f.charId === 'earthking') {
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const rx = x + side * (34 + 19 * i), ry = f.y - 3 - u * (39 - i * 7) + 3 * Math.sin(T * 5 + i);
+          ctx.beginPath(); ctx.moveTo(rx - 10, ry); ctx.lineTo(rx + 3, ry - 22 * u - 8);
+          ctx.lineTo(rx + 9, ry + 4); ctx.lineTo(rx, ry + 9); ctx.closePath();
+          ctx.fillStyle = '#372730'; ctx.fill(); ctx.strokeStyle = '#130e14'; ctx.lineWidth = 3; ctx.stroke();
+          this.blade(ctx, rx - 8, ry, -1.13, 11 + u * 15, 3, '#ffcc64');
+        }
+      }
+    } else if (u < 0.99 && f.charId === 'prism') {
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3 + T * 0.7, r = 48 + 24 * u;
+        ctx.save(); ctx.translate(x + Math.cos(a) * r, y + Math.sin(a) * r); ctx.rotate(a + T);
+        ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(0, -18); ctx.lineTo(6, 0); ctx.lineTo(0, 12); ctx.closePath();
+        ctx.fillStyle = '#242143'; ctx.fill(); ctx.strokeStyle = f.ch.color2; ctx.lineWidth = 1.7; ctx.stroke();
+        this.blade(ctx, 0, -15, 1.57, 25, 3, '#ffa7ef'); ctx.restore();
+      }
+    } else if (u < 0.99) {
+      for (let i = 0; i < 12; i++) {
+        const a = i * 2.4 + T * 0.44, phase = (T * (1.8 + u) + hash(i)) % 1;
+        const r = 12 + (1 - phase) * (44 + u * 54);
+        ctx.globalAlpha = Math.sin(phase * Math.PI);
+        this.blade(ctx, hand.x + Math.cos(a) * r, hand.y + Math.sin(a) * r, a,
+          18 + 30 * u, 3 + 5 * u, i % 3 ? f.ch.color : '#ffdfba', 8);
       }
     }
+    ctx.restore(); ctx.save();
     // 頭頂極簡蓄力環（免文字）
     const gy = f.y - f.h - 28, r = 13;
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.9;
@@ -1426,9 +1574,9 @@ class Renderer {
     const k = L.life / L.max, cx = (L.x - v.x0) * v.scale, cy = (L.y - v.y0) * v.scale;
     const R = Math.hypot(W, H), r0 = Math.min(W, H) * (0.28 - 0.05 * L.power);
     ctx.save();
-    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.45 * k;
+    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.32 * k;
     ctx.beginPath();
-    const n = 44 + L.power * 12;
+    const n = 26 + L.power * 9;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + hash(i * 17 + ((this.g.time * 24) | 0)) * 0.12;
       const w = 0.006 + hash(i * 9) * 0.011;
@@ -1457,7 +1605,19 @@ class Renderer {
     }
     ctx.fill();
     wt();
-    for (const f of g.fighters) this.drawSkeleton(ctx, f, fg);
+    const peak = g.fx.bursts.find(b => b.kind === 'peak' && b.x === imp.x && b.y === imp.y);
+    if (peak) {
+      ctx.save(); ctx.translate(peak.x, peak.y); ctx.rotate(peak.ang);
+      this.drawFracture(ctx, peak, k); ctx.restore();
+    }
+    for (const f of g.fighters) {
+      if (f.blastedToSky) continue;
+      const vis = this.framePoses[f.idx];
+      ctx.save(); ctx.translate(f.x, f.y);
+      ctx.scale(f.squashX * (vis?.squashX ?? 1), f.squashY * (vis?.squashY ?? 1));
+      ctx.translate(-f.x, -f.y);
+      this.drawSkeleton(ctx, f, fg, vis); ctx.restore();
+    }
   }
 
   drawScreenOverlays(ctx, W, H) {
