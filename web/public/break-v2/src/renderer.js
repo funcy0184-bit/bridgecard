@@ -1069,6 +1069,81 @@ class Renderer {
         ctx.fillRect(x, cy, barW * 0.65 * f.chargeU, chH);
       }
     }
+    this.drawComboHUD(ctx, W, H, s);
+  }
+
+  // 極簡高張力漫畫風 Combo HUD（count >= 2 淡入，2~4 純白 / 5~8 亮金 / 9+ 熾紅微光，0 額外畫面震動）
+  drawComboHUD(ctx, W, H, s) {
+    const g = this.g;
+    const settleMax = (g.tune.combat.combo && g.tune.combat.combo.settleShowSec) || 1.2;
+    for (let i = 0; i < 2; i++) {
+      const f = g.fighters[i];
+      const cs = f && f.comboState;
+      if (!cs || cs.count < 2) continue;
+      if (!cs.active && cs.settleT <= 0) continue;
+      const alpha = cs.active ? 1 : clamp(cs.settleT / Math.min(0.45, settleMax), 0, 1);
+      const pop = cs.popT > 0 ? 1 + Math.sin((cs.popT / 0.20) * Math.PI) * 0.34 : 1;
+      const x = i === 0 ? 36 * s : W - 36 * s;
+      const y = 114 * s;
+      const col = cs.count >= 9 ? '#ff3b30' : cs.count >= 5 ? '#ffd84d' : '#ffffff';
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y);
+      ctx.textAlign = i === 0 ? 'left' : 'right';
+      ctx.textBaseline = 'middle';
+
+      // 大字體斜體彈性數字
+      ctx.save();
+      ctx.scale(pop, pop);
+      ctx.font = `italic 900 ${46 * s}px ${FONT}`;
+      ctx.lineWidth = 6 * s;
+      ctx.strokeStyle = cs.count >= 9 ? '#4a0606' : '#09090d';
+      const numStr = `${cs.count}`;
+      ctx.strokeText(numStr, 0, 0);
+      ctx.fillStyle = col;
+      ctx.fillText(numStr, 0, 0);
+      ctx.font = `italic 900 ${15 * s}px ${FONT}`;
+      const hitOff = (i === 0 ? 1 : -1) * (cs.count >= 10 ? 58 : 34) * s;
+      ctx.strokeText('HITS', hitOff, 10 * s);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('HITS', hitOff, 10 * s);
+
+      // 若連段以蒸發白血終結技收尾，結算淡出時呈現俐落斜切閃光
+      if (!cs.active && cs.hasFinisher && cs.settleT > 0) {
+        const sl = clamp(1 - cs.settleT / settleMax, 0, 1);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3 * s;
+        ctx.globalAlpha = alpha * Math.sin(sl * Math.PI);
+        const dir = i === 0 ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(-10 * s * dir, 18 * s);
+        ctx.lineTo(74 * s * dir, -20 * s);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 單行精簡特技標籤（同時間只顯示最新 1 條）
+      let rowY = 30 * s;
+      if (cs.lastTag) {
+        ctx.font = `italic 900 ${13 * s}px ${FONT}`;
+        ctx.lineWidth = 3.5 * s; ctx.strokeStyle = '#09090d';
+        const tagText = `${cs.lastTag}!`;
+        ctx.strokeText(tagText, 0, rowY);
+        ctx.fillStyle = '#5ee7ff';
+        ctx.fillText(tagText, 0, rowY);
+        rowY += 17 * s;
+      }
+
+      // 累計總傷害與最高撞擊速
+      ctx.font = `700 ${11 * s}px ${FONT}`;
+      ctx.fillStyle = 'rgba(255,255,255,.82)';
+      const stats = cs.maxSpeed > 0
+        ? `${Math.round(cs.dmg)} DMG · ${Math.round(cs.maxSpeed)} px/s`
+        : `${Math.round(cs.dmg)} DMG`;
+      ctx.fillText(stats, 0, rowY);
+      ctx.restore();
+    }
   }
 
   drawBanner(ctx, W, H) {

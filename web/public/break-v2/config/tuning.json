@@ -125,6 +125,17 @@
       "safeRegenMult": 2.2,
       "greyHealthRatio": 0.55,
       "wallEvaporateSpeed": 1850
+    },
+    "combo": {
+      "jComboWindowSec": 0.38,
+      "j3PushKb": 620,
+      "endGraceSec": 0.50,
+      "settleShowSec": 1.20,
+      "gravityScalingStartHit": 6,
+      "gravityScalingPerHit": 0.08,
+      "gravityScalingMaxAdd": 0.65,
+      "techSpeedAddPerHit": 42,
+      "envHeatBonus": 0.14
     }
   },
   "director": {

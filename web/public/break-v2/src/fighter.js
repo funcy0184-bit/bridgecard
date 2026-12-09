@@ -119,6 +119,16 @@ class Fighter {
     this.isRegenerating = false;
     this.regenInterruptFlash = 0;
     this.regenSparkT = 0;
+    // V4.4 物理動能 Combo 追蹤狀態與防無限連倍率
+    this.comboState = {
+      count: 0, dmg: 0, maxSpeed: 0,
+      tags: [], lastTag: '',
+      active: false, settleT: 0, graceT: 0,
+      popT: 0, hasFinisher: false, scalingLevel: 0,
+    };
+    this.comboScalingLevel = 0;
+    this.finisherImmunity = false;
+    this.justTeched = false;
     this.walkPh = 0; this.after.length = 0; this.afterT = 0;
     this.pose = POSES.idle.slice();
     this.solve();
@@ -446,15 +456,18 @@ class Fighter {
         this.hitstun -= dt;
         if (this.hitstun <= 0) { this.comboHitCount = 0; this.setState(this.onGround ? 'idle' : 'air'); }
         break;
-      case 'launched':
+      case 'launched': {
         this.hitstun -= dt;
         this.launchT += dt;
         this.spin += this.spinV * dt;
         this.spawnAfter(0.03);
-        if (!this.ko && this.launchT >= INP.autoTechDelaySec && (inp.lTap || c.pressed('jump', false) || (this.hitstun <= 0 && Math.hypot(this.vx, this.vy) < 520))) {
+        const C = g.tune.combat.combo;
+        const techSpeed = 520 + (this.comboScalingLevel || 0) * (C ? C.techSpeedAddPerHit : 42);
+        if (!this.ko && this.launchT >= INP.autoTechDelaySec && (inp.lTap || c.pressed('jump', false) || (this.hitstun <= 0 && Math.hypot(this.vx, this.vy) < techSpeed))) {
           this.autoRecover();
         }
         break;
+      }
       case 'knockdown':
         if (this.stT >= 0.30 && !this.ko) {
           this.invuln = 0.25;
@@ -833,36 +846,44 @@ class Fighter {
   updateAttack(dt, inp, dirX, dirY) {
     const m = this.move;
     if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }
-    const g = this.g, d = m.d;
+    const g = this.g, d = m.d, C = g.tune.combat.combo;
+    const jWin = (C && C.jComboWindowSec) || g.tune.combat.comboWindowSec;
     m.t += dt;
     if (!m.activeOn && m.t >= d.st) {
       m.activeOn = true;
       this.onMoveActive(m);
     }
-    // 破防蓄力 J 或普攻命中己方浮石後，立即允許取消接 K 或 Shift 衝刺追擊！
-    if (m.hitAny && (m.guardBreak || m.hitRock) && this.dodgeCd <= 0 && (inp.dTap || (inp.dH && this.dHoldT >= inp.tapSec))) {
-      if (inp.dH && this.isOvercharge()) { this.dConsumed = true; this.enterCharge('dash'); }
-      else this.doDodge(dirX, dirY);
-      return;
-    }
-    // 雙軌取消（普攻 → 術 Hit-Cancel）：命中敵人或石頭／岩柱後可立即輸入 K 無縫取消收招！
-    if (m.hitAny && this.skillCd <= 0) {
-      if (inp.kTap || (!inp.kH && this.c.pressed('skill'))) {
-        this.c.pressed('skill');
-        this.releaseSkill(0, dirX, dirY);
+    // 自由連段取消網（Cancel Web）：J1/J2/J3 或破防重擊命中敵人／浮石瞬間，立即開放 K、L/Shift 衝刺（含空衝）與 OVERCHARGE 長按 J 蓄力！
+    if (m.hitAny) {
+      // OVERCHARGE 相容：J1/J2 命中後長按 J 超過 110ms → 無縫銜接破防蓄力突刺
+      if (!d.charge && this.isOvercharge() && inp.jH && !this.jConsumed && this.jHoldT >= inp.tapSec) {
+        this.jConsumed = true;
+        this.enterCharge('attack');
         return;
       }
-      if (inp.kH && !this.kConsumed && this.kHoldT >= g.tune.input.holdThresholdSec * 0.7) {
-        this.kConsumed = true;
-        this.enterCharge('skill');
+      if (this.dodgeCd <= 0 && (inp.lTap || inp.dTap || (inp.dH && this.dHoldT >= inp.tapSec))) {
+        if (inp.dH && this.isOvercharge()) { this.dConsumed = true; this.enterCharge('dash'); }
+        else this.doDodge(dirX, dirY);
         return;
+      }
+      if (this.skillCd <= 0) {
+        if (inp.kTap || (!inp.kH && this.c.pressed('skill'))) {
+          this.c.pressed('skill');
+          this.releaseSkill(0, dirX, dirY);
+          return;
+        }
+        if (inp.kH && !this.kConsumed && this.kHoldT >= g.tune.input.holdThresholdSec * 0.7) {
+          this.kConsumed = true;
+          this.enterCharge('skill');
+          return;
+        }
       }
     }
     if (m.t >= d.st + d.ac * 0.45) {
       if ((inp.lTap || inp.dTap) && this.dodgeCd <= 0) { this.doDodge(dirX, dirY); return; }
       if ((m.hitAny || m.t >= d.st + d.ac) && inp.jTap) {
         this.comboStep = (this.comboStep + 1) % 3;
-        this.comboResetT = g.tune.combat.comboWindowSec;
+        this.comboResetT = jWin;
         this.triggerLightOrChase(dirX, dirY);
         return;
       }
@@ -870,7 +891,7 @@ class Fighter {
     if (m.t >= d.st + d.ac + d.rc) {
       this.move = null;
       this.comboStep = (this.comboStep + 1) % 3;
-      this.comboResetT = g.tune.combat.comboWindowSec;
+      this.comboResetT = jWin;
       this.setState(this.onGround ? 'idle' : 'air');
     }
   }
@@ -911,6 +932,9 @@ class Fighter {
     this.launched = false;
     this.hitstun = 0;
     this.comboHitCount = 0;
+    this.comboScalingLevel = 0;
+    this.finisherImmunity = false;
+    this.justTeched = true;
     this.vx *= 0.35;
     this.vy = -380;
     this.invuln = 0.24;
@@ -921,13 +945,19 @@ class Fighter {
 
   // ---------------- 掃掠物理碰撞 ----------------
   physics(dt) {
-    const g = this.g, P = g.tune.physics, w = g.world;
+    const g = this.g, P = g.tune.physics, C = g.tune.combat.combo, w = g.world;
     const BK = g.tune.characters.breaker.allKeyCharge;
     const airHover = this.state === 'chargeDash' && !this.onGround && this.airHoverT < (BK.meteorAirHoverMaxSec || 0.50);
     const noGrav = this.state === 'chase' || (this.state === 'dodge' && !this.onGround);
     if (!noGrav) {
       let gs = 1;
-      if (this.launched) gs = this.launchT < P.launchGravSec ? P.launchGravScale : 1;
+      if (this.launched) {
+        gs = this.launchT < P.launchGravSec ? P.launchGravScale : 1;
+        // 隱形防無限連（Gravity Scaling）：連段超 6 段後每段 +8% 重力（最高 +65%），高階蓄力與貫穿收尾免疫
+        if (C && this.comboScalingLevel > 0 && !this.finisherImmunity) {
+          gs *= 1 + Math.min(C.gravityScalingMaxAdd, this.comboScalingLevel * C.gravityScalingPerHit);
+        }
+      }
       else if (airHover) { gs = 0.08; this.vy *= Math.exp(-8 * dt); }
       else if (this.charging() && !this.onGround) gs = g.tune.charge.airGravityScale;
       else if (!this.onGround) {

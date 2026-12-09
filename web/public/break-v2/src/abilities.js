@@ -515,8 +515,9 @@ class AbilitySystem {
     s.squashT = 0.24;
     s.alleyCd = alley.cooldownSec;
     s.hitCd = alley.cooldownSec;
+    if (g.registerComboHit) g.registerComboHit(s.owner, o, { speed: Math.hypot(o.vx, o.vy), tag: 'ALLEY-OOP' });
     g.hitstop((alley.hitstopFrames || 3) / 60, o.idx);
-    g.sfx.hit(1);
+    g.sfx.hit(1, s.owner?.comboState?.count || 0);
     g.cam.shakeTier(1, dirX, -0.5);
     g.fx.ring(s.x, s.y, 8, 66, 0.22, s.col2, 3.5, { squash: 0.38 });
     g.fx.ring(o.x, o.y - 44, 6, 48, 0.18, '#ffffff', 2.5);
@@ -980,6 +981,7 @@ class AbilitySystem {
               opp.vy = (ry / rn) * newSp;
               opp.bounces = (opp.bounces || 0) + 1;
               opp.hitstun = Math.max(opp.hitstun, 0.42);
+              if (g.registerComboHit) g.registerComboHit(p.owner, opp, { speed: newSp, tag: 'ROCK RICOCHET' });
               g.hitstop((ER.rockRicochetHitstopFrames || 4) / 60, opp.idx);
               g.sfx.crack(0.88);
               g.cam.shakeTier(1, rx / rn, ry / rn);
@@ -1444,7 +1446,7 @@ class AbilitySystem {
             dirX: p.tilt ? sgn(p.tilt) * 0.55 : sgn(f.x - p.x || 1) * 0.25,
             dirY: -0.92,
             grade: p.u >= 0.75 ? 3 : 2,
-            px: f.x, py: f.y - 24, chargeU: p.u, isSkill: true,
+            px: f.x, py: f.y - 24, chargeU: p.u, isSkill: true, comboTag: 'EARTH SPIKE',
           });
           f.vy = Math.min(f.vy, eCfg.launchVy * (0.9 + p.u * 0.35));
           f.onGround = false;

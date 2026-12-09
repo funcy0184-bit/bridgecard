@@ -77,12 +77,13 @@ class Sfx {
     if (!this.ok('wh', 0.045)) return;
     this.noise({ dur: 0.09 + p * 0.14, type: 'bandpass', f0: 520 + p * 280, f1: 1900 + p * 1400, q: 1.1, gain: 0.07 + p * 0.12 });
   }
-  hit(grade) {
+  hit(grade, comboCount = 0) {
     if (!this.ok()) return;
     const p = clamp(grade / 4, 0, 1);
-    this.tone({ f0: 165 - p * 48, f1: 36, dur: 0.11 + p * 0.36, gain: 0.34 + p * 0.52 });
-    this.noise({ dur: 0.05 + p * 0.24, type: 'lowpass', f0: 2700 - p * 850, f1: 170, gain: 0.24 + p * 0.38 });
-    if (grade >= 2) this.tone({ f0: 84, f1: 28, dur: 0.22 + p * 0.22, type: 'sine', gain: 0.30 + p * 0.30, a: 0.002 });
+    const pitch = 1 + Math.min(0.28, Math.max(0, comboCount - 1) * 0.025);
+    this.tone({ f0: (165 - p * 48) * pitch, f1: 36 * pitch, dur: 0.11 + p * 0.36, gain: 0.34 + p * 0.52 });
+    this.noise({ dur: 0.05 + p * 0.24, type: 'lowpass', f0: (2700 - p * 850) * pitch, f1: 170, gain: 0.24 + p * 0.38 });
+    if (grade >= 2) this.tone({ f0: 84 * pitch, f1: 28, dur: 0.22 + p * 0.22, type: 'sine', gain: 0.30 + p * 0.30, a: 0.002 });
     if (grade >= 3) this.noise({ dur: 0.65 + p * 0.5, type: 'lowpass', f0: 360, f1: 36, gain: 0.34, a: 0.01 });
   }
   vacuum(sec = 0.1, duckGain = 0.03, releaseDelay = sec) {

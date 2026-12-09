@@ -120,7 +120,7 @@ describe("Break V2｜三鍵長短按與 Combat Director", () => {
     a.reset(172 * 16, 1); b.reset(176 * 16, -1);
     a.comboStep = 0; expect(CD.pickLightMove(a, b, g.world, 0, 0, g.tune).id).toBe("jab1");
     a.comboStep = 1; expect(CD.pickLightMove(a, b, g.world, 0, 0, g.tune).id).toBe("jab2");
-    a.comboStep = 2; expect(["wallDrive", "upper"]).toContain(CD.pickLightMove(a, b, g.world, 0, 0, g.tune).id);
+    a.comboStep = 2; expect(["jab3", "wallDrive", "upper"]).toContain(CD.pickLightMove(a, b, g.world, 0, 0, g.tune).id);
   });
 });
 
@@ -942,7 +942,45 @@ describe("Break V2｜V4.3 脫戰自動回血與白血（可回復血量）系統
     expect(Math.abs(t.x - b.x)).toBeLessThan(200);
     expect(t.z).toBeGreaterThanOrEqual(1.1);
   });
+
+  it("五、V4.4 物理動能 Combo 系統：J1→J2→J3 三段普攻、重力衰減防無限連與收尾免疫", () => {
+    const { g, get } = bootSim();
+    const CD = get("CombatDirector");
+    const [a, b] = g.fighters;
+    a.x = 2400; b.x = 2470;
+
+    // 1. J1 → J2 → J3 三段普攻分化（全為 grade 0，0 震動，J3 水平推力 ~620）
+    a.comboStep = 0;
+    const m1 = CD.pickLightMove(a, b, g.world, 0, 0, g.tune);
+    a.comboStep = 1;
+    const m2 = CD.pickLightMove(a, b, g.world, 0, 0, g.tune);
+    a.comboStep = 2;
+    const m3 = CD.pickLightMove(a, b, g.world, 0, 0, g.tune);
+    expect(m1.id).toBe("jab1");
+    expect(m2.id).toBe("jab2");
+    expect(m3.id).toBe("jab3");
+    expect(m1.grade).toBe(0);
+    expect(m2.grade).toBe(0);
+    expect(m3.grade).toBe(0);
+    expect(g.tune.combat.baseLightKb * m3.kb).toBeGreaterThanOrEqual(600);
+
+    // 2. 重力衰減（超過 6 段後每段 +8% 重力，finisherImmunity 可免疫）
+    b.x = 180 * 16; b.launched = true; b.onGround = false; b.y = g.world.groundY - 240; b.launchT = 0.5;
+    b.vy = 100; b.comboScalingLevel = 0; b.finisherImmunity = false;
+    b.physics(1 / 60);
+    const vyNormal = b.vy;
+
+    b.y = g.world.groundY - 240; b.vy = 100; b.comboScalingLevel = 5; b.finisherImmunity = false;
+    b.physics(1 / 60);
+    const vyScaled = b.vy;
+    expect(vyScaled).toBeGreaterThan(vyNormal);
+
+    b.y = g.world.groundY - 240; b.vy = 100; b.comboScalingLevel = 5; b.finisherImmunity = true;
+    b.physics(1 / 60);
+    expect(b.vy).toBeCloseTo(vyNormal, 3);
+  });
 });
+
 
 
 

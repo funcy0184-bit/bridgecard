@@ -5,8 +5,9 @@
 //   以及連段節奏，自動選擇最帥氣的姿勢、角度、突進與空中高速追擊！
 // =====================================================================
 const MOVES = {
-  jab1:      { id: 'jab1',      st: 0.055, ac: 0.065, rc: 0.13, dmg: 1.0,  kb: 0.72, ang: 14,  lunge: 320, reach: 66, h: 48, grade: 0, pose: 'jab1' },
-  jab2:      { id: 'jab2',      st: 0.06,  ac: 0.07,  rc: 0.14, dmg: 1.15, kb: 0.92, ang: 20,  lunge: 440, reach: 72, h: 52, grade: 1, pose: 'jab2' },
+  jab1:      { id: 'jab1',      st: 0.048, ac: 0.06,  rc: 0.12, dmg: 0.92, kb: 0.55, ang: 10,  lunge: 280, reach: 66, h: 48, grade: 0, pose: 'jab1' },
+  jab2:      { id: 'jab2',      st: 0.056, ac: 0.068, rc: 0.13, dmg: 1.08, kb: 0.72, ang: 14,  lunge: 460, reach: 72, h: 52, grade: 0, pose: 'jab2' },
+  jab3:      { id: 'jab3',      st: 0.068, ac: 0.08,  rc: 0.16, dmg: 1.32, kb: 1.19, ang: 12,  lunge: 500, reach: 78, h: 54, grade: 0, pose: 'airKick' },
   wallDrive: { id: 'wallDrive', st: 0.08,  ac: 0.08,  rc: 0.17, dmg: 1.45, kb: 1.65, ang: 10,  lunge: 620, reach: 78, h: 56, grade: 2, pose: 'heavy' },
   upper:     { id: 'upper',     st: 0.07,  ac: 0.085, rc: 0.18, dmg: 1.25, kb: 1.45, ang: 72,  lunge: 280, reach: 68, h: 74, grade: 2, pose: 'upper', rise: 780 },
   airKick:   { id: 'airKick',   st: 0.055, ac: 0.08,  rc: 0.15, dmg: 1.35, kb: 1.55, ang: 8,   lunge: 460, reach: 74, h: 56, grade: 2, pose: 'airKick' },
@@ -95,7 +96,7 @@ const CombatDirector = {
     return { willHitWall: false, x: p.x, y: p.y, bounceDir: 0 };
   },
 
-  // 依據角色權重、歷史多樣性、環境互動與後續接招可行性評分選出最佳招式
+  // 依據三段普攻節奏（J1 → J2 → J3）、角色權重、歷史多樣性與環境互動評分選出最佳招式
   scoreCandidates(f, o, world, dirX, dirY, tune) {
     const D = tune.director;
     const W = (f.ch && f.ch.directorWeights) || { wallDrive: 1, upper: 1, diveSmash: 1, synergy: 1 };
@@ -130,26 +131,30 @@ const CombatDirector = {
     }
 
     const cands = [
-      { move: MOVES.jab1, score: (f.comboStep === 0 ? 78 : 22) - repPenalty('jab1') },
-      { move: MOVES.jab2, score: (f.comboStep === 1 ? 84 : 26) - repPenalty('jab2') },
+      { move: MOVES.jab1, score: (f.comboStep === 0 ? 96 : 18) - repPenalty('jab1') },
+      { move: MOVES.jab2, score: (f.comboStep === 1 ? 104 : 20) - repPenalty('jab2') },
+      {
+        move: MOVES.jab3,
+        score: (f.comboStep >= 2 ? 112 : 16) + (wall || pillar || shiki ? 18 : 0) - repPenalty('jab3'),
+      },
       {
         move: MOVES.wallDrive,
         score: (
-          (f.comboStep >= 2 ? 72 : 20)
-          + (wall ? 34 : 0)
+          (f.comboStep >= 2 ? 56 : 16)
+          + (wall ? 32 : 0)
           + (bounce.willHitWall ? 20 : 0)
-          + (pillar ? 46 * W.synergy : 0)
-          + (shiki ? 28 * W.synergy : 0)
+          + (pillar ? 36 * W.synergy : 0)
+          + (shiki ? 22 * W.synergy : 0)
         ) * W.wallDrive - repPenalty('wallDrive'),
       },
       {
         move: MOVES.upper,
         score: (
-          (dirY < 0 ? 132 : 0)
-          + (dy < -85 && dist < 170 ? 96 : 0)
-          + (f.comboStep >= 2 ? 66 : 16)
-          + (hasCrow ? 40 * W.synergy : 0)
-          + (f.charId === 'earthking' && pillar && pillar.mode === 'platform' ? 28 : 0)
+          (dirY < 0 ? 148 : 0)
+          + (dy < -85 && dist < 170 ? 108 : 0)
+          + (f.comboStep >= 2 ? 42 : 14)
+          + (hasCrow ? 36 * W.synergy : 0)
+          + (f.charId === 'earthking' && pillar && pillar.mode === 'platform' ? 24 : 0)
         ) * W.upper - repPenalty('upper'),
       },
     ];

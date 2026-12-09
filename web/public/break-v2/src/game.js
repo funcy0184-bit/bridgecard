@@ -214,13 +214,84 @@ class Game {
     const p = this.toScreen(def.x, def.y - 44);
     this.od.triggerKO(p.x, p.y, dx, dy);
   }
+  // V4.4 物理動能 Combo 追蹤器：每次有效攻擊／環境反彈／貫穿／小鬼回傳／浮石反彈皆延長連段並聯動熱度
+  registerComboHit(att, def, { dmg = 0, speed = 0, tag = '', isFinisher = false } = {}) {
+    if (!att || !att.comboState || !def) return 0;
+    const C = this.tune.combat.combo || {};
+    const cs = att.comboState;
+    cs.count++;
+    cs.dmg += Math.max(0, dmg);
+    if (speed > cs.maxSpeed) cs.maxSpeed = speed;
+    cs.active = true;
+    cs.graceT = 0;
+    cs.settleT = 0;
+    cs.popT = 0.20;
+    if (tag) {
+      cs.tags.push(tag);
+      cs.lastTag = tag;
+      // 環境互動延長連段 → 額外增加進攻方過熱進度（Heat）強化音場
+      if (this.odHeat && att.idx !== undefined) {
+        this.odHeat[att.idx] = Math.min(1, this.odHeat[att.idx] + (C.envHeatBonus || 0.14));
+      }
+    }
+    if (isFinisher) cs.hasFinisher = true;
+    const startHit = C.gravityScalingStartHit || 6;
+    cs.scalingLevel = Math.max(0, cs.count - startHit);
+    def.comboScalingLevel = cs.scalingLevel;
+    return cs.count;
+  }
+
+  stepComboStates(dt) {
+    const C = this.tune.combat.combo || {};
+    const graceMax = C.endGraceSec || 0.50;
+    const settleMax = C.settleShowSec || 1.20;
+    for (const att of this.fighters) {
+      const cs = att.comboState;
+      if (!cs) continue;
+      if (cs.popT > 0) cs.popT = Math.max(0, cs.popT - dt);
+      if (cs.active) {
+        const def = att.opp;
+        const recovered = !def || def.ko || def.justTeched || (!def.launched && def.hitstun <= 0 && def.state !== 'knockdown');
+        if (def && def.justTeched) {
+          def.justTeched = false;
+          cs.active = false;
+          cs.settleT = settleMax;
+          def.comboScalingLevel = 0;
+          def.finisherImmunity = false;
+        } else if (recovered) {
+          cs.graceT += dt;
+          if (cs.graceT >= graceMax) {
+            cs.active = false;
+            cs.settleT = settleMax;
+            if (def) { def.comboScalingLevel = 0; def.finisherImmunity = false; }
+          }
+        } else {
+          cs.graceT = 0;
+        }
+      } else if (cs.settleT > 0) {
+        cs.settleT = Math.max(0, cs.settleT - dt);
+        if (cs.settleT <= 0) {
+          cs.count = 0; cs.dmg = 0; cs.maxSpeed = 0;
+          cs.tags.length = 0; cs.lastTag = '';
+          cs.hasFinisher = false; cs.scalingLevel = 0;
+        }
+      }
+    }
+  }
+
   updateOverdriveDirector(real) {
     if (!this.od) return;
     const cool = real * (this.mode === 'fight' ? 0.14 : 0.6);
     this.odHeat[0] = Math.max(0, this.odHeat[0] - cool);
     this.odHeat[1] = Math.max(0, this.odHeat[1] - cool);
+    const maxCombo = Math.max(
+      this.fighters[0]?.comboState?.active ? this.fighters[0].comboState.count : 0,
+      this.fighters[1]?.comboState?.active ? this.fighters[1].comboState.count : 0
+    );
+    const comboBoost = Math.min(0.28, maxCombo * 0.03);
     const st = {
-      heatLevel: this.mode === 'fight' ? Math.max(this.odHeat[0], this.odHeat[1]) : 0,
+      heatLevel: this.mode === 'fight' ? Math.min(1, Math.max(this.odHeat[0], this.odHeat[1]) + comboBoost) : 0,
+      comboCount: maxCombo,
       isFinalPhase: !!this.finalOverdriveActive && this.mode !== 'title',
     };
     if (this.mode === 'ko' && this.dramaticStar) {
@@ -253,6 +324,7 @@ class Game {
     this.separate();
     this.stepCombat();
     this.abilities.update(dt);
+    this.stepComboStates(dt);
     this.particles.update(dt, this.world);
     this.debris.update(dt, this.world);
     this.fx.update(dt);
@@ -489,6 +561,12 @@ class Game {
     def.flash = 0.10;
     def.move = null;
     def.comboHitCount++;
+    const comboCnt = this.registerComboHit(att, def, {
+      dmg, speed: kb,
+      tag: h.comboTag || (h.evaporateGrey && !((h.chargeU || 0) >= 0.98) ? 'CLASH BREAKER' : ''),
+      isFinisher: isEvaporate,
+    });
+    if ((h.chargeU || 0) >= 0.75 || isEvaporate) def.finisherImmunity = true;
     def.kbDestructMult = h.destructMult || (1 + (h.chargeU || 0) * 2.5);
     if (att && att.isOvercharge && att.isOvercharge() && (h.chargeU || 0) >= 0.98) {
       def.kbDestructMult = Math.max(def.kbDestructMult, 6);
@@ -551,7 +629,7 @@ class Game {
       this.fx.speed(h.px, h.py, 0.36, 3);
       this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
     }
-    this.sfx.hit(h.grade);
+    this.sfx.hit(h.grade, comboCnt);
     const shakeTier = isLight ? 0 : isPeak ? 3 : isHigh ? 2 : 1;
     this.cam.shakeTier(shakeTier, dx, dy);
     if (shakeTier >= 2) this.cam.kick(dx, dy, shakeTier === 3 ? 1.15 : 0.65);
@@ -641,6 +719,10 @@ class Game {
   wallCrashFX(f, x, y, sp, dx, dy, destroyed) {
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 600) / 2200, 0, 1);
+    const R = this.tune.combat.regen;
+    if (f && f.opp && destroyed >= 2) {
+      this.registerComboHit(f.opp, f, { speed: sp, tag: 'BREAKTHROUGH', isFinisher: !!(R && sp >= R.wallEvaporateSpeed) });
+    }
     this.sfx.wallBreak(0.45 + p * 0.55);
     const tier = sp < lowSpd ? 0 : sp >= 1500 ? 3 : sp >= 1100 ? 2 : 1;
     this.cam.shakeTier(tier, dx, dy);
@@ -657,7 +739,8 @@ class Game {
   wallBounceFX(f, x, y, sp, dx, dy) {
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 360) / 1800, 0, 1);
-    this.sfx.hit(1 + p * 2);
+    const cnt = (f && f.opp) ? this.registerComboHit(f.opp, f, { speed: sp, tag: 'WALL BOUNCE' }) : 0;
+    this.sfx.hit(1 + p * 2, cnt);
     const tier = sp < lowSpd ? 0 : sp >= 1300 ? 2 : 1;
     this.cam.shakeTier(tier, dx, dy);
     if (tier >= 1) this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
@@ -768,6 +851,10 @@ class Game {
       greyOnlyEl.checked = !!RG.regenGreyHealthOnly;
       greyOnlyEl.addEventListener('change', () => { RG.regenGreyHealthOnly = !!greyOnlyEl.checked; });
     }
+    const CB = g.tune.combat.combo;
+    bindRange('f2JComboWin', () => CB.jComboWindowSec, v => { CB.jComboWindowSec = v; });
+    bindRange('f2GravStart', () => CB.gravityScalingStartHit, v => { CB.gravityScalingStartHit = v; });
+    bindRange('f2GravPerHit', () => CB.gravityScalingPerHit, v => { CB.gravityScalingPerHit = v; });
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
