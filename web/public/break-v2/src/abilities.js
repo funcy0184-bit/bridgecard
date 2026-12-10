@@ -188,6 +188,7 @@ class AbilitySystem {
     this.initRockGeometry(rock);
     this.projectiles.push(rock);
     if (owner.triggerEarthPose) owner.triggerEarthPose('stompPull', 0.26, 7.5);
+    g.impactVfx?.onElement('stone', owner.x, owner.y);
     g.fx.crack(owner.x, owner.y, 52, '#f4b938');
     g.dustBurst(x, y, 6, 0.6);
     g.sfx.earthRise(0.25);
@@ -504,6 +505,7 @@ class AbilitySystem {
     const sp = Math.hypot(p.vx, p.vy) || 1;
     const dx = p.vx / sp, dy = p.vy / sp;
     g.world.damageCircle(hx, hy, SY.overloadBlastRadius, SY.overloadBlastWallDmg, { dirX: dx, dirY: dy });
+    g.impactVfx?.onExplosion(hx, hy, SY.overloadBlastRadius, 'overload', '#ff6a2b');
     g.fx.ring(hx, hy, 14, SY.overloadBlastRadius, 0.30, '#ff6a2b', 6);
     g.fx.ring(hx, hy, 10, SY.overloadBlastRadius * 0.72, 0.24, '#ffffff', 4);
     g.dustBurst(hx, hy, 12, 1.0);
@@ -575,6 +577,7 @@ class AbilitySystem {
     const tx = dirX ? f.x + dirX * 420 : pred.x;
     const ty = dirY ? (f.y - 44) + dirY * 260 : pred.y - 44;
 
+    if (u >= 0.5) g.impactVfx?.onExplosion(f.x, f.y - 40, 70 + 76*u, 'fire', f.ch.color);
     g.fx.crack(f.x, f.y, 60 + u * 150, f.ch.color2);
     g.fx.ring(f.x, f.y, 12, 80 + u * 160, 0.28, f.ch.color, 4 + u * 4, { squash: 0.28 });
     g.dustBurst(f.x, f.y, 8 + Math.round(u * 12), 0.7 + u * 0.7);
@@ -726,6 +729,7 @@ class AbilitySystem {
         : clamp(f.x + dir * (64 + i * 52), 80, g.world.W - 80);
       const groundY = g.world.surfaceY(spawnX, f.y - 120);
       const spawnY = species === 'crow' ? groundY - 120 : species === 'golem' ? groundY - 64 : groundY - 24;
+      g.impactVfx?.onElement('soul', spawnX, spawnY);
       this.shikigami.push({
         owner: f, species, role: species, slots,
         isGiant: species === 'golem', u, scale,

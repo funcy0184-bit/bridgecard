@@ -130,6 +130,7 @@ class WormholeSystem {
       }
     }
 
+    g.impactVfx?.onElement('rift', mx, my);
     this.flashes.push({ x: mx, y: my, r: 16, maxR: 130, t: 0, max: 0.28, col: '#38bdf8' });
     g.hitstop(0.055, f.idx);
     g.cam.shakeTier(2, 0, -1, 11, C.shakeDecay || 0.70);
@@ -177,7 +178,9 @@ class WormholeSystem {
       ent.vy = dirY * sp;
     }
 
+    g.impactVfx?.onElement('rift', pIn.x, pIn.y, 1, 0, .45);
     this.flashes.push({ x: pIn.x, y: pIn.y, r: 8, maxR: 62, t: 0, max: 0.18, col: pIn.slot === 'blue' ? '#38bdf8' : '#fb923c' });
+    g.impactVfx?.onElement('prism', pOut.x, pOut.y, dirX, dirY, .45);
     this.flashes.push({ x: pOut.x, y: pOut.y, r: 8, maxR: 68, t: 0, max: 0.20, col: pOut.slot === 'blue' ? '#38bdf8' : '#fb923c' });
     this.sfxWarp();
 
@@ -266,6 +269,7 @@ class WormholeSystem {
       ctx.setLineDash([]);
       ctx.restore();
     }
+    if (this.g.impactVfx?.config.enabled) return;
     for (const fl of this.flashes) {
       const u = clamp(fl.t / fl.max, 0, 1);
       ctx.save();

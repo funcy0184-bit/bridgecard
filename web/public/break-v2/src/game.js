@@ -31,6 +31,7 @@ class Game {
     this.particles = new Particles(tune.fx.maxParticles);
     this.debris = new DebrisPool(tune.fx.maxDebris);
     this.fx = new FX(this);
+    this.impactVfx = typeof ImpactVfx === 'function' ? new ImpactVfx(this) : null;
     this.abilities = new AbilitySystem(this);
     // 獨立流派系統（鏡界／鎖魂／推進／裂隙／極性／泰坦）
     this.prism = typeof PrismSystem !== 'undefined' ? new PrismSystem(this) : null;
@@ -127,6 +128,7 @@ class Game {
     this.particles.reset();
     this.debris.reset();
     this.fx.reset();
+    this.impactVfx?.reset();
     this.abilities.reset();
     if (this.prism) this.prism.reset();
     if (this.anchor) this.anchor.reset();
@@ -279,6 +281,7 @@ class Game {
     }
     const P = this.tune.physics;
     this.fx.updateReal(real);
+    this.impactVfx?.update(real);
     const frozen = Math.min(real, this.hitstopT);
     this.hitstopT -= frozen;
     let n = 0;
@@ -697,6 +700,7 @@ class Game {
     this.cam.shakeTier(breaks ? 3 : 2, 0, 0);
     this.cam.focusPoint(x, y, 0.32);
     if (breaks) this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
+    this.impactVfx?.onElement('bolt', x, y, b.x-a.x, b.y-a.y);
     this.fx.burst('clash', x, y, b.x - a.x, b.y - a.y, a.ch.color, breaks ? 155 : 112, 0.22, b.ch.color);
     if (breaks) this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000);
     this.fx.text(x, y - 68, breaks ? '破!!' : '彈!!', 46, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1 });
@@ -732,6 +736,7 @@ class Game {
         this.hitstop(CB.parryHitstopMs / 1000, def.idx);
         this.slowmo(CB.parrySlowScale, CB.parrySlowSec);
         this.cam.shakeTier(1, -att.facing, 0);
+        this.impactVfx?.onElement('ice', h.px, h.py, -att.facing);
         this.fx.burst('parry', h.px, h.py, -att.facing, 0, isEarthDef ? '#f4b938' : '#7ff3ff', 116, 0.19);
         this.fx.flashScreen(0.16, '#e8fbff');
         this.fx.text(h.px, h.py - 64, '彈!!', 40, isEarthDef ? '#f4b938' : '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
@@ -746,7 +751,8 @@ class Game {
       }
       if (h.guardBreak) {
         // 破防瞬間（高光 #4）
-        this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
+        this.impactVfx?.onElement('guard', h.px, h.py, def.facing, 0, 1.5);
+        if (!this.impactVfx?.config.enabled) this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
         this.fx.text(h.px, h.py - 68, '破防!!', 40, '#ffd400', 0.42, { priority: 2, dx: h.dirX, dy: -0.3 });
       } else {
         // 普通格擋：重置雙方脫戰計時、Tier 1 微頓點，不彈狀聲詞；地葬岩盾減傷 70%＋剝落 1 顆浮石反擊！
@@ -760,7 +766,8 @@ class Game {
         this.sfx.block(0.6);
         this.hitstop(0.04, def.idx);
         this.cam.shakeTier(1, h.dirX, 0);
-        this.fx.ring(h.px, h.py, 6, isEarthDef ? 64 : 48, 0.2, isEarthDef ? '#f4b938' : '#bfe3ff', 3);
+        this.impactVfx?.onElement('guard', h.px, h.py, def.facing, 0, 1);
+        if (!this.impactVfx?.config.enabled) this.fx.ring(h.px, h.py, 6, isEarthDef ? 64 : 48, 0.2, isEarthDef ? '#f4b938' : '#bfe3ff', 3);
         if (isEarthDef && this.abilities && this.abilities.spawnHoverRock) {
           this.dustBurst(def.x + def.facing * 32, def.y - 44, 5, 0.6);
           this.abilities.spawnHoverRock(def, def.x + def.facing * 68, def.y - 14);
@@ -779,6 +786,7 @@ class Game {
       def.flash = 0.06;
       def.vx += sgn(h.dirX || 1) * Math.min(260, h.kb * 0.3);
       this.sfx.hit(0);
+      this.impactVfx?.onHit(h.px, h.py, h.dirX || 1, h.dirY || 0, 1, att?.ch.color);
       this.fx.burst('hit', h.px, h.py, h.dirX || 1, h.dirY || 0, att?.ch.color || '#fff', 23, 0.09);
       if (def.hp <= 0 && this.mode === 'fight' && this.playMode !== 'practice' && this.eliminateInTeam(att, def, sgn(h.dirX || 1))) {
         return 'chip';
@@ -906,6 +914,7 @@ class Game {
     }
 
     const col = att ? att.ch.color : '#ffffff';
+    this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
     const nSparks = isLight ? 5 : 6 + h.grade * 3;
@@ -922,6 +931,7 @@ class Game {
   }
 
   fullChargeMoment(f, x, y, dx = 1, dy = 0) {
+    this.impactVfx?.onElement('wind', x, y, dx, dy, 1.5);
     this.fx.burst('wind', x, y, dx, dy, f.ch.color, 225, 0.19);
   }
 
@@ -975,6 +985,7 @@ class Game {
   }
 
   wallCrashFX(f, x, y, sp, dx, dy, destroyed) {
+    this.impactVfx?.onWallCrash(x, y, dx, dy, sp, destroyed);
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 600) / 2200, 0, 1);
     const R = this.tune.combat.regen;
@@ -996,6 +1007,7 @@ class Game {
   }
 
   wallBounceFX(f, x, y, sp, dx, dy) {
+    this.impactVfx?.onWallCrash(x, y, dx, dy, sp, 0);
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 360) / 1800, 0, 1);
     const cnt = (f && f.opp) ? this.registerComboHit(f.opp, f, { speed: sp, tag: 'WALL BOUNCE' }) : 0;
@@ -1013,6 +1025,7 @@ class Game {
   }
 
   groundSmashFX(f, sp) {
+    this.impactVfx?.onGroundSmash(f.x, f.y, sp);
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 700) / 1800, 0, 1);
     this.world.crater(f.x, f.y, sp, f.kbDestructMult || 1);
@@ -1029,6 +1042,8 @@ class Game {
   }
 
   onCollapse(b, count) {
+    const cs = this.world.cell;
+    this.impactVfx?.onBuildingCollapse({ x0:b.c0*cs, x1:(b.c1+1)*cs, y0:b.top*cs, y1:(b.bot+1)*cs });
     const x = (b.c0 + b.c1 + 1) / 2 * this.world.cell, y = (b.top + b.bot) / 2 * this.world.cell;
     this.sfx.rumble(1, 2.0);
     this.cam.shakeTier(3, 0, 1);
@@ -1084,6 +1099,11 @@ class Game {
         if (out) out.textContent = String(v);
       });
     };
+    if (g.impactVfx) {
+      const cfg = g.impactVfx.config;
+      document.querySelector('#f2Solid')?.addEventListener('change', e => { cfg.enabled = e.target.checked; });
+      bindRange('f2Density', () => cfg.density, v => { cfg.density = v; });
+    }
     bindRange('f2Steer', () => g.tune.combat.stoneHoming.steerRateRad, v => { g.tune.combat.stoneHoming.steerRateRad = v; });
     bindRange('f2PopDelay', () => g.tune.combat.stoneHoming.popDelaySec, v => { g.tune.combat.stoneHoming.popDelaySec = v; });
     bindRange('f2AlleyVy', () => Math.abs(g.tune.characters.hyakki.ability.alleyOop.vy), v => { g.tune.characters.hyakki.ability.alleyOop.vy = -v; });

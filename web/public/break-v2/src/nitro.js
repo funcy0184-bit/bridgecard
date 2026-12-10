@@ -97,6 +97,7 @@ class NitroSystem {
     const ex = f.x + bx * 42;
     const ey = (f.y - 44) + by * 42;
     const rad = C.nitroBlastRadius * (boosted ? 1.18 : 1.0);
+    g.impactVfx?.onExplosion(ex, ey, rad, 'jet', f.ch.color, {x:bx,y:by});
     this.blasts.push({ x: ex, y: ey, dx: bx, dy: by, r: 12, maxR: rad, t: 0, max: 0.22, kind: 'jet', col: f.ch.color });
     g.fx.ring(ex, ey, 8, rad * 0.75, 0.18, f.ch.color2, 3);
     g.dustBurst(ex, Math.min(ey + 20, g.world.groundY), 6, 0.65, bx);
@@ -280,6 +281,7 @@ class NitroSystem {
     }
 
     // 4. 毀滅級視聽回饋（克制版：單一重點狀聲詞 + 快收 Tier 3 震動）
+    g.impactVfx?.onExplosion(cx, cy, R, 'gas', '#f59e0b');
     this.blasts.push({ x: cx, y: cy, dx: 0, dy: -1, r: 22, maxR: R, t: 0, max: 0.36, kind: 'gas', col: '#f59e0b' });
     g.fx.ring(cx, cy, 18, R, 0.32, '#f59e0b', 6);
     g.fx.ring(cx, cy, 10, R * 0.65, 0.24, '#ffffff', 4);
@@ -406,6 +408,7 @@ class NitroSystem {
       ctx.restore();
     }
 
+    if (this.g.impactVfx?.config.enabled) return;
     // 2. 噴射爆風與瓦斯二次大爆炸視覺
     for (const b of this.blasts) {
       const u = clamp(b.t / b.max, 0, 1);

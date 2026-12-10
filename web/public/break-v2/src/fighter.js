@@ -185,6 +185,7 @@ class Fighter {
     if (this.outOfCombatTimer >= delay && this.hp < capHp - 0.01) {
       if (!this.isRegenerating) {
         this.isRegenerating = true;
+        g.impactVfx?.onElement('bloom', this.x, this.y-40);
         if (g.sfx && g.sfx.regenStart) g.sfx.regenStart();
       }
       const heal = Math.min(maxHp * R.regenRatePerSec * rateMul * dt, capHp - this.hp);
@@ -594,7 +595,8 @@ class Fighter {
     this.dodgeCd = M.dodgeCooldownSec;
     this.move = null;
     this.setState('dodge');
-    g.fx.ring(this.x, this.y - 44, 6, 54, 0.18, this.ch.color2, 2.5, { squash: 0.7 });
+    g.impactVfx?.onElement('wind', this.x, this.y-44, -dx, -dy);
+    if (!g.impactVfx?.config.enabled) g.fx.ring(this.x, this.y - 44, 6, 54, 0.18, this.ch.color2, 2.5, { squash: 0.7 });
     g.dustBurst(this.x, this.y, 6, 0.6, -sgn(this.vx));
     g.sfx.whoosh(0.55);
     this.spawnAfter(0, true);
@@ -625,8 +627,9 @@ class Fighter {
     this.chaseCd = 0.25;
     this.move = null;
     this.setState('chase');
+    g.impactVfx?.onElement('tide', this.x, this.y-4, -this.facing);
     g.sfx.whoosh(0.95);
-    g.fx.ring(this.x, this.y - 44, 8, 52, 0.18, this.ch.color2, 2);
+    if (!g.impactVfx?.config.enabled) g.fx.ring(this.x, this.y - 44, 8, 52, 0.18, this.ch.color2, 2);
   }
 
   updateChase(dt, dirX, dirY, inp) {
@@ -986,6 +989,7 @@ class Fighter {
     const windX = (d.rise || d.dive) ? this.facing * Math.abs(Math.cos(smearAng)) : this.facing;
     const windY = Math.sin(smearAng);
     if (u >= 0.25 && !(d.charge && u >= 0.95)) {
+      g.impactVfx?.onElement('wind', this.x + this.facing*38, this.y-46, windX, windY);
       g.fx.burst('wind', this.x + this.facing * 38, this.y - 46, windX, windY, this.ch.color, 60 + 95 * u, 0.15);
     }
     // EARTH 蓄力 K 打牆「推土機巨型岩板（Bulldozer Slab）」：u >= 0.35 且前方有建築牆面 → 撕下巨型鋼筋水泥岩板平推！

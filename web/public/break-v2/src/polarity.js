@@ -73,6 +73,7 @@ class PolaritySystem {
     const C = this.cfg();
     const dur = C.polarityMarkSec || 5.0;
     this.marks.set(target, { owner, life: dur, max: dur, pulse: 0 });
+    this.g.impactVfx?.onElement('pole', target.x, target.y-44, owner.facing || 1, 0, .5);
     this.waves.push({ x: target.x, y: target.y - 44, r: 14, maxR: 84, t: 0, max: 0.22, col: '#ef4444' });
   }
 
@@ -93,6 +94,7 @@ class PolaritySystem {
     });
     if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 0.85 });
 
+    g.impactVfx?.onElement('pole', f.x, f.y-44, f.facing);
     this.waves.push({ x: f.x, y: f.y - 44, r: 18, maxR: 210, t: 0, max: 0.26, col: '#3b82f6' });
     this.waves.push({ x: o.x, y: o.y - 44, r: 18, maxR: 170, t: 0, max: 0.26, col: '#ef4444' });
     g.hitstop(0.065, f.idx);
@@ -131,6 +133,7 @@ class PolaritySystem {
         if (st) pulled++;
       }
     }
+    g.impactVfx?.onElement('pole', tx, ty);
     this.waves.push({ x: tx, y: ty, r: 170, maxR: 20, t: 0, max: 0.24, col: '#3b82f6' });
     g.cam.shakeTier(1, 0, 1, 5, C.shakeDecay || 0.70);
     if (g.registerComboHit) g.registerComboHit(f, o, { speed: sp, tag: 'MAGNETIC STORM!' });
@@ -199,6 +202,7 @@ class PolaritySystem {
       ctx.restore();
     }
     // 3. 磁暴波紋
+    if (this.g.impactVfx?.config.enabled) return;
     for (const w of this.waves) {
       const u = clamp(w.t / w.max, 0, 1);
       ctx.save();

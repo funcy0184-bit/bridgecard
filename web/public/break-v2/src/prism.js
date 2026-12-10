@@ -87,6 +87,7 @@ class PrismSystem {
     let hitOpp = false;
     for (const m of mine) {
       this.mirrors.splice(this.mirrors.indexOf(m), 1);
+      g.impactVfx?.onElement('prism', m.cx, m.cy, f.facing);
       g.fx.ring(m.cx, m.cy, 10, R, 0.26, f.ch.color, 5);
       g.fx.ring(m.cx, m.cy, 6, R * 0.7, 0.2, '#ffffff', 3);
       this.addFlare(m.cx, m.cy, 1.4, f.ch.color);
@@ -369,6 +370,7 @@ class PrismSystem {
   refractFX(m, x, y, vx, vy, sp, fighter, selfDash) {
     const g = this.g, C = this.cfg();
     const n = Math.hypot(vx, vy) || 1, dx = vx / n, dy = vy / n;
+    g.impactVfx?.onElement('prism', x, y, vx, vy);
     m.pulse = 0.18;
     g.hitstop(C.hitstopFrames / 60, fighter ? fighter.idx : -1);
     this.addFlare(x, y, 1, m.owner.ch.color);
@@ -439,6 +441,7 @@ class PrismSystem {
       ctx.beginPath(); ctx.moveTo(-3, -6); ctx.lineTo(4, 0); ctx.lineTo(-3, 6); ctx.stroke();
       ctx.restore();
     }
+    if (this.g.impactVfx?.config.enabled) return;
     for (const fl of this.flares) {
       const a = fl.life / fl.max, L = (26 + (1 - a) * 50) * fl.scale;
       ctx.save();

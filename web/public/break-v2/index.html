@@ -110,6 +110,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 
 <div id="f2Panel" hidden style="position:fixed;right:12px;top:52px;z-index:20;background:rgba(10,8,16,.92);border:1px solid rgba(255,210,120,.4);border-radius:10px;padding:12px 14px;color:#fff;font-size:12px;width:250px;max-height:82vh;overflow-y:auto;line-height:1.7">
   <div style="font-weight:900;color:#f4b938;margin-bottom:6px">F2 即時微調面板</div>
+  <a href="./effects.html" target="_blank" rel="noopener" style="color:#6ddfe4">元素圖鑑 FX01–23 ↗</a>
+  <label><input type="checkbox" checked id="f2Solid">純色粒子</label>
+  <label>密度 <input id="f2Density" type="range" min="0.35" max="1.5" step="0.05"><output id="f2DensityVal"></output></label>
   <label style="display:flex;justify-content:space-between">軟鎖定轉向 <span id="f2SteerVal">4.8</span></label>
   <input id="f2Steer" type="range" min="1" max="10" step="0.2" style="width:100%">
   <label style="display:flex;justify-content:space-between">挑空延遲(s) <span id="f2PopDelayVal">0.22</span></label>
@@ -284,6 +287,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 <script src="src/colossus.js"></script>
 <script src="src/fighter.js"></script>
 <script src="src/ai.js"></script>
+<script src="src/impactVfx.js"></script>
 <script src="src/renderer.js"></script>
 <script src="src/overdriveDirector.js"></script>
 <script src="src/selectScreen.js"></script>
