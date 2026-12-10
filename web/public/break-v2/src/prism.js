@@ -272,7 +272,8 @@ class PrismSystem {
     ox /= on; oy /= on;
     const owner = m.owner, opp = owner.opp;
     const wAim = C.prismSmartAimWeight ?? 0.35;
-    if (e !== owner && opp && !opp.ko && wAim > 0) {
+    // 被折射的本身就是敵方角色時不瞄（不然是朝自己瞄）；只修正飛石／小鬼的軌跡
+    if (e !== owner && kind !== 'fighter' && opp && !opp.ko && wAim > 0) {
       const tx = opp.x - hit.hx, ty = (opp.y - 44) - hit.hy;
       const tl = Math.hypot(tx, ty) || 1;
       ox = ox * (1 - wAim) + (tx / tl) * wAim;
