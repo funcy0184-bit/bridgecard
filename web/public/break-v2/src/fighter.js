@@ -47,6 +47,8 @@ class Fighter {
   constructor(g, idx, charId) {
     this.g = g;
     this.idx = idx;
+    // 隊伍：1v1 時 0／1；2v2 陣列排法 [隊1-A, 隊2-A, 隊1-B, 隊2-B] → idx % 2
+    this.team = idx % 2;
     this.ctrl = NULL_CTRL;
     this.c = NULL_CTRL;
     this.J = {};
@@ -58,7 +60,20 @@ class Fighter {
     this.charId = id;
     this.ch = this.g.tune.characters[id] || this.g.tune.characters.breaker;
   }
-  get opp() { return this.g.fighters[1 - this.idx]; }
+  // 對手：1v1 維持原本 fighters[1 - idx]；2v2 鎖定「最近的存活敵人」（全滅時取最近的敵人）
+  get opp() {
+    const fs = this.g.fighters;
+    if (fs.length <= 2) return fs[1 - this.idx];
+    let best = null, bestD = Infinity, anyBest = null, anyD = Infinity;
+    for (const f of fs) {
+      if (f === this || f.team === this.team) continue;
+      const d = Math.abs(f.x - this.x) + Math.abs(f.y - this.y) * 0.6;
+      if (d < anyD) { anyD = d; anyBest = f; }
+      if (!f.ko && d < bestD) { bestD = d; best = f; }
+    }
+    return best || anyBest;
+  }
+  get allies() { return this.g.fighters.filter(f => f !== this && f.team === this.team); }
   get name() { return this.ch.name; }
 
   reset(x, facing) {

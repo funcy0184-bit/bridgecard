@@ -11,14 +11,17 @@ describe("選角大廳模式", () => {
     expect(src).toContain("if (k === 'Digit4') return setMode('watch');");
     expect(src).toContain("watch: 'AI-2'");
     expect(src).toContain("SELF_LABEL = { watch: 'AI-1' }");
-    expect(src).toContain("const hasDiff = S.cfg.mode === 'vs_ai' || S.cfg.mode === 'watch';");
+    // 2v2 組隊也有 AI 難度（隊友與敵隊共用）
+    expect(src).toContain("const hasDiff = S.cfg.mode === 'vs_ai' || S.cfg.mode === 'watch' || S.cfg.mode === 'team_2v2';");
   });
 
   it("遊戲端把 watch 對應到雙 AI 觀戰（不接玩家輸入）", () => {
     const game = read("src/game.js");
     expect(game).toContain("if (m === 'watch') return 'watch';");
     expect(game).toContain("const isWatch = this.mode === 'title' || this.playMode === 'watch';");
-    expect(game).toContain("this.input.capture = mode !== 'watch';");
+    // 不接鍵盤：watch 與 2v2 四 AI 觀戰都算（行為另由 break-v2-team.test.mjs 啟動真遊戲驗證 input.capture）
+    expect(game).toContain("const noHuman = mode === 'watch' || (mode === 'team_2v2' && this.team2v2Control === 'ai_watch');");
+    expect(game).toContain("this.input.capture = !noHuman;");
   });
 
   it("KO 結算面板出現時收掉戰鬥橫幅與狀聲詞，不跟「1P WIN!」疊字", () => {

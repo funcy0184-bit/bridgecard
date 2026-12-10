@@ -108,7 +108,7 @@ class NitroSystem {
 
     // 尾焰順便把貼臉的敵方小鬼炸飛！
     for (const s of g.abilities.shikigami) {
-      if (s.owner === f || s.hp <= 0) continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0) continue;
       const d = Math.hypot(s.x - ex, s.y - ey);
       if (d <= rad + 20) {
         const kx = (s.x - ex) || bx, ky = (s.y - ey) || by;
@@ -248,7 +248,7 @@ class NitroSystem {
 
     // 2. 轟飛爆炸範圍內的對手（或被轟進來的目標），封頂 <= 2600 px/s，蒸發白血
     const targets = new Set();
-    if (triggerVictim && !triggerVictim.ko && triggerVictim !== owner) targets.add(triggerVictim);
+    if (triggerVictim && !triggerVictim.ko && !sameTeam(triggerVictim, owner)) targets.add(triggerVictim);
     if (owner && owner.opp && !owner.opp.ko) {
       const o = owner.opp;
       if (this._distPointToBox(o.x, o.y - 44, box) <= R * 0.85 || Math.hypot(o.x - cx, (o.y - 44) - cy) <= R) {
@@ -272,7 +272,7 @@ class NitroSystem {
 
     // 3. 炸飛範圍內所有敵方小鬼
     for (const s of g.abilities.shikigami) {
-      if (s.owner === owner || s.hp <= 0) continue;
+      if (sameTeam(s.owner, owner) || s.hp <= 0) continue;
       if (Math.hypot(s.x - midX, s.y - midY) <= R) {
         s.hp = 0;
         g.fx.ring(s.x, s.y, 4, 52, 0.2, '#fef08a', 3);
@@ -354,7 +354,7 @@ class NitroSystem {
       }
       // 只要有任何被擊飛中的角色（速度 >= 420）進入或貼撞該瓦斯大樓，立即引爆！
       for (const f of g.fighters) {
-        if (!f.launched || f.ko || f === info.owner) continue;
+        if (!f.launched || f.ko || sameTeam(f, info.owner)) continue;
         const sp = Math.hypot(f.vx, f.vy);
         if (sp >= 420 && this._distPointToBox(f.x, f.y - 44, box) <= 28) {
           this.detonateGasBuilding(bid, f, f.x, f.y - 44);

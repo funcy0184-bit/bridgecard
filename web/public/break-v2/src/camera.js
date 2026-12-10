@@ -17,7 +17,10 @@ class Camera {
     this.t = 0;
   }
   target() {
-    const g = this.g, C = g.tune.camera, [a, b] = g.fighters;
+    const g = this.g, C = g.tune.camera;
+    // 2v2：鏡頭包住所有存活角色（全倒時包全部）
+    let live = g.fighters.length > 2 ? g.fighters.filter(f => !f.ko) : g.fighters;
+    if (!live.length) live = g.fighters;
     const asp = g.W / g.H;
     // Dramatic Finish 終結鏡頭：貼著敗者一路貫穿殘樓直飛天際
     if (this.dramaticTarget) {
@@ -29,14 +32,14 @@ class Camera {
         z,
       };
     }
-    const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
-    const y0 = Math.min(a.y - a.h, b.y - b.h), y1 = Math.max(a.y, b.y);
+    const x0 = Math.min(...live.map(f => f.x)), x1 = Math.max(...live.map(f => f.x));
+    const y0 = Math.min(...live.map(f => f.y - f.h)), y1 = Math.max(...live.map(f => f.y));
     // 高空戰自動增加垂直視野
-    const highAir = Math.min(a.y, b.y) < g.world.groundY - 220;
+    const highAir = Math.min(...live.map(f => f.y)) < g.world.groundY - 220;
     const padY = C.padY + (highAir ? 120 : 0);
     let z = Math.min(asp * C.viewH / (x1 - x0 + C.padX * 2), C.viewH / (y1 - y0 + padY * 2));
     z = clamp(z, C.zMin, C.zMax);
-    const flying = a.launched ? a : b.launched ? b : null;
+    const flying = live.find(f => f.launched) || null;
     let cx = (x0 + x1) / 2 + (flying ? clamp(flying.vx * C.lookAheadSec, -C.lookAheadMaxX, C.lookAheadMaxX) : 0);
     let cy = (y0 + y1) / 2 - (highAir ? 72 : 48) + (flying ? clamp(flying.vy * C.lookAheadSec * 0.72, -C.lookAheadMaxY, C.lookAheadMaxY) : 0);
     // 建築貫穿路徑／拼拳碰撞中心聚焦混合（不鎖死鏡頭、不影響操作）

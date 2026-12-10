@@ -944,7 +944,7 @@ class AbilitySystem {
     const g = this.g;
     let n = 0;
     for (const s of this.shikigami) {
-      if (s.owner === f || s.hp <= 0 || s.isGiant || s.aiState === 'missile') continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0 || s.isGiant || s.aiState === 'missile') continue;
       const dx = s.x - f.x, dy = s.y - (f.y - 44);
       if (Math.hypot(dx, dy) > radius) continue;
       s.repelT = 0.5 + u * 0.35;
@@ -997,7 +997,7 @@ class AbilitySystem {
       g.fx.ring(p.x, p.y, 12, rad, 0.24, '#f4b938', 4.5);
       g.dustBurst(p.x, p.y, 6, 0.7);
       for (const s of this.shikigami) {
-        if (s.owner !== owner && s.hp > 0 && Math.hypot(s.x - p.x, s.y - p.y) <= rad) {
+        if (!sameTeam(s.owner, owner) && s.hp > 0 && Math.hypot(s.x - p.x, s.y - p.y) <= rad) {
           const d = sgn(s.x - p.x || owner.facing);
           s.vx = d * 1100; s.vy = -620;
           s.repelT = 0.7;
@@ -1657,7 +1657,7 @@ class AbilitySystem {
         if (f.ko || !overlap(box, f.body())) continue;
         if (p.ghostPassSet.has(f)) continue; // 幽靈穿出期間不阻擋
         if (f.y <= newTop + 14 && !f.launched) continue; // 站立在柱頂
-        if (wasRising && f !== p.owner && !p.hitOpp && p.mode === 'launchPillar') {
+        if (wasRising && !sameTeam(f, p.owner) && !p.hitOpp && p.mode === 'launchPillar') {
           p.hitOpp = true;
           g.applyHit(p.owner, f, {
             dmg: eCfg.slamDmg * (0.8 + p.u * 0.9),
@@ -1694,7 +1694,7 @@ class AbilitySystem {
             g.fx.ring(p.x + normalX * p.w * 0.5, f.y - 44, 8, 86, 0.26, p.col, 4);
             if (sp >= lowSpd) g.fx.text(p.x, f.y - 68, '彈!!', 36, p.col, 0.38, { priority: 1, dx: normalX, dy: -0.3 });
           }
-        } else if (!wasRising && p.mode === 'guardWall' && f !== p.owner) {
+        } else if (!wasRising && p.mode === 'guardWall' && !sameTeam(f, p.owner)) {
           const normalX = f.x < p.x ? -1 : 1;
           f.x = p.x + normalX * (p.w / 2 + f.w / 2 + 1);
           if (sgn(f.vx) === -normalX) f.vx = 0;

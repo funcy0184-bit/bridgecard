@@ -167,8 +167,8 @@ class AIController {
         return;
       }
       // 遇到敵方小鬼或地葬石在射程內 → 主動出鏈借物反甩（Bola Hijack）
-      const nearImp = this.g.abilities.shikigami.find(s => s.owner !== f && s.hp > 0 && Math.hypot(s.x - f.x, s.y - (f.y - 44)) < 430);
-      const nearRock = this.g.abilities.projectiles.find(p => p.owner !== f && Math.hypot(p.x - f.x, p.y - (f.y - 44)) < 430);
+      const nearImp = this.g.abilities.shikigami.find(s => !sameTeam(s.owner, f) && s.hp > 0 && Math.hypot(s.x - f.x, s.y - (f.y - 44)) < 430);
+      const nearRock = this.g.abilities.projectiles.find(p => !sameTeam(p.owner, f) && Math.hypot(p.x - f.x, p.y - (f.y - 44)) < 430);
       if ((nearImp || nearRock) && Math.random() < 0.48 * aggroMul) {
         const tgt = nearImp || nearRock;
         this.dx = sgn(tgt.x - f.x || toward); this.dy = tgt.y < f.y - 90 ? -1 : 0;

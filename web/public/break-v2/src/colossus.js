@@ -65,7 +65,7 @@ class ColossusSystem {
       });
     }
     for (const s of g.abilities.shikigami) {
-      if (s.owner === f || s.hp <= 0) continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0) continue;
       if (Math.hypot(s.x - f.x, s.y - f.y) <= R + 20) {
         s.hp -= 65; s.vx = sgn(s.x - f.x || 1) * 900; s.vy = -520;
       }
@@ -121,7 +121,7 @@ class ColossusSystem {
       }
     }
     for (const s of g.abilities.shikigami) {
-      if (s.owner === f || s.hp <= 0) continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0) continue;
       if (Math.hypot(s.x - (f.x + fc * 110), s.y - (f.y - 60)) <= reach * 0.75) {
         s.hp = 0;
         g.fx.ring(s.x, s.y, 4, 48, 0.18, '#fbbf24', 3);

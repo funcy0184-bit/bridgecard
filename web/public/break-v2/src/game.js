@@ -39,15 +39,17 @@ class Game {
     this.wormhole = typeof WormholeSystem !== 'undefined' ? new WormholeSystem(this) : null;
     this.polarity = typeof PolaritySystem !== 'undefined' ? new PolaritySystem(this) : null;
     this.colossus = typeof ColossusSystem !== 'undefined' ? new ColossusSystem(this) : null;
-    this.fighters = [new Fighter(this, 0, 'breaker'), new Fighter(this, 1, 'hyakki')];
+    // 角色池固定 4 位：1v1 只用前 2 位；2v2 排法 [隊1-A, 隊2-A, 隊1-B, 隊2-B]（idx % 2 = 隊伍）
+    this.fighterPool = [0, 1, 2, 3].map(i => new Fighter(this, i, i % 2 ? 'hyakki' : 'breaker'));
+    this.fighters = this.fighterPool.slice(0, 2);
     this.human = new HumanCtrl(this.input);
     this.human2 = new HumanCtrl(this.input2);
-    this.ai = [new AIController(this, this.fighters[0]), new AIController(this, this.fighters[1])];
+    this.ai = this.fighterPool.map(f => new AIController(this, f));
     this.extAI = null;
     this.cam = new Camera(this);
     // 外掛：動態戰鬥音場＋終局演出導演（檔案沒載入就整套略過，不影響遊戲）
     this.od = typeof OverdriveDirector !== 'undefined' ? new OverdriveDirector() : null;
-    this.odHeat = [0, 0];
+    this.odHeat = [0, 0, 0, 0];
     this.renderer = new Renderer(this);
     this.pad = new TouchPad(this);
     if (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search))) {
@@ -61,7 +63,11 @@ class Game {
     this.mode = 'title';          // 'title' | 'fight' | 'ko'
     this.lobbyOpen = true;
     this.currentConfig = { mode: 'vs_ai', aiDifficulty: 'normal', p1Archetype: 'OVERCHARGE', p2Archetype: 'SUMMONER' };
-    this.matchBestCombo = [0, 0];
+    this.matchBestCombo = [0, 0, 0, 0];
+    this.teamMode = false;           // 2v2 組隊大亂鬥
+    this.team1Chars = ['breaker', 'nitro'];
+    this.team2Chars = ['hyakki', 'wormhole'];
+    this.team2v2Control = '1p_ai';   // '1p_ai' | '2p_coop' | 'ai_watch'
     this.selectScreen = null;
     this.showHud = false;
     this.inputLock = false;
@@ -96,7 +102,21 @@ class Game {
     if (m === 'training' || m === 'practice') return 'practice';
     if (m === 'vs_2p') return 'vs_2p';
     if (m === 'watch') return 'watch';
+    if (m === 'team_2v2') return 'team_2v2';
     return 'vs_ai';
+  }
+
+  // 2v2 小工具
+  sameTeam(a, b) { return sameTeam(a, b); }
+  enemiesOf(f) { return this.fighters.filter(o => o !== f && o.team !== f.team); }
+  teamAlive(team) { return this.fighters.filter(f => f.team === team && !f.ko); }
+  // 2v2 由誰操控：回傳每位角色的控制來源 'human' | 'human2' | 'ai'
+  teamControlOf(f) {
+    const c = this.team2v2Control;
+    if (c === 'ai_watch') return 'ai';
+    if (f.idx === 0) return 'human';
+    if (f.idx === 2 && c === '2p_coop') return 'human2';
+    return 'ai';
   }
 
   newMatch(mode = 'fight', playMode = this.playMode) {
@@ -114,36 +134,48 @@ class Game {
     if (this.wormhole) this.wormhole.reset();
     if (this.polarity) this.polarity.reset();
     if (this.colossus) this.colossus.reset();
+    // 2v2 只在真的開打時啟用；大廳背景（title）一律回到 1v1
+    this.teamMode = this.playMode === 'team_2v2' && mode !== 'title';
+    this.fighters = this.fighterPool.slice(0, this.teamMode ? 4 : 2);
     const [a, b] = this.fighters;
-    a.setChar(this.p1Char);
-    b.setChar(this.cpuChar);
-    a.reset(172 * 16, 1);
-    b.reset(190 * 16, -1);
-    this.ai[0].reset(); this.ai[1].reset();
-    this.ai[0].difficulty = this.aiDifficulty;
-    this.ai[1].difficulty = this.aiDifficulty;
-    this.extAI = (typeof window !== 'undefined' && window.OverdriveBattleAI && typeof window.OverdriveBattleAI.create === 'function')
+    if (this.teamMode) {
+      const [t1a, t2a, t1b, t2b] = this.fighters;
+      t1a.setChar(this.team1Chars[0]); t1b.setChar(this.team1Chars[1]);
+      t2a.setChar(this.team2Chars[0]); t2b.setChar(this.team2Chars[1]);
+      t1a.reset(172 * 16, 1); t1b.reset(164 * 16, 1);
+      t2a.reset(190 * 16, -1); t2b.reset(198 * 16, -1);
+    } else {
+      a.setChar(this.p1Char);
+      b.setChar(this.cpuChar);
+      a.reset(172 * 16, 1);
+      b.reset(190 * 16, -1);
+    }
+    for (const ai of this.ai) { ai.reset(); ai.difficulty = this.aiDifficulty; }
+    this.extAI = (!this.teamMode && typeof window !== 'undefined' && window.OverdriveBattleAI && typeof window.OverdriveBattleAI.create === 'function')
       ? window.OverdriveBattleAI.create(this, b, this.aiDifficulty)
       : null;
     this.input.clear();
     if (this.input2) this.input2.clear();
     this.hitstopT = 0; this.postSlow = null; this.slowT = 0; this.acc = 0;
     this.koT = 0; this.winner = null;
-    this.matchBestCombo = [0, 0];
+    this.matchBestCombo = [0, 0, 0, 0];
     this.finalOverdriveActive = false;
     this.finalOverdriveT = 0;
     this.dramaticLoser = null;
     this.dramaticStar = null;
     this.cam.dramaticTarget = null;
-    a.blastedToSky = false; b.blastedToSky = false;
-    this.odHeat = [0, 0];
+    for (const f of this.fighterPool) f.blastedToSky = false;
+    this.odHeat = [0, 0, 0, 0];
     if (this.od) this.od.reset();
     this.cam.snap();
     this.showHud = mode !== 'title';
     this.inputLock = false;
     if (mode === 'fight') {
-      const label = this.playMode === 'practice' ? '訓練場' : this.playMode === 'vs_2p' ? '2P 對戰！' : this.playMode === 'watch' ? 'AI 對戰觀戰' : '開戰！';
-      this.fx.showBanner(label, `${a.ch.name}  VS  ${b.ch.name}`, a.ch.color, 1.0);
+      const label = this.playMode === 'practice' ? '訓練場' : this.playMode === 'vs_2p' ? '2P 對戰！' : this.playMode === 'watch' ? 'AI 對戰觀戰' : this.teamMode ? '2v2 組隊大亂鬥！' : '開戰！';
+      const sub = this.teamMode
+        ? `${this.fighters[0].ch.name}＋${this.fighters[2].ch.name}  VS  ${this.fighters[1].ch.name}＋${this.fighters[3].ch.name}`
+        : `${a.ch.name}  VS  ${b.ch.name}`;
+      this.fx.showBanner(label, sub, a.ch.color, 1.0);
       this.sfx.hit(2);
     }
   }
@@ -157,11 +189,20 @@ class Game {
     this.p1Char = p1Id;
     this.cpuChar = p2Id;
     this.aiDifficulty = aiDifficulty;
+    // 2v2 陣容：沒給就整組沿用上一場（1v1 開局不會改到記住的 2v2 陣容）
+    const toIds = (arr, prev) => (Array.isArray(arr) ? [0, 1].map(i => ARCHETYPE_TO_CHAR[arr[i]] || prev[i]) : prev.slice());
+    this.team1Chars = toIds(config.team1, this.team1Chars);
+    this.team2Chars = toIds(config.team2, this.team2Chars);
+    const ctl = config.team2v2Control || this.currentConfig.team2v2Control || this.team2v2Control;
+    this.team2v2Control = ['1p_ai', '2p_coop', 'ai_watch'].includes(ctl) ? ctl : '1p_ai';
     this.currentConfig = {
       mode: mode === 'practice' ? 'training' : mode,
       aiDifficulty,
       p1Archetype: CHAR_TO_ARCHETYPE[p1Id] || 'OVERCHARGE',
       p2Archetype: CHAR_TO_ARCHETYPE[p2Id] || 'SUMMONER',
+      team1: this.team1Chars.map(id => CHAR_TO_ARCHETYPE[id]),
+      team2: this.team2Chars.map(id => CHAR_TO_ARCHETYPE[id]),
+      team2v2Control: this.team2v2Control,
     };
     this.sfx.unlock();
     this.sfx.ui();
@@ -177,17 +218,19 @@ class Game {
     if (!fromLobby && this.selectScreen && this.selectScreen.hide) this.selectScreen.hide();
 
     // 2P 同機切換不衝突鍵位；單人模式保留方向鍵給 1P
-    if (mode === 'vs_2p' && typeof P1_VS2P_KEYS !== 'undefined') {
+    const twoHumans = mode === 'vs_2p' || (mode === 'team_2v2' && this.team2v2Control === '2p_coop');
+    const noHuman = mode === 'watch' || (mode === 'team_2v2' && this.team2v2Control === 'ai_watch');
+    if (twoHumans && typeof P1_VS2P_KEYS !== 'undefined') {
       this.input.setBindings(P1_VS2P_KEYS);
       this.input.capture = true;
       this.input2.capture = true;
     } else {
       if (typeof DEFAULT_KEYS !== 'undefined') this.input.setBindings(DEFAULT_KEYS);
-      this.input.capture = mode !== 'watch';
+      this.input.capture = !noHuman;
       this.input2.capture = false;
       this.input2.clear();
     }
-    this.pad.show(mode !== 'watch' && mode !== 'vs_2p');
+    this.pad.show(!noHuman && !twoHumans);
     this.newMatch('fight', mode);
     if (this.canvas) this.canvas.focus();
   }
@@ -263,8 +306,7 @@ class Game {
     // 殘血終局廢墟化（FINAL OVERDRIVE）：任一方 HP < 25% 啟動，天空轉血紅、建築停止再生打成焦土
     if (this.mode === 'fight' && this.playMode !== 'practice') {
       const threshold = this.tune.combat.hp * 0.25;
-      const [fa, fb] = this.fighters;
-      if (!this.finalOverdriveActive && ((fa.hp > 0 && fa.hp < threshold) || (fb.hp > 0 && fb.hp < threshold))) {
+      if (!this.finalOverdriveActive && this.fighters.some(f => f.hp > 0 && f.hp < threshold && (!this.teamMode || this.teamAlive(f.team).length === 1))) {
         this.finalOverdriveActive = true;
         this.world.pending.clear();
         this.sfx.rumble(0.55, 0.85);
@@ -292,10 +334,19 @@ class Game {
         const rt = document.querySelector('#resTitle');
         const rs = document.querySelector('#resStats');
         if (res && res.hidden) {
-          const p1Won = this.winner === this.fighters[0];
-          if (rt) rt.textContent = p1Won ? `1P WIN! (${this.fighters[0].ch.name})` : `2P WIN! (${this.fighters[1].ch.name})`;
-          const best = Math.max(this.matchBestCombo[0], this.matchBestCombo[1]);
-          if (rs) rs.textContent = `本局最高連段：${best} HITS  ·  1P ${this.matchBestCombo[0]} / 2P ${this.matchBestCombo[1]}`;
+          if (this.teamMode) {
+            const wt = this.winner ? this.winner.team : 0;
+            const names = this.fighters.filter(f => f.team === wt).map(f => f.ch.name).join('＋');
+            if (rt) rt.textContent = `TEAM ${wt + 1} WIN! (${names})`;
+            const mb = this.matchBestCombo;
+            const best = Math.max(...mb);
+            if (rs) rs.textContent = `本局最高連段：${best} HITS  ·  TEAM 1 ${Math.max(mb[0], mb[2])} / TEAM 2 ${Math.max(mb[1], mb[3])}`;
+          } else {
+            const p1Won = this.winner === this.fighters[0];
+            if (rt) rt.textContent = p1Won ? `1P WIN! (${this.fighters[0].ch.name})` : `2P WIN! (${this.fighters[1].ch.name})`;
+            const best = Math.max(this.matchBestCombo[0], this.matchBestCombo[1]);
+            if (rs) rs.textContent = `本局最高連段：${best} HITS  ·  1P ${this.matchBestCombo[0]} / 2P ${this.matchBestCombo[1]}`;
+          }
           res.hidden = false;
           // 結算面板一出來就收掉戰鬥橫幅與狀聲詞：慢動作讓橫幅計時（遊戲時間）拖很長，不收會跟「1P WIN!」疊字
           this.fx.banner = null;
@@ -406,15 +457,11 @@ class Game {
   updateOverdriveDirector(real) {
     if (!this.od) return;
     const cool = real * (this.mode === 'fight' ? 0.14 : 0.6);
-    this.odHeat[0] = Math.max(0, this.odHeat[0] - cool);
-    this.odHeat[1] = Math.max(0, this.odHeat[1] - cool);
-    const maxCombo = Math.max(
-      this.fighters[0]?.comboState?.active ? this.fighters[0].comboState.count : 0,
-      this.fighters[1]?.comboState?.active ? this.fighters[1].comboState.count : 0
-    );
+    for (let i = 0; i < this.odHeat.length; i++) this.odHeat[i] = Math.max(0, this.odHeat[i] - cool);
+    const maxCombo = Math.max(0, ...this.fighters.map(f => (f.comboState && f.comboState.active ? f.comboState.count : 0)));
     const comboBoost = Math.min(0.28, maxCombo * 0.03);
     const st = {
-      heatLevel: this.mode === 'fight' ? Math.min(1, Math.max(this.odHeat[0], this.odHeat[1]) + comboBoost) : 0,
+      heatLevel: this.mode === 'fight' ? Math.min(1, Math.max(...this.odHeat) + comboBoost) : 0,
       comboCount: maxCombo,
       isFinalPhase: !!this.finalOverdriveActive && this.mode !== 'title',
     };
@@ -434,6 +481,18 @@ class Game {
     this.input.prune();
     if (this.input2) this.input2.prune();
     const [a, b] = this.fighters;
+    if (this.teamMode) {
+      // 2v2：依操控方式分配人／AI，四位一起更新
+      for (const f of this.fighters) {
+        const src = this.teamControlOf(f);
+        f.ctrl = src === 'human' ? this.human : src === 'human2' ? this.human2 : this.ai[f.idx];
+        if (f.ctrl === this.ai[f.idx]) this.ai[f.idx].update(dt);
+      }
+      if (this.prism) this.prism.capture();
+      for (const f of this.fighters) f.update(dt);
+      this.stepSharedAfterFighters(dt);
+      return;
+    }
     const isWatch = this.mode === 'title' || this.playMode === 'watch';
     a.ctrl = isWatch ? this.ai[0] : this.human;
     if (this.playMode === 'vs_2p' && this.mode !== 'title') {
@@ -456,6 +515,11 @@ class Game {
     if (this.prism) this.prism.capture();
     a.update(dt);
     b.update(dt);
+    this.stepSharedAfterFighters(dt);
+  }
+
+  // 角色更新完之後共用的步驟（1v1／2v2 都走這裡）
+  stepSharedAfterFighters(dt) {
     this.separate();
     this.stepCombat();
     this.abilities.update(dt);
@@ -475,7 +539,11 @@ class Game {
   }
 
   separate() {
-    const [a, b] = this.fighters;
+    const fs = this.fighters;
+    for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) this.separatePair(fs[i], fs[j]);
+  }
+
+  separatePair(a, b) {
     if (a.launched || b.launched || a.state === 'chase' || b.state === 'chase' || a.ko || b.ko) return;
     const dx = b.x - a.x, ov = 34 - Math.abs(dx);
     if (ov <= 0 || Math.abs(a.y - b.y) > 64) return;
@@ -485,13 +553,18 @@ class Game {
   }
 
   stepCombat() {
-    const [a, b] = this.fighters, ha = a.hitbox(), hb = b.hitbox();
-    // 寬容拼拳判定
-    if (ha && hb && !a.move.clashed && !b.move.clashed && overlap(ha, hb)) {
-      this.resolveClash(a, b, ha, hb);
-      return;
+    const fs = this.fighters;
+    // 寬容拼拳判定（只在敵對雙方之間）
+    for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {
+      const a = fs[i], b = fs[j];
+      if (a.team === b.team || a.ko || b.ko) continue;
+      const ha = a.hitbox(), hb = b.hitbox();
+      if (ha && hb && !a.move.clashed && !b.move.clashed && overlap(ha, hb)) {
+        this.resolveClash(a, b, ha, hb);
+        return;
+      }
     }
-    for (const [att, def] of [[a, b], [b, a]]) {
+    for (const att of fs) {
       const box = att.hitbox(), m = att.move;
       if (!box || !m) continue;
       // 流派 A 聯動：主體揮拳打到自家小鬼 → 轟飛成活體飛彈；打到敵方式神 → 扣血彈開／極限重擊消散
@@ -502,7 +575,7 @@ class Game {
         m.hitSet.add(s);
         if (s.owner === att && !s.isGiant && s.aiState !== 'missile') {
           this.abilities.launchShikigamiAsMissile(att, s, att.facing, m.dirY || -0.14, Math.max(0.6, m.chargeU || 0));
-        } else if (s.owner !== att) {
+        } else if (!sameTeam(s.owner, att)) {
           const u = m.chargeU || 0;
           s.hp -= (m.d.charge ? 95 + u * 160 : 42);
           s.vx = att.facing * (520 + u * 850); s.vy = -260;
@@ -535,6 +608,7 @@ class Game {
           }
           continue;
         }
+        if (sameTeam(pr.owner, att)) continue;   // 2v2：隊友的飛石不打掉
         m.hitAny = true;
         if (m.d.charge || (m.chargeU || 0) > 0) {
           pr.owner = att;
@@ -548,7 +622,17 @@ class Game {
           this.abilities.projectiles.splice(pi, 1);
         }
       }
-      if (m.hitSet.has(def) || def.ko || !overlap(box, def.hurtbox())) continue;
+      for (const def of fs) {
+        if (def === att || def.team === att.team) continue;
+        this.meleeHit(att, def, box, m);
+      }
+    }
+  }
+
+  // 近身命中單一敵人（從 stepCombat 拆出來，2v2 時一拳可以同時掃到兩個敵人）
+  meleeHit(att, def, box, m) {
+    {
+      if (m.hitSet.has(def) || def.ko || !overlap(box, def.hurtbox())) return;
       m.hitSet.add(def);
       m.hitAny = true;
       const px = (Math.max(box.x, def.hurtbox().x) + Math.min(box.x + box.w, def.hurtbox().x + def.hurtbox().w)) / 2;
@@ -573,6 +657,26 @@ class Game {
         destructMult, isHeavy: isCharge || m.d.dive, guardBreak: !!m.guardBreak,
       });
     }
+  }
+
+  // 2v2 淘汰：被打倒的人隊友還活著時，只讓他出局（輕量演出），不進 KO 結算；回傳 true 代表已處理
+  eliminateInTeam(att, def, dirX) {
+    if (!this.teamMode) return false;
+    const mates = this.fighters.filter(f => f !== def && f.team === def.team && !f.ko);
+    if (!mates.length) return false;
+    def.ko = true;
+    def.hp = 0;
+    def.move = null;
+    def.launched = true; def.onGround = false;
+    def.vx = dirX * Math.max(Math.abs(def.vx), 1500);
+    def.vy = Math.min(def.vy, -720);
+    if (def.setState) def.setState('launched');
+    this.slowmo(0.35, 0.5);
+    this.cam.shakeTier(3, dirX, -0.4);
+    this.fx.showBanner('OUT!', `${att ? att.ch.name : ''} 淘汰 ${def.ch.name}`, att ? att.ch.color : '#ffffff', 1.2);
+    this.fx.text(def.x, def.y - 110, '出局!!', 46, '#ffffff', 0.5, { priority: 2, dx: dirX, dy: -1 });
+    this.sfx.hit(3);
+    return true;
   }
 
   resolveClash(a, b, ha, hb) {
@@ -602,7 +706,7 @@ class Game {
       this.particles.spawn(PK.SPARK, x, y, Math.cos(ang) * sp, Math.sin(ang) * sp, rnd(0.12, 0.3), 2.5, k % 2 ? a.ch.color : b.ch.color);
     }
     if (breaks) {
-      const win = sa > sb ? a : b, lose = win.opp;
+      const win = sa > sb ? a : b, lose = win === a ? b : a;
       this.odStealHeat(win, lose, x, y);
       this.applyHit(win, lose, { dmg: 110, kb: 1750, dirX: win.facing, dirY: -0.25, grade: 3, px: x, py: y, chargeU: 0.85, isHeavy: true, evaporateGrey: true });
     } else {
@@ -676,6 +780,9 @@ class Game {
       def.vx += sgn(h.dirX || 1) * Math.min(260, h.kb * 0.3);
       this.sfx.hit(0);
       this.fx.burst('hit', h.px, h.py, h.dirX || 1, h.dirY || 0, att?.ch.color || '#fff', 23, 0.09);
+      if (def.hp <= 0 && this.mode === 'fight' && this.playMode !== 'practice' && this.eliminateInTeam(att, def, sgn(h.dirX || 1))) {
+        return 'chip';
+      }
       if (def.hp <= 0 && this.mode === 'fight' && this.playMode !== 'practice') {
         def.ko = true; this.mode = 'ko'; this.winner = att; this.koT = 0;
         this.odKO(def, sgn(h.dirX || 1), -0.5);
@@ -738,6 +845,8 @@ class Game {
 
     if (this.playMode === 'practice') {
       def.hp = Math.max(1, def.hp);
+    } else if (def.hp <= 0 && this.mode === 'fight' && this.eliminateInTeam(att, def, sgn(dx || (att ? att.facing : 1)))) {
+      // 2v2：隊友還活著 → 只淘汰這一位，比賽繼續
     } else if (def.hp <= 0 && this.mode === 'fight') {
       def.ko = true;
       this.mode = 'ko'; this.winner = att; this.koT = 0;

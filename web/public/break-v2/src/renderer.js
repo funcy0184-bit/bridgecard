@@ -156,7 +156,10 @@ class Renderer {
     this.drawFlight(ctx);
     this.drawBursts(ctx, false);
     this.drawShikigami(ctx);
-    const order = g.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
+    // 出招中的角色畫在最上層（1v1 跟原本一樣；2v2 依同樣規則排序）
+    const order = g.fighters.length <= 2
+      ? (g.fighters[0].state === 'attack' ? [1, 0] : [0, 1])
+      : g.fighters.map((f, i) => i).sort((p, q) => (g.fighters[p].state === 'attack') - (g.fighters[q].state === 'attack'));
     for (const i of order) {
       const f = g.fighters[i];
       const sc = f.colossusScale || 1;
@@ -1692,6 +1695,7 @@ class Renderer {
   drawHUD(ctx, W, H) {
     const g = this.g, maxHp = g.tune.combat.hp;
     const s = clamp(W / 1280, 0.62, 1.15);
+    if (g.teamMode && g.fighters.length > 2) { this.drawTeamHUD(ctx, W, H, s); this.drawComboHUD(ctx, W, H, s); return; }
     const barW = Math.min(430 * s, W * 0.39), barH = 18 * s, top = 20 * s, pad = 24 * s;
     for (let i = 0; i < 2; i++) {
       const f = g.fighters[i];
@@ -1748,19 +1752,70 @@ class Renderer {
     this.drawComboHUD(ctx, W, H, s);
   }
 
+  // 2v2 精簡雙層隊伍血條：左上 TEAM 1 兩條、右上 TEAM 2 兩條，條高只有 1v1 的一半，不遮戰鬥區
+  drawTeamHUD(ctx, W, H, s) {
+    const g = this.g, maxHp = g.tune.combat.hp;
+    const barW = Math.min(300 * s, W * 0.3), barH = 9 * s, top = 14 * s, pad = 22 * s, rowH = 30 * s;
+    const teamCol = ['#5ab4ff', '#ff5a6e'];
+    const tagOf = f => {
+      const src = g.teamControlOf ? g.teamControlOf(f) : 'ai';
+      return src === 'human' ? '1P' : src === 'human2' ? '2P' : 'AI';
+    };
+    for (let team = 0; team < 2; team++) {
+      const left = team === 0;
+      const x = left ? pad : W - pad - barW;
+      ctx.font = `900 ${11 * s}px ${FONT}`;
+      ctx.textAlign = left ? 'left' : 'right';
+      ctx.fillStyle = teamCol[team];
+      ctx.fillText(`TEAM ${team + 1}`, left ? x : x + barW, top);
+      const members = g.fighters.filter(f => f.team === team);
+      members.forEach((f, k) => {
+        const rowY = top + 6 * s + k * rowH;
+        ctx.globalAlpha = f.ko ? 0.42 : 1;
+        ctx.font = `900 ${12 * s}px ${FONT}`;
+        ctx.textAlign = left ? 'left' : 'right';
+        ctx.fillStyle = '#ffffff';
+        const label = `${f.ch.name}  ${tagOf(f)}${f.ko ? ' · OUT' : ''}`;
+        ctx.fillText(label, left ? x : x + barW, rowY + 11 * s);
+        const by = rowY + 15 * s;
+        ctx.fillStyle = 'rgba(8,8,14,.76)';
+        ctx.fillRect(x - 2, by - 2, barW + 4, barH + 4);
+        const ghostR = clamp(f.hpGhost / maxHp, 0, 1), hpR = clamp(f.hp / maxHp, 0, 1);
+        const recR = clamp((f.hp + (f.recoverableHp || 0)) / maxHp, hpR, 1);
+        if (recR > hpR + 0.001) {
+          ctx.fillStyle = 'rgba(205,255,230,.44)';
+          if (left) ctx.fillRect(x + barW * hpR, by, barW * (recR - hpR), barH);
+          else ctx.fillRect(x + barW * (1 - recR), by, barW * (recR - hpR), barH);
+        }
+        ctx.fillStyle = 'rgba(255,215,120,.55)';
+        if (left) ctx.fillRect(x, by, barW * ghostR, barH);
+        else ctx.fillRect(x + barW * (1 - ghostR), by, barW * ghostR, barH);
+        ctx.fillStyle = f.ch.color;
+        if (left) ctx.fillRect(x, by, barW * hpR, barH);
+        else ctx.fillRect(x + barW * (1 - hpR), by, barW * hpR, barH);
+        ctx.strokeStyle = teamCol[team]; ctx.lineWidth = 1.2;
+        ctx.strokeRect(x, by, barW, barH);
+        ctx.globalAlpha = 1;
+      });
+    }
+  }
+
   // 極簡高張力漫畫風 Combo HUD（count >= 2 淡入，2~4 純白 / 5~8 亮金 / 9+ 熾紅微光，0 額外畫面震動）
   drawComboHUD(ctx, W, H, s) {
     const g = this.g;
     const settleMax = (g.tune.combat.combo && g.tune.combat.combo.settleShowSec) || 1.2;
-    for (let i = 0; i < 2; i++) {
-      const f = g.fighters[i];
+    for (let k = 0; k < g.fighters.length; k++) {
+      const f = g.fighters[k];
       const cs = f && f.comboState;
       if (!cs || cs.count < 2) continue;
+      // i = 畫在哪一側（0 左／1 右）；2v2 時隊伍決定側邊、第二位隊員往下錯開
+      const i = f.team !== undefined ? f.team : k;
+      const stackY = k >= 2 ? 86 * s : 0;
       if (!cs.active && cs.settleT <= 0) continue;
       const alpha = cs.active ? 1 : clamp(cs.settleT / Math.min(0.45, settleMax), 0, 1);
       const pop = cs.popT > 0 ? 1 + Math.sin((cs.popT / 0.20) * Math.PI) * 0.34 : 1;
       const x = i === 0 ? 36 * s : W - 36 * s;
-      const y = 114 * s;
+      const y = (g.teamMode ? 96 * s : 114 * s) + stackY;
       const col = cs.count >= 9 ? '#ff3b30' : cs.count >= 5 ? '#ffd84d' : '#ffffff';
 
       ctx.save();

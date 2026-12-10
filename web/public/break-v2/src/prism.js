@@ -95,7 +95,7 @@ class PrismSystem {
       g.world.damageCircle(m.cx, m.cy, R * 0.55, C.shatterDestruct, { dirX: 0, dirY: -1 });
       // 碎鏡擴散（200px）：範圍內的敵方小鬼直接被震飛化為稜鏡飛彈反砸召喚師！
       for (const s of g.abilities.shikigami) {
-        if (s.owner === f || s.hp <= 0) continue;
+        if (sameTeam(s.owner, f) || s.hp <= 0) continue;
         if (Math.hypot(s.x - m.cx, s.y - m.cy) <= R) {
           if (g.abilities.convertImpToBowlingMissile) {
             g.abilities.convertImpToBowlingMissile(f, s, 1600, 0.28);
@@ -184,6 +184,8 @@ class PrismSystem {
         const self = f === m.owner;
         if (self) {
           if (f.state !== 'dodge') continue;          // 自己只有衝刺時才借鏡折角，走路跳躍完全穿過
+        } else if (sameTeam(f, m.owner)) {
+          continue;                                   // 2v2：隊友不會被自家鏡子折射
         } else if (!f.launched) {
           if (this.isOverdriveBreaker(f, m)) this.breakMirror(m, true);
           continue;
@@ -198,7 +200,7 @@ class PrismSystem {
     for (const p of A.projectiles.slice()) {
       if (p.stoneMode === 'HOVER') continue;
       for (const m of this.mirrors.slice()) {
-        if (this.isHeavyBreaker(p) && p.owner !== m.owner) {
+        if (this.isHeavyBreaker(p) && !sameTeam(p.owner, m.owner)) {
           if (this.crosses(p, m, p, (p.size || 20) * 0.5)) this.breakMirror(m, true);
           continue;
         }
@@ -208,7 +210,7 @@ class PrismSystem {
     for (const s of A.shikigami) {
       if (s.isGiant || s.aiState === 'emerge' || s.hp <= 0) continue;
       for (const m of this.mirrors.slice()) {
-        if (s.owner === m.owner && s.aiState !== 'missile') continue;
+        if (sameTeam(s.owner, m.owner) && s.aiState !== 'missile') continue;
         if (this.tryBounce(s, m, 'shikigami')) break;
       }
     }
@@ -326,7 +328,7 @@ class PrismSystem {
         if (e.markCombat) e.markCombat(true);
       }
     } else if (kind === 'projectile') {
-      if (e.owner !== owner) {
+      if (!sameTeam(e.owner, owner)) {   // 隊友的飛石：只加速、不搶歸屬
         const victim = e.owner;
         e.owner = owner;
         this.steer.push({ e, owner, t: C.steerSec });
@@ -339,7 +341,7 @@ class PrismSystem {
       e.homingT = 0; e.popT = 0;
       e.life = Math.max(e.life || 0, 1.0);
     } else if (kind === 'shikigami') {
-      if (e.owner !== owner) {
+      if (!sameTeam(e.owner, owner)) {
         const victim = e.owner;
         e.owner = owner;
         e.life = Math.min(e.life, C.turnedImpLifeSec);

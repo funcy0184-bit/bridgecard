@@ -135,7 +135,7 @@ class AnchorSystem {
     // 0. 敵方力場鏡：直接震碎並收鏈
     if (g.prism && g.prism.mirrors && g.prism.mirrors.length) {
       for (const m of g.prism.mirrors.slice()) {
-        if (m.owner === f) continue;
+        if (sameTeam(m.owner, f)) continue;
         for (let s = 1; s <= steps; s++) {
           const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
           if (g.prism.distToMirror(px, py, m) <= 22) {
@@ -175,7 +175,7 @@ class AnchorSystem {
 
     // 2. 敵方召喚小鬼 / 地葬浮石 / 場上廢墟物件 → 借物流星錘（Bola Hijack）
     for (const imp of g.abilities.shikigami) {
-      if (imp.owner === f || imp.hp <= 0 || imp.isGiant) continue;
+      if (sameTeam(imp.owner, f) || imp.hp <= 0 || imp.isGiant) continue;
       for (let s = 1; s <= steps; s++) {
         const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
         if (Math.hypot(px - imp.x, py - imp.y) <= 34) {
@@ -362,7 +362,7 @@ class AnchorSystem {
           });
         }
         for (const imp of g.abilities.shikigami) {
-          if (imp.owner !== f && imp.hp > 0 && !ch.hitSet.has(imp) && Math.hypot(imp.x - f.x, imp.y - (f.y - 44)) <= 46) {
+          if (!sameTeam(imp.owner, f) && imp.hp > 0 && !ch.hitSet.has(imp) && Math.hypot(imp.x - f.x, imp.y - (f.y - 44)) <= 46) {
             ch.hitSet.add(imp);
             imp.vx = (dx / dist) * 1300; imp.vy = -520; imp.hp = 0;
             g.dustBurst(imp.x, imp.y, 5, 0.6);

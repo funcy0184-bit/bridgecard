@@ -72,15 +72,25 @@
     { id: 'vs_ai', zh: '單人打 AI', en: 'VS AI' },
     { id: 'vs_2p', zh: '雙人同機', en: '2P VERSUS' },
     { id: 'watch', zh: 'AI 對決', en: 'AI VS AI' },
+    { id: 'team_2v2', zh: '2v2 組隊大亂鬥', en: 'TEAM BATTLE' },
   ];
   const DIFFS = [
     { id: 'easy', zh: '新手', en: 'EASY' },
     { id: 'normal', zh: '熱血', en: 'NORMAL' },
     { id: 'hard', zh: '鬼神', en: 'HARD' },
   ];
-  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P', watch: 'AI-2' };
+  // 2v2 操控方式
+  const CONTROLS = [
+    { id: '1p_ai', zh: '1P＋AI 隊友', en: 'vs 2 AI' },
+    { id: '2p_coop', zh: '2P 同機雙打', en: 'vs 2 AI' },
+    { id: 'ai_watch', zh: '4 AI 觀戰', en: 'AI WATCH' },
+  ];
+  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P', watch: 'AI-2', team_2v2: 'TEAM 2' };
   const SELF_LABEL = { watch: 'AI-1' };
+  const TEAM_SELF_LABEL = 'TEAM 1';
   const ARCH_IDS = ARCH.map(a => a.id);
+  const RANDOM_IDX = ARCH.length;      // 頭像格最後一格＝RANDOM
+  const GRID_COLS = 3;                 // 3×N 頭像格（12+ 角色也只是多一列，可捲動）
   // 主遊戲角色 id 對照（整合時方便用）
   const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro', WORMHOLE: 'wormhole', POLARITY: 'polarity', COLOSSUS: 'colossus' };
   // 大廳顯示時會吞掉（不讓主遊戲收到）的按鍵；Esc、F 鍵、Ctrl/⌘ 組合鍵一律放行
@@ -90,59 +100,84 @@
 .${P}-root{position:fixed;inset:0;z-index:9000;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 .${P}-root.${P}-inbox{position:absolute}
 .${P}-root *{box-sizing:border-box}
-.${P}-panel{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px 20px 58px;overflow-y:auto;background:radial-gradient(ellipse at 50% 40%,rgba(10,8,20,.55),rgba(3,2,8,.86) 70%);backdrop-filter:blur(2px)}
+.${P}-panel{position:absolute;inset:0;height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;padding:14px 18px 0;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,rgba(10,8,20,.55),rgba(3,2,8,.88) 70%);backdrop-filter:blur(2px)}
 .${P}-panel::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(-62deg,rgba(255,255,255,.025) 0 2px,transparent 2px 14px)}
-.${P}-head{display:flex;align-items:flex-end;gap:12px;transform:skewX(-10deg);margin-top:4px}
-.${P}-title{font:italic 900 clamp(30px,5.4vw,62px)/1 system-ui,sans-serif;letter-spacing:.02em;color:#fff;-webkit-text-stroke:2px #000;text-shadow:4px 4px 0 #000,7px 7px 0 #ff4d2e}
-.${P}-ver{font:900 13px/1 system-ui,sans-serif;background:#fff;color:#000;padding:5px 8px 4px;border:2px solid #000;box-shadow:3px 3px 0 #000;margin-bottom:8px}
-.${P}-modes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.${P}-top{position:relative;display:flex;align-items:center;justify-content:center;gap:10px 18px;flex-wrap:wrap}
+.${P}-head{display:flex;align-items:flex-end;gap:8px;transform:skewX(-10deg)}
+.${P}-title{font:italic 900 clamp(22px,2.8vw,36px)/1 system-ui,sans-serif;letter-spacing:.02em;color:#fff;-webkit-text-stroke:1.5px #000;text-shadow:3px 3px 0 #000,5px 5px 0 #ff4d2e}
+.${P}-ver{font:900 11px/1 system-ui,sans-serif;background:#fff;color:#000;padding:4px 6px 3px;border:2px solid #000;box-shadow:2px 2px 0 #000;margin-bottom:4px}
+.${P}-modes{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
 .${P}-btn{appearance:none;border:0;cursor:pointer;font:inherit;color:inherit;background:none;padding:0}
-.${P}-mode{position:relative;transform:skewX(-14deg);background:#000;padding:3px;transition:transform .08s}
-.${P}-mode>span{display:block;background:#1b1824;padding:9px 20px 8px;font-weight:900;font-size:16px;letter-spacing:.04em;white-space:nowrap}
-.${P}-mode small{display:block;font:italic 900 11px/1 system-ui,sans-serif;opacity:.6;margin-top:3px;letter-spacing:.12em}
-.${P}-mode.${P}-on{transform:skewX(-14deg) translateY(-3px)}
-.${P}-mode.${P}-on>span{background:#fff;color:#000;box-shadow:inset 0 -5px 0 #ff4d2e}
+.${P}-mode{position:relative;transform:skewX(-14deg);background:#000;padding:2px;transition:transform .08s}
+.${P}-mode>span{display:block;background:#1b1824;padding:6px 13px 5px;font-weight:900;font-size:13.5px;letter-spacing:.03em;white-space:nowrap}
+.${P}-mode small{display:block;font:italic 900 9.5px/1 system-ui,sans-serif;opacity:.6;margin-top:2px;letter-spacing:.12em}
+.${P}-mode.${P}-on{transform:skewX(-14deg) translateY(-2px)}
+.${P}-mode.${P}-on>span{background:#fff;color:#000;box-shadow:inset 0 -4px 0 #ff4d2e}
+.${P}-mode[data-mode="team_2v2"].${P}-on>span{box-shadow:inset 0 -4px 0 #2ee6ff}
 .${P}-mode:hover>span{outline:2px solid rgba(255,255,255,.5)}
-.${P}-sub{min-height:34px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;font-size:12px;color:#cfc9dd}
-.${P}-pill{transform:skewX(-14deg);border:2px solid #000;background:#2a2535;padding:6px 14px;font-weight:900;font-size:13px;box-shadow:3px 3px 0 #000}
+.${P}-sub{min-height:28px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;font-size:12px;color:#cfc9dd;width:100%}
+.${P}-pill{transform:skewX(-14deg);border:2px solid #000;background:#2a2535;padding:4px 11px;font-weight:900;font-size:12px;box-shadow:2px 2px 0 #000}
 .${P}-pill.${P}-on{background:#ffd400;color:#000}
 .${P}-pill[data-diff="hard"].${P}-on{background:#ff2e4d;color:#fff}
 .${P}-pill[data-diff="easy"].${P}-on{background:#5ee7ff}
-.${P}-kbd{display:inline-block;min-width:18px;padding:2px 5px 1px;border:1.5px solid #000;border-radius:4px;background:#efeaf8;color:#000;font:900 10px/1.3 system-ui,sans-serif;text-align:center;box-shadow:0 2px 0 #000;margin:0 2px}
-.${P}-cards{display:flex;gap:clamp(8px,1.6vw,18px);justify-content:center;flex-wrap:wrap;width:100%;max-width:1220px}
-.${P}-card{--c:#fff;--odss-acc:#fff;position:relative;flex:1 1 230px;max-width:300px;min-height:268px;background:#000;padding:4px;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);cursor:pointer;transition:transform .1s}
-.${P}-card .${P}-in{position:relative;height:100%;min-height:260px;clip-path:polygon(9% 0,100% 0,91% 100%,0 100%);background:#16131f;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 30%,#16131f) 0%,#14111c 55%,#0c0a12 100%);padding:16px 34px 16px 38px;display:flex;flex-direction:column;gap:8px}
-.${P}-card .${P}-in::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.07) 48%,transparent 56%);pointer-events:none}
-.${P}-card.${P}-cur1,.${P}-card.${P}-cur2{transform:translateY(-6px)}
-.${P}-card.${P}-cur1{background:var(--c)}
-.${P}-card.${P}-cur2:not(.${P}-cur1){background:#e8e8ef}
-.${P}-badge{width:58px;height:58px;color:var(--c);filter:drop-shadow(3px 3px 0 #000)}
+.${P}-kbd{display:inline-block;min-width:17px;padding:2px 4px 1px;border:1.5px solid #000;border-radius:4px;background:#efeaf8;color:#000;font:900 10px/1.3 system-ui,sans-serif;text-align:center;box-shadow:0 2px 0 #000;margin:0 2px}
+.${P}-main{position:relative;display:grid;grid-template-columns:minmax(0,1fr) clamp(150px,15vw,210px) minmax(0,1fr);gap:clamp(8px,1.2vw,16px);min-height:0}
+.${P}-side{--side:#ff2e4d;position:relative;display:flex;flex-direction:column;gap:8px;min-height:0;background:rgba(10,8,16,.72);border:3px solid #000;box-shadow:5px 5px 0 #000;padding:10px 12px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
+.${P}-side[data-side="R"]{--side:#2ee6ff}
+.${P}-side.${P}-act{border-color:var(--side)}
+.${P}-shead{display:flex;align-items:center;gap:8px}
+.${P}-side[data-side="R"] .${P}-shead{flex-direction:row-reverse}
+.${P}-who{font:italic 900 18px/1 system-ui,sans-serif;background:var(--side);color:#000;padding:5px 12px 4px;transform:skewX(-14deg);border:2px solid #000;box-shadow:2px 2px 0 #000;white-space:nowrap}
+.${P}-side[data-side="L"] .${P}-who{color:#fff}
+.${P}-slots{display:flex;gap:6px;flex:1;min-width:0}
+.${P}-side[data-side="R"] .${P}-slots{flex-direction:row-reverse}
+.${P}-slot{--c:#fff;flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:#1b1824;border:2px solid #000;padding:4px 6px;transform:skewX(-10deg);opacity:.72;text-align:left}
+.${P}-slot.${P}-on{opacity:1;outline:2px solid var(--side);background:#26212f}
+.${P}-slot .${P}-mini{width:26px;height:26px;flex:none;color:var(--c)}
+.${P}-slot .${P}-mini svg{width:100%;height:100%;display:block}
+.${P}-slot b{display:block;font:italic 900 11px/1 system-ui,sans-serif;color:var(--side)}
+.${P}-slot span{display:block;font-weight:900;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.${P}-slot i{font-style:normal;font-size:10px;color:#cfc9dd}
+.${P}-lk{font:italic 900 10px/1 system-ui,sans-serif;background:#ffd400;color:#000;padding:2px 4px;margin-left:auto;border:1.5px solid #000}
+.${P}-feat{--c:#fff;--odss-acc:#fff;position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:center;padding:10px 12px;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 30%,#16131f) 0%,#14111c 60%,#0c0a12 100%);border:2px solid #000;min-height:0}
+.${P}-side[data-side="R"] .${P}-feat{grid-template-columns:minmax(0,1fr) auto;text-align:right}
+.${P}-side[data-side="R"] .${P}-feat .${P}-badge{grid-column:2;grid-row:1 / span 3}
+.${P}-side[data-side="R"] .${P}-feat .${P}-tags{justify-content:flex-end}
+.${P}-badge{width:clamp(54px,5.6vw,76px);height:clamp(54px,5.6vw,76px);color:var(--c);filter:drop-shadow(3px 3px 0 #000);grid-row:1 / span 3}
 .${P}-badge svg{width:100%;height:100%;display:block}
-.${P}-en{font:italic 900 26px/1 system-ui,sans-serif;letter-spacing:.03em;color:#fff;text-shadow:3px 3px 0 #000;-webkit-text-stroke:1px #000}
-.${P}-zh{display:inline-block;align-self:flex-start;background:var(--c);color:#000;font-weight:900;font-size:13px;padding:3px 10px;transform:skewX(-14deg);border:2px solid #000}
-.${P}-line{font-weight:900;font-size:15px;line-height:1.35;color:#fff;margin-top:2px}
-.${P}-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
-.${P}-tag{font-size:11.5px;font-weight:900;padding:3px 8px;background:rgba(0,0,0,.55);border:1.5px solid var(--c);color:#fff;transform:skewX(-12deg)}
-.${P}-mk{position:absolute;top:10px;font:italic 900 13px/1 system-ui,sans-serif;padding:5px 9px 4px;border:2px solid #000;box-shadow:2px 2px 0 #000;display:none;z-index:2;transform:skewX(-12deg)}
-.${P}-mk1{left:30px;background:#ff2e4d;color:#fff}
-.${P}-mk2{right:30px;background:#2ee6ff;color:#000}
-.${P}-cur1 .${P}-mk1,.${P}-cur2 .${P}-mk2{display:block}
-.${P}-mk.${P}-lock::after{content:" LOCK";font-size:10px}
-.${P}-mk.${P}-focus{animation:${P}-blink .5s steps(2) infinite}
-@keyframes ${P}-blink{50%{opacity:.35}}
-.${P}-opp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;font-size:13px;font-weight:900}
-.${P}-opp b{transform:skewX(-12deg);background:#2ee6ff;color:#000;padding:4px 10px;border:2px solid #000}
-.${P}-chip{transform:skewX(-14deg);border:2px solid #000;background:#221e2c;padding:6px 12px;font-weight:900;font-size:13px;box-shadow:3px 3px 0 #000;color:#fff}
-.${P}-chip.${P}-on{background:var(--c);color:#000}
-.${P}-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;max-width:1220px;flex-wrap:wrap}
-.${P}-hint{font-size:12.5px;color:#d6d0e4;line-height:1.7;max-width:640px}
-.${P}-fight{position:relative;transform:skewX(-14deg);background:#000;padding:4px;margin-left:auto}
-.${P}-fight>span{display:block;background:#ffd400;color:#000;font:italic 900 34px/1 system-ui,sans-serif;padding:12px 40px 10px;letter-spacing:.04em;box-shadow:inset 0 -6px 0 #ff4d2e}
+.${P}-en{font:italic 900 clamp(18px,2vw,26px)/1 system-ui,sans-serif;letter-spacing:.03em;color:#fff;text-shadow:3px 3px 0 #000;-webkit-text-stroke:1px #000}
+.${P}-zh{display:inline-block;background:var(--c);color:#000;font-weight:900;font-size:12px;padding:2px 9px;transform:skewX(-14deg);border:2px solid #000;margin-left:6px;vertical-align:3px}
+.${P}-line{font-weight:900;font-size:13px;line-height:1.3;color:#fff}
+.${P}-tags{display:flex;gap:5px;flex-wrap:wrap}
+.${P}-tag{font-size:11px;font-weight:900;padding:2px 7px;background:rgba(0,0,0,.55);border:1.5px solid var(--c);color:#fff;transform:skewX(-12deg)}
+.${P}-grid{display:grid;grid-template-columns:repeat(${GRID_COLS},minmax(0,1fr));gap:6px;overflow-y:auto;min-height:0;flex:1;align-content:start;padding:2px 4px 4px 2px}
+.${P}-tile{--c:#fff;--odss-acc:#fff;position:relative;display:flex;align-items:center;gap:6px;min-height:clamp(46px,7.2vh,78px);background:#16131f;border:2px solid #000;padding:4px 7px;cursor:pointer;transform:skewX(-8deg);transition:transform .06s}
+.${P}-tile:hover{outline:2px solid rgba(255,255,255,.45)}
+.${P}-tile .${P}-mini{width:clamp(30px,4.4vh,46px);height:clamp(30px,4.4vh,46px);flex:none;color:var(--c);filter:drop-shadow(2px 2px 0 #000)}
+.${P}-tile .${P}-mini svg{width:100%;height:100%;display:block}
+.${P}-tile span{font-weight:900;font-size:12px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.${P}-tile small{display:block;font:italic 900 9px/1 system-ui,sans-serif;opacity:.6;letter-spacing:.04em}
+.${P}-tile.${P}-cur{background:color-mix(in srgb,var(--c) 34%,#16131f);border-color:var(--side);transform:skewX(-8deg) translateY(-2px)}
+.${P}-tile.${P}-cur.${P}-focus{animation:${P}-blink .5s steps(2) infinite}
+.${P}-tile.${P}-mate::after{content:"隊友";position:absolute;right:3px;top:2px;font:900 9px/1 system-ui,sans-serif;background:#000;color:#fff;padding:1px 3px}
+.${P}-tile.${P}-rand{--c:#e8e8ef;background:repeating-linear-gradient(-45deg,#221e2c 0 6px,#16131f 6px 12px)}
+@keyframes ${P}-blink{50%{opacity:.55}}
+.${P}-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0;text-align:center}
+.${P}-vs{font:italic 900 clamp(54px,7vw,96px)/.9 system-ui,sans-serif;color:#ffd400;-webkit-text-stroke:3px #000;text-shadow:5px 5px 0 #000,9px 9px 0 #ff4d2e;transform:skewX(-14deg) rotate(-6deg)}
+.${P}-vs::after{content:"";display:block;height:6px;margin:6px -16px 0;background:linear-gradient(90deg,#ff2e4d,#2ee6ff);transform:skewX(-30deg)}
+.${P}-fight{position:relative;transform:skewX(-14deg);background:#000;padding:4px}
+.${P}-fight>span{display:block;background:#ffd400;color:#000;font:italic 900 clamp(24px,2.6vw,34px)/1 system-ui,sans-serif;padding:11px 22px 9px;letter-spacing:.04em;box-shadow:inset 0 -6px 0 #ff4d2e}
 .${P}-fight.${P}-ready>span{animation:${P}-pulse .7s ease-in-out infinite}
 .${P}-fight.${P}-wait>span{background:#4a4556;color:#cfc9dd;box-shadow:none}
-.${P}-fight small{display:block;font:900 11px/1 system-ui,sans-serif;letter-spacing:.08em;margin-top:5px;opacity:.75}
+.${P}-fight small{display:block;font:900 10px/1.2 system-ui,sans-serif;letter-spacing:.06em;margin-top:5px;opacity:.78}
 @keyframes ${P}-pulse{50%{filter:brightness(1.18);transform:scale(1.04)}}
-.${P}-keys{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:14px;flex-wrap:wrap;padding:8px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.75));font-size:11.5px;color:#bdb6cc;pointer-events:none}
+.${P}-ctl{display:flex;flex-direction:column;gap:6px;width:100%}
+.${P}-ctl b{font:italic 900 11px/1 system-ui,sans-serif;color:#2ee6ff;letter-spacing:.08em}
+.${P}-chip{transform:skewX(-14deg);border:2px solid #000;background:#221e2c;padding:5px 8px;font-weight:900;font-size:12px;box-shadow:2px 2px 0 #000;color:#fff;white-space:nowrap}
+.${P}-chip small{display:block;font:italic 900 9px/1 system-ui,sans-serif;opacity:.65;margin-top:2px}
+.${P}-chip.${P}-on{background:#2ee6ff;color:#000}
+.${P}-hint{font-size:11.5px;color:#d6d0e4;line-height:1.75}
+.${P}-keys{position:relative;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:6px 12px 9px;background:linear-gradient(transparent,rgba(0,0,0,.75));font-size:11px;color:#bdb6cc;pointer-events:none;margin:0 -18px}
 .${P}-keys span{white-space:nowrap}
 .${P}-trans{position:absolute;inset:0;pointer-events:none;overflow:hidden;display:none}
 .${P}-trans.${P}-go{display:block}
@@ -155,8 +190,9 @@
 .${P}-flash{position:absolute;inset:0;background:#fff;opacity:0}
 .${P}-go .${P}-flash{animation:${P}-fl .35s linear forwards}
 @keyframes ${P}-fl{0%{opacity:.0}10%{opacity:.55}30%{opacity:0}100%{opacity:0}}
-@media (max-width:720px){.${P}-card{min-height:0;flex-basis:100%}.${P}-card .${P}-in{min-height:0}.${P}-fight>span{font-size:26px;padding:10px 26px 8px}}
-@media (prefers-reduced-motion:reduce){.${P}-fight.${P}-ready>span,.${P}-mk.${P}-focus{animation:none}}
+@media (max-width:860px){.${P}-panel{overflow-y:auto;grid-template-rows:auto auto auto}.${P}-main{grid-template-columns:1fr}.${P}-mid{flex-direction:row;flex-wrap:wrap}.${P}-vs{font-size:44px}.${P}-grid{max-height:40vh}.${P}-ctl{flex-direction:row;flex-wrap:wrap;justify-content:center}}
+@media (max-height:620px){.${P}-feat .${P}-line{display:none}.${P}-tile{min-height:38px}}
+@media (prefers-reduced-motion:reduce){.${P}-fight.${P}-ready>span,.${P}-tile.${P}-cur.${P}-focus{animation:none}}
 `;
 
   // ───────────────────────────── 狀態 ─────────────────────────────
@@ -164,10 +200,15 @@
     inited: false, visible: false, leaving: false,
     rootEl: null, panel: null, trans: null, els: {},
     onStartMatch: null,
-    cfg: { mode: 'training', aiDifficulty: 'normal', p1Archetype: 'OVERCHARGE', p2Archetype: 'SUMMONER' },
-    cur: { p1: 1, p2: 0 },
-    lock: { p1: false, p2: false },
-    focus: 'p1',          // 單人模式的鍵盤焦點：p1 → p2 → ready
+    cfg: {
+      mode: 'training', aiDifficulty: 'normal', p1Archetype: 'OVERCHARGE', p2Archetype: 'SUMMONER',
+      team1: ['OVERCHARGE', 'NITRO'], team2: ['SUMMONER', 'WORMHOLE'], team2v2Control: '1p_ai',
+    },
+    // 每一側（L＝TEAM 1／1P，R＝TEAM 2／CPU／2P）兩個槽位的游標（頭像格索引，RANDOM_IDX＝隨機）
+    sel: { L: [1, 5], R: [0, 6] },
+    lock: { L: [false, false], R: [false, false] },
+    active: { L: 0, R: 0 },   // 滑鼠點頭像時要填哪一個槽位
+    focus: 'L0',              // 單鍵盤流程：L0 → (L1) → R0 → (R1) → ready
     autoT: 0, leaveT: 0,
     ac: null,
     keyHandler: null, ctxHandler: null,
@@ -191,8 +232,7 @@
     mergeCfg(currentConfig);
     clearTimeout(S.leaveT); clearTimeout(S.autoT);
     S.leaving = false;
-    S.cur.p1 = ARCH_IDS.indexOf(S.cfg.p1Archetype);
-    S.cur.p2 = ARCH_IDS.indexOf(S.cfg.p2Archetype);
+    syncSelFromCfg();
     resetLocks();
     S.rootEl.style.display = '';
     S.rootEl.style.pointerEvents = '';
@@ -225,24 +265,56 @@
   function isVisible() { return S.visible; }
 
   // ───────────────────────────── 內部：設定 ─────────────────────────────
+  const isTeam = () => S.cfg.mode === 'team_2v2';
+  const slotsOf = () => (isTeam() ? 2 : 1);
+  const order = () => (isTeam() ? ['L0', 'L1', 'R0', 'R1'] : ['L0', 'R0']);
+  const okArch = a => ARCH_IDS.includes(a);
   function mergeCfg(c) {
     if (!c || typeof c !== 'object') return;
     if (MODES.some(m => m.id === c.mode)) S.cfg.mode = c.mode;
     if (DIFFS.some(d => d.id === c.aiDifficulty)) S.cfg.aiDifficulty = c.aiDifficulty;
-    if (ARCH_IDS.includes(c.p1Archetype)) S.cfg.p1Archetype = c.p1Archetype;
-    if (ARCH_IDS.includes(c.p2Archetype)) S.cfg.p2Archetype = c.p2Archetype;
+    if (okArch(c.p1Archetype)) S.cfg.p1Archetype = c.p1Archetype;
+    if (okArch(c.p2Archetype)) S.cfg.p2Archetype = c.p2Archetype;
+    if (Array.isArray(c.team1) && c.team1.length === 2 && c.team1.every(okArch)) S.cfg.team1 = c.team1.slice();
+    if (Array.isArray(c.team2) && c.team2.length === 2 && c.team2.every(okArch)) S.cfg.team2 = c.team2.slice();
+    if (CONTROLS.some(x => x.id === c.team2v2Control)) S.cfg.team2v2Control = c.team2v2Control;
   }
+  function syncSelFromCfg() {
+    const ix = a => Math.max(0, ARCH_IDS.indexOf(a));
+    if (isTeam()) {
+      S.sel.L = S.cfg.team1.map(ix);
+      S.sel.R = S.cfg.team2.map(ix);
+    } else {
+      S.sel.L[0] = ix(S.cfg.p1Archetype);
+      S.sel.R[0] = ix(S.cfg.p2Archetype);
+    }
+  }
+  const randIdx = () => Math.floor(Math.random() * ARCH.length);
+  const resolved = i => (i >= RANDOM_IDX ? randIdx() : i);
   function payload() {
+    const L = S.sel.L.map(resolved), R = S.sel.R.map(resolved);
+    const id = i => ARCH_IDS[i];
+    const team = isTeam();
     return {
       mode: S.cfg.mode,
       aiDifficulty: S.cfg.aiDifficulty,
-      p1Archetype: ARCH_IDS[S.cur.p1] || S.cfg.p1Archetype,
-      p2Archetype: ARCH_IDS[S.cur.p2] || S.cfg.p2Archetype,
+      p1Archetype: id(L[0]) || S.cfg.p1Archetype,
+      p2Archetype: id(R[0]) || S.cfg.p2Archetype,
+      team1: team ? [id(L[0]), id(L[1])] : S.cfg.team1.slice(),
+      team2: team ? [id(R[0]), id(R[1])] : S.cfg.team2.slice(),
+      team2v2Control: S.cfg.team2v2Control,
     };
   }
   function resetLocks() {
-    S.lock.p1 = false; S.lock.p2 = false; S.focus = 'p1';
+    S.lock.L = [false, false]; S.lock.R = [false, false];
+    S.active.L = 0; S.active.R = 0;
+    S.focus = 'L0';
     clearTimeout(S.autoT);
+  }
+  const parseSlot = f => ({ side: f[0], i: +f[1] });
+  function nextFocus() {
+    for (const f of order()) { const { side, i } = parseSlot(f); if (!S.lock[side][i]) return f; }
+    return 'ready';
   }
 
   // ───────────────────────────── 內部：DOM ─────────────────────────────
@@ -261,6 +333,28 @@
     return e;
   }
   const kbd = k => `<span class="${P}-kbd">${k}</span>`;
+  const RANDOM_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="8" width="48" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="5"/><text x="32" y="46" text-anchor="middle" font-size="38" font-weight="900" fill="currentColor" font-family="system-ui">?</text></svg>';
+
+  function buildSide(side) {
+    const sec = el('section', `${P}-side`);
+    sec.dataset.side = side;
+    sec.innerHTML = `<div class="${P}-shead"><div class="${P}-who"></div><div class="${P}-slots"></div></div>
+      <div class="${P}-feat"></div>
+      <div class="${P}-grid" role="listbox"></div>`;
+    const grid = sec.querySelector(`.${P}-grid`);
+    const tiles = ARCH.map((a, i) => ({ a, i })).concat([{ a: null, i: RANDOM_IDX }]);
+    for (const { a, i } of tiles) {
+      const t = el('button', `${P}-btn ${P}-tile${a ? '' : ` ${P}-rand`}`);
+      t.type = 'button'; t.tabIndex = -1;
+      t.dataset.tile = String(i); t.dataset.side = side;
+      if (a) { t.style.setProperty('--c', a.color); t.style.setProperty('--odss-acc', a.accent); }
+      t.innerHTML = a
+        ? `<div class="${P}-mini">${a.svg}</div><div><span>${a.zh}</span><small>${a.id}</small></div>`
+        : `<div class="${P}-mini">${RANDOM_SVG}</div><div><span>隨機</span><small>RANDOM</small></div>`;
+      grid.appendChild(t);
+    }
+    return sec;
+  }
 
   function buildDom(container, opts) {
     const rootEl = el('div', `${P}-root`);
@@ -271,46 +365,30 @@
     rootEl.style.display = 'none';
 
     const panel = el('div', `${P}-panel`);
-    panel.appendChild(el('div', `${P}-head`, `<div class="${P}-title">OVERDRIVE IMPACT</div><div class="${P}-ver">V4.4</div>`));
-
+    const top = el('div', `${P}-top`);
+    top.appendChild(el('div', `${P}-head`, `<div class="${P}-title">OVERDRIVE IMPACT</div><div class="${P}-ver">V4.4</div>`));
     const modes = el('div', `${P}-modes`);
     for (const m of MODES) {
       const b = el('button', `${P}-btn ${P}-mode`, `<span>${m.zh}<small>${m.en}</small></span>`);
       b.type = 'button'; b.dataset.mode = m.id; b.tabIndex = -1;
       modes.appendChild(b);
     }
-    panel.appendChild(modes);
-
+    top.appendChild(modes);
     const sub = el('div', `${P}-sub`);
-    panel.appendChild(sub);
+    top.appendChild(sub);
+    panel.appendChild(top);
 
-    const cards = el('div', `${P}-cards`);
-    ARCH.forEach((a, i) => {
-      const c = el('div', `${P}-card`);
-      c.dataset.idx = String(i);
-      c.style.setProperty('--c', a.color);
-      c.style.setProperty('--odss-acc', a.accent);
-      c.innerHTML = `<div class="${P}-in">
-        <span class="${P}-mk ${P}-mk1">1P</span><span class="${P}-mk ${P}-mk2">CPU</span>
-        <div class="${P}-badge">${a.svg}</div>
-        <div class="${P}-en">${a.id}</div>
-        <span class="${P}-zh">${a.zh}</span>
-        <div class="${P}-line">${a.line}</div>
-        <div class="${P}-tags">${a.tags.map(t => `<span class="${P}-tag">${t}</span>`).join('')}</div>
-      </div>`;
-      cards.appendChild(c);
-    });
-    panel.appendChild(cards);
-
-    const opp = el('div', `${P}-opp`);
-    panel.appendChild(opp);
-
-    const bottom = el('div', `${P}-bottom`);
-    const hint = el('div', `${P}-hint`);
+    const main = el('div', `${P}-main`);
+    const sideL = buildSide('L'), sideR = buildSide('R');
+    const mid = el('div', `${P}-mid`);
+    mid.innerHTML = `<div class="${P}-vs">VS</div>`;
     const fight = el('button', `${P}-btn ${P}-fight`, `<span>FIGHT!<small></small></span>`);
     fight.type = 'button'; fight.tabIndex = -1;
-    bottom.appendChild(hint); bottom.appendChild(fight);
-    panel.appendChild(bottom);
+    const ctl = el('div', `${P}-ctl`);
+    const hint = el('div', `${P}-hint`);
+    mid.appendChild(fight); mid.appendChild(ctl); mid.appendChild(hint);
+    main.appendChild(sideL); main.appendChild(mid); main.appendChild(sideR);
+    panel.appendChild(main);
 
     panel.appendChild(el('div', `${P}-keys`, [
       `${kbd('W')}${kbd('A')}${kbd('S')}${kbd('D')} 移動`,
@@ -319,6 +397,7 @@
       `${kbd('術')} 流派技`,
       `${kbd('L')}/${kbd('Shift')} 防禦閃避`,
       `${kbd('E')} 抓投廢墟`,
+      `對戰中 ${kbd('Esc')} 回大廳`,
     ].map(s => `<span>${s}</span>`).join('')));
 
     const trans = el('div', `${P}-trans`, `<div class="${P}-flash"></div><div class="${P}-band ${P}-b1">READY</div><div class="${P}-band ${P}-b2">FIGHT!</div>`);
@@ -328,69 +407,120 @@
     container.appendChild(rootEl);
 
     S.rootEl = rootEl; S.panel = panel; S.trans = trans;
-    S.els = { modes, sub, cards, opp, hint, fight };
+    S.els = { modes, sub, sides: { L: sideL, R: sideR }, ctl, hint, fight };
 
     // 滑鼠：事件委派（只在大廳內部，不碰主頁其他元素）
     panel.addEventListener('click', onClick);
+    // 右鍵頭像＝直接塞給右側（對手）目前的槽位
     S.ctxHandler = e => {
-      const card = e.target.closest && e.target.closest(`.${P}-card`);
-      if (!card || !S.visible || S.leaving) return;
+      const tile = e.target.closest && e.target.closest(`.${P}-tile`);
+      if (!tile || !S.visible || S.leaving) return;
       e.preventDefault();
-      pickP2(+card.dataset.idx, true);
+      pickTile('R', +tile.dataset.tile);
     };
     panel.addEventListener('contextmenu', S.ctxHandler);
   }
 
+  function sideLabel(side) {
+    const mode = S.cfg.mode;
+    if (side === 'L') return isTeam() ? TEAM_SELF_LABEL : (SELF_LABEL[mode] || '1P');
+    return OPP_LABEL[mode];
+  }
+  // 槽位上的小字：誰在操控
+  function slotCtl(side, i) {
+    const m = S.cfg.mode;
+    if (!isTeam()) {
+      if (side === 'L') return m === 'watch' ? 'AI' : '1P';
+      return m === 'vs_2p' ? '2P' : m === 'training' ? '假人' : 'AI';
+    }
+    const c = S.cfg.team2v2Control;
+    if (side === 'R' || c === 'ai_watch') return 'AI';
+    if (i === 0) return '1P';
+    return c === '2p_coop' ? '2P' : 'AI 隊友';
+  }
+  const slotName = (side, i) => (isTeam() ? `${side === 'L' ? 'P1' : 'CPU'}-${i ? 'B' : 'A'}` : sideLabel(side));
+
+  function renderSide(side) {
+    const sec = S.els.sides[side];
+    const n = slotsOf(), act = Math.min(S.active[side], n - 1);
+    const focusHere = S.focus[0] === side;
+    sec.classList.toggle(`${P}-act`, focusHere);
+    sec.querySelector(`.${P}-who`).textContent = sideLabel(side);
+    // 槽位
+    const slots = sec.querySelector(`.${P}-slots`);
+    let html = '';
+    for (let i = 0; i < n; i++) {
+      const idx = S.sel[side][i], a = ARCH[idx];
+      html += `<button type="button" tabindex="-1" class="${P}-btn ${P}-slot${i === act ? ` ${P}-on` : ''}" data-slot="${side}${i}" style="--c:${a ? a.color : '#e8e8ef'}">
+        <div class="${P}-mini">${a ? a.svg : RANDOM_SVG}</div>
+        <div style="min-width:0"><b>${slotName(side, i)}${slotCtl(side, i) !== slotName(side, i) ? ` <i>${slotCtl(side, i)}</i>` : ''}</b><span>${a ? a.zh : '隨機'}</span></div>
+        ${S.lock[side][i] ? `<em class="${P}-lk">LOCK</em>` : ''}</button>`;
+    }
+    slots.innerHTML = html;
+    // 主角資訊
+    const feat = sec.querySelector(`.${P}-feat`);
+    const a = ARCH[S.sel[side][act]];
+    feat.style.setProperty('--c', a ? a.color : '#e8e8ef');
+    feat.style.setProperty('--odss-acc', a ? a.accent : '#fff');
+    feat.innerHTML = a
+      ? `<div class="${P}-badge">${a.svg}</div><div><span class="${P}-en">${a.id}</span><span class="${P}-zh">${a.zh}</span></div>
+         <div class="${P}-line">${a.line}</div><div class="${P}-tags">${a.tags.map(t => `<span class="${P}-tag">${t}</span>`).join('')}</div>`
+      : `<div class="${P}-badge">${RANDOM_SVG}</div><div><span class="${P}-en">RANDOM</span><span class="${P}-zh">隨機</span></div>
+         <div class="${P}-line">開打瞬間從 ${ARCH.length} 位角色裡抽一位</div><div class="${P}-tags"><span class="${P}-tag">？？？</span></div>`;
+    // 頭像格
+    const mateIdx = n === 2 ? S.sel[side][1 - act] : -1;
+    for (const t of sec.querySelectorAll(`.${P}-tile`)) {
+      const i = +t.dataset.tile;
+      const cur = i === S.sel[side][act];
+      t.classList.toggle(`${P}-cur`, cur);
+      t.classList.toggle(`${P}-focus`, cur && focusHere && !S.lock[side][act]);
+      t.classList.toggle(`${P}-mate`, i === mateIdx && i !== RANDOM_IDX && !cur);
+    }
+  }
+
   function render() {
-    const { modes, sub, cards, opp, hint, fight } = S.els;
-    const mode = S.cfg.mode, two = mode === 'vs_2p';
+    const { modes, sub, ctl, hint, fight } = S.els;
+    const mode = S.cfg.mode, two = mode === 'vs_2p', team = isTeam();
     for (const b of modes.children) b.classList.toggle(`${P}-on`, b.dataset.mode === mode);
 
-    if (mode === 'vs_ai' || mode === 'watch') {
-      sub.innerHTML = `<span style="font-weight:900;margin-right:4px">${mode === 'watch' ? '雙方 AI 難度' : 'AI 難度'}</span>` +
+    if (mode === 'vs_ai' || mode === 'watch' || team) {
+      const lbl = mode === 'watch' ? '雙方 AI 難度' : team ? 'AI 難度（隊友與敵隊）' : 'AI 難度';
+      sub.innerHTML = `<span style="font-weight:900;margin-right:4px">${lbl}</span>` +
         DIFFS.map(d => `<button type="button" tabindex="-1" class="${P}-btn ${P}-pill${S.cfg.aiDifficulty === d.id ? ` ${P}-on` : ''}" data-diff="${d.id}">${d.zh} ${d.en}</button>`).join('') +
         `<span style="margin-left:8px">${kbd('Z')}${kbd('C')} 切難度${mode === 'watch' ? `　觀戰中 ${kbd('Esc')} 回大廳` : ''}</span>`;
     } else if (mode === 'training') {
       sub.innerHTML = `訓練熱鍵：${kbd('R')} 重置　${kbd('T')} 生牆　${kbd('Tab')} 假人　${kbd('F2')} 調參`;
     } else {
-      sub.innerHTML = `1P ${kbd('A')}${kbd('D')} 選角 ${kbd('J')} 鎖定 ${kbd('K')} 取消　｜　2P ${kbd('←')}${kbd('→')} 選角 ${kbd('Enter')} 鎖定 ${kbd('Del')} 取消`;
+      sub.innerHTML = `1P ${kbd('W')}${kbd('A')}${kbd('S')}${kbd('D')} 選角 ${kbd('J')} 鎖定 ${kbd('K')} 取消　｜　2P ${kbd('↑')}${kbd('←')}${kbd('↓')}${kbd('→')} 選角 ${kbd('Enter')} 鎖定 ${kbd('Del')} 取消`;
     }
 
-    const lbl = OPP_LABEL[mode], selfLbl = SELF_LABEL[mode] || '1P';
-    [...cards.children].forEach((c, i) => {
-      c.classList.toggle(`${P}-cur1`, S.cur.p1 === i);
-      c.classList.toggle(`${P}-cur2`, S.cur.p2 === i);
-      const m1 = c.querySelector(`.${P}-mk1`), m2 = c.querySelector(`.${P}-mk2`);
-      m2.textContent = lbl;
-      m1.textContent = selfLbl;
-      m1.classList.toggle(`${P}-lock`, S.lock.p1);
-      m2.classList.toggle(`${P}-lock`, S.lock.p2);
-      m1.classList.toggle(`${P}-focus`, !two && S.focus === 'p1' || two && !S.lock.p1);
-      m2.classList.toggle(`${P}-focus`, !two && S.focus === 'p2' || two && !S.lock.p2);
-    });
+    renderSide('L');
+    renderSide('R');
 
-    opp.innerHTML = `<b>${lbl === '2P' ? '2P 流派' : lbl === 'CPU' ? 'AI 對手' : lbl === 'AI-2' ? 'AI-2 流派' : '假人流派'}</b>` +
-      ARCH.map((a, i) => `<button type="button" tabindex="-1" class="${P}-btn ${P}-chip${S.cur.p2 === i ? ` ${P}-on` : ''}" style="--c:${a.color}" data-p2="${i}">${a.zh}</button>`).join('') +
-      `<span style="font-weight:400;font-size:11.5px;color:#bdb6cc;margin-left:6px">（卡片：左鍵 ${selfLbl}／右鍵 ${lbl}）</span>`;
+    ctl.innerHTML = team
+      ? `<b>2v2 操控方式 ${kbd('V')}</b>` + CONTROLS.map(c => `<button type="button" tabindex="-1" class="${P}-btn ${P}-chip${S.cfg.team2v2Control === c.id ? ` ${P}-on` : ''}" data-ctl="${c.id}">${c.zh}<small>${c.en}</small></button>`).join('')
+      : '';
 
     if (two) {
-      hint.innerHTML = `${kbd('1')}${kbd('2')}${kbd('3')}${kbd('4')} 或 ${kbd('Q')}${kbd('E')} 切模式　雙方都 LOCK 後自動開打`;
+      hint.innerHTML = `${kbd('1')}~${kbd('5')} 或 ${kbd('Q')}${kbd('E')} 切模式<br>雙方都 LOCK 後自動開打`;
     } else {
-      const step = S.focus === 'p1' ? `選 ${selfLbl} 流派` : S.focus === 'p2' ? `選${lbl}流派` : '準備開打';
-      hint.innerHTML = `${kbd('1')}${kbd('2')}${kbd('3')}${kbd('4')} 或 ${kbd('Q')}${kbd('E')} 切模式　${kbd('A')}${kbd('D')} 選角　${kbd('J')}/${kbd('Space')} 確定　${kbd('K')} 返回　<b style="color:#ffd400">▶ ${step}</b>`;
+      const f = S.focus;
+      const step = f === 'ready' ? '準備開打' : `選 ${slotName(f[0], +f[1])}`;
+      hint.innerHTML = `${kbd('1')}~${kbd('5')}/${kbd('Q')}${kbd('E')} 切模式<br>${kbd('W')}${kbd('A')}${kbd('S')}${kbd('D')} 選角 ${kbd('J')} 確定 ${kbd('K')} 返回 ${kbd('R')} 隨機<br><b style="color:#ffd400">▶ ${step}</b>`;
     }
-    const ready = two ? (S.lock.p1 && S.lock.p2) : S.focus === 'ready';
+    const ready = two ? (S.lock.L[0] && S.lock.R[0]) : S.focus === 'ready';
     fight.classList.toggle(`${P}-ready`, ready);
     fight.classList.toggle(`${P}-wait`, two && !ready);
     fight.querySelector('small').textContent = two
-      ? (ready ? '雙方鎖定！' : `等待鎖定 ${S.lock.p1 ? '1P✔' : '1P…'} ${S.lock.p2 ? '2P✔' : '2P…'}`)
-      : (ready ? 'J / SPACE / ENTER' : '連按 J 三下直接開打');
+      ? (ready ? '雙方鎖定！' : `等待鎖定 ${S.lock.L[0] ? '1P✔' : '1P…'} ${S.lock.R[0] ? '2P✔' : '2P…'}`)
+      : (ready ? 'J / SPACE / ENTER' : team ? '連按 J 四下直接開打' : '連按 J 兩下直接開打');
   }
 
   // ───────────────────────────── 內部：操作 ─────────────────────────────
   function setMode(id) {
     if (!MODES.some(m => m.id === id) || S.cfg.mode === id) return;
     S.cfg.mode = id;
+    syncSelFromCfg();
     resetLocks();
     sfxTick();
     render();
@@ -409,41 +539,82 @@
     const i = DIFFS.findIndex(x => x.id === S.cfg.aiDifficulty);
     setDiff(DIFFS[(i + d + DIFFS.length) % DIFFS.length].id);
   }
-  function move(who, d) {
-    if (S.lock[who]) return;
-    S.cur[who] = (S.cur[who] + d + ARCH.length) % ARCH.length;
+  function setCtl(id) {
+    if (!CONTROLS.some(c => c.id === id)) return;
+    if (S.cfg.team2v2Control !== id) sfxTick();
+    S.cfg.team2v2Control = id;
+    render();
+  }
+  function cycleCtl(d) {
+    const i = CONTROLS.findIndex(c => c.id === S.cfg.team2v2Control);
+    setCtl(CONTROLS[(i + d + CONTROLS.length) % CONTROLS.length].id);
+  }
+  // 存回設定（之後切模式、回大廳都記得上次陣容）
+  function commitSel() {
+    const L = S.sel.L, R = S.sel.R, id = i => ARCH_IDS[i];
+    if (isTeam()) {
+      if (L.every(i => i < RANDOM_IDX)) S.cfg.team1 = L.map(id);
+      if (R.every(i => i < RANDOM_IDX)) S.cfg.team2 = R.map(id);
+    } else {
+      if (L[0] < RANDOM_IDX) S.cfg.p1Archetype = id(L[0]);
+      if (R[0] < RANDOM_IDX) S.cfg.p2Archetype = id(R[0]);
+    }
+  }
+  const TILE_N = ARCH.length + 1;
+  function move(slot, d) {
+    const { side, i } = parseSlot(slot);
+    if (S.lock[side][i]) return;
+    S.active[side] = i;
+    S.sel[side][i] = (S.sel[side][i] + d + TILE_N) % TILE_N;
     sfxTick();
     render();
   }
-  function lockP(who) {
-    if (S.lock[who]) return;
-    S.lock[who] = true;
-    sfxLock(who === 'p1' ? 1 : 1.25);
-    afterLock();
+  function lockSlot(slot) {
+    const { side, i } = parseSlot(slot);
+    if (S.lock[side][i]) return;
+    // RANDOM 在鎖定那一刻就抽好，畫面上直接揭曉
+    if (S.sel[side][i] >= RANDOM_IDX) S.sel[side][i] = randIdx();
+    S.lock[side][i] = true;
+    commitSel();
+    sfxLock(side === 'L' ? 1 : 1.25);
+    afterLock(side);
   }
-  function unlockP(who) {
-    if (!S.lock[who]) return;
-    S.lock[who] = false;
+  function unlockSlot(slot) {
+    const { side, i } = parseSlot(slot);
+    if (!S.lock[side][i]) return;
+    S.lock[side][i] = false;
+    S.active[side] = i;
     clearTimeout(S.autoT);
     sfxTick(0.7);
     render();
   }
-  function afterLock() {
+  function afterLock(side) {
     if (S.cfg.mode === 'vs_2p') {
       clearTimeout(S.autoT);
-      if (S.lock.p1 && S.lock.p2) S.autoT = setTimeout(() => { if (S.lock.p1 && S.lock.p2) fight(); }, 450);
+      if (S.lock.L[0] && S.lock.R[0]) S.autoT = setTimeout(() => { if (S.lock.L[0] && S.lock.R[0]) fight(); }, 450);
     } else {
-      S.focus = !S.lock.p1 ? 'p1' : !S.lock.p2 ? 'p2' : 'ready';
+      S.focus = nextFocus();
+      if (S.focus !== 'ready') S.active[S.focus[0]] = +S.focus[1];
     }
+    // 同一側還有沒鎖的槽位 → 滑鼠下一次點頭像就填那一格
+    const free = S.lock[side].slice(0, slotsOf()).findIndex(x => !x);
+    if (free >= 0) S.active[side] = free;
     render();
   }
-  function pickP1(i, lockIt) {
-    S.cur.p1 = i; S.lock.p1 = false;
-    if (lockIt) lockP('p1'); else { sfxTick(); render(); }
+  // 滑鼠點頭像：填進該側目前的槽位並鎖定
+  function pickTile(side, tile) {
+    const i = Math.min(S.active[side], slotsOf() - 1);
+    S.sel[side][i] = tile;
+    S.lock[side][i] = false;
+    lockSlot(`${side}${i}`);
   }
-  function pickP2(i, lockIt) {
-    S.cur.p2 = i; S.lock.p2 = false;
-    if (lockIt) lockP('p2'); else { sfxTick(); render(); }
+  function pickSlot(slot) {
+    const { side, i } = parseSlot(slot);
+    S.active[side] = i;
+    if (S.lock[side][i]) { S.lock[side][i] = false; clearTimeout(S.autoT); }
+    if (S.cfg.mode !== 'vs_2p') S.focus = slot;
+    sfxTick();
+    render();
   }
 
   function onClick(e) {
@@ -452,8 +623,9 @@
     const t = e.target;
     const mb = t.closest(`[data-mode]`); if (mb) { setMode(mb.dataset.mode); return; }
     const db = t.closest(`[data-diff]`); if (db) { setDiff(db.dataset.diff); return; }
-    const pb = t.closest(`[data-p2]`); if (pb) { pickP2(+pb.dataset.p2, true); return; }
-    const card = t.closest(`.${P}-card`); if (card) { pickP1(+card.dataset.idx, true); return; }
+    const cb = t.closest(`[data-ctl]`); if (cb) { setCtl(cb.dataset.ctl); return; }
+    const sb = t.closest(`[data-slot]`); if (sb) { pickSlot(sb.dataset.slot); return; }
+    const tile = t.closest(`.${P}-tile`); if (tile) { pickTile(tile.dataset.side, +tile.dataset.tile); return; }
     if (t.closest(`.${P}-fight`)) fight();
   }
 
@@ -466,44 +638,56 @@
     e.preventDefault();
     e.stopImmediatePropagation();
     unlockAudio();
-    if (e.repeat && !/^(KeyA|KeyD|ArrowLeft|ArrowRight)$/.test(k)) return;
+    if (e.repeat && !/^(KeyA|KeyD|KeyW|KeyS|ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(k)) return;
     const two = S.cfg.mode === 'vs_2p';
 
     if (k === 'Digit1' || k === 'Numpad7') return setMode('training');
     if (k === 'Digit2' || k === 'Numpad8') return setMode('vs_ai');
     if (k === 'Digit3' || k === 'Numpad9') return setMode('vs_2p');
     if (k === 'Digit4') return setMode('watch');
+    if (k === 'Digit5') return setMode('team_2v2');
     if (k === 'KeyQ') return cycleMode(-1);
     if (k === 'KeyE') return cycleMode(1);
-    const hasDiff = S.cfg.mode === 'vs_ai' || S.cfg.mode === 'watch';
+    const hasDiff = S.cfg.mode === 'vs_ai' || S.cfg.mode === 'watch' || S.cfg.mode === 'team_2v2';
     if (hasDiff && k === 'KeyZ') return cycleDiff(-1);
     if (hasDiff && k === 'KeyC') return cycleDiff(1);
+    if (isTeam() && k === 'KeyV') return cycleCtl(1);
 
     if (two) {
-      if (k === 'KeyA') return move('p1', -1);
-      if (k === 'KeyD') return move('p1', 1);
-      if (k === 'KeyJ' || k === 'Space') return lockP('p1');
-      if (k === 'KeyK' || k === 'Backspace') return unlockP('p1');
-      if (k === 'ArrowLeft') return move('p2', -1);
-      if (k === 'ArrowRight') return move('p2', 1);
-      if (k === 'Enter' || k === 'NumpadEnter' || k === 'Numpad1') return lockP('p2');
-      if (k === 'Delete' || k === 'Numpad2' || k === 'Numpad0') return unlockP('p2');
+      if (k === 'KeyA') return move('L0', -1);
+      if (k === 'KeyD') return move('L0', 1);
+      if (k === 'KeyW') return move('L0', -GRID_COLS);
+      if (k === 'KeyS') return move('L0', GRID_COLS);
+      if (k === 'KeyJ' || k === 'Space') return lockSlot('L0');
+      if (k === 'KeyK' || k === 'Backspace') return unlockSlot('L0');
+      if (k === 'ArrowLeft') return move('R0', -1);
+      if (k === 'ArrowRight') return move('R0', 1);
+      if (k === 'ArrowUp') return move('R0', -GRID_COLS);
+      if (k === 'ArrowDown') return move('R0', GRID_COLS);
+      if (k === 'Enter' || k === 'NumpadEnter' || k === 'Numpad1') return lockSlot('R0');
+      if (k === 'Delete' || k === 'Numpad2' || k === 'Numpad0') return unlockSlot('R0');
       return;
     }
-    // 單人（訓練／打 AI）：J 三下流程 p1 → 對手 → FIGHT
-    const left = k === 'KeyA' || k === 'ArrowLeft', right = k === 'KeyD' || k === 'ArrowRight';
-    if (left || right) {
-      if (S.focus === 'ready') { S.focus = 'p2'; S.lock.p2 = false; }
-      return move(S.focus, left ? -1 : 1);
+    // 單鍵盤（訓練／打 AI／觀戰／2v2）：J 依序鎖定每個槽位，全鎖後再按一次開打
+    const dx = (k === 'KeyA' || k === 'ArrowLeft') ? -1 : (k === 'KeyD' || k === 'ArrowRight') ? 1 : 0;
+    const dy = (k === 'KeyW' || k === 'ArrowUp') ? -GRID_COLS : (k === 'KeyS' || k === 'ArrowDown') ? GRID_COLS : 0;
+    if (dx || dy) {
+      if (S.focus === 'ready') { const last = order().slice(-1)[0]; S.focus = last; unlockSlot(last); }
+      return move(S.focus, dx || dy);
+    }
+    if (k === 'KeyR' && S.focus !== 'ready') {
+      const { side, i } = parseSlot(S.focus);
+      S.sel[side][i] = RANDOM_IDX;
+      return lockSlot(S.focus);
     }
     if (k === 'KeyJ' || k === 'Space' || k === 'Enter' || k === 'NumpadEnter') {
       if (S.focus === 'ready') return fight();
-      return lockP(S.focus);
+      return lockSlot(S.focus);
     }
     if (k === 'KeyK' || k === 'Backspace') {
-      if (S.focus === 'ready') unlockP('p2');
-      else if (S.focus === 'p2') unlockP('p1');
-      S.focus = !S.lock.p1 ? 'p1' : !S.lock.p2 ? 'p2' : 'ready';
+      const ord = order();
+      const pos = S.focus === 'ready' ? ord.length : ord.indexOf(S.focus);
+      if (pos > 0) { const prev = ord[pos - 1]; unlockSlot(prev); S.focus = prev; }
       render();
     }
   }
@@ -524,9 +708,10 @@
   function fight() {
     if (!S.visible || S.leaving) return;
     clearTimeout(S.autoT);
+    // 還停在 RANDOM 的槽位現在抽，並把結果寫回（回大廳時看得到上一場是誰）
+    for (const side of ['L', 'R']) S.sel[side] = S.sel[side].map(resolved);
+    commitSel();
     const pl = payload();
-    S.cfg.p1Archetype = pl.p1Archetype;
-    S.cfg.p2Archetype = pl.p2Archetype;
     S.leaving = true;
     S.visible = false;
     detachKeys();
@@ -623,7 +808,8 @@
 /* ─────────────────────── 極簡串接小抄（交給整合的人） ───────────────────────
  1. index.html 在 game.js 前加：<script src="src/selectScreen.js"></script>
  2. 開機：OverdriveSelectScreen.init({ onStartMatch: p => game.startFromLobby(p), initialConfig: { mode: 'training' } });
-    p = { mode: 'training'|'vs_ai'|'vs_2p'|'watch', aiDifficulty: 'easy'|'normal'|'hard', p1Archetype, p2Archetype }
+    p = { mode: 'training'|'vs_ai'|'vs_2p'|'watch'|'team_2v2', aiDifficulty: 'easy'|'normal'|'hard', p1Archetype, p2Archetype,
+          team1: [A, B], team2: [A, B], team2v2Control: '1p_ai'|'2p_coop'|'ai_watch' }
     流派 → 角色 id：OverdriveSelectScreen.ARCHETYPE_TO_CHAR（SUMMONER→hyakki、OVERCHARGE→breaker、EARTH→earthking、PRISM→prism）
  3. 對戰中按 Esc 回大廳：OverdriveSelectScreen.show(上次的 p)；只想關掉不開打：OverdriveSelectScreen.hide()
  4. 大廳開著時遊戲鍵全被攔（Esc／F 鍵放行）；onStartMatch 觸發前已拆監聽＋blur，主遊戲第一幀就能收鍵
