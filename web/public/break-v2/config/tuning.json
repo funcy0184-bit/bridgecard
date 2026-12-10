@@ -502,6 +502,47 @@
         "anchorWhiffRecoverySec": 0.28,
         "shakeDecay": 0.70
       }
+    },
+    "nitro": {
+      "id": "nitro",
+      "archetype": "NITRO",
+      "name": "推進",
+      "en": "NITRO",
+      "title": "反作用力火箭・大樓瓦斯炸彈",
+      "summary": "靠自身爆破後座力在空中高速彈射，並將整棟大樓灌滿易燃瓦斯變成毀滅炸彈。",
+      "chargeTrait": "方向＋點按術朝反方向噴射彈射（下＋術沖上屋頂、後＋術貼地突進）；長按 0.35s 貼近大樓灌氣成瓦斯炸彈",
+      "fullChargeDesc": "把對手轟進灌氣大樓瞬間觸發毀滅級二次大爆炸，轟穿整棟建築並蒸發白血。",
+      "color": "#f59e0b",
+      "color2": "#fef08a",
+      "accent": "#ffffff",
+      "powerMult": 1.06,
+      "kbMult": 1.12,
+      "destructMult": 1.32,
+      "speedMult": 1.04,
+      "directorWeights": { "wallDrive": 1.45, "upper": 1.15, "diveSmash": 1.20, "synergy": 1.30 },
+      "ability": {
+        "name": "反作用力推進",
+        "cooldownSec": 0.18,
+        "nitroBoostSpeed": 1380,
+        "nitroBoostCap": 2600,
+        "nitroBlastRadius": 135,
+        "nitroBlastDmg": 34,
+        "nitroBlastKb": 880,
+        "nitroGasChargeSec": 0.35,
+        "nitroGasRangePx": 130,
+        "nitroGasDurationSec": 14.0,
+        "nitroGasMaxBuildings": 2,
+        "nitroGasExplosionRadius": 270,
+        "nitroGasExplosionDmg": 82,
+        "nitroGasExplosionKb": 1950,
+        "nitroGasDestruct": 165,
+        "nitroAirBoostMax": 2,
+        "nitroDashBodySec": 0.24,
+        "nitroBodyDmg": 32,
+        "nitroBodyKb": 760,
+        "perEntityCdSec": 0.16,
+        "shakeDecay": 0.70
+      }
     }
   }
 }

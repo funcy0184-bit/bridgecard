@@ -42,6 +42,12 @@
       // 鎖鏈與發光三角錨頭
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><line x1="10" y1="54" x2="42" y2="22" stroke="currentColor" stroke-width="5" stroke-dasharray="8 5" stroke-linecap="round"/><polygon points="56,8 46,32 41,23 32,18" fill="var(--odss-acc)" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>',
     },
+    {
+      id: 'NITRO', zh: '推進', color: '#F59E0B', accent: '#FEF08A',
+      line: '自帶後座力火箭 × 把大樓變瓦斯桶', tags: ['反作用力噴射', '大樓灌氣', '二次大爆炸'],
+      // 爆破噴射火箭與高壓火焰尾翼
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M52 10 C38 12 24 22 18 36 L28 46 C42 40 52 26 52 10 Z" fill="currentColor"/><circle cx="38" cy="26" r="5" fill="#09090d"/><path d="M18 36 L6 58 L28 46 Z" fill="var(--odss-acc)"/><path d="M14 26 L6 28 L16 36 Z M38 50 L36 58 L28 48 Z" fill="currentColor"/></svg>',
+    },
   ];
   const MODES = [
     { id: 'training', zh: '訓練模式', en: 'TRAINING' },
@@ -58,7 +64,7 @@
   const SELF_LABEL = { watch: 'AI-1' };
   const ARCH_IDS = ARCH.map(a => a.id);
   // 主遊戲角色 id 對照（整合時方便用）
-  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor' };
+  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro' };
   // 大廳顯示時會吞掉（不讓主遊戲收到）的按鍵；Esc、F 鍵、Ctrl/⌘ 組合鍵一律放行
   const SWALLOW = /^(Key[A-Z]|Digit\d|Numpad\w+|Arrow\w+|Space|Enter|Backspace|Delete|Tab|ShiftLeft|ShiftRight|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Slash|Backslash)$/;
 

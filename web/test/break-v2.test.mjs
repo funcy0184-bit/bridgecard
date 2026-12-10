@@ -12,12 +12,12 @@ function bootSim() {
     performance: { now: () => 1000 },
     Math,
   });
-  for (const f of ["src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js", "src/camera.js", "src/director.js", "src/abilities.js", "src/prism.js", "src/anchor.js", "src/fighter.js", "src/ai.js"]) {
+  for (const f of ["src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js", "src/camera.js", "src/director.js", "src/abilities.js", "src/prism.js", "src/anchor.js", "src/nitro.js", "src/fighter.js", "src/ai.js"]) {
     vm.runInContext(read(f), ctx, { filename: f });
   }
   const get = n => vm.runInContext(n, ctx);
   const World = get("World"), Particles = get("Particles"), DebrisPool = get("DebrisPool");
-  const FX = get("FX"), AbilitySystem = get("AbilitySystem"), PrismSystem = get("PrismSystem"), AnchorSystem = get("AnchorSystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
+  const FX = get("FX"), AbilitySystem = get("AbilitySystem"), PrismSystem = get("PrismSystem"), AnchorSystem = get("AnchorSystem"), NitroSystem = get("NitroSystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
 
   const g = {
     tune: JSON.parse(JSON.stringify(tuning)),
@@ -48,6 +48,7 @@ function bootSim() {
   g.abilities = new AbilitySystem(g);
   g.prism = new PrismSystem(g);
   g.anchor = new AnchorSystem(g);
+  g.nitro = new NitroSystem(g);
   g.fighters = [new Fighter(g, 0, "breaker"), new Fighter(g, 1, "hyakki")];
   g.cam = new Camera(g);
   g.world.generate(2026);
@@ -57,12 +58,12 @@ function bootSim() {
 }
 
 describe("Break V2｜集中參數與減法設計", () => {
-  it("tuning.json 通過驗證、戰勢停用、開場即可 100% 蓄力、包含五名角色", () => {
+  it("tuning.json 通過驗證、戰勢停用、開場即可 100% 蓄力、包含六名角色", () => {
     const { get } = bootSim();
     expect(get("validateTuning")(tuning)).toEqual([]);
     expect(tuning.momentumEnabled).toBe(false);
     expect(tuning.charge.allowFullAtStart).toBe(true);
-    expect(Object.keys(tuning.characters).sort()).toEqual(["anchor", "breaker", "earthking", "hyakki", "prism"]);
+    expect(Object.keys(tuning.characters).sort()).toEqual(["anchor", "breaker", "earthking", "hyakki", "nitro", "prism"]);
   });
 
   it("鍵位綁定符合 J 攻擊、K 術式、L 防禦、W 跳、S 向下", () => {

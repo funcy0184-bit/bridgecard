@@ -34,6 +34,12 @@ class AbilitySystem {
       f.kPressDirY = 0;
       return this.g.anchor.fire(f, uClamped, dirX, dy);
     }
+    // 推進（NITRO）：反作用力噴射 × 建築灌氣瓦斯炸彈
+    if (this.g.nitro && typeof NitroSystem !== 'undefined' && NitroSystem.isNitro(f)) {
+      const dy = dirY || f.kPressDirY || 0;
+      f.kPressDirY = 0;
+      return this.g.nitro.cast(f, uClamped, dirX, dy);
+    }
     const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
     if (isEarth) {
       const ER = this.g.tune.characters.earthking.ability.earthRocks;

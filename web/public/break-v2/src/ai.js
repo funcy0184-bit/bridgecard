@@ -184,6 +184,22 @@ class AIController {
         this._recordPlan('skill'); this.planT = 0.28;
         return;
       }
+    } else if (f.charId === 'nitro' && this.g.nitro && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
+      // 推進：貼近未灌氣大樓時長按灌氣設瓦斯陷阱；敵人中距離或小鬼貼臉時反作用力噴射突進／炸飛
+      const nearB = this.g.nitro.findNearestBuilding(f, this.g.nitro.cfg().nitroGasRangePx || 130);
+      if (nearB && !this.g.nitro.gasBuildings.has(nearB.id) && dist > 120 && Math.random() < 0.45) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.40, 0.52);
+        this._set('skill', true);
+        return;
+      }
+      if (dist > 150 && dist < 440 && Math.random() < 0.42 * aggroMul) {
+        // 後＋術＝貼地朝對手噴射突進；對手在高處則下＋術沖上屋頂
+        if (dy < -85) { this.dx = 0; this.dy = 1; }
+        else { this.dx = -toward; this.dy = 0; }
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.26;
+        return;
+      }
     } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && !this._wasRecent('chargeD') && Math.random() < 0.26 * aggroMul) {
       this.dx = toward; this._recordPlan('chargeD'); this.planT = rnd(0.26, 0.55);
       this._set('dash', true);

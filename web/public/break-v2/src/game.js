@@ -8,8 +8,9 @@ const ARCHETYPE_TO_CHAR = {
   EARTH: 'earthking', TERRAFORMER: 'earthking', earthking: 'earthking',
   PRISM: 'prism', prism: 'prism',
   ANCHOR: 'anchor', anchor: 'anchor',
+  NITRO: 'nitro', nitro: 'nitro',
 };
-const CHAR_TO_ARCHETYPE = { breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH', prism: 'PRISM', anchor: 'ANCHOR' };
+const CHAR_TO_ARCHETYPE = { breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH', prism: 'PRISM', anchor: 'ANCHOR', nitro: 'NITRO' };
 
 class Game {
   constructor(tune) {
@@ -24,9 +25,10 @@ class Game {
     this.debris = new DebrisPool(tune.fx.maxDebris);
     this.fx = new FX(this);
     this.abilities = new AbilitySystem(this);
-    // 鏡界（PRISM）力場鏡系統與鎖魂（ANCHOR）萬物鎖鏈系統
+    // 鏡界（PRISM）、鎖魂（ANCHOR）與推進（NITRO）專屬系統
     this.prism = typeof PrismSystem !== 'undefined' ? new PrismSystem(this) : null;
     this.anchor = typeof AnchorSystem !== 'undefined' ? new AnchorSystem(this) : null;
+    this.nitro = typeof NitroSystem !== 'undefined' ? new NitroSystem(this) : null;
     this.fighters = [new Fighter(this, 0, 'breaker'), new Fighter(this, 1, 'hyakki')];
     this.human = new HumanCtrl(this.input);
     this.human2 = new HumanCtrl(this.input2);
@@ -98,6 +100,7 @@ class Game {
     this.abilities.reset();
     if (this.prism) this.prism.reset();
     if (this.anchor) this.anchor.reset();
+    if (this.nitro) this.nitro.reset();
     const [a, b] = this.fighters;
     a.setChar(this.p1Char);
     b.setChar(this.cpuChar);
@@ -445,6 +448,7 @@ class Game {
     this.abilities.update(dt);
     if (this.prism) this.prism.update(dt);
     if (this.anchor) this.anchor.update(dt);
+    if (this.nitro) this.nitro.update(dt);
     this.stepComboStates(dt);
     this.particles.update(dt, this.world);
     this.debris.update(dt, this.world);
@@ -860,6 +864,7 @@ class Game {
       this.cam.focusPoint(x + dx * 120, y, 0.38);
       this.fx.text(x, y - 42, sp >= 1350 ? '貫穿!!' : '碎!!', sp >= 1350 ? 44 : 38, '#ffffff', 0.42, { priority: sp >= 1350 ? 2 : 1, dx, dy });
     }
+    if (this.nitro) this.nitro.onBuildingImpact(f, x, y, sp);
   }
 
   wallBounceFX(f, x, y, sp, dx, dy) {
@@ -876,6 +881,7 @@ class Game {
     if (sp >= 1150) {
       this.fx.text(x, y - 42, '碎!!', 38, '#ffffff', 0.40, { priority: 1, dx: -dx, dy: -0.2 });
     }
+    if (this.nitro) this.nitro.onBuildingImpact(f, x, y, sp);
   }
 
   groundSmashFX(f, sp) {
@@ -1012,6 +1018,13 @@ class Game {
       bindRange('f2AnchorRipChargeSec', () => AN.anchorRipChargeSec, v => { AN.anchorRipChargeSec = v; });
       bindRange('f2AnchorWhiffRecoverySec', () => AN.anchorWhiffRecoverySec, v => { AN.anchorWhiffRecoverySec = v; });
     }
+    const NT = g.tune.characters.nitro && g.tune.characters.nitro.ability;
+    if (NT) {
+      bindRange('f2NitroBoostSpeed', () => NT.nitroBoostSpeed, v => { NT.nitroBoostSpeed = v; });
+      bindRange('f2NitroBlastRadius', () => NT.nitroBlastRadius, v => { NT.nitroBlastRadius = v; });
+      bindRange('f2NitroGasChargeSec', () => NT.nitroGasChargeSec, v => { NT.nitroGasChargeSec = v; });
+      bindRange('f2NitroGasExplosionRadius', () => NT.nitroGasExplosionRadius, v => { NT.nitroGasExplosionRadius = v; });
+    }
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
@@ -1028,7 +1041,7 @@ class Game {
   }
 
   cycleArchetype(idx) {
-    const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor'];   // SUMMONER → OVERCHARGE → EARTH → PRISM → ANCHOR
+    const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro'];   // SUMMONER → OVERCHARGE → EARTH → PRISM → ANCHOR → NITRO
     const f = this.fighters && this.fighters[idx];
     if (!f) return null;
     const nextId = order[(order.indexOf(f.charId) + 1) % order.length];
@@ -1037,6 +1050,7 @@ class Game {
     f.archetype = f.ch.archetype || CHAR_TO_ARCHETYPE[nextId] || 'OVERCHARGE';
     if (this.prism) this.prism.mirrors = this.prism.mirrors.filter(m => m.owner !== f);
     if (this.anchor) this.anchor.clearOwner(f);
+    if (this.nitro) this.nitro.clearOwner(f);
     f.initTails();
     if (idx === 0) this.p1Char = nextId; else this.cpuChar = nextId;
     this.sfx.ui();
