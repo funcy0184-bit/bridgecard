@@ -437,6 +437,7 @@ class AnchorSystem {
     g.sfx.wallBreak(1.0);
     g.cam.shakeTier(3, dx / L, dy / L, 16, C.shakeDecay || 0.70);
     g.dustBurst(ch.x, ch.y, 16, 1.1);
+    g.impactVfx?.onElement('chain', ch.x, ch.y, dx, dy);
     g.fx.ring(ch.x, ch.y, 14, 118, 0.28, '#f97316', 5.5);
     g.fx.text(ch.x, ch.y - 60, '扯!!', 46, '#f97316', 0.44, { priority: 2, dx: dx / L, dy: -0.2 });
     if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 0.9 });

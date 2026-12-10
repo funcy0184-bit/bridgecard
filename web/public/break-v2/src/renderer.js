@@ -152,6 +152,7 @@ class Renderer {
     this.drawPillars(ctx);
     this.drawDebris(ctx, v);
     this.drawDust(ctx, v, true);
+    if (!g.fx.impact) g.impactVfx?.drawWorld(ctx, v);
     for (const f of g.fighters) this.drawShadow(ctx, f);
     this.drawFlight(ctx);
     this.drawBursts(ctx, false);
@@ -183,6 +184,7 @@ class Renderer {
     this.drawSpeedLines(ctx, v, W, H);
     if (g.fx.impact) this.drawImpactFrame(ctx, v, W, H, wt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.impactVfx?.drawScreen(ctx, W, H);
     this.drawScreenOverlays(ctx, W, H);
     if (g.showHud) this.drawHUD(ctx, W, H);
     this.drawBanner(ctx, W, H);
@@ -748,6 +750,7 @@ class Renderer {
 
   drawBursts(ctx, front) {
     for (const b of this.g.fx.bursts) {
+      if (this.g.impactVfx?.config.enabled && b.kind !== 'focus') continue;
       const age = clamp(1 - b.life / b.max, 0, 1);
       const t = b.kind === 'peak' ? age * age : age, e = easeOut(t);
       const s = b.size, rand = i => hash(b.seed + i);
@@ -885,6 +888,22 @@ class Renderer {
   }
 
   drawDust(ctx, v, behind) {
+    // Keep legacy movement dust and debris inexpensive. Simulation and RNG stay untouched.
+    if (this.g.impactVfx?.config.enabled) {
+      ctx.save();
+      let left = behind ? 80 : 48;
+      const list = this.g.particles.list;
+      for (let i = list.length - 1; i >= 0 && left; i--) {
+        const p = list[i], dust = p.kind === PK.DUST || p.kind === PK.SMOKE;
+        if (behind !== dust || p.kind === PK.GLOW || p.x < v.x0-12 || p.x > v.x1+12) continue;
+        const size = p.life > p.max * 0.45 && dust ? 6 : 3;
+        ctx.fillStyle = dust ? '#88617a' : (/^#([a-f0-9]{3}|[a-f0-9]{6})$/i.test(p.col) ? p.col : '#ffe3aa');
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), size, size);
+        left--;
+      }
+      ctx.restore();
+      return;
+    }
     const cap = this.g.tune.fx.dustAlphaCap;
     for (const p of this.g.particles.list) {
       const isDust = p.kind === PK.DUST || p.kind === PK.SMOKE;
@@ -1638,8 +1657,9 @@ class Renderer {
     }
     ctx.fill();
     wt();
+    g.impactVfx?.drawWorld(ctx, v);
     const peak = g.fx.bursts.find(b => b.kind === 'peak' && b.x === imp.x && b.y === imp.y);
-    if (peak) {
+    if (peak && !g.impactVfx?.config.enabled) {
       ctx.save(); ctx.translate(peak.x, peak.y); ctx.rotate(peak.ang);
       this.drawFracture(ctx, peak, k); ctx.restore();
     }
