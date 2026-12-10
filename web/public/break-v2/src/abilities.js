@@ -171,8 +171,8 @@ class AbilitySystem {
     const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
     this.enforceRockFifo(owner);
     const rock = {
-      owner, x, y, vx: 0, vy: -640,
-      size: 32, u: 0.25,
+      owner, x, y, vx: 0, vy: -1150,
+      size: 34, u: 0.25,
       isEarthRock: true,
       stoneMode: 'HOVER',
       hoverTargetY: y - ER.pullLiftPx,
