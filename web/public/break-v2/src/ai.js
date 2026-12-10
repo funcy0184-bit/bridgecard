@@ -200,6 +200,48 @@ class AIController {
         this._recordPlan('skill'); this.planT = 0.26;
         return;
       }
+    } else if (f.charId === 'wormhole' && this.g.wormhole && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
+      const mine = this.g.wormhole.portals.filter(p => p.owner === f);
+      if (mine.length >= 2 && mine.some(p => Math.hypot(o.x - p.x, (o.y - 44) - p.y) < 170) && Math.random() < 0.5) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.40, 0.50);
+        this._set('skill', true);
+        return;
+      }
+      if (mine.length < 2 && dist < 420 && Math.random() < 0.42 * aggroMul) {
+        this.dy = mine.length === 0 ? 1 : -1;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.26;
+        return;
+      }
+    } else if (f.charId === 'polarity' && this.g.polarity && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
+      const hasMark = this.g.polarity.marks.has(o);
+      if (hasMark && Math.random() < 0.52 * aggroMul) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.40, 0.50);
+        this._set('skill', true);
+        return;
+      }
+      if (!hasMark && dist < 460 && Math.random() < 0.46 * aggroMul) {
+        this.dx = toward; this.dy = 0;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.24;
+        return;
+      }
+    } else if (f.charId === 'colossus' && this.g.colossus && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
+      if ((f.colossusGiantT || 0) > 0 && dist < 230 && Math.random() < 0.55) {
+        this._tap('interact');
+        this._recordPlan('skill'); this.planT = 0.28;
+        return;
+      }
+      if (!(f.colossusGiantT > 0) && dist < 340 && Math.random() < 0.36 * aggroMul) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.40, 0.50);
+        this._set('skill', true);
+        return;
+      }
+      if (dist < 150 && Math.random() < 0.45) {
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.24;
+        return;
+      }
     } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && !this._wasRecent('chargeD') && Math.random() < 0.26 * aggroMul) {
       this.dx = toward; this._recordPlan('chargeD'); this.planT = rnd(0.26, 0.55);
       this._set('dash', true);

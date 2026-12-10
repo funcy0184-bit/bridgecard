@@ -40,6 +40,24 @@ class AbilitySystem {
       f.kPressDirY = 0;
       return this.g.nitro.cast(f, uClamped, dirX, dy);
     }
+    // 裂隙（WORMHOLE）：藍橘蟲洞無損傳送 × 空間坍縮
+    if (this.g.wormhole && typeof WormholeSystem !== 'undefined' && WormholeSystem.isWormhole(f)) {
+      const dy = dirY || f.kPressDirY || 0;
+      f.kPressDirY = 0;
+      return this.g.wormhole.cast(f, uClamped, dirX, dy);
+    }
+    // 極性（POLARITY）：磁極標記 × 同極彈射 × 萬物磁吸
+    if (this.g.polarity && typeof PolaritySystem !== 'undefined' && PolaritySystem.isPolarity(f)) {
+      const dy = dirY || f.kPressDirY || 0;
+      f.kPressDirY = 0;
+      return this.g.polarity.cast(f, uClamped, dirX, dy);
+    }
+    // 泰坦（COLOSSUS）：震地重踏 × 2.2x 巨化降臨
+    if (this.g.colossus && typeof ColossusSystem !== 'undefined' && ColossusSystem.isColossus(f)) {
+      const dy = dirY || f.kPressDirY || 0;
+      f.kPressDirY = 0;
+      return this.g.colossus.cast(f, uClamped, dirX, dy);
+    }
     const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
     if (isEarth) {
       const ER = this.g.tune.characters.earthking.ability.earthRocks;
@@ -590,9 +608,10 @@ class AbilitySystem {
     return { kind: 'rubble', count, u };
   }
 
-  // ---------- 1B. 互動 E：拾取投擲（環境碎塊超音速粉碎投擲／把自家小鬼當砲彈擲出） ----------
+  // ---------- 1B. 互動 E：拾取投擲（環境碎塊超音速粉碎投擲／把自家小鬼當砲彈擲出／泰坦巨化拔樓球棒） ----------
   throwInteract(f, u, dirX, dirY) {
     const g = this.g, uC = clamp(u || 0, 0, 1), o = f.opp;
+    if (g.colossus && g.colossus.tryBuildingBat(f)) return { kind: 'colossusBat' };
     const dxIn = dirX || (o ? sgn(o.x - f.x || f.facing) : f.facing);
     const dyIn = dirY || -0.14;
     // 若身旁有自家小鬼，優先抓起小鬼當活體飛彈投擲！

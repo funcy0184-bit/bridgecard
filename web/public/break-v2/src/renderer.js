@@ -42,6 +42,9 @@ const J_COMBO_ANIM_CONFIG = {
     PRISM:      { edge: '#2dd4bf', mid: '#a78bfa', core: '#ffffff' },
     ANCHOR:     { edge: '#f97316', mid: '#fed7aa', core: '#ffffff' },
     NITRO:      { edge: '#f59e0b', mid: '#fef08a', core: '#ffffff' },
+    WORMHOLE:   { edge: '#38bdf8', mid: '#fb923c', core: '#ffffff' },
+    POLARITY:   { edge: '#ef4444', mid: '#60a5fa', core: '#ffffff' },
+    COLOSSUS:   { edge: '#d97706', mid: '#fbbf24', core: '#ffffff' },
   },
   // J1 極速刺拳（Snap Jab）
   j1: {
@@ -154,11 +157,24 @@ class Renderer {
     this.drawBursts(ctx, false);
     this.drawShikigami(ctx);
     const order = g.fighters[0].state === 'attack' ? [1, 0] : [0, 1];
-    for (const i of order) this.drawFighterFull(ctx, g.fighters[i], realDt);
+    for (const i of order) {
+      const f = g.fighters[i];
+      const sc = f.colossusScale || 1;
+      if (sc > 1.01) {
+        ctx.save(); ctx.translate(f.x, f.y); ctx.scale(sc, sc); ctx.translate(-f.x, -f.y);
+        this.drawFighterFull(ctx, f, realDt);
+        ctx.restore();
+      } else {
+        this.drawFighterFull(ctx, f, realDt);
+      }
+    }
     this.drawProjectiles(ctx);
     if (g.prism) g.prism.draw(ctx);
     if (g.anchor) g.anchor.render(ctx);
     if (g.nitro) g.nitro.draw(ctx);
+    if (g.wormhole) g.wormhole.draw(ctx);
+    if (g.polarity) g.polarity.draw(ctx);
+    if (g.colossus) g.colossus.draw(ctx);
     this.drawDust(ctx, v, false);
     this.drawBursts(ctx, true);
     this.drawFXWorld(ctx);

@@ -228,6 +228,35 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
     <label style="display:flex;justify-content:space-between">瓦斯爆炸半徑 nitroGasExplosionRadius <span id="f2NitroGasExplosionRadiusVal">270</span></label>
     <input id="f2NitroGasExplosionRadius" type="range" min="150" max="420" step="10" style="width:100%">
   </details>
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#38bdf8;cursor:pointer;user-select:none">裂隙（WORMHOLE）</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">蟲洞存續(s) wormholeDurationSec <span id="f2WormholeDurationSecVal">12</span></label>
+    <input id="f2WormholeDurationSec" type="range" min="4" max="20" step="1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">坍縮半徑 wormholeCollapseRadius <span id="f2WormholeCollapseRadiusVal">180</span></label>
+    <input id="f2WormholeCollapseRadius" type="range" min="100" max="300" step="10" style="width:100%">
+    <label style="display:flex;justify-content:space-between">連段傳送上限 wormholeMaxTeleports <span id="f2WormholeMaxTeleportsVal">5</span></label>
+    <input id="f2WormholeMaxTeleports" type="range" min="2" max="8" step="1" style="width:100%">
+  </details>
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#ef4444;cursor:pointer;user-select:none">極性（POLARITY）</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">磁極標記秒數 polarityMarkSec <span id="f2PolarityMarkSecVal">5</span></label>
+    <input id="f2PolarityMarkSec" type="range" min="2" max="10" step="0.5" style="width:100%">
+    <label style="display:flex;justify-content:space-between">同極斥力初速 polarityRepelKb <span id="f2PolarityRepelKbVal">1680</span></label>
+    <input id="f2PolarityRepelKb" type="range" min="900" max="2500" step="40" style="width:100%">
+    <label style="display:flex;justify-content:space-between">萬物磁吸速度 polarityStormSpeed <span id="f2PolarityStormSpeedVal">1450</span></label>
+    <input id="f2PolarityStormSpeed" type="range" min="800" max="2400" step="50" style="width:100%">
+  </details>
+  <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#d97706;cursor:pointer;user-select:none">泰坦（COLOSSUS）</summary>
+    <label style="display:flex;justify-content:space-between;margin-top:4px">巨化秒數 colossusGiantDurationSec <span id="f2ColossusGiantDurationSecVal">3.2</span></label>
+    <input id="f2ColossusGiantDurationSec" type="range" min="1.5" max="6.0" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">巨化倍率 colossusScale <span id="f2ColossusScaleVal">2.2</span></label>
+    <input id="f2ColossusScale" type="range" min="1.5" max="2.8" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">拔樓全壘打力度 colossusBatKb <span id="f2ColossusBatKbVal">2050</span></label>
+    <input id="f2ColossusBatKb" type="range" min="1200" max="2600" step="50" style="width:100%">
+    <label style="display:flex;justify-content:space-between">縮小硬直(s) colossusShrinkRecoverySec <span id="f2ColossusShrinkRecoverySecVal">0.45</span></label>
+    <input id="f2ColossusShrinkRecoverySec" type="range" min="0.20" max="0.90" step="0.05" style="width:100%">
+  </details>
 </div>
 
 <div id="touchPad" hidden>
@@ -250,6 +279,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 <script src="src/prism.js"></script>
 <script src="src/anchor.js"></script>
 <script src="src/nitro.js"></script>
+<script src="src/wormhole.js"></script>
+<script src="src/polarity.js"></script>
+<script src="src/colossus.js"></script>
 <script src="src/fighter.js"></script>
 <script src="src/ai.js"></script>
 <script src="src/renderer.js"></script>

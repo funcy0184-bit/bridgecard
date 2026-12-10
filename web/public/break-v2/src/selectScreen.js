@@ -48,6 +48,24 @@
       // 爆破噴射火箭與高壓火焰尾翼
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M52 10 C38 12 24 22 18 36 L28 46 C42 40 52 26 52 10 Z" fill="currentColor"/><circle cx="38" cy="26" r="5" fill="#09090d"/><path d="M18 36 L6 58 L28 46 Z" fill="var(--odss-acc)"/><path d="M14 26 L6 28 L16 36 Z M38 50 L36 58 L28 48 Z" fill="currentColor"/></svg>',
     },
+    {
+      id: 'WORMHOLE', zh: '裂隙', color: '#38BDF8', accent: '#FB923C',
+      line: '藍橘蟲洞無損傳送 × 空間坍縮對撞', tags: ['雙向蟲洞', '無限落體', '空間坍縮'],
+      // 藍橘雙蟲洞對穿軌跡
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="18" cy="36" rx="11" ry="18" fill="none" stroke="currentColor" stroke-width="5"/><ellipse cx="46" cy="28" rx="11" ry="18" fill="none" stroke="var(--odss-acc)" stroke-width="5"/><path d="M18 36 L46 28" stroke="#fff" stroke-width="3.5" stroke-dasharray="5 4"/></svg>',
+    },
+    {
+      id: 'POLARITY', zh: '極性', color: '#EF4444', accent: '#60A5FA',
+      line: '磁極標記 × 同極超音速彈開／萬物磁吸', tags: ['N極標記', '全場斥飛', '萬物磁吸'],
+      // 紅藍 U 型磁鐵與磁力波
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 14 V36 C16 48 48 48 48 36 V14" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="square"/><rect x="10" y="10" width="12" height="10" fill="#fff"/><rect x="42" y="10" width="12" height="10" fill="var(--odss-acc)"/></svg>',
+    },
+    {
+      id: 'COLOSSUS', zh: '泰坦', color: '#D97706', accent: '#FBBF24',
+      line: '2.2 倍巨化怪獸 × 徒手拔樓當球棒', tags: ['2.2x 巨化', '霸體拼拳', '拔樓全壘打'],
+      // 戰神巨拳與皇冠稜角
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 48 L16 16 L28 28 L32 10 L36 28 L48 16 L54 48 Z" fill="currentColor" stroke="#09090d" stroke-width="3" stroke-linejoin="round"/><rect x="12" y="50" width="40" height="7" fill="var(--odss-acc)"/></svg>',
+    },
   ];
   const MODES = [
     { id: 'training', zh: '訓練模式', en: 'TRAINING' },
@@ -64,7 +82,7 @@
   const SELF_LABEL = { watch: 'AI-1' };
   const ARCH_IDS = ARCH.map(a => a.id);
   // 主遊戲角色 id 對照（整合時方便用）
-  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro' };
+  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro', WORMHOLE: 'wormhole', POLARITY: 'polarity', COLOSSUS: 'colossus' };
   // 大廳顯示時會吞掉（不讓主遊戲收到）的按鍵；Esc、F 鍵、Ctrl/⌘ 組合鍵一律放行
   const SWALLOW = /^(Key[A-Z]|Digit\d|Numpad\w+|Arrow\w+|Space|Enter|Backspace|Delete|Tab|ShiftLeft|ShiftRight|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Slash|Backslash)$/;
 

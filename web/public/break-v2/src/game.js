@@ -9,8 +9,15 @@ const ARCHETYPE_TO_CHAR = {
   PRISM: 'prism', prism: 'prism',
   ANCHOR: 'anchor', anchor: 'anchor',
   NITRO: 'nitro', nitro: 'nitro',
+  WORMHOLE: 'wormhole', wormhole: 'wormhole',
+  POLARITY: 'polarity', polarity: 'polarity',
+  COLOSSUS: 'colossus', colossus: 'colossus',
 };
-const CHAR_TO_ARCHETYPE = { breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH', prism: 'PRISM', anchor: 'ANCHOR', nitro: 'NITRO' };
+const CHAR_TO_ARCHETYPE = {
+  breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH',
+  prism: 'PRISM', anchor: 'ANCHOR', nitro: 'NITRO',
+  wormhole: 'WORMHOLE', polarity: 'POLARITY', colossus: 'COLOSSUS',
+};
 
 class Game {
   constructor(tune) {
@@ -25,10 +32,13 @@ class Game {
     this.debris = new DebrisPool(tune.fx.maxDebris);
     this.fx = new FX(this);
     this.abilities = new AbilitySystem(this);
-    // 鏡界（PRISM）、鎖魂（ANCHOR）與推進（NITRO）專屬系統
+    // 獨立流派系統（鏡界／鎖魂／推進／裂隙／極性／泰坦）
     this.prism = typeof PrismSystem !== 'undefined' ? new PrismSystem(this) : null;
     this.anchor = typeof AnchorSystem !== 'undefined' ? new AnchorSystem(this) : null;
     this.nitro = typeof NitroSystem !== 'undefined' ? new NitroSystem(this) : null;
+    this.wormhole = typeof WormholeSystem !== 'undefined' ? new WormholeSystem(this) : null;
+    this.polarity = typeof PolaritySystem !== 'undefined' ? new PolaritySystem(this) : null;
+    this.colossus = typeof ColossusSystem !== 'undefined' ? new ColossusSystem(this) : null;
     this.fighters = [new Fighter(this, 0, 'breaker'), new Fighter(this, 1, 'hyakki')];
     this.human = new HumanCtrl(this.input);
     this.human2 = new HumanCtrl(this.input2);
@@ -101,6 +111,9 @@ class Game {
     if (this.prism) this.prism.reset();
     if (this.anchor) this.anchor.reset();
     if (this.nitro) this.nitro.reset();
+    if (this.wormhole) this.wormhole.reset();
+    if (this.polarity) this.polarity.reset();
+    if (this.colossus) this.colossus.reset();
     const [a, b] = this.fighters;
     a.setChar(this.p1Char);
     b.setChar(this.cpuChar);
@@ -449,6 +462,9 @@ class Game {
     if (this.prism) this.prism.update(dt);
     if (this.anchor) this.anchor.update(dt);
     if (this.nitro) this.nitro.update(dt);
+    if (this.wormhole) this.wormhole.update(dt);
+    if (this.polarity) this.polarity.update(dt);
+    if (this.colossus) this.colossus.update(dt);
     this.stepComboStates(dt);
     this.particles.update(dt, this.world);
     this.debris.update(dt, this.world);
@@ -566,8 +582,10 @@ class Game {
     if (b.markCombat) b.markCombat(true);
     const x = (Math.max(ha.x, hb.x) + Math.min(ha.x + ha.w, hb.x + hb.w)) / 2;
     const y = (Math.max(ha.y, hb.y) + Math.min(ha.y + ha.h, hb.y + hb.h)) / 2;
-    const sa = (1 + (a.move.chargeU || 0) * 2.5) * a.ch.powerMult;
-    const sb = (1 + (b.move.chargeU || 0) * 2.5) * b.ch.powerMult;
+    const cMulA = this.colossus ? this.colossus.clashMult(a) : 1;
+    const cMulB = this.colossus ? this.colossus.clashMult(b) : 1;
+    const sa = (1 + (a.move.chargeU || 0) * 2.5) * a.ch.powerMult * cMulA;
+    const sb = (1 + (b.move.chargeU || 0) * 2.5) * b.ch.powerMult * cMulB;
     const ratio = Math.max(sa, sb) / Math.min(sa, sb);
     const breaks = ratio >= this.tune.combat.clashRatioBreak;
     this.hitstop(this.tune.combat.clashHitstopMs / 1000);
@@ -668,8 +686,9 @@ class Game {
       return 'chip';
     }
 
-    // OVERCHARGE 輕型霸體（一般蓄力 0.25s 後開啟，熱機狀態 0.05s 近乎瞬開）：吃下輕擊／小鬼騷擾不斷蓄力
-    if (def.hasLightArmor && def.hasLightArmor() && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
+    // OVERCHARGE 輕型霸體 / COLOSSUS 巨化重裝霸體：吃下輕擊／小鬼騷擾不中斷
+    const hasArmor = (def.hasLightArmor && def.hasLightArmor()) || (def.colossusGiantT || 0) > 0;
+    if (hasArmor && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
       if (att && att.markCombat) att.markCombat(false);
       if (def.markCombat) def.markCombat(true);
       const chip = h.dmg * 0.6;
@@ -1025,6 +1044,25 @@ class Game {
       bindRange('f2NitroGasChargeSec', () => NT.nitroGasChargeSec, v => { NT.nitroGasChargeSec = v; });
       bindRange('f2NitroGasExplosionRadius', () => NT.nitroGasExplosionRadius, v => { NT.nitroGasExplosionRadius = v; });
     }
+    const WH = g.tune.characters.wormhole && g.tune.characters.wormhole.ability;
+    if (WH) {
+      bindRange('f2WormholeDurationSec', () => WH.wormholeDurationSec, v => { WH.wormholeDurationSec = v; });
+      bindRange('f2WormholeCollapseRadius', () => WH.wormholeCollapseRadius, v => { WH.wormholeCollapseRadius = v; });
+      bindRange('f2WormholeMaxTeleports', () => WH.wormholeMaxTeleports, v => { WH.wormholeMaxTeleports = v; });
+    }
+    const PL = g.tune.characters.polarity && g.tune.characters.polarity.ability;
+    if (PL) {
+      bindRange('f2PolarityMarkSec', () => PL.polarityMarkSec, v => { PL.polarityMarkSec = v; });
+      bindRange('f2PolarityRepelKb', () => PL.polarityRepelKb, v => { PL.polarityRepelKb = v; });
+      bindRange('f2PolarityStormSpeed', () => PL.polarityStormSpeed, v => { PL.polarityStormSpeed = v; });
+    }
+    const CL = g.tune.characters.colossus && g.tune.characters.colossus.ability;
+    if (CL) {
+      bindRange('f2ColossusGiantDurationSec', () => CL.colossusGiantDurationSec, v => { CL.colossusGiantDurationSec = v; });
+      bindRange('f2ColossusScale', () => CL.colossusScale, v => { CL.colossusScale = v; });
+      bindRange('f2ColossusBatKb', () => CL.colossusBatKb, v => { CL.colossusBatKb = v; });
+      bindRange('f2ColossusShrinkRecoverySec', () => CL.colossusShrinkRecoverySec, v => { CL.colossusShrinkRecoverySec = v; });
+    }
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
@@ -1041,7 +1079,7 @@ class Game {
   }
 
   cycleArchetype(idx) {
-    const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro'];   // SUMMONER → OVERCHARGE → EARTH → PRISM → ANCHOR → NITRO
+    const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro', 'wormhole', 'polarity', 'colossus'];
     const f = this.fighters && this.fighters[idx];
     if (!f) return null;
     const nextId = order[(order.indexOf(f.charId) + 1) % order.length];
@@ -1051,6 +1089,9 @@ class Game {
     if (this.prism) this.prism.mirrors = this.prism.mirrors.filter(m => m.owner !== f);
     if (this.anchor) this.anchor.clearOwner(f);
     if (this.nitro) this.nitro.clearOwner(f);
+    if (this.wormhole) this.wormhole.clearOwner(f);
+    if (this.polarity) this.polarity.clearOwner(f);
+    if (this.colossus) this.colossus.clearOwner(f);
     f.initTails();
     if (idx === 0) this.p1Char = nextId; else this.cpuChar = nextId;
     this.sfx.ui();

@@ -238,8 +238,10 @@ class Fighter {
     return false;
   }
   hurtbox() {
-    if (this.state === 'knockdown' || this.state === 'ko') return { x: this.x - 40, y: this.y - 26, w: 80, h: 26 };
-    return { x: this.x - this.w / 2 - 4, y: this.y - this.h, w: this.w + 8, h: this.h };
+    const sc = this.colossusScale || 1;
+    if (this.state === 'knockdown' || this.state === 'ko') return { x: this.x - 40 * sc, y: this.y - 26 * sc, w: 80 * sc, h: 26 * sc };
+    const w = (this.w + 8) * sc, h = this.h * sc;
+    return { x: this.x - w / 2, y: this.y - h, w, h };
   }
   hitbox() {
     const m = this.move;
