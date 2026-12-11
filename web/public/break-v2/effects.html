@@ -205,8 +205,12 @@
           </select></label
         ><span id="fps">已暫停</span>
       </div>
-      <label>選招 <select id="pick"></select></label>
+      <label
+        >選招
+        <select id="pick"></select
+      ></label>
       <canvas width="1280" height="640" aria-label="特效展示，點擊重播"></canvas>
+      <p>FX24–32 為九名角色的高階重擊。勾選像素高光可看到白熱爆心與碎片上的十字閃點。</p>
       <p id="note"></p>
       <section>
         <div class="row">
@@ -223,7 +227,8 @@
           ></output>
         </div>
         <div class="row">
-          <span id="count"></span><label><input type="checkbox" id="quiet" />減少閃光</label
+          <span id="count"></span><label><input type="checkbox" id="shine" checked />像素高光</label
+          ><label><input type="checkbox" id="quiet" />減少閃光</label
           ><label><input type="checkbox" id="guide" />顯示事件位置</label>
         </div>
       </section>
@@ -305,7 +310,7 @@
         scenes.push([
           tag + ' ' + name,
           () => fx.onElement(key, 640, ground ? 509 : 370, 1, 0),
-          key === 'bolt' ? 5 : 9,
+          key === 'bolt' ? 5 : key === 'nova' ? 15 : 9,
           note + '  /  ' + key,
           palette,
         ]);
@@ -458,11 +463,11 @@
       }
       scenes.forEach(([name], i) => {
         const b = document.createElement('button');
-        $('pick').add(new Option(name,i));
+        $('pick').add(new Option(name, i));
         b.textContent = name;
         if (scenes[i][4]) b.style.setProperty('--ink', cfg.palette[scenes[i][4][1]]);
         b.onclick = () => {
-          if (cv.getBoundingClientRect().top < 0) $('pick').scrollIntoView({block:'start'});
+          if (cv.getBoundingClientRect().top < 0) $('pick').scrollIntoView({ block: 'start' });
           choose(i);
           seek(0);
           start();
@@ -487,8 +492,9 @@
         pause();
         seek(+e.target.value);
       };
-      for (const k of ['quiet', 'guide'])
+      for (const k of ['quiet', 'shine', 'guide'])
         $(k).onchange = () => {
+          cfg.highlights = $('shine').checked;
           cfg.reducedFlash = $('quiet').checked;
           seek(frame);
         };
@@ -531,7 +537,7 @@
         requestAnimationFrame(run);
       }
       const initial = scenes.findIndex((_, i) => code(i) === location.hash.slice(1));
-      choose(initial < 0 ? 18 : initial);
+      choose(initial < 0 ? 26 : initial);
       requestAnimationFrame(run);
     </script>
   </body>

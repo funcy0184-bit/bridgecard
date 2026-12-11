@@ -914,7 +914,7 @@ class Game {
     }
 
     const col = att ? att.ch.color : '#ffffff';
-    this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
+    this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col, att?.ch?.archetype);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
     const nSparks = isLight ? 5 : 6 + h.grade * 3;
@@ -1102,6 +1102,7 @@ class Game {
     if (g.impactVfx) {
       const cfg = g.impactVfx.config;
       document.querySelector('#f2Solid')?.addEventListener('change', e => { cfg.enabled = e.target.checked; });
+      document.querySelector('#f2Highlights')?.addEventListener('change', e => { cfg.highlights = e.target.checked; });
       bindRange('f2Density', () => cfg.density, v => { cfg.density = v; });
     }
     bindRange('f2Steer', () => g.tune.combat.stoneHoming.steerRateRad, v => { g.tune.combat.stoneHoming.steerRateRad = v; });
