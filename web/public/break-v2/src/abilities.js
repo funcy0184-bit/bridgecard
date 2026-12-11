@@ -61,31 +61,26 @@ class AbilitySystem {
     const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
     if (isEarth) {
       const ER = this.g.tune.characters.earthking.ability.earthRocks;
+      const orbitRocks = this.getOrbitRocks(f);
       const hoverCount = this.projectiles.filter(p => p.owner === f && p.stoneMode === 'HOVER' && !p.barrageArmed).length;
-      // 長按術 >= 0.45s 且場上有浮石 → 萬石齊發（Rock Barrage）
-      if (uClamped > 0 && (f.chargeT || 0) >= ER.barrageChargeSec && hoverCount > 0) {
-        this.triggerRockBarrage(f);
+      const hold = f.skillHoldT || f.chargeT || 0;
+      // 長按術 >= barrageChargeSec：將剩餘所有護身衛星石（與浮石）一次性朝目標齊射轟炸！
+      if ((uClamped > 0 || hold >= ER.barrageChargeSec) && hold >= ER.barrageChargeSec && (orbitRocks.length > 0 || hoverCount > 0)) {
+        if (orbitRocks.length > 0) this.fireAllOrbitRocks(f, dirX, dirY, Math.max(uClamped, 0.7));
+        if (hoverCount > 0) this.triggerRockBarrage(f);
         return this.castEarthKing(f, uClamped, dirX, dirY);
       }
-      if (f.onGround) {
-        const frontRock = this.findFrontEarthRock(f, ER.frontDetectPx);
-        if (frontRock) {
-          this.convertRockToMode(frontRock, 'POP_HOMING', uClamped);
-          if (f.triggerEarthPose) f.triggerEarthPose('stompPull', 0.22, 5.0);
-        } else if (this.popNearbyDebrisAsStones(f, 'POP_HOMING', uClamped) === 0) {
-          // 空手拔岩：前方 75px 拔起地葬浮石，升空 130px 進入 1.8s 微重力懸浮待命
-          this.spawnHoverRock(f, f.x + f.facing * ER.pullOffsetPx, f.y - 12);
-        }
-      } else {
-        // 空中術遠程引力鎖定：優先鎖定場上距離敵人最近的己方浮石／地葬石，絕不空揮
-        if (f.triggerEarthPose) f.triggerEarthPose('airCast', 0.22, 2.0);
+      // 點按術：空中若有現成懸浮石則遠程鎖定，其餘一律召喚護身衛星石（最多 4 顆 FIFO 環繞角色）
+      if (!f.onGround) {
         const remote = this.findClosestRockToEnemy(f);
-        if (remote) {
+        if (remote && remote.stoneMode === 'HOVER') {
           this.convertRockToMode(remote, 'AIR_HOMING', uClamped);
-        } else if (this.popNearbyDebrisAsStones(f, 'AIR_HOMING', uClamped) === 0) {
-          this.launchEarthStone(f, f.x + f.facing * 52, f.y - 36, 'AIR_HOMING', uClamped);
+          if (f.triggerEarthPose) f.triggerEarthPose('airCast', 0.22, 2.0);
+          return this.castEarthKing(f, uClamped, dirX, dirY);
         }
       }
+      this.spawnOrbitRock(f);
+      if (f.triggerEarthPose) f.triggerEarthPose(f.onGround ? 'stompPull' : 'airCast', 0.22, f.onGround ? 5.0 : 2.0);
       return this.castEarthKing(f, uClamped, dirX, dirY);
     }
     // 非 EARTH 角色維持既有術式分化
@@ -192,6 +187,130 @@ class AbilitySystem {
     g.dustBurst(x, y, 6, 0.6);
     g.sfx.earthRise(0.25);
     return rock;
+  }
+
+  // ---------- 地葬操岩（EARTH）護身衛星石（最多 4 顆 FIFO 環繞角色） ----------
+  getOrbitRocks(owner) {
+    return this.projectiles.filter(p => p.owner === owner && p.isEarthRock && p.stoneMode === 'ORBIT');
+  }
+
+  _redistributeOrbitAngles(owner) {
+    const list = this.getOrbitRocks(owner);
+    const n = list.length || 1;
+    for (let i = 0; i < list.length; i++) {
+      list[i].orbitPhase = (i / n) * Math.PI * 2;
+    }
+  }
+
+  spawnOrbitRock(owner) {
+    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const maxOrbit = Math.max(1, Math.round(ER.maxHoverRocks || 4));
+    const mine = this.getOrbitRocks(owner);
+    while (mine.length >= maxOrbit) {
+      const old = mine.shift();
+      const idx = this.projectiles.indexOf(old);
+      if (idx >= 0) this.projectiles.splice(idx, 1);
+    }
+    const rock = {
+      owner,
+      x: owner.x + (owner.facing || 1) * 58,
+      y: owner.y - 46,
+      vx: 0, vy: 0,
+      size: 28, u: 0.35,
+      isEarthRock: true,
+      stoneMode: 'ORBIT',
+      orbitRadius: 62,
+      orbitSpeed: 4.4,
+      orbitPhase: 0,
+      orbitClock: g.time || 0,
+      hoverT: 12.0,
+      barrageArmed: false, barrageDelay: 0,
+      popT: 0, homingT: 0, locked: false, lockFlash: 0, lockFlashMax: 0.14,
+      trailHistory: [], impBoosted: false, isOverloaded: false, isBatteringRam: false,
+      dmg: 46, kb: 780,
+      life: 12.0,
+      pierce: 2, rot: rnd(Math.PI * 2), vr: (owner.facing || 1) * 3.2,
+      col: '#8c7e6e',
+    };
+    this.initRockGeometry(rock);
+    this.projectiles.push(rock);
+    this._redistributeOrbitAngles(owner);
+    g.fx.ring(owner.x, owner.y - 46, 12, 72, 0.20, '#f4b938', 3);
+    g.sfx.earthRise(0.28);
+    return rock;
+  }
+
+  // 消耗 1 顆衛星石（抵消敵方輕擊或撞爆敵方小鬼）
+  consumeOrbitRock(owner) {
+    const list = this.getOrbitRocks(owner);
+    if (!list.length) return false;
+    const rock = list[0];
+    const idx = this.projectiles.indexOf(rock);
+    if (idx >= 0) this.projectiles.splice(idx, 1);
+    this._redistributeOrbitAngles(owner);
+    this.g.fx.ring(rock.x, rock.y, 8, 62, 0.20, '#f4b938', 3.5);
+    this.g.dustBurst(rock.x, rock.y, 6, 0.65);
+    this.g.sfx.crack(0.75);
+    return true;
+  }
+
+  // 普攻 J1/J2/J3 聯動：每揮一拳自動砸射 1 顆衛星石（1550 px/s）
+  fireOneOrbitRock(owner, dirX = 0, dirY = 0) {
+    const list = this.getOrbitRocks(owner);
+    if (!list.length) return null;
+    const rock = list[0];
+    const g = this.g, o = owner.opp;
+    let dx = dirX || owner.facing || 1;
+    let dy = dirY || 0;
+    if (!dirX && !dirY && o && !o.ko) {
+      const tx = o.x - rock.x, ty = (o.y - 44) - rock.y;
+      if (tx * (owner.facing || 1) > -20) { dx = tx; dy = ty; }
+    }
+    const n = Math.hypot(dx, dy) || 1;
+    const sp = 1550;
+    rock.stoneMode = 'DIRECT';
+    rock.vx = (dx / n) * sp;
+    rock.vy = (dy / n) * sp;
+    rock.dmg = 44;
+    rock.kb = 740;
+    rock.life = 1.4;
+    rock.pierce = 2;
+    rock.lockFlash = 0.12;
+    this._redistributeOrbitAngles(owner);
+    g.fx.ring(rock.x, rock.y, 6, 42, 0.14, '#f4b938', 2.5);
+    return rock;
+  }
+
+  // 蓄力 K 或長按術聯動：將剩餘全部衛星石一次性齊射轟炸！
+  fireAllOrbitRocks(owner, dirX = 0, dirY = 0, u = 0.7) {
+    const list = this.getOrbitRocks(owner);
+    if (!list.length) return 0;
+    const g = this.g, o = owner.opp;
+    const sp = Math.min(2400, 1850 + u * 400);
+    let fired = 0;
+    for (let i = 0; i < list.length; i++) {
+      const rock = list[i];
+      let dx = dirX || owner.facing || 1;
+      let dy = dirY || 0;
+      if (!dirX && !dirY && o && !o.ko) { dx = o.x - rock.x; dy = (o.y - 44) - rock.y; }
+      const baseAng = Math.atan2(dy, dx) + (i - (list.length - 1) * 0.5) * 0.07;
+      rock.stoneMode = 'AIR_HOMING';
+      rock.vx = Math.cos(baseAng) * sp;
+      rock.vy = Math.sin(baseAng) * sp;
+      rock.homingT = 0.35;
+      rock.u = Math.max(0.75, u);
+      rock.dmg = 58 + u * 24;
+      rock.kb = 1150 + u * 450;
+      rock.pierce = 4;
+      rock.isOverloaded = true;
+      rock.isBarrage = true;
+      rock.lockFlash = 0.14;
+      rock.life = 1.8;
+      fired++;
+    }
+    g.cam.shakeTier(2, owner.facing || 1, 0, 10, 0.70);
+    g.fx.text(owner.x + (owner.facing || 1) * 44, owner.y - 96, '齊射!!', 42, '#f4b938', 0.40, { priority: 2, dx: owner.facing || 1, dy: -0.2 });
+    return fired;
   }
 
   findFrontEarthRock(owner, maxDist = 120) {
@@ -608,37 +727,44 @@ class AbilitySystem {
     return { kind: 'rubble', count, u };
   }
 
-  // ---------- 1B. 互動 E：拾取投擲（環境碎塊超音速粉碎投擲／把自家小鬼當砲彈擲出／泰坦巨化拔樓球棒） ----------
+  // ---------- 1B. 互動 E：全角色共通「貼身抓摔撞牆（Wall-Slam Grab）」（<= 95px 純近身，絕不產生通用飛行道具） ----------
   throwInteract(f, u, dirX, dirY) {
     const g = this.g, uC = clamp(u || 0, 0, 1), o = f.opp;
     if (g.colossus && g.colossus.tryBuildingBat(f)) return { kind: 'colossusBat' };
-    const dxIn = dirX || (o ? sgn(o.x - f.x || f.facing) : f.facing);
-    const dyIn = dirY || -0.14;
-    // 若身旁有自家小鬼，優先抓起小鬼當活體飛彈投擲！
-    const nearMinion = this.findNearestShikigami(f, f.x, f.y - 40, 165);
-    if (nearMinion && !nearMinion.isGiant) {
-      this.launchShikigamiAsMissile(f, nearMinion, dxIn, dyIn, Math.max(0.5, uC));
-      return { kind: 'minionMissile', u: uC };
+    // 百鬼專屬：身旁有自家小鬼時可把自家小鬼轟出當活體飛彈（不影響其他角色，絕不產生通用廢墟投射物）
+    if (f.charId === 'hyakki' || f.archetype === 'SUMMONER') {
+      const nearMinion = this.findNearestShikigami(f, f.x, f.y - 40, 165);
+      if (nearMinion && !nearMinion.isGiant) {
+        const dxIn = dirX || (o ? sgn(o.x - f.x || f.facing) : f.facing);
+        this.launchShikigamiAsMissile(f, nearMinion, dxIn, dirY || -0.14, Math.max(0.5, uC));
+        return { kind: 'minionMissile', u: uC };
+      }
     }
-    // 否則從地面／建築殘骸抓起大塊碎石蓄力投擲
-    const bk = g.tune.characters.breaker.allKeyCharge;
-    const speed = lerp(bk.throwMinSpeed, bk.throwMaxSpeed, uC);
-    const size = lerp(24, 48, uC);
-    const n = Math.hypot(dxIn, dyIn) || 1;
-    this.projectiles.push({
-      owner: f, x: f.x + f.facing * 32, y: f.y - 52,
-      vx: (dxIn / n) * speed, vy: (dyIn / n) * speed,
-      size, u: uC, isThrowChunk: true,
-      dmg: 58 + uC * 92,
-      kb: 980 + uC * 1350,
-      life: 1.6, pierce: uC >= 0.75 ? 5 : 2,
-      rot: rnd(Math.PI * 2), vr: f.facing * (12 + uC * 16),
-      col: uC >= 0.75 ? f.ch.color2 : '#8d857d',
-    });
-    g.sfx.whoosh(0.75 + uC * 0.45);
-    g.cam.shakeTier(uC >= 0.85 ? 2 : 1, dxIn, dyIn);
-    g.fx.ring(f.x + f.facing * 28, f.y - 52, 8, 52 + uC * 70, 0.22, f.ch.color2, 3.5);
-    return { kind: 'throwChunk', u: uC };
+    const fc = dirX ? sgn(dirX) : (f.facing || 1);
+    f.facing = fc;
+    // 僅在貼身距離 <= 95px 有效：直接抓起對手朝面朝方向狠狠砸向最近的建築牆面
+    if (o && !o.ko && Math.hypot(o.x - f.x, (o.y - 44) - (f.y - 44)) <= 95) {
+      const kb = Math.min(2600, 1450 + uC * 550);
+      o.x = f.x + fc * 34;
+      o.y = Math.min(o.y, f.y - 16);
+      g.applyHit(f, o, {
+        dmg: 54 + uC * 32,
+        kb, dirX: fc, dirY: -0.16,
+        grade: 3, px: o.x, py: o.y - 44, chargeU: Math.max(0.5, uC),
+        destructMult: 3.4, guardBreak: true, isThrow: true, isSkill: true,
+        comboTag: 'WALL-SLAM GRAB!',
+      });
+      g.hitstop(0.06, o.idx);
+      g.cam.shakeTier(2, fc, -0.15, 11, 0.70);
+      g.fx.ring(o.x, o.y - 44, 10, 88, 0.22, f.ch.color2, 4);
+      g.sfx.whoosh(1.0);
+      return { kind: 'wallSlamGrab', u: uC };
+    }
+    // 未抓到人：短收招硬直，絕不產生飛行道具
+    f.hitstun = Math.max(f.hitstun || 0, 0.16);
+    if (f.onGround && f.setState) f.setState('hitstun');
+    g.sfx.whoosh(0.5);
+    return { kind: 'grabWhiff', u: uC };
   }
 
   // 把自家小鬼以超高速轟飛變成活體飛彈！
@@ -1079,6 +1205,38 @@ class AbilitySystem {
       p.life -= dt;
       if (p.lockFlash > 0) p.lockFlash = Math.max(0, p.lockFlash - dt);
       const opp = p.owner.opp;
+
+      // 護身衛星石（ORBIT）：環繞地葬本體旋轉；敵方小鬼衝入直接撞爆並消耗 1 顆衛星石
+      if (p.stoneMode === 'ORBIT') {
+        if (!p.owner || p.owner.ko || p.life <= 0) {
+          this.projectiles.splice(i, 1);
+          continue;
+        }
+        p.orbitClock = (p.orbitClock || 0) + dt * (p.orbitSpeed || 4.4);
+        const ang = p.orbitClock + (p.orbitPhase || 0);
+        const rx = p.orbitRadius || 62, ry = (p.orbitRadius || 62) * 0.72;
+        p.x = p.owner.x + Math.cos(ang) * rx;
+        p.y = (p.owner.y - 46) + Math.sin(ang) * ry;
+        p.rot += (p.vr || 3) * dt;
+        // 護體撞碎敵方小鬼
+        let crushed = false;
+        for (const s of this.shikigami) {
+          if (s.owner === p.owner || s.hp <= 0 || s.isGiant) continue;
+          if (Math.hypot(s.x - p.x, s.y - p.y) <= 38) {
+            s.hp = 0;
+            g.fx.ring(s.x, s.y, 6, 56, 0.18, '#f4b938', 3.5);
+            g.dustBurst(s.x, s.y, 6, 0.65);
+            g.sfx.crack(0.8);
+            crushed = true;
+            break;
+          }
+        }
+        if (crushed) {
+          this.projectiles.splice(i, 1);
+          this._redistributeOrbitAngles(p.owner);
+        }
+        continue;
+      }
 
       // 懸浮待命浮石（HOVER）：上浮 130px → 微重力懸浮 1.8s → 萬石齊發錯落啟動 → 空中彈射牆
       if (p.stoneMode === 'HOVER') {

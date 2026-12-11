@@ -1,0 +1,157 @@
+// 斷界之拳 V2｜V4.4 投射物重製、全員普攻破牆與四大流派重塑（EARTH / ANCHOR / NITRO / SUMMONER）驗證測試
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const read = p => readFileSync(new URL(`../public/break-v2/${p}`, import.meta.url), "utf8");
+const tuning = JSON.parse(read("config/tuning.json"));
+
+function bootSim() {
+  const ctx = vm.createContext({
+    console: { error() {}, log() {}, warn() {} },
+    performance: { now: () => 1000 },
+    Math,
+  });
+  const files = [
+    "src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js",
+    "src/camera.js", "src/director.js", "src/abilities.js", "src/prism.js",
+    "src/anchor.js", "src/nitro.js", "src/wormhole.js", "src/polarity.js", "src/colossus.js",
+    "src/fighter.js", "src/ai.js", "src/game.js",
+  ];
+  for (const f of files) vm.runInContext(read(f), ctx, { filename: f });
+  const get = n => vm.runInContext(n, ctx);
+  const World = get("World"), Particles = get("Particles"), DebrisPool = get("DebrisPool");
+  const FX = get("FX"), AbilitySystem = get("AbilitySystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
+
+  const g = {
+    tune: JSON.parse(JSON.stringify(tuning)),
+    W: 1280, H: 720, time: 0, inputLock: false, hitstopT: 0, hitstopTarget: -1,
+    mode: "fight", playMode: "vs_ai", slowT: 0, slowScale: 1,
+    sfx: new Sfx(), particles: new Particles(400), debris: new DebrisPool(100),
+    dustBurst() {}, chargeEnvironmentFX() {}, onCellDestroyed() {}, onCollapse() {},
+    wallCrashFX() {}, wallBounceFX() {}, groundSmashFX() {},
+    hitstop(s) { this.hitstopT = Math.max(this.hitstopT, s); }, slowmo() {},
+    hits: [], combo: [], heat: 0,
+    applyHit(att, def, h) {
+      if ((def.charId === "earthking" || def.archetype === "EARTH") && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
+        if (this.abilities.consumeOrbitRock(def)) return "orbitBlock";
+      }
+      this.hits.push({ att, def, h });
+      def.hp = Math.max(0, def.hp - h.dmg);
+      const n = Math.hypot(h.dirX, h.dirY) || 1;
+      def.vx = h.dirX / n * h.kb; def.vy = h.dirY / n * h.kb;
+      def.launched = h.kb >= this.tune.combat.launchThreshold;
+      if (h.comboTag) this.combo.push(h.comboTag);
+      return "hit";
+    },
+    registerComboHit(att, def, o) { this.combo.push(o.tag); return this.combo.length; },
+    odAddHeat() { this.heat++; }, odStealHeat() {},
+  };
+  g.world = new World(g); g.fx = new FX(g); g.abilities = new AbilitySystem(g);
+  g.anchor = new (get("AnchorSystem"))(g);
+  g.nitro = new (get("NitroSystem"))(g);
+  g.fighters = [new Fighter(g, 0, "breaker"), new Fighter(g, 1, "hyakki")];
+  g.cam = new Camera(g);
+  g.world.generate(2026);
+  g.fighters[0].reset(172 * 16, 1);
+  g.fighters[1].reset(184 * 16, -1);
+  return { g, get };
+}
+
+describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () => {
+  it("E 鍵徹底廢除通用投射物，改為 <= 95px 貼身抓摔撞牆（空抓零飛行道具）", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    // 遠距離按 E：空抓硬直、場上零投射物
+    b.x = a.x + 260;
+    const whiff = g.abilities.throwInteract(a, 0, 1, 0);
+    expect(whiff.kind).toBe("grabWhiff");
+    expect(g.abilities.projectiles.length).toBe(0);
+
+    // 貼身 <= 95px 按 E：貼身抓摔撞牆、零投射物
+    b.x = a.x + 70;
+    const grab = g.abilities.throwInteract(a, 0.2, 1, 0);
+    expect(grab.kind).toBe("wallSlamGrab");
+    expect(g.abilities.projectiles.length).toBe(0);
+    expect(g.combo).toContain("WALL-SLAM GRAB!");
+    expect(b.vx).toBeGreaterThan(1200);
+  });
+
+  it("全員普攻 J1/J3 皆可直接破壞眼前建築牆面", () => {
+    const { g } = bootSim();
+    const a = g.fighters[0];
+    // 站在 c0=200 大樓左側貼牆揮 J3
+    a.x = 200 * 16 - 28; a.y = g.world.groundY; a.facing = 1;
+    const before = g.world.destroyedTotal;
+    a.onMoveActive({ d: { id: "jab3", reach: 78, lunge: 0, grade: 2, charge: false }, chargeU: 0, dirX: 1, dirY: 0, envIntent: true });
+    expect(g.world.destroyedTotal).toBeGreaterThan(before);
+  });
+
+  it("地葬（EARTH）：點按術召最多 4 顆護身衛星石，抵消輕擊＋撞爆小鬼＋J 砸射 1 顆 (1550px/s)＋蓄力 K 齊射", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("earthking");
+    a.skillHoldT = 0.05;
+    for (let i = 0; i < 5; i++) g.abilities.cast(a, 0, 1, 0);
+    expect(g.abilities.getOrbitRocks(a).length).toBe(4);
+
+    // 消耗 1 顆抵消輕擊
+    const res = g.applyHit(b, a, { dmg: 30, kb: 400, dirX: -1, dirY: 0, grade: 1, px: a.x, py: a.y - 44, chargeU: 0 });
+    expect(res).toBe("orbitBlock");
+    expect(g.abilities.getOrbitRocks(a).length).toBe(3);
+
+    // J 普攻自動砸射 1 顆 (1550 px/s)
+    a.onMoveActive({ d: { id: "jab1", reach: 74, lunge: 0, grade: 1, charge: false }, chargeU: 0, dirX: 1, dirY: 0 });
+    expect(g.abilities.getOrbitRocks(a).length).toBe(2);
+    const fired = g.abilities.projectiles.find(p => p.stoneMode === "DIRECT");
+    expect(fired).toBeTruthy();
+    expect(Math.hypot(fired.vx, fired.vy)).toBeCloseTo(1550, 0);
+
+    // 蓄力 K 齊射剩餘全部 2 顆
+    a.onMoveActive({ d: { id: "heavy", reach: 90, lunge: 0, grade: 3, charge: true }, chargeU: 0.7, dirX: 1, dirY: 0 });
+    expect(g.abilities.getOrbitRocks(a).length).toBe(0);
+  });
+
+  it("鎖魂（ANCHOR）：鎖鏈穿透擋路小鬼精準刺穿敵方本體，進入 1.1s 狂暴甩動並甩出人形拆樓砲彈", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("anchor");
+    a.x = 172 * 16; b.x = a.x + 260; a.facing = 1;
+    // 在兩人中間放一隻敵方小鬼擋路
+    const imp = { owner: b, x: a.x + 120, y: a.y - 44, vx: 0, vy: 0, hp: 100, aiState: "chase", isGiant: false };
+    g.abilities.shikigami.push(imp);
+    g.anchor.fire(a, 0, 1, 0);
+    for (let k = 0; k < 20; k++) g.anchor.update(1 / 60);
+    const ch = g.anchor.chains.get(a);
+    expect(imp.hp).toBe(0);
+    expect(ch && ch.state).toBe("hookEnemy");
+    expect(ch.target).toBe(b);
+    expect(ch.windowT).toBeGreaterThan(0.6);
+
+    // 連續狂甩 3 次觸發人形拆樓砲彈終結
+    g.anchor.performWhipThrash(a, ch, -1, 0);
+    g.anchor.performWhipThrash(a, ch, 1, 0);
+    g.anchor.performWhipThrash(a, ch, 1, 0);
+    expect(g.combo).toContain("CHAIN WHIP!");
+    expect(g.combo).toContain("BUILDING WRECKER!");
+    expect(b.kbDestructMult).toBeGreaterThanOrEqual(6);
+  });
+
+  it("推進（NITRO）：邊衝刺邊蓄能，撞人或按術引爆 185px 瓦斯大爆炸並後空翻滯空，停下 >0.6s 冷卻", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    a.setChar("nitro");
+    a.onGround = true; a.facing = 1;
+    a.doDodge(1, 0);
+    a.doDodge(1, 0);
+    expect(g.nitro.getDashCharge(a)).toBeGreaterThanOrEqual(0.55);
+
+    b.x = a.x + 90; b.y = a.y;
+    a.skillHoldT = 0.05;
+    const blast = g.abilities.cast(a, 0, 1, 0);
+    expect(blast.kind).toBe("dashOverblast");
+    expect(g.combo).toContain("NITRO OVERBLAST!");
+    expect(a.vy).toBeLessThan(-400); // 反作用力瀟灑後空翻滯空
+    expect(g.nitro.getDashCharge(a)).toBe(0);
+  });
+});

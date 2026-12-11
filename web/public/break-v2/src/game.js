@@ -504,10 +504,18 @@ class Game {
           this.abilities.launchShikigamiAsMissile(att, s, att.facing, m.dirY || -0.14, Math.max(0.6, m.chargeU || 0));
         } else if (s.owner !== att) {
           const u = m.chargeU || 0;
-          s.hp -= (m.d.charge ? 95 + u * 160 : 42);
-          s.vx = att.facing * (520 + u * 850); s.vy = -260;
-          this.fx.ring(s.x, s.y, 6, 48, 0.18, s.col, 3);
-          this.sfx.hit(u >= 0.5 ? 2 : 0);
+          if (!s.isGiant) {
+            // 普通小鬼被任何角色 J1~J3 / K 命中直接一擊打爆，清脆爆散
+            s.hp = 0;
+            this.fx.ring(s.x, s.y, 6, 62, 0.18, s.col2 || '#ffffff', 3.5);
+            this.dustBurst(s.x, s.y, 6, 0.65);
+            this.sfx.hit(1);
+          } else {
+            s.hp -= (m.d.charge ? 110 + u * 160 : 52);
+            s.vx = att.facing * (520 + u * 850); s.vy = -260;
+            this.fx.ring(s.x, s.y, 6, 56, 0.18, s.col, 3);
+            this.sfx.hit(u >= 0.5 ? 2 : 1);
+          }
         }
       }
       // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎；普攻命中石柱／附近殘骸更可直接觸發 DIRECT 直射飛石！
@@ -684,6 +692,13 @@ class Game {
         def.launched = true; def.onGround = false; def.vy = -500; def.setState('launched');
       }
       return 'chip';
+    }
+
+    // EARTH 護身衛星石護體抵消：環繞期間消耗 1 顆衛星石直接抵消單次輕擊（零傷害零硬直）
+    if ((def.charId === 'earthking' || def.archetype === 'EARTH') && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
+      if (this.abilities && this.abilities.consumeOrbitRock && this.abilities.consumeOrbitRock(def)) {
+        return 'orbitBlock';
+      }
     }
 
     // OVERCHARGE 輕型霸體 / COLOSSUS 巨化重裝霸體：吃下輕擊／小鬼騷擾不中斷

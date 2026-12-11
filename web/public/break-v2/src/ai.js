@@ -135,9 +135,15 @@ class AIController {
         return;
       }
     } else if (f.charId === 'earthking' && f.skillCd <= 0 && !this._wasRecent('skill')) {
-      if ((o.launched && Math.abs(o.vx) > 360 && Math.random() < 0.65) || (o.charging() && dist < 320 && Math.random() < 0.52)) {
+      const orbitN = this.g.abilities && this.g.abilities.getOrbitRocks ? this.g.abilities.getOrbitRocks(f).length : 0;
+      if (orbitN < 3 && Math.random() < 0.58 * aggroMul) {
         this._tap('skill');
-        this._recordPlan('skill'); this.planT = 0.26;
+        this._recordPlan('skill'); this.planT = 0.22;
+        return;
+      }
+      if (orbitN >= 3 && dist < 380 && Math.random() < 0.55) {
+        this._recordPlan('chargeK'); this.planT = 0.36;
+        this._set('skill', true);
         return;
       }
     } else if (f.charId === 'prism' && f.skillCd <= 0 && this.g.prism && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
@@ -158,46 +164,33 @@ class AIController {
     } else if (f.charId === 'anchor' && this.g.anchor && f.skillCd <= 0) {
       const ch = this.g.anchor.chains.get(f);
       if (ch && ch.state === 'hookEnemy') {
-        // 鉤住對手後智慧處置：對手在空中 → 下+攻重力拽落；否則後+攻過肩重摔或前拉近
-        if (!o.onGround && o.y < f.y - 40) { this.dx = 0; this.dy = 1; }
-        else if (Math.random() < 0.65) { this.dx = -f.facing; this.dy = 0; }
-        else { this.dx = f.facing; this.dy = 0; }
+        // 牽引期間左右上下狂暴甩擊砸樓！
+        this.dx = (ch.thrashCount % 2 === 0) ? -f.facing : f.facing;
+        this.dy = ch.thrashCount === 1 ? 1 : 0;
         this._tap('attack');
-        this._recordPlan('skill'); this.planT = 0.22;
+        this._recordPlan('skill'); this.planT = 0.20;
         return;
       }
-      // 遇到敵方小鬼或地葬石在射程內 → 主動出鏈借物反甩（Bola Hijack）
-      const nearImp = this.g.abilities.shikigami.find(s => s.owner !== f && s.hp > 0 && Math.hypot(s.x - f.x, s.y - (f.y - 44)) < 430);
-      const nearRock = this.g.abilities.projectiles.find(p => p.owner !== f && Math.hypot(p.x - f.x, p.y - (f.y - 44)) < 430);
-      if ((nearImp || nearRock) && Math.random() < 0.48 * aggroMul) {
-        const tgt = nearImp || nearRock;
-        this.dx = sgn(tgt.x - f.x || toward); this.dy = tgt.y < f.y - 90 ? -1 : 0;
+      // 中距離貫穿鎖鏈直接刺穿敵人（無視中途小鬼）
+      if (dist > 110 && dist < 500 && Math.random() < 0.50 * aggroMul) {
+        this.dx = toward;
+        this.dy = dy < -70 ? -1 : 0;
         this._tap('skill');
         this._recordPlan('skill'); this.planT = 0.26;
-        return;
-      }
-      // 中距離射鏈鉤人接重摔／追擊或殘血鉤建築立體機動飛盪
-      if (dist > 140 && dist < 450 && Math.random() < 0.44 * aggroMul) {
-        this.dx = (f.hp < this.g.tune.combat.hp * 0.35 && Math.random() < 0.4) ? -toward : toward;
-        this.dy = dy < -70 ? -1 : (f.hp < this.g.tune.combat.hp * 0.35 ? -1 : 0);
-        this._tap('skill');
-        this._recordPlan('skill'); this.planT = 0.28;
         return;
       }
     } else if (f.charId === 'nitro' && this.g.nitro && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
-      // 推進：貼近未灌氣大樓時長按灌氣設瓦斯陷阱；敵人中距離或小鬼貼臉時反作用力噴射突進／炸飛
-      const nearB = this.g.nitro.findNearestBuilding(f, this.g.nitro.cfg().nitroGasRangePx || 130);
-      if (nearB && !this.g.nitro.gasBuildings.has(nearB.id) && dist > 120 && Math.random() < 0.45) {
-        this._recordPlan('chargeK'); this.planT = rnd(0.40, 0.52);
-        this._set('skill', true);
+      // 推進：衝刺蓄能 >= 0.55 且靠近敵人立即引爆 185px 瓦斯大爆炸！
+      if (this.g.nitro.getDashCharge(f) >= 0.55 && dist < 210) {
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.26;
         return;
       }
-      if (dist > 150 && dist < 440 && Math.random() < 0.42 * aggroMul) {
-        // 後＋術＝貼地朝對手噴射突進；對手在高處則下＋術沖上屋頂
+      if (dist > 140 && dist < 440 && Math.random() < 0.46 * aggroMul) {
         if (dy < -85) { this.dx = 0; this.dy = 1; }
         else { this.dx = -toward; this.dy = 0; }
         this._tap('skill');
-        this._recordPlan('skill'); this.planT = 0.26;
+        this._recordPlan('skill'); this.planT = 0.24;
         return;
       }
     } else if (f.charId === 'wormhole' && this.g.wormhole && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
