@@ -58,6 +58,12 @@ class AbilitySystem {
       f.kPressDirY = 0;
       return this.g.colossus.cast(f, uClamped, dirX, dy);
     }
+    // 凝滯（STASIS）：空中時停定身 × 動能箭頭核爆
+    if (this.g.stasis && typeof StasisSystem !== 'undefined' && StasisSystem.isStasis(f)) {
+      const dy = dirY || f.kPressDirY || 0;
+      f.kPressDirY = 0;
+      return this.g.stasis.cast(f, uClamped, dirX, dy);
+    }
     const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
     if (isEarth) {
       const ER = this.g.tune.characters.earthking.ability.earthRocks;

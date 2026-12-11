@@ -645,6 +645,39 @@
         "colossusMaxSpeed": 2600,
         "shakeDecay": 0.70
       }
+    },
+    "stasis": {
+      "id": "stasis",
+      "archetype": "STASIS",
+      "name": "凝滯",
+      "en": "STASIS",
+      "title": "空中時停定身・動能箭頭核爆",
+      "summary": "射出金青色凝滯光束將敵人或廢墟定格 1.80 秒，期間狂灌連擊疊加動能箭頭，一鍵引爆轟穿整排大樓。",
+      "chargeTrait": "無定格目標時射出 440px 時空定身鎖；有定格目標時點按術一鍵引爆（方向鍵 25% 微調角度）",
+      "fullChargeDesc": "定格期間累計 5 擊或含蓄力重擊後引爆，賦予建築貫穿屬性並蒸發白血（STASIS OVERDRIVE!）。",
+      "color": "#eab308",
+      "color2": "#22d3ee",
+      "accent": "#ffffff",
+      "powerMult": 0.85,
+      "kbMult": 1.00,
+      "destructMult": 1.05,
+      "speedMult": 1.06,
+      "directorWeights": { "wallDrive": 1.30, "upper": 1.25, "diveSmash": 1.15, "synergy": 1.45 },
+      "ability": {
+        "name": "時空定身鎖",
+        "cooldownSec": 0.18,
+        "stasisDurationSec": 1.80,
+        "stasisMaxRange": 440,
+        "beamSpeed": 2600,
+        "whiffRecoverySec": 0.22,
+        "minLaunchSpeed": 1100,
+        "stasisMaxLaunchSpeed": 2650,
+        "stasisPierceThresholdHits": 5,
+        "manualSteerWeight": 0.25,
+        "timeoutPowerRatio": 0.80,
+        "timeoutWaveRadius": 110,
+        "shakeDecay": 0.70
+      }
     }
   }
 }

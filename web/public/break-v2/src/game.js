@@ -12,11 +12,12 @@ const ARCHETYPE_TO_CHAR = {
   WORMHOLE: 'wormhole', wormhole: 'wormhole',
   POLARITY: 'polarity', polarity: 'polarity',
   COLOSSUS: 'colossus', colossus: 'colossus',
+  STASIS: 'stasis', stasis: 'stasis',
 };
 const CHAR_TO_ARCHETYPE = {
   breaker: 'OVERCHARGE', hyakki: 'SUMMONER', earthking: 'EARTH',
   prism: 'PRISM', anchor: 'ANCHOR', nitro: 'NITRO',
-  wormhole: 'WORMHOLE', polarity: 'POLARITY', colossus: 'COLOSSUS',
+  wormhole: 'WORMHOLE', polarity: 'POLARITY', colossus: 'COLOSSUS', stasis: 'STASIS',
 };
 
 class Game {
@@ -33,13 +34,14 @@ class Game {
     this.fx = new FX(this);
     this.impactVfx = typeof ImpactVfx === 'function' ? new ImpactVfx(this) : null;
     this.abilities = new AbilitySystem(this);
-    // 獨立流派系統（鏡界／鎖魂／推進／裂隙／極性／泰坦）
+    // 獨立流派系統（鏡界／鎖魂／推進／裂隙／極性／泰坦／凝滯）
     this.prism = typeof PrismSystem !== 'undefined' ? new PrismSystem(this) : null;
     this.anchor = typeof AnchorSystem !== 'undefined' ? new AnchorSystem(this) : null;
     this.nitro = typeof NitroSystem !== 'undefined' ? new NitroSystem(this) : null;
     this.wormhole = typeof WormholeSystem !== 'undefined' ? new WormholeSystem(this) : null;
     this.polarity = typeof PolaritySystem !== 'undefined' ? new PolaritySystem(this) : null;
     this.colossus = typeof ColossusSystem !== 'undefined' ? new ColossusSystem(this) : null;
+    this.stasis = typeof StasisSystem !== 'undefined' ? new StasisSystem(this) : null;
     // 角色池固定 4 位：1v1 只用前 2 位；2v2 排法 [隊1-A, 隊2-A, 隊1-B, 隊2-B]（idx % 2 = 隊伍）
     this.fighterPool = [0, 1, 2, 3].map(i => new Fighter(this, i, i % 2 ? 'hyakki' : 'breaker'));
     this.fighters = this.fighterPool.slice(0, 2);
@@ -136,6 +138,7 @@ class Game {
     if (this.wormhole) this.wormhole.reset();
     if (this.polarity) this.polarity.reset();
     if (this.colossus) this.colossus.reset();
+    if (this.stasis) this.stasis.reset();
     // 2v2 只在真的開打時啟用；大廳背景（title）一律回到 1v1
     this.teamMode = this.playMode === 'team_2v2' && mode !== 'title';
     this.fighters = this.fighterPool.slice(0, this.teamMode ? 4 : 2);
@@ -532,6 +535,7 @@ class Game {
     if (this.wormhole) this.wormhole.update(dt);
     if (this.polarity) this.polarity.update(dt);
     if (this.colossus) this.colossus.update(dt);
+    if (this.stasis) this.stasis.update(dt);
     this.stepComboStates(dt);
     this.particles.update(dt, this.world);
     this.debris.update(dt, this.world);
@@ -807,6 +811,11 @@ class Game {
         def.launched = true; def.onGround = false; def.vy = -500; def.setState('launched');
       }
       return 'chip';
+    }
+
+    // 凝滯（STASIS）定格中命中攔截：累加動能向量與 Combo，目標在引爆前維持絕對靜止
+    if (this.stasis && this.stasis.onFrozenHit(att, def, h)) {
+      return 'stasis';
     }
 
     // EARTH 護身衛星石護體抵消：環繞期間消耗 1 顆衛星石直接抵消單次輕擊（零傷害零硬直）
@@ -1207,6 +1216,13 @@ class Game {
       bindRange('f2ColossusBatKb', () => CL.colossusBatKb, v => { CL.colossusBatKb = v; });
       bindRange('f2ColossusShrinkRecoverySec', () => CL.colossusShrinkRecoverySec, v => { CL.colossusShrinkRecoverySec = v; });
     }
+    const ST = g.tune.characters.stasis && g.tune.characters.stasis.ability;
+    if (ST) {
+      bindRange('f2StasisDurationSec', () => ST.stasisDurationSec, v => { ST.stasisDurationSec = v; });
+      bindRange('f2StasisMaxRange', () => ST.stasisMaxRange, v => { ST.stasisMaxRange = v; });
+      bindRange('f2StasisMaxLaunchSpeed', () => ST.stasisMaxLaunchSpeed, v => { ST.stasisMaxLaunchSpeed = v; });
+      bindRange('f2StasisPierceThresholdHits', () => ST.stasisPierceThresholdHits, v => { ST.stasisPierceThresholdHits = v; });
+    }
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
@@ -1223,7 +1239,7 @@ class Game {
   }
 
   cycleArchetype(idx) {
-    const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro', 'wormhole', 'polarity', 'colossus'];
+    const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro', 'wormhole', 'polarity', 'colossus', 'stasis'];
     const f = this.fighters && this.fighters[idx];
     if (!f) return null;
     const nextId = order[(order.indexOf(f.charId) + 1) % order.length];
@@ -1236,6 +1252,7 @@ class Game {
     if (this.wormhole) this.wormhole.clearOwner(f);
     if (this.polarity) this.polarity.clearOwner(f);
     if (this.colossus) this.colossus.clearOwner(f);
+    if (this.stasis) this.stasis.clearOwner(f);
     f.initTails();
     if (idx === 0) this.p1Char = nextId; else this.cpuChar = nextId;
     this.sfx.ui();

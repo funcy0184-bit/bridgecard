@@ -235,6 +235,31 @@ class AIController {
         this._recordPlan('skill'); this.planT = 0.24;
         return;
       }
+    } else if (f.charId === 'stasis' && this.g.stasis && f.skillCd <= 0) {
+      const lk = this.g.stasis.locks.get(f);
+      if (lk) {
+        // 已定格敵人：累積 >= 5 擊或剩餘時間 < 0.35s 主動按術引爆轟牆；否則衝刺貼臉狂打連段！
+        if (lk.hits >= 5 || lk.life <= 0.35) {
+          this.dx = toward; this.dy = 0;
+          this._tap('skill');
+          this._recordPlan('skill'); this.planT = 0.24;
+          return;
+        }
+        if (dist > 95) {
+          this.dx = toward; this._tap('dash');
+          this._recordPlan('rush'); this.planT = 0.16;
+          return;
+        }
+        this.dx = toward; this._tap('attack');
+        this._recordPlan('rush'); this.planT = 0.14;
+        return;
+      }
+      if (dist > 90 && dist < 420 && !this._wasRecent('skill') && Math.random() < 0.48 * aggroMul) {
+        this.dx = toward; this.dy = dy < -60 ? -1 : 0;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.26;
+        return;
+      }
     } else if (f.charId === 'breaker' && dist > 170 && dist < 440 && f.dodgeCd <= 0 && !this._wasRecent('chargeD') && Math.random() < 0.26 * aggroMul) {
       this.dx = toward; this._recordPlan('chargeD'); this.planT = rnd(0.26, 0.55);
       this._set('dash', true);

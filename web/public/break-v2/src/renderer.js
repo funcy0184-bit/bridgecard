@@ -45,6 +45,7 @@ const J_COMBO_ANIM_CONFIG = {
     WORMHOLE:   { edge: '#38bdf8', mid: '#fb923c', core: '#ffffff' },
     POLARITY:   { edge: '#ef4444', mid: '#60a5fa', core: '#ffffff' },
     COLOSSUS:   { edge: '#d97706', mid: '#fbbf24', core: '#ffffff' },
+    STASIS:     { edge: '#eab308', mid: '#22d3ee', core: '#ffffff' },
   },
   // J1 極速刺拳（Snap Jab）
   j1: {
@@ -179,6 +180,7 @@ class Renderer {
     if (g.wormhole) g.wormhole.draw(ctx);
     if (g.polarity) g.polarity.draw(ctx);
     if (g.colossus) g.colossus.draw(ctx);
+    if (g.stasis) g.stasis.draw(ctx);
     this.drawDust(ctx, v, false);
     this.drawBursts(ctx, true);
     this.drawFXWorld(ctx);

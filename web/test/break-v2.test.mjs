@@ -12,12 +12,12 @@ function bootSim() {
     performance: { now: () => 1000 },
     Math,
   });
-  for (const f of ["src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js", "src/camera.js", "src/director.js", "src/abilities.js", "src/prism.js", "src/anchor.js", "src/nitro.js", "src/wormhole.js", "src/polarity.js", "src/colossus.js", "src/fighter.js", "src/ai.js"]) {
+  for (const f of ["src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js", "src/camera.js", "src/director.js", "src/abilities.js", "src/prism.js", "src/anchor.js", "src/nitro.js", "src/wormhole.js", "src/polarity.js", "src/colossus.js", "src/stasis.js", "src/fighter.js", "src/ai.js"]) {
     vm.runInContext(read(f), ctx, { filename: f });
   }
   const get = n => vm.runInContext(n, ctx);
   const World = get("World"), Particles = get("Particles"), DebrisPool = get("DebrisPool");
-  const FX = get("FX"), AbilitySystem = get("AbilitySystem"), PrismSystem = get("PrismSystem"), AnchorSystem = get("AnchorSystem"), NitroSystem = get("NitroSystem"), WormholeSystem = get("WormholeSystem"), PolaritySystem = get("PolaritySystem"), ColossusSystem = get("ColossusSystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
+  const FX = get("FX"), AbilitySystem = get("AbilitySystem"), PrismSystem = get("PrismSystem"), AnchorSystem = get("AnchorSystem"), NitroSystem = get("NitroSystem"), WormholeSystem = get("WormholeSystem"), PolaritySystem = get("PolaritySystem"), ColossusSystem = get("ColossusSystem"), StasisSystem = get("StasisSystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
 
   const g = {
     tune: JSON.parse(JSON.stringify(tuning)),
@@ -52,6 +52,7 @@ function bootSim() {
   g.wormhole = new WormholeSystem(g);
   g.polarity = new PolaritySystem(g);
   g.colossus = new ColossusSystem(g);
+  g.stasis = new StasisSystem(g);
   g.fighters = [new Fighter(g, 0, "breaker"), new Fighter(g, 1, "hyakki")];
   g.cam = new Camera(g);
   g.world.generate(2026);
@@ -61,12 +62,12 @@ function bootSim() {
 }
 
 describe("Break V2｜集中參數與減法設計", () => {
-  it("tuning.json 通過驗證、戰勢停用、開場即可 100% 蓄力、包含九名角色", () => {
+  it("tuning.json 通過驗證、戰勢停用、開場即可 100% 蓄力、包含十名角色", () => {
     const { get } = bootSim();
     expect(get("validateTuning")(tuning)).toEqual([]);
     expect(tuning.momentumEnabled).toBe(false);
     expect(tuning.charge.allowFullAtStart).toBe(true);
-    expect(Object.keys(tuning.characters).sort()).toEqual(["anchor", "breaker", "colossus", "earthking", "hyakki", "nitro", "polarity", "prism", "wormhole"]);
+    expect(Object.keys(tuning.characters).sort()).toEqual(["anchor", "breaker", "colossus", "earthking", "hyakki", "nitro", "polarity", "prism", "stasis", "wormhole"]);
   });
 
   it("鍵位綁定符合 J 攻擊、K 術式、L 防禦、W 跳、S 向下", () => {

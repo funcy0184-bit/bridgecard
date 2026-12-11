@@ -66,6 +66,12 @@
       // 戰神巨拳與皇冠稜角
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 48 L16 16 L28 28 L32 10 L36 28 L48 16 L54 48 Z" fill="currentColor" stroke="#09090d" stroke-width="3" stroke-linejoin="round"/><rect x="12" y="50" width="40" height="7" fill="var(--odss-acc)"/></svg>',
     },
+    {
+      id: 'STASIS', zh: '凝滯', color: '#EAB308', accent: '#22D3EE',
+      line: '空中時停定身 × 狂灌十拳疊箭頭核爆', tags: ['空中時停', '動能疊加', '一鍵引爆'],
+      // 時空菱形定身框與蓄能方向箭頭
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,6 58,32 32,58 6,32" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M16 32 H44 M36 22 L48 32 L36 42" fill="none" stroke="var(--odss-acc)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    },
   ];
   const MODES = [
     { id: 'training', zh: '訓練模式', en: 'TRAINING' },
@@ -91,7 +97,7 @@
   const ARCH_IDS = ARCH.map(a => a.id);
   const RANDOM_IDX = ARCH.length;      // 頭像格最後一格＝RANDOM
   // 主遊戲角色 id 對照（整合時方便用）
-  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro', WORMHOLE: 'wormhole', POLARITY: 'polarity', COLOSSUS: 'colossus' };
+  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro', WORMHOLE: 'wormhole', POLARITY: 'polarity', COLOSSUS: 'colossus', STASIS: 'stasis' };
   // 大廳顯示時會吞掉（不讓主遊戲收到）的按鍵；Esc、F 鍵、Ctrl/⌘ 組合鍵一律放行
   const SWALLOW = /^(Key[A-Z]|Digit\d|Numpad\w+|Arrow\w+|Space|Enter|Backspace|Delete|Tab|ShiftLeft|ShiftRight|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Slash|Backslash)$/;
 
