@@ -14,7 +14,7 @@
   const ARCH = [
     {
       id: 'SUMMONER', zh: '召喚系', color: '#A855F7', accent: '#E9D5FF',
-      line: '小鬼群體包夾 × 排球舉球回傳', tags: ['雙鬼夾擊', '舉球追擊', '廢墟補刀'],
+      line: '小鬼群體包夾 × 排球舉球回傳（小鬼可被打爆）', tags: ['雙鬼夾擊', '舉球追擊', '可擊破式神'],
       // 兩隻小鬼（角）夾著一顆球
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 46 L14 22 L20 32 L26 20 L30 46 Z" fill="currentColor"/><path d="M58 46 L50 22 L44 32 L38 20 L34 46 Z" fill="currentColor"/><circle cx="32" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M4 54 H60" stroke="currentColor" stroke-width="4"/></svg>',
     },
@@ -26,7 +26,7 @@
     },
     {
       id: 'EARTH', zh: '地葬操岩系', color: '#F59E0B', accent: '#06B6D4',
-      line: '敵腳破土石柱 × 自製空中彈射牆', tags: ['方向擊岩', '空中彈射牆', '踏石追擊'],
+      line: '護身衛星石環繞 × 普攻聯動砸射齊發', tags: ['4 顆衛星石', '護體抵消', '拳石齊射'],
       // 破土而出的三根石柱＋一顆浮石
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 58 L12 30 L20 26 L22 58 Z" fill="currentColor"/><path d="M26 58 L28 16 L36 10 L40 58 Z" fill="currentColor"/><path d="M44 58 L46 34 L54 30 L58 58 Z" fill="currentColor"/><path d="M48 8 L56 12 L54 20 L46 18 Z" fill="var(--odss-acc)"/><path d="M2 58 H62" stroke="currentColor" stroke-width="4"/></svg>',
     },
@@ -38,13 +38,13 @@
     },
     {
       id: 'ANCHOR', zh: '鎖魂', color: '#F97316', accent: '#FED7AA',
-      line: '萬物鎖鏈飛盪 × 扯下整棟大樓砸人', tags: ['萬物鉤爪', '立體機動', '扯樓砸人'],
+      line: '貫穿鎖鏈刺人 × 1.1s 狂暴甩人拆大樓', tags: ['貫穿鎖鏈', '狂暴甩砸', '人形拆樓彈'],
       // 鎖鏈與發光三角錨頭
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><line x1="10" y1="54" x2="42" y2="22" stroke="currentColor" stroke-width="5" stroke-dasharray="8 5" stroke-linecap="round"/><polygon points="56,8 46,32 41,23 32,18" fill="var(--odss-acc)" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>',
     },
     {
       id: 'NITRO', zh: '推進', color: '#F59E0B', accent: '#FEF08A',
-      line: '自帶後座力火箭 × 把大樓變瓦斯桶', tags: ['反作用力噴射', '大樓灌氣', '二次大爆炸'],
+      line: '高速爆破衝刺 × 邊衝邊蓄能引爆後空翻', tags: ['爆破衝刺', '邊衝邊蓄能', '瓦斯大爆炸'],
       // 爆破噴射火箭與高壓火焰尾翼
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M52 10 C38 12 24 22 18 36 L28 46 C42 40 52 26 52 10 Z" fill="currentColor"/><circle cx="38" cy="26" r="5" fill="#09090d"/><path d="M18 36 L6 58 L28 46 Z" fill="var(--odss-acc)"/><path d="M14 26 L6 28 L16 36 Z M38 50 L36 58 L28 48 Z" fill="currentColor"/></svg>',
     },
@@ -65,6 +65,12 @@
       line: '2.2 倍巨化怪獸 × 徒手拔樓當球棒', tags: ['2.2x 巨化', '霸體拼拳', '拔樓全壘打'],
       // 戰神巨拳與皇冠稜角
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 48 L16 16 L28 28 L32 10 L36 28 L48 16 L54 48 Z" fill="currentColor" stroke="#09090d" stroke-width="3" stroke-linejoin="round"/><rect x="12" y="50" width="40" height="7" fill="var(--odss-acc)"/></svg>',
+    },
+    {
+      id: 'STASIS', zh: '凝滯', color: '#EAB308', accent: '#22D3EE',
+      line: '空中時停定身 × 狂灌十拳疊箭頭核爆', tags: ['空中時停', '動能疊加', '一鍵引爆'],
+      // 時空菱形定身框與蓄能方向箭頭
+      svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,6 58,32 32,58 6,32" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M16 32 H44 M36 22 L48 32 L36 42" fill="none" stroke="var(--odss-acc)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     },
   ];
   const MODES = [
@@ -91,7 +97,7 @@
   const ARCH_IDS = ARCH.map(a => a.id);
   const RANDOM_IDX = ARCH.length;      // 頭像格最後一格＝RANDOM
   // 主遊戲角色 id 對照（整合時方便用）
-  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro', WORMHOLE: 'wormhole', POLARITY: 'polarity', COLOSSUS: 'colossus' };
+  const ARCHETYPE_TO_CHAR = { SUMMONER: 'hyakki', OVERCHARGE: 'breaker', EARTH: 'earthking', PRISM: 'prism', ANCHOR: 'anchor', NITRO: 'nitro', WORMHOLE: 'wormhole', POLARITY: 'polarity', COLOSSUS: 'colossus', STASIS: 'stasis' };
   // 大廳顯示時會吞掉（不讓主遊戲收到）的按鍵；Esc、F 鍵、Ctrl/⌘ 組合鍵一律放行
   const SWALLOW = /^(Key[A-Z]|Digit\d|Numpad\w+|Arrow\w+|Space|Enter|Backspace|Delete|Tab|ShiftLeft|ShiftRight|Minus|Equal|BracketLeft|BracketRight|Semicolon|Quote|Comma|Period|Slash|Backslash)$/;
 

@@ -584,21 +584,24 @@ class Fighter {
 
   doDodge(dirX, dirY) {
     const g = this.g, M = g.tune.movement;
-    const dx = dirX || this.facing, dy = this.onGround ? 0 : dirY;
+    const isNitro = this.charId === 'nitro' || this.archetype === 'NITRO';
+    const dx = dirX || this.facing, dy = (this.onGround && !isNitro) ? 0 : dirY;
     const n = Math.hypot(dx, dy) || 1;
+    const sp = M.dodgeSpeed * (isNitro ? 1.28 : 1.0);
     this.facing = dx > 0 ? 1 : -1;
-    this.vx = (dx / n) * M.dodgeSpeed;
-    this.vy = (dy / n) * M.dodgeSpeed * 0.85;
+    this.vx = (dx / n) * sp;
+    this.vy = (dy / n) * sp * (isNitro ? 0.95 : 0.85);
     if (dy < 0) this.onGround = false;
-    this.dodgeT = M.dodgeSec;
+    this.dodgeT = M.dodgeSec * (isNitro ? 1.22 : 1.0);
     this.invuln = M.dodgeInvulnSec;
-    this.dodgeCd = M.dodgeCooldownSec;
+    this.dodgeCd = M.dodgeCooldownSec * (isNitro ? 0.62 : 1.0);
     this.move = null;
     this.setState('dodge');
-    g.impactVfx?.onElement('wind', this.x, this.y-44, -dx, -dy);
-    if (!g.impactVfx?.config.enabled) g.fx.ring(this.x, this.y - 44, 6, 54, 0.18, this.ch.color2, 2.5, { squash: 0.7 });
+    if (isNitro && g.nitro && g.nitro.onDashBurst) g.nitro.onDashBurst(this, -dx / n, -dy / n);
+    g.impactVfx?.onElement('wind', this.x, this.y - 44, -dx, -dy);
+    if (!g.impactVfx?.config.enabled) g.fx.ring(this.x, this.y - 44, 6, isNitro ? 72 : 54, 0.18, this.ch.color2, isNitro ? 3.5 : 2.5, { squash: 0.7 });
     g.dustBurst(this.x, this.y, 6, 0.6, -sgn(this.vx));
-    g.sfx.whoosh(0.55);
+    g.sfx.whoosh(isNitro ? 0.85 : 0.55);
     this.spawnAfter(0, true);
   }
 
@@ -991,6 +994,26 @@ class Fighter {
     if (u >= 0.25 && !(d.charge && u >= 0.95)) {
       g.impactVfx?.onElement('wind', this.x + this.facing*38, this.y-46, windX, windY);
       g.fx.burst('wind', this.x + this.facing * 38, this.y - 46, windX, windY, this.ch.color, 60 + 95 * u, 0.15);
+    }
+    // 全員普攻皆可破牆（J1/J2 快速打出裂痕並拆牆；J3 終結踢與蓄力 K 直接踹爆貫穿，絕不卡在牆後）
+    if (g.world && g.world.damageCircle) {
+      const wx = this.x + this.facing * Math.max(44, (d.reach || 74) * 0.56);
+      const wy = this.y - 46 + (d.dive ? 18 : d.rise ? -18 : 0);
+      const isStrongBreak = !!(d.charge || d.id === 'jab3' || d.grade >= 2 || u >= 0.25);
+      const wRad = isStrongBreak ? (64 + u * 30) : 48;
+      const wPow = isStrongBreak ? (260 + u * 380) : 95;
+      const brokenWall = g.world.damageCircle(wx, wy, wRad, wPow, { dirX: this.facing, dirY: d.dive ? 0.5 : d.rise ? -0.5 : 0 });
+      if (brokenWall > 0) {
+        g.dustBurst(wx, wy, isStrongBreak ? 8 : 4, isStrongBreak ? 0.8 : 0.45, -this.facing);
+        if (g.sfx && g.sfx.wallBreak) g.sfx.wallBreak(isStrongBreak ? 0.55 : 0.28);
+      }
+    }
+    // EARTH 護身衛星石攻防聯動：普攻 J1/J2/J3 每揮一拳自動砸射 1 顆衛星石（1550 px/s）；蓄力 K 一次齊射剩餘全部衛星石！
+    if ((this.charId === 'earthking' || this.archetype === 'EARTH') && g.abilities && g.abilities.getOrbitRocks) {
+      if (g.abilities.getOrbitRocks(this).length > 0) {
+        if (d.charge || u >= 0.35) g.abilities.fireAllOrbitRocks(this, m.dirX || this.facing, m.dirY || 0, Math.max(0.65, u));
+        else g.abilities.fireOneOrbitRock(this, m.dirX || this.facing, m.dirY || 0);
+      }
     }
     // EARTH 蓄力 K 打牆「推土機巨型岩板（Bulldozer Slab）」：u >= 0.35 且前方有建築牆面 → 撕下巨型鋼筋水泥岩板平推！
     if ((this.charId === 'earthking' || this.archetype === 'EARTH') && u >= (g.tune.characters.earthking.ability.bulldozerMinU || 0.35)) {

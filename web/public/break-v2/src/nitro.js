@@ -13,6 +13,7 @@ class NitroSystem {
     this.gasBuildings = new Map(); // bid -> { bid, owner, b, life, max, pulse, triggered }
     this.rockets = new Map();      // fighter -> { t, hit, bx, by }
     this.airBoosts = new Map();    // fighter -> count since last ground
+    this.dashCharge = new Map();   // fighter -> { val: 0..1, idleT: 0, lastX, lastY }
     this.hitCd = new Map();        // entity -> lastHitTime
     this.blasts = [];              // 視覺爆風圈與火舌 { x, y, dx, dy, r, maxR, t, max, kind, col }
     this.embers = [];              // 瓦斯大樓冒出的少量高溫氣壓蒸氣／火星
@@ -25,6 +26,7 @@ class NitroSystem {
     this.gasBuildings.clear();
     this.rockets.clear();
     this.airBoosts.clear();
+    this.dashCharge.clear();
     this.hitCd.clear();
     this.blasts.length = 0;
     this.embers.length = 0;
@@ -36,6 +38,83 @@ class NitroSystem {
     }
     this.rockets.delete(f);
     this.airBoosts.delete(f);
+    this.dashCharge.delete(f);
+  }
+
+  getDashCharge(f) {
+    const rec = this.dashCharge.get(f);
+    return rec ? rec.val : 0;
+  }
+
+  // 衝刺瞬間：累積爆破能量並用尾焰直接炸爆貼身敵方小鬼！
+  onDashBurst(f, bx, by) {
+    const g = this.g;
+    let rec = this.dashCharge.get(f);
+    if (!rec) { rec = { val: 0, idleT: 0, lastX: f.x, lastY: f.y }; this.dashCharge.set(f, rec); }
+    rec.val = Math.min(1, rec.val + 0.34);
+    rec.idleT = 0;
+    const ex = f.x + bx * 36, ey = (f.y - 44) + by * 36;
+    this.blasts.push({ x: ex, y: ey, dx: bx, dy: by, r: 10, maxR: 110, t: 0, max: 0.18, kind: 'jet', col: '#f59e0b' });
+    for (const s of g.abilities.shikigami) {
+      if (s.owner === f || s.hp <= 0 || s.isGiant) continue;
+      if (Math.hypot(s.x - ex, s.y - ey) <= 120) {
+        s.hp = 0;
+        g.fx.ring(s.x, s.y, 4, 52, 0.16, '#fef08a', 3);
+      }
+    }
+  }
+
+  // 邊衝刺邊蓄能引爆（半徑 185px 超大型高壓瓦斯大爆炸＋瀟灑後空翻滯空！）
+  triggerDashOverblast(f) {
+    const g = this.g, C = this.cfg();
+    const rec = this.dashCharge.get(f);
+    const ch = rec ? rec.val : 0;
+    if (ch < 0.55) return null;
+    rec.val = 0;
+    rec.idleT = 0;
+
+    const fc = f.facing || 1;
+    const bx = f.x + fc * 48, by = f.y - 46;
+    const R = C.dashOverblastRadius || 185;
+    // 轟穿身前多棟建築
+    if (g.world && g.world.damageCircle) {
+      g.world.damageCircle(bx, by, R * 0.72, 220, { dirX: fc, dirY: -0.15 });
+    }
+    // 炸爆範圍內全部敵方小鬼
+    for (const s of g.abilities.shikigami) {
+      if (s.owner === f || s.hp <= 0) continue;
+      if (Math.hypot(s.x - bx, s.y - by) <= R + 20) {
+        s.hp = 0;
+        g.fx.ring(s.x, s.y, 4, 54, 0.18, '#fef08a', 3);
+      }
+    }
+    const o = f.opp;
+    if (o && !o.ko && Math.hypot(o.x - bx, (o.y - 44) - by) <= R + 24) {
+      const kb = Math.min(C.nitroBoostCap || 2600, 1850 + ch * 500);
+      g.applyHit(f, o, {
+        dmg: Math.round(78 + ch * 42),
+        kb, dirX: fc * 0.92, dirY: -0.38,
+        grade: 3, px: o.x, py: o.y - 44, chargeU: 0.95,
+        destructMult: 5.5, evaporateGrey: true, guardBreak: true, isSkill: true,
+        comboTag: 'NITRO OVERBLAST!',
+      });
+      if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 1.0 });
+    }
+    // 反作用力瀟灑後空翻滯空接招！
+    f.vx = -fc * 420;
+    f.vy = -640;
+    f.onGround = false;
+    f.setState('air');
+    this.rockets.delete(f);
+
+    this.blasts.push({ x: bx, y: by, dx: fc, dy: -0.2, r: 20, maxR: R, t: 0, max: 0.34, kind: 'gas', col: '#e11d48' });
+    g.fx.ring(bx, by, 14, R, 0.28, '#e11d48', 6);
+    g.fx.ring(bx, by, 8, R * 0.65, 0.20, '#ffffff', 4);
+    g.hitstop(0.075, f.idx);
+    g.cam.shakeTier(3, fc, -0.2, 16, C.shakeDecay || 0.70);
+    g.fx.text(bx, by - 58, '爆!!', 46, '#fef08a', 0.42, { priority: 2, dx: fc, dy: -0.3 });
+    this.sfxDetonate();
+    return { kind: 'dashOverblast', radius: R, charge: ch };
   }
 
   _canHit(ent) {
@@ -50,9 +129,16 @@ class NitroSystem {
   cast(f, u, dirX = 0, dirY = 0) {
     const C = this.cfg();
     const hold = f.skillHoldT || 0;
+    const o = f.opp;
+    const nearOpp = !!(o && !o.ko && Math.hypot(o.x - f.x, (o.y - 44) - (f.y - 44)) <= 280);
+    // 若邊衝刺已蓄滿高階爆破能量（>= 0.55），於衝刺中或靠近敵人時按下/放開術立即引爆 185px 超大型瓦斯大爆炸！
+    if (this.getDashCharge(f) >= 0.55 && hold < C.nitroGasChargeSec && (f.state === 'dodge' || nearOpp)) {
+      return this.triggerDashOverblast(f);
+    }
     if (hold >= C.nitroGasChargeSec) {
       const infused = this.infuseNearestBuilding(f);
       if (infused) return infused;
+      if (this.getDashCharge(f) >= 0.55) return this.triggerDashOverblast(f);
       // 身旁沒大樓時自動升級為高壓強化噴射，避免白按
       return this.recoilBoost(f, dirX, dirY, true);
     }
@@ -92,6 +178,10 @@ class NitroSystem {
     f.squashX = 1.28; f.squashY = 0.78; f.squashT = 0.11;
 
     this.rockets.set(f, { t: C.nitroDashBodySec || 0.24, hit: false, bx, by });
+    let rec = this.dashCharge.get(f);
+    if (!rec) { rec = { val: 0, idleT: 0, lastX: f.x, lastY: f.y }; this.dashCharge.set(f, rec); }
+    rec.val = Math.min(1, rec.val + 0.30);
+    rec.idleT = 0;
 
     // 噴射尾焰爆炸點（在噴射口方向）
     const ex = f.x + bx * 42;
@@ -107,14 +197,14 @@ class NitroSystem {
       g.world.damageCircle(ex, ey, rad * 0.55, boosted ? 48 : 30, { dirX: bx, dirY: by });
     }
 
-    // 尾焰順便把貼臉的敵方小鬼炸飛！
+    // 尾焰順便把貼臉的敵方小鬼直接一擊炸爆！
     for (const s of g.abilities.shikigami) {
       if (sameTeam(s.owner, f) || s.hp <= 0) continue;
       const d = Math.hypot(s.x - ex, s.y - ey);
       if (d <= rad + 20) {
         const kx = (s.x - ex) || bx, ky = (s.y - ey) || by;
         const kn = Math.hypot(kx, ky) || 1;
-        s.hp -= 55;
+        s.hp = s.isGiant ? (s.hp - 65) : 0;
         s.vx = (kx / kn) * 1100;
         s.vy = Math.min(-360, (ky / kn) * 900);
         s.aiState = 'missile';
@@ -297,9 +387,31 @@ class NitroSystem {
   update(dt) {
     const g = this.g, C = this.cfg();
 
-    // 落地重置空中噴射次數
+    // 落地重置空中噴射次數 ＋ 邊衝刺邊蓄能（Kinetic Dash-Charge）與 0.6s 靜止冷卻
     for (const f of g.fighters) {
       if (f.onGround) this.airBoosts.set(f, 0);
+      if (!NitroSystem.isNitro(f) || f.ko) continue;
+      let rec = this.dashCharge.get(f);
+      if (!rec) { rec = { val: 0, idleT: 0, lastX: f.x, lastY: f.y }; this.dashCharge.set(f, rec); }
+      const moved = Math.hypot(f.x - rec.lastX, f.y - rec.lastY);
+      rec.lastX = f.x; rec.lastY = f.y;
+      const spd = Math.hypot(f.vx, f.vy);
+      const fastMove = f.state === 'dodge' || this.rockets.has(f) || spd >= 520;
+      if (fastMove) {
+        rec.val = Math.min(1, rec.val + moved / 360 + dt * 0.45);
+        rec.idleT = 0;
+        // 高階爆破能量（>= 0.55）直接高速撞上敵人 → 立刻引爆 185px 超大型高壓瓦斯大爆炸！
+        const o = f.opp;
+        if (rec.val >= 0.55 && o && !o.ko && overlap(f.body(), o.hurtbox()) && this._canHit(o)) {
+          this.triggerDashOverblast(f);
+          continue;
+        }
+      } else if (spd < 280) {
+        rec.idleT += dt;
+        if (rec.idleT >= 0.6) {
+          rec.val = Math.max(0, rec.val - dt * 1.4);
+        }
+      }
     }
 
     // 進行中人肉砲彈體撞判定
@@ -311,17 +423,23 @@ class NitroSystem {
       }
       // 尾焰拖曳微火星
       if (Math.random() < 0.55) {
+        const ch = this.getDashCharge(f);
+        const col = ch >= 0.78 ? '#e11d48' : ch >= 0.45 ? '#ffffff' : '#fef08a';
         this.embers.push({
           x: f.x + rk.bx * 18 + rnd(-8, 8),
           y: f.y - 44 + rk.by * 18 + rnd(-8, 8),
           vx: rk.bx * rnd(120, 260) + rnd(-50, 50),
           vy: rk.by * rnd(120, 260) + rnd(-50, 50),
-          r: rnd(3, 6), t: 0, max: 0.22, col: '#fef08a',
+          r: rnd(3, 6), t: 0, max: 0.22, col,
         });
       }
       const o = f.opp;
       if (!rk.hit && o && !o.ko && overlap(f.body(), o.hurtbox()) && this._canHit(o)) {
         rk.hit = true;
+        if (this.getDashCharge(f) >= 0.55) {
+          this.triggerDashOverblast(f);
+          continue;
+        }
         const sp = Math.hypot(f.vx, f.vy) || 1;
         const kb = Math.min(C.nitroBoostCap || 2600, C.nitroBodyKb || 760);
         g.applyHit(f, o, {
@@ -345,7 +463,6 @@ class NitroSystem {
         continue;
       }
       const box = this._buildingBox(info.b);
-      // 少量高溫氣壓火星
       if (Math.random() < 0.25) {
         this.embers.push({
           x: rnd(box.x0 + 8, box.x1 - 8),
@@ -354,7 +471,6 @@ class NitroSystem {
           r: rnd(2.2, 4.5), t: 0, max: 0.45, col: '#f59e0b',
         });
       }
-      // 只要有任何被擊飛中的角色（速度 >= 420）進入或貼撞該瓦斯大樓，立即引爆！
       for (const f of g.fighters) {
         if (!f.launched || f.ko || sameTeam(f, info.owner)) continue;
         const sp = Math.hypot(f.vx, f.vy);
@@ -381,6 +497,21 @@ class NitroSystem {
 
   // ---------- 繪製（世界座標，於 drawProjectiles 之後呼叫） ----------
   draw(ctx) {
+    // 0. NITRO 邊衝刺邊蓄能高溫光暈（橘黃 → 熾白 → 紫紅，零 UI 條）
+    for (const [f, rec] of this.dashCharge.entries()) {
+      if (!f || f.ko || rec.val < 0.12) continue;
+      const v = rec.val;
+      const col = v >= 0.78 ? '#e11d48' : v >= 0.45 ? '#fef08a' : '#f59e0b';
+      const p = 0.5 + 0.5 * Math.sin(this.g.time * (10 + v * 14));
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.35 + v * 0.55;
+      ctx.lineWidth = 3 + v * 4;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y - 46, 28 + v * 16 + p * 4, 48 + v * 14, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     // 1. 瓦斯大樓高溫橘紅脈衝警戒框
     for (const info of this.gasBuildings.values()) {
       const box = this._buildingBox(info.b);

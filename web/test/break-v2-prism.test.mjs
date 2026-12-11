@@ -97,7 +97,7 @@ describe("鏡界角色資料與接線", () => {
     expect(get("ARCHETYPE_TO_CHAR").PRISM).toBe("prism");
     expect(get("CHAR_TO_ARCHETYPE").prism).toBe("PRISM");
     const src = read("src/game.js");
-    expect(src).toContain("const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro', 'wormhole', 'polarity', 'colossus']");
+    expect(src).toContain("const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro', 'wormhole', 'polarity', 'colossus', 'stasis']");
     const html = read("index.html");
     for (const id of ["f2PrismSpeedMult", "f2PrismMaxSpeed", "f2PrismMaxCount", "f2PrismDurationSec", "f2PrismShatterRadius"]) {
       expect(html).toContain(`id="${id}"`);

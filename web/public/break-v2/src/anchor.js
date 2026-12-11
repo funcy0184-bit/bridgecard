@@ -33,10 +33,16 @@ class AnchorSystem {
     const existing = this.chains.get(f);
     if (existing) {
       if (existing.state === 'hookEnemy') {
-        this.resolveEnemyDecision(f, existing, dirX, dirY, true);
+        const tgt = existing.target;
+        const far = !tgt || tgt.ko || Math.hypot(tgt.x - f.x, tgt.y - f.y) > (existing.maxRange || 560) || u >= 0.85;
+        if (!far) {
+          this.resolveEnemyDecision(f, existing, dirX, dirY, true);
+          return existing;
+        }
+        this.chains.delete(f);
+      } else {
         return existing;
       }
-      return existing;
     }
     const C = this.cfg();
     const dx = (dirX || dirY) ? dirX : (f.facing || 1);
@@ -67,52 +73,102 @@ class AnchorSystem {
     return ch;
   }
 
-  // 玩家在 hookEnemy 0.38s 黃金窗口內輸入方向＋攻/術
+  // 玩家在 hookEnemy 1.1s 狂暴甩動窗口內輸入方向＋攻/術
   resolveEnemyDecision(f, ch, dirX, dirY, triggered = false) {
     const g = this.g, C = this.cfg(), o = ch.target;
     if (!o || o.ko) { this.abortChain(f); return; }
-    // 1. 後 + 攻/術 → 過肩重摔（Overhead Whip Slam，1550 px/s 砸向身後大樓）
+    // 1. 後 + 攻/術 → 過肩狂暴重摔（人形拆樓砲彈 1750+ px/s 砸進身後大樓！）
     if (triggered && dirX && dirX === -f.facing) {
-      const throwDir = -f.facing;
-      const sp = C.overheadSlamSpeed || 1550;
-      o.x = f.x + throwDir * 36;
-      o.y = Math.min(o.y, f.y - 26);
-      g.applyHit(f, o, {
-        dmg: 72, kb: sp, dirX: throwDir, dirY: -0.18,
-        grade: 3, px: o.x, py: o.y - 44, chargeU: 0.75, isSkill: true, isThrow: true,
-        destructMult: 3.8, comboTag: 'CHAIN SLAM',
-      });
-      g.cam.shakeTier(2, throwDir, -0.15, 13, C.shakeDecay || 0.70);
-      g.fx.text(o.x, o.y - 72, '摔!!', 44, '#f97316', 0.42, { priority: 2, dx: throwDir, dy: -0.2 });
-      g.fx.ring(f.x, f.y - 54, 10, 96, 0.24, '#f97316', 4.5);
-      if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 0.75 });
-      this.sfxChainLatch(1.15);
-      this.chains.delete(f);
+      this.finishWhipSlam(f, ch, -f.facing, -0.16);
       return;
     }
-    // 2. 下 + 攻/術 → 重力拽落（Sky Drag Slam，vy = 1450 px/s 垂直扯向地板高彈跳）
+    // 2. 下 + 攻/術 → 重力拽落（垂直砸穿地板高彈跳）
     if (triggered && dirY > 0) {
-      const dragVy = C.skyDragVy || 1450;
+      const dragVy = C.skyDragVy || 1700;
       g.applyHit(f, o, {
-        dmg: 66, kb: dragVy, dirX: sgn(o.x - f.x || f.facing) * 0.14, dirY: 1.0,
-        grade: 3, px: o.x, py: o.y - 44, chargeU: 0.7, isSkill: true, isThrow: true,
-        destructMult: 3.0, comboTag: 'CHAIN SLAM',
+        dmg: 68, kb: dragVy, dirX: sgn(o.x - f.x || f.facing) * 0.14, dirY: 1.0,
+        grade: 3, px: o.x, py: o.y - 44, chargeU: 0.8, isSkill: true, isThrow: true,
+        destructMult: 6.0, evaporateGrey: true, comboTag: 'CHAIN SLAM',
       });
       o.vy = Math.max(o.vy, dragVy);
+      o.kbDestructMult = 6.0;
       o.onGround = false;
       g.cam.shakeTier(2, 0, 1, 12, C.shakeDecay || 0.70);
       g.fx.text(o.x, o.y - 60, '摔!!', 42, '#f97316', 0.40, { priority: 2, dx: 0, dy: 1 });
-      if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 0.7 });
+      if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 0.8 });
       this.sfxChainLatch(0.95);
       this.chains.delete(f);
       return;
     }
-    // 3. 前 / 再按一次術 / 預設 → 突進拉近（Reel-In）
+    // 3. 若已甩擊多次或時間到 → 人形拆樓砲彈終結甩飛；否則突進拉近
+    if ((ch.thrashCount || 0) >= 1) {
+      this.finishWhipSlam(f, ch, dirX || f.facing, dirY || -0.16);
+      return;
+    }
     ch.state = 'reelIn';
     ch.t = 0;
     ch.tense = true;
     f.onGround = false;
     g.sfx.whoosh(0.85);
+  }
+
+  // 牽引期間狂暴甩擊（左右來回猛甩、重砸地板或甩向高空，沿途撞碎大樓）
+  performWhipThrash(f, ch, dx, dy) {
+    const g = this.g, w = g.world, C = this.cfg(), o = ch.target;
+    if (!o || o.ko) { this.abortChain(f); return; }
+    const sdx = dx || ((ch.thrashCount % 2 === 0) ? f.facing : -f.facing);
+    const sdy = dy || 0;
+    const len = Math.hypot(sdx, sdy) || 1;
+    const ux = sdx / len, uy = sdy / len;
+    const tx = clamp(f.x + ux * 115, 64, w.W - 64);
+    const ty = clamp(f.y + (uy > 0 ? 0 : uy < 0 ? -125 : -24), g.tune.physics.ceilY + 80, w.groundY);
+    o.x = tx; o.y = ty; o.vx = 0; o.vy = 0;
+    o.hitstun = Math.max(o.hitstun || 0, 0.35);
+    if (o.setState) o.setState('hitstun');
+    // 沿途把牆壁與敵方小鬼直接甩爆
+    w.damageCircle(tx, ty - 44, 72, 260, { dirX: ux, dirY: uy });
+    for (const imp of g.abilities.shikigami) {
+      if (imp.owner !== f && imp.hp > 0 && !imp.isGiant && Math.hypot(imp.x - tx, imp.y - (ty - 44)) <= 84) {
+        imp.hp = 0;
+        g.fx.ring(imp.x, imp.y, 4, 48, 0.16, '#f97316', 3);
+      }
+    }
+    g.applyHit(f, o, {
+      dmg: 24, kb: 260, dirX: ux, dirY: uy,
+      grade: 2, px: tx, py: ty - 44, chargeU: 0.35, isSkill: true, comboTag: 'CHAIN WHIP!',
+    });
+    o.launched = false; o.vx = 0; o.vy = 0;
+    ch.x = tx; ch.y = ty - 44;
+    ch.thrashCount = (ch.thrashCount || 0) + 1;
+    ch.thrashCd = 0.18;
+    g.cam.shakeTier(1, ux, uy, 6, C.shakeDecay || 0.70);
+    g.fx.ring(tx, ty - 44, 8, 68, 0.18, '#f97316', 3.5);
+    this.sfxChainLatch(1.05 + ch.thrashCount * 0.08);
+    if (ch.thrashCount >= 3) {
+      this.finishWhipSlam(f, ch, ux, Math.min(-0.14, uy));
+    }
+  }
+
+  // 最後一甩：1750+ px/s 人形拆樓砲彈狠狠砸進大樓（連環貫穿崩塌＋蒸發白血）
+  finishWhipSlam(f, ch, dirX, dirY) {
+    const g = this.g, C = this.cfg(), o = ch.target;
+    if (!o || o.ko) { this.abortChain(f); return; }
+    const throwDir = dirX ? sgn(dirX) : (f.facing || 1);
+    const sp = Math.min(2600, C.whipFinishSpeed || C.overheadSlamSpeed || 1750);
+    o.x = clamp(f.x + throwDir * 44, 64, g.world.W - 64);
+    o.y = Math.min(o.y, f.y - 24);
+    g.applyHit(f, o, {
+      dmg: 78, kb: sp, dirX: throwDir, dirY: dirY || -0.16,
+      grade: 3, px: o.x, py: o.y - 44, chargeU: 0.90, isSkill: true, isThrow: true,
+      destructMult: 6.5, evaporateGrey: true, comboTag: 'BUILDING WRECKER!',
+    });
+    o.kbDestructMult = 6.5;
+    g.cam.shakeTier(3, throwDir, -0.15, 16, C.shakeDecay || 0.70);
+    g.fx.text(o.x, o.y - 72, '甩爆!!', 46, '#f97316', 0.44, { priority: 2, dx: throwDir, dy: -0.2 });
+    g.fx.ring(f.x, f.y - 54, 12, 110, 0.26, '#f97316', 5);
+    if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 0.95 });
+    this.sfxChainLatch(1.22);
+    this.chains.delete(f);
   }
 
   abortChain(f) {
@@ -124,8 +180,7 @@ class AnchorSystem {
     }
   }
 
-  // 連續線段交點掃描：嚴格依優先級判定
-  // 敵方力場鏡(震碎) / 敵方角色 > 敵方小鬼／浮石／廢墟 > 已龜裂建築(<=65%) > 完整建築牆面
+  // 連續線段交點掃描：貫穿小鬼與碎石優先精準刺穿敵方本體！
   sweepHit(ch) {
     const g = this.g, f = ch.owner, w = g.world, C = this.cfg();
     const x0 = ch.prevX, y0 = ch.prevY, x1 = ch.x, y1 = ch.y;
@@ -148,22 +203,33 @@ class AnchorSystem {
       }
     }
 
-    // 1. 敵方角色（最高優先級）
+    // 1. 敵方角色（最高優先級）：鎖鏈具備穿透小鬼判定——若敵方本體在射線上，直接貫穿打爆中途小鬼並精準刺穿敵方本體！
     const o = f.opp;
     if (o && !o.ko) {
       const hb = o.hurtbox();
       for (let s = 1; s <= steps; s++) {
         const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
-        if (px >= hb.x - 10 && px <= hb.x + hb.w + 10 && py >= hb.y - 10 && py <= hb.y + hb.h + 10) {
+        if (px >= hb.x - 12 && px <= hb.x + hb.w + 12 && py >= hb.y - 12 && py <= hb.y + hb.h + 12) {
+          // 貫穿中途擋路小鬼
+          for (const imp of g.abilities.shikigami) {
+            if (imp.owner !== f && imp.hp > 0 && !imp.isGiant && Math.hypot(imp.x - px, imp.y - py) <= 90) {
+              imp.hp = 0;
+              g.fx.ring(imp.x, imp.y, 4, 44, 0.16, '#f97316', 2.5);
+            }
+          }
           ch.x = o.x; ch.y = o.y - 44;
           ch.state = 'hookEnemy';
           ch.target = o;
           ch.targetKind = 'fighter';
-          ch.windowT = C.decisionWindowSec || 0.38;
+          ch.windowT = C.whipDurationSec || 1.10;
           ch.parryT = (C.parryBreakFrames || 4) / 60;
+          ch.thrashCount = 0;
+          ch.thrashCd = 0.08;
+          ch.whipPhase = 0;
+          ch.lastDirKey = '';
           ch.tense = true;
-          o.hitstun = Math.max(o.hitstun || 0, 0.28);
-          o.vx *= 0.25; o.vy *= 0.25;
+          o.hitstun = Math.max(o.hitstun || 0, 0.35);
+          o.vx *= 0.2; o.vy *= 0.2;
           if (o.setState && o.state !== 'block' && o.state !== 'blockstun') o.setState('hitstun');
           g.hitstop(3 / 60, o.idx);
           g.fx.ring(o.x, o.y - 44, 6, 56, 0.2, '#f97316', 3.5);
@@ -173,59 +239,39 @@ class AnchorSystem {
       }
     }
 
-    // 2. 敵方召喚小鬼 / 地葬浮石 / 場上廢墟物件 → 借物流星錘（Bola Hijack）
+    // 2. 敵方本體不在射線上時：鉤中敵方小鬼可借物反甩（不影響本體在射線上的穿透刺殺）
+    const enemyOnRay = !!(o && !o.ko && (() => {
+      const rx = o.x - ch.owner.x, ry = (o.y - 44) - (ch.owner.y - 48);
+      const proj = rx * ch.ux + ry * ch.uy;
+      if (proj <= 0 || proj > ch.maxRange) return false;
+      const perp = Math.abs(rx * (-ch.uy) + ry * ch.ux);
+      return perp <= 46;
+    })());
     for (const imp of g.abilities.shikigami) {
       if (sameTeam(imp.owner, f) || imp.hp <= 0 || imp.isGiant) continue;
       for (let s = 1; s <= steps; s++) {
         const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
         if (Math.hypot(px - imp.x, py - imp.y) <= 34) {
+          if (enemyOnRay) {
+            imp.owner = f; imp.aiState = 'missile';
+            imp.vx = ch.ux * (C.bolaHijackSpeed || 1850);
+            imp.vy = ch.uy * (C.bolaHijackSpeed || 1850) - 80;
+            imp.hp = 0;
+            g.fx.ring(imp.x, imp.y, 4, 48, 0.16, '#f97316', 2.5);
+            break;
+          }
           ch.x = imp.x; ch.y = imp.y;
           ch.state = 'bola'; ch.t = 0; ch.tense = true;
           ch.target = imp; ch.targetKind = 'shikigami';
-          imp.owner = f;
-          imp.aiState = 'missile';
-          imp.vx = 0; imp.vy = 0;
+          imp.owner = f; imp.aiState = 'missile'; imp.vx = 0; imp.vy = 0;
           g.fx.ring(imp.x, imp.y, 6, 52, 0.18, '#f97316', 3.5);
           this.sfxChainLatch(1.1);
           return true;
         }
       }
     }
-    for (const p of g.abilities.projectiles) {
-      if (p.isBulldozerSlab || p.isBuildingRip) continue;
-      for (let s = 1; s <= steps; s++) {
-        const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
-        if (Math.hypot(px - p.x, py - p.y) <= (p.size || 24) * 0.6 + 16) {
-          ch.x = p.x; ch.y = p.y;
-          ch.state = 'bola'; ch.t = 0; ch.tense = true;
-          ch.target = p; ch.targetKind = 'projectile';
-          p.owner = f; p.stoneMode = 'DIRECT'; p.barrageArmed = false;
-          p.vx = 0; p.vy = 0;
-          g.fx.ring(p.x, p.y, 6, 52, 0.18, '#f97316', 3.5);
-          this.sfxChainLatch(1.1);
-          return true;
-        }
-      }
-    }
-    if (g.debris && g.debris.list) {
-      for (let di = 0; di < g.debris.list.length; di++) {
-        const d = g.debris.list[di];
-        if (d.life <= 0 || Math.max(d.w, d.h) < 12) continue;
-        for (let s = 1; s <= steps; s++) {
-          const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
-          if (Math.hypot(px - d.x, py - d.y) <= 28) {
-            ch.x = d.x; ch.y = d.y;
-            ch.state = 'bola'; ch.t = 0; ch.tense = true;
-            ch.target = d; ch.targetKind = 'debris';
-            g.fx.ring(d.x, d.y, 6, 48, 0.18, '#f97316', 3);
-            this.sfxChainLatch(1.05);
-            return true;
-          }
-        }
-      }
-    }
 
-    // 3. 建築物（區分已龜裂 <= 65% 與完整建築）
+    // 3. 建築物（區分已龜裂 <= 75% 與完整建築）
     for (let s = 1; s <= steps; s++) {
       const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
       const c = Math.floor(px / w.cell), r = Math.floor(py / w.cell);
@@ -310,18 +356,26 @@ class AnchorSystem {
             continue;
           }
         }
-        // 黃金 0.38s 處置窗口：偵測玩家方向＋攻/術
+        // 1.1 秒狂暴甩動牽引（Ragdoll Whip Slam）：連續輸入方向或按 J/K/術即左右狂甩砸地，最後甩爆大樓！
         ch.windowT -= dt;
+        ch.thrashCd = Math.max(0, (ch.thrashCd || 0) - dt);
+        ch.whipPhase = (ch.whipPhase || 0) + dt * 11;
+        // 敵人被鏈條牢牢鎖住跟隨微幅擺盪
+        o.hitstun = Math.max(o.hitstun || 0, 0.25);
+        o.vx = 0; o.vy = 0;
         const dx = f.c ? f.c.dirX() : 0;
         const dy = f.c ? f.c.dirY() : 0;
+        const dirKey = `${dx},${dy}`;
         const atkPress = f.c && (f.c.pressed('attack', false) || f.c.pressed('skill', false));
-        if (atkPress && (dx === -f.facing || dy > 0)) {
+        const newDir = (dx !== 0 || dy !== 0) && dirKey !== ch.lastDirKey;
+        if (ch.thrashCd <= 0 && (atkPress || newDir)) {
           if (f.c) { f.c.pressed('attack', true); f.c.pressed('skill', true); }
-          this.resolveEnemyDecision(f, ch, dx, dy, true);
+          ch.lastDirKey = dirKey;
+          this.performWhipThrash(f, ch, dx, dy);
           continue;
         }
-        if ((atkPress && dx === f.facing) || ch.windowT <= 0) {
-          this.resolveEnemyDecision(f, ch, f.facing, 0, false);
+        if (ch.windowT <= 0) {
+          this.finishWhipSlam(f, ch, dx || f.facing, dy || -0.16);
         }
       } else if (ch.state === 'reelIn') {
         const o = ch.target;
