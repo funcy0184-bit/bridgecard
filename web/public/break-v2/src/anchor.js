@@ -190,7 +190,7 @@ class AnchorSystem {
     // 0. 敵方力場鏡：直接震碎並收鏈
     if (g.prism && g.prism.mirrors && g.prism.mirrors.length) {
       for (const m of g.prism.mirrors.slice()) {
-        if (m.owner === f) continue;
+        if (sameTeam(m.owner, f)) continue;
         for (let s = 1; s <= steps; s++) {
           const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
           if (g.prism.distToMirror(px, py, m) <= 22) {
@@ -248,7 +248,7 @@ class AnchorSystem {
       return perp <= 46;
     })());
     for (const imp of g.abilities.shikigami) {
-      if (imp.owner === f || imp.hp <= 0 || imp.isGiant) continue;
+      if (sameTeam(imp.owner, f) || imp.hp <= 0 || imp.isGiant) continue;
       for (let s = 1; s <= steps; s++) {
         const px = lerp(x0, x1, s / steps), py = lerp(y0, y1, s / steps);
         if (Math.hypot(px - imp.x, py - imp.y) <= 34) {
@@ -416,7 +416,7 @@ class AnchorSystem {
           });
         }
         for (const imp of g.abilities.shikigami) {
-          if (imp.owner !== f && imp.hp > 0 && !ch.hitSet.has(imp) && Math.hypot(imp.x - f.x, imp.y - (f.y - 44)) <= 46) {
+          if (!sameTeam(imp.owner, f) && imp.hp > 0 && !ch.hitSet.has(imp) && Math.hypot(imp.x - f.x, imp.y - (f.y - 44)) <= 46) {
             ch.hitSet.add(imp);
             imp.vx = (dx / dist) * 1300; imp.vy = -520; imp.hp = 0;
             g.dustBurst(imp.x, imp.y, 5, 0.6);
@@ -491,6 +491,7 @@ class AnchorSystem {
     g.sfx.wallBreak(1.0);
     g.cam.shakeTier(3, dx / L, dy / L, 16, C.shakeDecay || 0.70);
     g.dustBurst(ch.x, ch.y, 16, 1.1);
+    g.impactVfx?.onElement('chain', ch.x, ch.y, dx, dy);
     g.fx.ring(ch.x, ch.y, 14, 118, 0.28, '#f97316', 5.5);
     g.fx.text(ch.x, ch.y - 60, '扯!!', 46, '#f97316', 0.44, { priority: 2, dx: dx / L, dy: -0.2 });
     if (g.odAddHeat) g.odAddHeat(f, { grade: 3, chargeU: 0.9 });

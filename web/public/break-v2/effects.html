@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>斷界之拳 V2｜元素圖鑑</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0e1016;
+        color: #f5f1e8;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(1060px, 95vw);
+        margin: 24px auto;
+      }
+      header,
+      .row,
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      header {
+        justify-content: space-between;
+        margin-bottom: 17px;
+      }
+      h1 {
+        font-size: clamp(22px, 4vw, 32px);
+        margin: 0;
+        letter-spacing: 0.04em;
+      }
+      small {
+        color: #ffb478;
+        letter-spacing: 0.16em;
+        font-weight: 700;
+      }
+      a {
+        color: #ffbf80;
+      }
+      canvas {
+        width: 100%;
+        display: block;
+        background: #191425;
+        touch-action: manipulation;
+        cursor: pointer;
+      }
+      section {
+        background: #191d27;
+        padding: 16px;
+        border-radius: 0 0 10px 10px;
+      }
+      button,
+      select {
+        font: inherit;
+        font-weight: 650;
+        color: inherit;
+        background: #252a37;
+        padding: 8px 14px;
+        border: 1px solid #414654;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'],
+      #play {
+        background: #ffbc75;
+        color: #191319;
+        border-color: #ffbc75;
+      }
+      button:hover {
+        border-color: #ffbd77;
+      }
+      nav {
+        margin-bottom: 12px;
+      }
+      .row {
+        margin: 8px 0;
+      }
+      input {
+        accent-color: #ffb572;
+      }
+      input[type='range'] {
+        flex: 1;
+        min-width: 100px;
+      }
+      output {
+        font: 15px monospace;
+        min-width: 74px;
+        text-align: right;
+      }
+      label {
+        margin-right: 10px;
+      }
+      p {
+        color: #bcc2ce;
+        margin: 14px 0;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #72d9ff;
+      }
+      @media (max-width: 620px) {
+        main {
+          margin: 12px auto;
+        }
+        button,
+        select {
+          padding: 7px 10px;
+        }
+        section {
+          padding: 10px;
+        }
+        nav {
+          gap: 6px;
+        }
+      }
+      canvas {
+        image-rendering: pixelated;
+      }
+      button,
+      select,
+      section {
+        border-radius: 2px;
+      }
+      button,
+      select {
+        font-size: 15px;
+      }
+      #fps {
+        margin-left: auto;
+        font: bold 15px monospace;
+        color: #85efc2;
+      }
+      #stylebar {
+        margin: 0 0 12px;
+      }
+      #stylebar button[aria-pressed='true'] {
+        background: #93ecd2;
+      }
+      nav {
+        gap: 5px;
+      }
+      body {
+        background: #111019;
+      }
+      small {
+        font-family: monospace;
+      }
+      header a {
+        font-size: 15px;
+      }
+      #events {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+      }
+      #events button {
+        text-align: left;
+        padding: 8px;
+        font-weight: bold;
+        border-left: 3px solid var(--ink, #ffad62);
+      }
+      #note {
+        color: #fff;
+      }
+      header {
+        flex-wrap: wrap;
+      }
+      header a {
+        color: #6ddfe4;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <small>BREAK THE LAW　/　PARTICLE EDITION</small>
+          <h1>斷界之拳　元素圖鑑</h1>
+        </div>
+        <a href="./">進入遊戲</a
+        ><a href="src/impactVfx.js" id="download" download="impactVfx.js">下載完整 JS</a>
+      </header>
+
+      <div class="row" id="stylebar">
+        <label
+          >粒子密度
+          <select id="density">
+            <option value=".55">精簡</option>
+            <option selected value="1">標準</option>
+            <option value="1.5">密集</option>
+          </select></label
+        ><label
+          >粒子大小
+          <select id="size">
+            <option value="2">細</option>
+            <option value="3" selected>標準</option>
+            <option value="5">粗</option>
+          </select></label
+        ><span id="fps">已暫停</span>
+      </div>
+      <label>選招 <select id="pick"></select></label>
+      <canvas width="1280" height="640" aria-label="特效展示，點擊重播"></canvas>
+      <p id="note"></p>
+      <section>
+        <div class="row">
+          <button id="play">播放</button><button id="back">上一格</button><button id="next">下一格</button
+          ><select id="rate" aria-label="速度">
+            <option value="1">原速</option>
+            <option value=".5">半速</option>
+            <option value=".25">¼ 速度</option></select
+          ><label><input type="checkbox" id="loop" checked />循環</label>
+        </div>
+        <div class="row">
+          <input type="range" id="seek" aria-label="時間" min="0" max="90" step="1" /><output
+            id="time"
+          ></output>
+        </div>
+        <div class="row">
+          <span id="count"></span><label><input type="checkbox" id="quiet" />減少閃光</label
+          ><label><input type="checkbox" id="guide" />顯示事件位置</label>
+        </div>
+      </section>
+      <p>
+        每顆粒子都是單一純色，以移動、縮小和消失呈現爆破。FPS 顯示展示頁播放時的更新率。每格為 1/60
+        秒。點畫面可從頭重播。
+      </p>
+      <nav id="events" aria-label="特效類型"></nav>
+    </main>
+    <script src="src/impactVfx.js"></script>
+    <script>
+      const $ = (s) => document.getElementById(s),
+        cv = document.querySelector('canvas'),
+        c = cv.getContext('2d'),
+        v = { x0: 0, y0: 0, x1: 1280, y1: 640, scale: 1 };
+      const fx = new ImpactVfx({ world: { groundY: 510 } }),
+        cfg = ImpactVfx.CONFIG;
+      cfg.adaptive = false;
+      const scenes = [
+        ['輕擊', () => fx.onHit(640, 460, 1, -0.12, 1, '#ff8b63'), 3, '短促的亮色火星和少量腳邊揚塵。'],
+        [
+          '重擊',
+          () => fx.onHit(640, 450, 1, -0.17, 2, '#fc6743'),
+          6,
+          '橘黃粒子沿出拳方向噴射，反方向只留少量碎屑。',
+        ],
+        [
+          '滿蓄',
+          () => fx.onHit(640, 438, 1, -0.16, 4, '#ff3a35'),
+          4,
+          '主爆破往前延伸，腳邊的暖灰粒子往兩側推開。',
+        ],
+        ['砸地', () => fx.onGroundSmash(640, 510, 2400), 9, '地面粒子向兩側飛散，碎石落地彈跳。'],
+        [
+          '噴射',
+          () => fx.onExplosion(640, 355, 118, 'jet', '#ff6133', { x: -1, y: 0.24 }),
+          5,
+          '噴口朝左下，橘黃粒子沿指定方向射出。',
+        ],
+        [
+          '崩壞者蓄力飛石',
+          () => fx.onExplosion(640, 346, 146, 'fire', '#ff691d'),
+          7,
+          '火星沿多個方向散開，爆心迅速露出。',
+        ],
+        [
+          '瓦斯爆炸',
+          () => fx.onExplosion(640, 326, 204, 'gas', '#ff5e25'),
+          8,
+          '亮黃、橘紅粒子向外炸開，後段留下深紫灰碎粒。',
+        ],
+        [
+          '過載飛石',
+          () => fx.onExplosion(640, 360, 128, 'overload', '#ffac29'),
+          6,
+          '過載爆點向四周噴出高亮碎粒。',
+        ],
+        [
+          '貫穿',
+          () => fx.onWallCrash(481, 346, 1, -0.05, 2400, 10, { exitX: 799, exitY: 330 }),
+          9,
+          '入口向後噴灰，出口向前拋出混凝土與青白玻璃粒子。',
+        ],
+        [
+          '大樓崩塌',
+          () => fx.onBuildingCollapse({ x0: 481, x1: 799, y0: 104, y1: 510 }),
+          15,
+          '樓體碎成大小不同的方塊，底部揚塵，藍白電火花分批亮起。',
+        ],
+      ];
+      const names = ['碎星', '烈拳', '斷界', '地裂', '焰尾', '炎爆', '燃城', '熔核', '穿樓', '沉城'];
+      const code = (i) => 'FX' + String(i + 1).padStart(2, '0');
+      scenes.forEach((scene, i) => {
+        scene[3] = scene[0] + ' · ' + scene[3];
+        scene[0] = code(i) + ' ' + names[i];
+      });
+      for (const [tag, key, name, note, palette] of ImpactVfx.effects) {
+        const ground = ['stone', 'titan', 'tide'].includes(key);
+        scenes.push([
+          tag + ' ' + name,
+          () => fx.onElement(key, 640, ground ? 509 : 370, 1, 0),
+          key === 'bolt' ? 5 : 9,
+          note + '  /  ' + key,
+          palette,
+        ]);
+      }
+      let id = 6,
+        frame = 0,
+        playing = false,
+        acc = 0,
+        last = 0;
+      const bg = document.createElement('canvas');
+      bg.width = 320;
+      bg.height = 160;
+      const g = bg.getContext('2d');
+      let seed = 94;
+      function rand() {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      function box(x, y, w, h, col) {
+        g.fillStyle = col;
+        g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      }
+      const sky = [
+        '#19162e',
+        '#242042',
+        '#342342',
+        '#48263f',
+        '#622b43',
+        '#833843',
+        '#a64443',
+        '#cc5843',
+        '#ed7846',
+      ];
+      for (let y = 0; y < 128; y++) {
+        const f = y / 13.7,
+          i = Math.min(8, Math.floor(f));
+        box(0, y, 320, 1, sky[i]);
+        if (i < 8)
+          for (let x = y % 2; x < 320; x += 2) if ((x + 2 * y) % 8 < (f - i) * 6) box(x, y, 1, 1, sky[i + 1]);
+      }
+      for (let i = 0; i < 72; i++) box(rand() * 320, rand() * 52, 1, 1, rand() > 0.8 ? '#efa974' : '#63405c');
+      for (let y = -16; y <= 16; y++) {
+        const r = Math.floor(Math.sqrt(260 - y * y));
+        if (y !== 8 && y !== 12) box(247 - r, 43 + y, r * 2 + 1, 1, y < 0 ? '#ffbf79' : '#fa8460');
+      }
+      for (let i = 0; i < 35; i++)
+        box(rand() * 320, 30 + rand() * 47, 6 + rand() * 40, rand() * 2 + 1, '#492440');
+      for (let k = 0; k < 3; k++) {
+        const shade = ['#48263d', '#2b2039', '#161425'][k];
+        for (let x = -3; x < 320;) {
+          const w = 7 + Math.floor(rand() * 20),
+            y = Math.floor(58 + k * 16 + rand() * 22 - 22 * Math.pow(Math.abs(x - 160) / 160, 2));
+          box(x, y, w, 128 - y, shade);
+          box(x + 3, y - 4, w * 0.42, 4, shade);
+          box(x + w - 2, y, 1, 128 - y, k === 2 ? '#392337' : '#603048');
+          if (rand() > 0.45) {
+            box(x + 4, y - 17, 1, 17, shade);
+            box(x + 4, y - 17, 1, 1, '#ff644c');
+            box(x + 2, y - 10, 5, 1, shade);
+          }
+          for (let a = x + 2; a < x + w - 2; a += 4)
+            for (let b = y + 3; b < 126; b += 5) {
+              const t = rand();
+              if (t > 0.64) box(a, b, 2, 1, t > 0.975 ? '#ef9755' : t > 0.87 ? '#925044' : '#533049');
+            }
+          x += w + Math.floor(rand() * 4);
+        }
+      }
+      for (const x of [12, 281]) {
+        box(x, 31, 3, 97, '#100f20');
+        box(x - 5, 38, 14, 2, '#100f20');
+        box(x - 3, 35, 1, 5, '#100f20');
+        box(x + 6, 35, 1, 5, '#100f20');
+        for (let i = 0; i < 80; i++)
+          for (const j of [0, 4])
+            box(x + (x < 100 ? i : -i), 38 + j + 25 * (1 - (1 - i / 80) ** 2), 1, 1, '#181326');
+      }
+      box(0, 127, 320, 33, '#141320');
+      box(0, 127, 320, 1, '#cf7760');
+      box(0, 128, 320, 2, '#543347');
+      for (let i = 0; i < 490; i++)
+        box(rand() * 320, 129 + rand() * 31, 1 + rand() * 8, 1, rand() > 0.8 ? '#352336' : '#1e192c');
+      for (let x = 0; x < 320; x += 45) box(x, 144, 22, 1, '#724950');
+      function draw() {
+        c.imageSmoothingEnabled = false;
+        c.drawImage(bg, 0, 0, 1280, 640);
+        if (id === 8 || id === 9) {
+          c.save();
+          c.beginPath();
+          c.rect(481, 104, 318, 406);
+          c.clip();
+          if (id === 9 && frame > 0) c.translate(0, 420);
+          c.fillStyle = '#383341';
+          c.fillRect(481, 104, 318, 406);
+          c.fillStyle = '#141421';
+          for (let x = 489; x < 798; x += 52) for (let y = 115; y < 510; y += 44) c.fillRect(x, y, 43, 34);
+          if (id === 8) {
+            c.fillStyle = '#100e17';
+            c.fillRect(481, 310, 318, 54);
+          }
+          c.restore();
+        }
+        fx.drawWorld(c, v);
+        fx.drawScreen(c, 1280, 640);
+        if ($('guide').checked) {
+          c.strokeStyle = '#68ffff';
+          c.setLineDash([5, 6]);
+          for (const x of id === 8 ? [481, 799] : [640]) {
+            c.beginPath();
+            c.moveTo(x, 0);
+            c.lineTo(x, 640);
+            c.stroke();
+          }
+          c.setLineDash([]);
+        }
+        $('count').textContent = fx.count + ' / 1200 顆';
+        $('seek').value = frame;
+        $('time').value = (frame / 60).toFixed(3) + ' s';
+      }
+      function pause() {
+        playing = false;
+        $('fps').textContent = '已暫停';
+        $('play').textContent = '播放';
+      }
+      function seek(n) {
+        fx.reset();
+        scenes[id][1]();
+        frame = 0;
+        while (frame < n) {
+          fx.update(1 / 60);
+          frame++;
+        }
+        draw();
+      }
+      function start() {
+        if (frame >= 90) seek(0);
+        playing = true;
+        acc = 0;
+        last = performance.now();
+        $('play').textContent = '暫停';
+      }
+      function choose(i) {
+        pause();
+        id = i;
+        $('pick').value = String(i);
+        history.replaceState(null, '', '#' + code(i));
+        [...$('events').children].forEach((b, j) => b.setAttribute('aria-pressed', i === j));
+        $('note').textContent = scenes[i][0] + '　' + scenes[i][3];
+        seek(scenes[i][2]);
+      }
+      scenes.forEach(([name], i) => {
+        const b = document.createElement('button');
+        $('pick').add(new Option(name,i));
+        b.textContent = name;
+        if (scenes[i][4]) b.style.setProperty('--ink', cfg.palette[scenes[i][4][1]]);
+        b.onclick = () => {
+          if (cv.getBoundingClientRect().top < 0) $('pick').scrollIntoView({block:'start'});
+          choose(i);
+          seek(0);
+          start();
+        };
+        $('events').append(b);
+      });
+      $('pick').onchange = () => $('events').children[+$('pick').value].click();
+      $('play').onclick = () => (playing ? pause() : start());
+      cv.onclick = () => {
+        seek(0);
+        start();
+      };
+      $('back').onclick = () => {
+        pause();
+        seek(Math.max(0, Math.ceil(frame) - 1));
+      };
+      $('next').onclick = () => {
+        pause();
+        seek(Math.min(90, Math.floor(frame) + 1));
+      };
+      $('seek').oninput = (e) => {
+        pause();
+        seek(+e.target.value);
+      };
+      for (const k of ['quiet', 'guide'])
+        $(k).onchange = () => {
+          cfg.reducedFlash = $('quiet').checked;
+          seek(frame);
+        };
+      $('density').onchange = () => {
+        cfg.density = +$('density').value;
+        seek(Math.round(frame));
+      };
+      $('size').onchange = () => {
+        cfg.pixelSize = +$('size').value;
+        draw();
+      };
+      let sampleStart = 0,
+        ticks = 0;
+      function run(now) {
+        if (playing) {
+          const delta = Math.max(0, Math.min(0.05, (now - last) / 1000)) * +$('rate').value;
+          if (frame + delta * 60 >= 90) {
+            if ($('loop').checked) seek(0);
+            else {
+              seek(90);
+              pause();
+            }
+          } else {
+            fx.update(delta);
+            frame += delta * 60;
+            draw();
+          }
+          if (!sampleStart || now - sampleStart > 1500) {
+            sampleStart = now;
+            ticks = 0;
+          }
+          ticks++;
+          if (playing && now - sampleStart >= 500) {
+            $('fps').textContent = Math.round((ticks * 1000) / (now - sampleStart)) + ' FPS';
+            ticks = 0;
+            sampleStart = now;
+          }
+        } else sampleStart = 0;
+        last = now;
+        requestAnimationFrame(run);
+      }
+      const initial = scenes.findIndex((_, i) => code(i) === location.hash.slice(1));
+      choose(initial < 0 ? 18 : initial);
+      requestAnimationFrame(run);
+    </script>
+  </body>
+</html>

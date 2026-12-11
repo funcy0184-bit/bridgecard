@@ -80,7 +80,7 @@ class FX {
   constructor(g) { this.g = g; this.reset(); }
   reset() {
     this.bursts = [];
-    this.wakes = [[], []];
+    this.wakes = [[], [], [], []];
     this.serial = 0;
     this.rings = [];
     this.cracks = [];

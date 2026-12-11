@@ -47,6 +47,8 @@ class Fighter {
   constructor(g, idx, charId) {
     this.g = g;
     this.idx = idx;
+    // 隊伍：1v1 時 0／1；2v2 陣列排法 [隊1-A, 隊2-A, 隊1-B, 隊2-B] → idx % 2
+    this.team = idx % 2;
     this.ctrl = NULL_CTRL;
     this.c = NULL_CTRL;
     this.J = {};
@@ -58,7 +60,20 @@ class Fighter {
     this.charId = id;
     this.ch = this.g.tune.characters[id] || this.g.tune.characters.breaker;
   }
-  get opp() { return this.g.fighters[1 - this.idx]; }
+  // 對手：1v1 維持原本 fighters[1 - idx]；2v2 鎖定「最近的存活敵人」（全滅時取最近的敵人）
+  get opp() {
+    const fs = this.g.fighters;
+    if (fs.length <= 2) return fs[1 - this.idx];
+    let best = null, bestD = Infinity, anyBest = null, anyD = Infinity;
+    for (const f of fs) {
+      if (f === this || f.team === this.team) continue;
+      const d = Math.abs(f.x - this.x) + Math.abs(f.y - this.y) * 0.6;
+      if (d < anyD) { anyD = d; anyBest = f; }
+      if (!f.ko && d < bestD) { bestD = d; best = f; }
+    }
+    return best || anyBest;
+  }
+  get allies() { return this.g.fighters.filter(f => f !== this && f.team === this.team); }
   get name() { return this.ch.name; }
 
   reset(x, facing) {
@@ -170,6 +185,7 @@ class Fighter {
     if (this.outOfCombatTimer >= delay && this.hp < capHp - 0.01) {
       if (!this.isRegenerating) {
         this.isRegenerating = true;
+        g.impactVfx?.onElement('bloom', this.x, this.y-40);
         if (g.sfx && g.sfx.regenStart) g.sfx.regenStart();
       }
       const heal = Math.min(maxHp * R.regenRatePerSec * rateMul * dt, capHp - this.hp);
@@ -582,7 +598,8 @@ class Fighter {
     this.move = null;
     this.setState('dodge');
     if (isNitro && g.nitro && g.nitro.onDashBurst) g.nitro.onDashBurst(this, -dx / n, -dy / n);
-    g.fx.ring(this.x, this.y - 44, 6, isNitro ? 72 : 54, 0.18, this.ch.color2, isNitro ? 3.5 : 2.5, { squash: 0.7 });
+    g.impactVfx?.onElement('wind', this.x, this.y - 44, -dx, -dy);
+    if (!g.impactVfx?.config.enabled) g.fx.ring(this.x, this.y - 44, 6, isNitro ? 72 : 54, 0.18, this.ch.color2, isNitro ? 3.5 : 2.5, { squash: 0.7 });
     g.dustBurst(this.x, this.y, 6, 0.6, -sgn(this.vx));
     g.sfx.whoosh(isNitro ? 0.85 : 0.55);
     this.spawnAfter(0, true);
@@ -613,8 +630,9 @@ class Fighter {
     this.chaseCd = 0.25;
     this.move = null;
     this.setState('chase');
+    g.impactVfx?.onElement('tide', this.x, this.y-4, -this.facing);
     g.sfx.whoosh(0.95);
-    g.fx.ring(this.x, this.y - 44, 8, 52, 0.18, this.ch.color2, 2);
+    if (!g.impactVfx?.config.enabled) g.fx.ring(this.x, this.y - 44, 8, 52, 0.18, this.ch.color2, 2);
   }
 
   updateChase(dt, dirX, dirY, inp) {
@@ -974,6 +992,7 @@ class Fighter {
     const windX = (d.rise || d.dive) ? this.facing * Math.abs(Math.cos(smearAng)) : this.facing;
     const windY = Math.sin(smearAng);
     if (u >= 0.25 && !(d.charge && u >= 0.95)) {
+      g.impactVfx?.onElement('wind', this.x + this.facing*38, this.y-46, windX, windY);
       g.fx.burst('wind', this.x + this.facing * 38, this.y - 46, windX, windY, this.ch.color, 60 + 95 * u, 0.15);
     }
     // 全員普攻皆可破牆（J1/J2 快速打出裂痕並拆牆；J3 終結踢與蓄力 K 直接踹爆貫穿，絕不卡在牆後）

@@ -87,6 +87,7 @@ class PrismSystem {
     let hitOpp = false;
     for (const m of mine) {
       this.mirrors.splice(this.mirrors.indexOf(m), 1);
+      g.impactVfx?.onElement('prism', m.cx, m.cy, f.facing);
       g.fx.ring(m.cx, m.cy, 10, R, 0.26, f.ch.color, 5);
       g.fx.ring(m.cx, m.cy, 6, R * 0.7, 0.2, '#ffffff', 3);
       this.addFlare(m.cx, m.cy, 1.4, f.ch.color);
@@ -95,7 +96,7 @@ class PrismSystem {
       g.world.damageCircle(m.cx, m.cy, R * 0.55, C.shatterDestruct, { dirX: 0, dirY: -1 });
       // 碎鏡擴散（200px）：範圍內的敵方小鬼直接被震飛化為稜鏡飛彈反砸召喚師！
       for (const s of g.abilities.shikigami) {
-        if (s.owner === f || s.hp <= 0) continue;
+        if (sameTeam(s.owner, f) || s.hp <= 0) continue;
         if (Math.hypot(s.x - m.cx, s.y - m.cy) <= R) {
           if (g.abilities.convertImpToBowlingMissile) {
             g.abilities.convertImpToBowlingMissile(f, s, 1600, 0.28);
@@ -184,6 +185,8 @@ class PrismSystem {
         const self = f === m.owner;
         if (self) {
           if (f.state !== 'dodge') continue;          // 自己只有衝刺時才借鏡折角，走路跳躍完全穿過
+        } else if (sameTeam(f, m.owner)) {
+          continue;                                   // 2v2：隊友不會被自家鏡子折射
         } else if (!f.launched) {
           if (this.isOverdriveBreaker(f, m)) this.breakMirror(m, true);
           continue;
@@ -198,7 +201,7 @@ class PrismSystem {
     for (const p of A.projectiles.slice()) {
       if (p.stoneMode === 'HOVER') continue;
       for (const m of this.mirrors.slice()) {
-        if (this.isHeavyBreaker(p) && p.owner !== m.owner) {
+        if (this.isHeavyBreaker(p) && !sameTeam(p.owner, m.owner)) {
           if (this.crosses(p, m, p, (p.size || 20) * 0.5)) this.breakMirror(m, true);
           continue;
         }
@@ -208,7 +211,7 @@ class PrismSystem {
     for (const s of A.shikigami) {
       if (s.isGiant || s.aiState === 'emerge' || s.hp <= 0) continue;
       for (const m of this.mirrors.slice()) {
-        if (s.owner === m.owner && s.aiState !== 'missile') continue;
+        if (sameTeam(s.owner, m.owner) && s.aiState !== 'missile') continue;
         if (this.tryBounce(s, m, 'shikigami')) break;
       }
     }
@@ -272,7 +275,8 @@ class PrismSystem {
     ox /= on; oy /= on;
     const owner = m.owner, opp = owner.opp;
     const wAim = C.prismSmartAimWeight ?? 0.35;
-    if (e !== owner && opp && !opp.ko && wAim > 0) {
+    // 被折射的本身就是敵方角色時不瞄（不然是朝自己瞄）；只修正飛石／小鬼的軌跡
+    if (e !== owner && kind !== 'fighter' && opp && !opp.ko && wAim > 0) {
       const tx = opp.x - hit.hx, ty = (opp.y - 44) - hit.hy;
       const tl = Math.hypot(tx, ty) || 1;
       ox = ox * (1 - wAim) + (tx / tl) * wAim;
@@ -325,7 +329,7 @@ class PrismSystem {
         if (e.markCombat) e.markCombat(true);
       }
     } else if (kind === 'projectile') {
-      if (e.owner !== owner) {
+      if (!sameTeam(e.owner, owner)) {   // 隊友的飛石：只加速、不搶歸屬
         const victim = e.owner;
         e.owner = owner;
         this.steer.push({ e, owner, t: C.steerSec });
@@ -338,7 +342,7 @@ class PrismSystem {
       e.homingT = 0; e.popT = 0;
       e.life = Math.max(e.life || 0, 1.0);
     } else if (kind === 'shikigami') {
-      if (e.owner !== owner) {
+      if (!sameTeam(e.owner, owner)) {
         const victim = e.owner;
         e.owner = owner;
         e.life = Math.min(e.life, C.turnedImpLifeSec);
@@ -366,6 +370,7 @@ class PrismSystem {
   refractFX(m, x, y, vx, vy, sp, fighter, selfDash) {
     const g = this.g, C = this.cfg();
     const n = Math.hypot(vx, vy) || 1, dx = vx / n, dy = vy / n;
+    g.impactVfx?.onElement('prism', x, y, vx, vy);
     m.pulse = 0.18;
     g.hitstop(C.hitstopFrames / 60, fighter ? fighter.idx : -1);
     this.addFlare(x, y, 1, m.owner.ch.color);
@@ -436,6 +441,7 @@ class PrismSystem {
       ctx.beginPath(); ctx.moveTo(-3, -6); ctx.lineTo(4, 0); ctx.lineTo(-3, 6); ctx.stroke();
       ctx.restore();
     }
+    if (this.g.impactVfx?.config.enabled) return;
     for (const fl of this.flares) {
       const a = fl.life / fl.max, L = (26 + (1 - a) * 50) * fl.scale;
       ctx.save();

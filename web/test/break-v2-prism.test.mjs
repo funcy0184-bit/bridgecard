@@ -75,29 +75,29 @@ function sweep(g, e, from, to, vx, vy, isFighter = false) {
 }
 
 describe("鏡界角色資料與接線", () => {
-  it("tuning 有 prism，F2 五個參數照規格預設；本體 J/K 倍率 0.80", () => {
+  it("tuning 有 prism，F2 參數照 super-buff 後的規格；本體 J/K 倍率 1.24", () => {
     const c = tuning.characters.prism;
     expect(c.archetype).toBe("PRISM");
     expect(c.color.toLowerCase()).toBe("#2dd4bf");
-    expect(c.powerMult).toBe(0.8);
-    expect(PZ.prismSpeedMult).toBe(1.45);
+    expect(c.powerMult).toBe(1.24);
+    expect(PZ.prismSpeedMult).toBe(1.5);
     expect(PZ.prismMaxSpeed).toBe(2600);
     expect(PZ.prismMaxCount).toBe(2);
-    expect(PZ.prismDurationSec).toBe(8.0);
-    expect(PZ.prismShatterRadius).toBe(170);
+    expect(PZ.prismDurationSec).toBe(9.0);
+    expect(PZ.prismShatterRadius).toBe(200);
     expect(PZ.offsetPx).toBe(110);
-    expect(PZ.lengthPx).toBe(135);
-    expect(PZ.thickPx).toBe(14);
-    expect(PZ.shatterHoldSec).toBe(0.4);
+    expect(PZ.lengthPx).toBe(148);
+    expect(PZ.thickPx).toBe(16);
+    expect(PZ.shatterHoldSec).toBe(0.35);
     expect(PZ.perEntityCdSec).toBe(0.12);
   });
 
-  it("大廳 PRISM 對應到 prism；F3/F4 在四流派間循環", () => {
+  it("大廳 PRISM 對應到 prism；F3/F4 在九流派間循環", () => {
     const { get } = bootSim();
     expect(get("ARCHETYPE_TO_CHAR").PRISM).toBe("prism");
     expect(get("CHAR_TO_ARCHETYPE").prism).toBe("PRISM");
     const src = read("src/game.js");
-    expect(src).toContain("const order = ['hyakki', 'breaker', 'earthking', 'prism']");
+    expect(src).toContain("const order = ['hyakki', 'breaker', 'earthking', 'prism', 'anchor', 'nitro', 'wormhole', 'polarity', 'colossus']");
     const html = read("index.html");
     for (const id of ["f2PrismSpeedMult", "f2PrismMaxSpeed", "f2PrismMaxCount", "f2PrismDurationSec", "f2PrismShatterRadius"]) {
       expect(html).toContain(`id="${id}"`);
@@ -107,14 +107,14 @@ describe("鏡界角色資料與接線", () => {
   });
 });
 
-describe("架鏡：三向角度、面前 110px、FIFO 2 面、8 秒消散", () => {
+describe("架鏡：三向角度、面前 110px、FIFO 2 面、9 秒消散", () => {
   it("無方向＝垂直鏡（打回施放者那側）、上＝45° 上折、下＝45° 下折", () => {
     const { g } = bootSim();
     const a = g.fighters[0];
     a.facing = 1;
     const v = g.prism.placeMirror(a, 0);
     expect(v.cx - a.x).toBeCloseTo(110);
-    expect(v.half * 2).toBeCloseTo(135);
+    expect(v.half * 2).toBeCloseTo(148);
     expect(v.chevX).toBeCloseTo(-1); expect(v.chevY).toBeCloseTo(0);
     const up = g.prism.placeMirror(a, -1);
     expect(up.chevX).toBeCloseTo(0); expect(up.chevY).toBeCloseTo(-1);
@@ -131,7 +131,7 @@ describe("架鏡：三向角度、面前 110px、FIFO 2 面、8 秒消散", () =
     const m3 = g.prism.placeMirror(a, 1);
     expect(g.prism.mirrors).toEqual([m2, m3]);
     expect(g.prism.mirrors.includes(m1)).toBe(false);
-    for (let i = 0; i < 8.05 * 120; i++) g.prism.update(1 / 120);
+    for (let i = 0; i < 9.05 * 120; i++) g.prism.update(1 / 120);
     expect(g.prism.mirrors.length).toBe(0);
   });
 
@@ -169,7 +169,7 @@ describe("1.45x 折射物理：掃掠判定、保底初速、2600 上限、0.12s
   it("被擊飛的敵人撞垂直鏡：速度反向 ×1.45、計入 PRISM BOUNCE、熱度、3 幀頓幀", () => {
     const { g, b, m } = setup();
     sweep(g, b, { x: m.cx + 60, y: m.cy }, { x: m.cx + 30, y: m.cy }, -1000, 0, true);
-    expect(b.vx).toBeCloseTo(1450, 0);
+    expect(b.vx).toBeCloseTo(1500, 0);
     expect(Math.abs(b.vy)).toBeLessThan(1);
     expect(g.combo).toContain("PRISM BOUNCE");
     expect(g.heat).toBeGreaterThan(0);
@@ -179,7 +179,7 @@ describe("1.45x 折射物理：掃掠判定、保底初速、2600 上限、0.12s
   it("撞鏡前太慢（< 750）給保底 950；太快鎖死 2600", () => {
     let s = setup();
     sweep(s.g, s.b, { x: s.m.cx + 50, y: s.m.cy }, { x: s.m.cx + 30, y: s.m.cy }, -400, 0, true);
-    expect(Math.hypot(s.b.vx, s.b.vy)).toBeCloseTo(950, 0);
+    expect(Math.hypot(s.b.vx, s.b.vy)).toBeCloseTo(1120, 0);
     s = setup();
     sweep(s.g, s.b, { x: s.m.cx + 80, y: s.m.cy }, { x: s.m.cx + 25, y: s.m.cy }, -2400, 0, true);
     expect(Math.hypot(s.b.vx, s.b.vy)).toBeCloseTo(2600, 0);
@@ -235,7 +235,7 @@ describe("1.45x 折射物理：掃掠判定、保底初速、2600 上限、0.12s
     const { g, a, m } = setup();
     a.state = "dodge"; a.dodgeT = 0.05;
     sweep(g, a, { x: m.cx - 40, y: m.cy }, { x: m.cx - 15, y: m.cy }, 1220, 0, true);
-    expect(a.vx).toBeCloseTo(-1220 * 1.45, 0);
+    expect(a.vx).toBeCloseTo(-1220 * 1.5, 0);
     expect(a.dodgeT).toBeGreaterThanOrEqual(PZ.dashExtendSec);
     expect(a.prismStrikeT).toBeGreaterThan(0);
   });
@@ -246,7 +246,7 @@ describe("1.45x 折射物理：掃掠判定、保底初速、2600 上限、0.12s
     g.abilities.projectiles.push(p);
     sweep(g, p, { x: m.cx + 40, y: m.cy }, { x: m.cx + 10, y: m.cy }, -900, 0);
     expect(p.owner).toBe(a);
-    expect(p.vx).toBeCloseTo(1305, 0);
+    expect(p.vx).toBeCloseTo(1350, 0);
     expect(p.dmg).toBeCloseTo(40 * PZ.boostDmgMult);
     expect(g.prism.steer.some(s => s.e === p)).toBe(true);
     expect(g.steals).toBe(1);
@@ -259,7 +259,7 @@ describe("1.45x 折射物理：掃掠判定、保底初速、2600 上限、0.12s
     sweep(g, s, { x: m.cx + 40, y: m.cy }, { x: m.cx + 15, y: m.cy }, -640, 0);
     expect(s.owner).toBe(a);
     expect(s.aiState).toBe("missile");
-    expect(Math.hypot(s.vx, s.vy)).toBeCloseTo(950, 0);
+    expect(Math.hypot(s.vx, s.vy)).toBeCloseTo(1120, 0);
     expect(s.life).toBeLessThanOrEqual(PZ.turnedImpLifeSec);
   });
 });
@@ -291,7 +291,7 @@ describe("暴力破鏡：滿蓄貫穿飛塊／滿蓄投擲巨石／TRUE OVERDRIV
 });
 
 describe("碎鏡爆裂（Shatter Nova）", () => {
-  it("每面鏡 170px 爆開：敵人向外斜上（vy -680）、清敵方小鬼、不傷自己、震建築", () => {
+  it("每面鏡 200px 爆開：敵人向外斜上（vy -780）、敵方小鬼轉成鏡界飛彈、不傷自己、震建築", () => {
     const { g } = bootSim();
     const [a, b] = g.fighters;
     clearArea(g, 110, 150);
@@ -304,12 +304,14 @@ describe("碎鏡爆裂（Shatter Nova）", () => {
     const n = g.prism.shatterNova(a);
     expect(n).toBe(1);
     expect(g.prism.mirrors.length).toBe(0);
-    expect(imp.hp).toBe(0);
+    // super-buff 後：範圍內敵方小鬼不再直接消失，而是被震成鏡界的飛彈反砸
+    expect(imp.owner).toBe(a);
+    expect(imp.aiState).toBe("missile");
     expect(a.hp).toBe(hpA);
     expect(g.hits.length).toBe(1);
     expect(g.hits[0].def).toBe(b);
     expect(b.vx).toBeCloseTo(PZ.shatterVx, 0);
-    expect(b.vy).toBeCloseTo(-680, 0);
+    expect(b.vy).toBeCloseTo(-780, 0);
   });
 });
 

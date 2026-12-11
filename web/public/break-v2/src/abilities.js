@@ -183,6 +183,7 @@ class AbilitySystem {
     this.initRockGeometry(rock);
     this.projectiles.push(rock);
     if (owner.triggerEarthPose) owner.triggerEarthPose('stompPull', 0.26, 7.5);
+    g.impactVfx?.onElement('stone', owner.x, owner.y);
     g.fx.crack(owner.x, owner.y, 52, '#f4b938');
     g.dustBurst(x, y, 6, 0.6);
     g.sfx.earthRise(0.25);
@@ -623,6 +624,7 @@ class AbilitySystem {
     const sp = Math.hypot(p.vx, p.vy) || 1;
     const dx = p.vx / sp, dy = p.vy / sp;
     g.world.damageCircle(hx, hy, SY.overloadBlastRadius, SY.overloadBlastWallDmg, { dirX: dx, dirY: dy });
+    g.impactVfx?.onExplosion(hx, hy, SY.overloadBlastRadius, 'overload', '#ff6a2b');
     g.fx.ring(hx, hy, 14, SY.overloadBlastRadius, 0.30, '#ff6a2b', 6);
     g.fx.ring(hx, hy, 10, SY.overloadBlastRadius * 0.72, 0.24, '#ffffff', 4);
     g.dustBurst(hx, hy, 12, 1.0);
@@ -694,6 +696,7 @@ class AbilitySystem {
     const tx = dirX ? f.x + dirX * 420 : pred.x;
     const ty = dirY ? (f.y - 44) + dirY * 260 : pred.y - 44;
 
+    if (u >= 0.5) g.impactVfx?.onExplosion(f.x, f.y - 40, 70 + 76*u, 'fire', f.ch.color);
     g.fx.crack(f.x, f.y, 60 + u * 150, f.ch.color2);
     g.fx.ring(f.x, f.y, 12, 80 + u * 160, 0.28, f.ch.color, 4 + u * 4, { squash: 0.28 });
     g.dustBurst(f.x, f.y, 8 + Math.round(u * 12), 0.7 + u * 0.7);
@@ -852,6 +855,7 @@ class AbilitySystem {
         : clamp(f.x + dir * (64 + i * 52), 80, g.world.W - 80);
       const groundY = g.world.surfaceY(spawnX, f.y - 120);
       const spawnY = species === 'crow' ? groundY - 120 : species === 'golem' ? groundY - 64 : groundY - 24;
+      g.impactVfx?.onElement('soul', spawnX, spawnY);
       this.shikigami.push({
         owner: f, species, role: species, slots,
         isGiant: species === 'golem', u, scale,
@@ -1070,7 +1074,7 @@ class AbilitySystem {
     const g = this.g;
     let n = 0;
     for (const s of this.shikigami) {
-      if (s.owner === f || s.hp <= 0 || s.isGiant || s.aiState === 'missile') continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0 || s.isGiant || s.aiState === 'missile') continue;
       const dx = s.x - f.x, dy = s.y - (f.y - 44);
       if (Math.hypot(dx, dy) > radius) continue;
       s.repelT = 0.5 + u * 0.35;
@@ -1123,7 +1127,7 @@ class AbilitySystem {
       g.fx.ring(p.x, p.y, 12, rad, 0.24, '#f4b938', 4.5);
       g.dustBurst(p.x, p.y, 6, 0.7);
       for (const s of this.shikigami) {
-        if (s.owner !== owner && s.hp > 0 && Math.hypot(s.x - p.x, s.y - p.y) <= rad) {
+        if (!sameTeam(s.owner, owner) && s.hp > 0 && Math.hypot(s.x - p.x, s.y - p.y) <= rad) {
           const d = sgn(s.x - p.x || owner.facing);
           s.vx = d * 1100; s.vy = -620;
           s.repelT = 0.7;
@@ -1815,7 +1819,7 @@ class AbilitySystem {
         if (f.ko || !overlap(box, f.body())) continue;
         if (p.ghostPassSet.has(f)) continue; // 幽靈穿出期間不阻擋
         if (f.y <= newTop + 14 && !f.launched) continue; // 站立在柱頂
-        if (wasRising && f !== p.owner && !p.hitOpp && p.mode === 'launchPillar') {
+        if (wasRising && !sameTeam(f, p.owner) && !p.hitOpp && p.mode === 'launchPillar') {
           p.hitOpp = true;
           g.applyHit(p.owner, f, {
             dmg: eCfg.slamDmg * (0.8 + p.u * 0.9),
@@ -1852,7 +1856,7 @@ class AbilitySystem {
             g.fx.ring(p.x + normalX * p.w * 0.5, f.y - 44, 8, 86, 0.26, p.col, 4);
             if (sp >= lowSpd) g.fx.text(p.x, f.y - 68, '彈!!', 36, p.col, 0.38, { priority: 1, dx: normalX, dy: -0.3 });
           }
-        } else if (!wasRising && p.mode === 'guardWall' && f !== p.owner) {
+        } else if (!wasRising && p.mode === 'guardWall' && !sameTeam(f, p.owner)) {
           const normalX = f.x < p.x ? -1 : 1;
           f.x = p.x + normalX * (p.w / 2 + f.w / 2 + 1);
           if (sgn(f.vx) === -normalX) f.vx = 0;

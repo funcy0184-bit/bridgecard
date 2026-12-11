@@ -50,6 +50,7 @@ class ColossusSystem {
     const R = (C.colossusStompRadius || 155) * sc;
     g.world.damageCircle(f.x, f.y, R * 0.55, 55 * sc, { dirX: 0, dirY: 1 });
     g.fx.crack(f.x, f.y, R * 0.75, '#d97706');
+    g.impactVfx?.onElement('titan', f.x, f.y, 1, 0, sc);
     g.fx.ring(f.x, f.y, 10, R, 0.22, '#d97706', 4, { squash: 0.35 });
     g.dustBurst(f.x, f.y, 10, 0.9);
 
@@ -65,7 +66,7 @@ class ColossusSystem {
       });
     }
     for (const s of g.abilities.shikigami) {
-      if (s.owner === f || s.hp <= 0) continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0) continue;
       if (Math.hypot(s.x - f.x, s.y - f.y) <= R + 20) {
         s.hp -= 65; s.vx = sgn(s.x - f.x || 1) * 900; s.vy = -520;
       }
@@ -121,7 +122,7 @@ class ColossusSystem {
       }
     }
     for (const s of g.abilities.shikigami) {
-      if (s.owner === f || s.hp <= 0) continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0) continue;
       if (Math.hypot(s.x - (f.x + fc * 110), s.y - (f.y - 60)) <= reach * 0.75) {
         s.hp = 0;
         g.fx.ring(s.x, s.y, 4, 48, 0.18, '#fbbf24', 3);

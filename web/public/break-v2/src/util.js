@@ -10,6 +10,8 @@ const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random
 const easeOut = t => 1 - (1 - t) * (1 - t) * (1 - t);
 const easeInOut = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const approach = (v, target, delta) => (v < target ? Math.min(target, v + delta) : Math.max(target, v - delta));
+// 2v2 組隊：同一隊（含自己）回傳 true。1v1 時 team 就是 idx（0／1），行為跟原本「owner === f」一樣
+const sameTeam = (a, b) => !!a && !!b && (a === b || (a.team !== undefined && a.team === b.team));
 const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 function normAng(a) {
   a %= Math.PI * 2;

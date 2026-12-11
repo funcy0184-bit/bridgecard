@@ -187,6 +187,7 @@ class NitroSystem {
     const ex = f.x + bx * 42;
     const ey = (f.y - 44) + by * 42;
     const rad = C.nitroBlastRadius * (boosted ? 1.18 : 1.0);
+    g.impactVfx?.onExplosion(ex, ey, rad, 'jet', f.ch.color, {x:bx,y:by});
     this.blasts.push({ x: ex, y: ey, dx: bx, dy: by, r: 12, maxR: rad, t: 0, max: 0.22, kind: 'jet', col: f.ch.color });
     g.fx.ring(ex, ey, 8, rad * 0.75, 0.18, f.ch.color2, 3);
     g.dustBurst(ex, Math.min(ey + 20, g.world.groundY), 6, 0.65, bx);
@@ -198,7 +199,7 @@ class NitroSystem {
 
     // 尾焰順便把貼臉的敵方小鬼直接一擊炸爆！
     for (const s of g.abilities.shikigami) {
-      if (s.owner === f || s.hp <= 0) continue;
+      if (sameTeam(s.owner, f) || s.hp <= 0) continue;
       const d = Math.hypot(s.x - ex, s.y - ey);
       if (d <= rad + 20) {
         const kx = (s.x - ex) || bx, ky = (s.y - ey) || by;
@@ -338,7 +339,7 @@ class NitroSystem {
 
     // 2. 轟飛爆炸範圍內的對手（或被轟進來的目標），封頂 <= 2600 px/s，蒸發白血
     const targets = new Set();
-    if (triggerVictim && !triggerVictim.ko && triggerVictim !== owner) targets.add(triggerVictim);
+    if (triggerVictim && !triggerVictim.ko && !sameTeam(triggerVictim, owner)) targets.add(triggerVictim);
     if (owner && owner.opp && !owner.opp.ko) {
       const o = owner.opp;
       if (this._distPointToBox(o.x, o.y - 44, box) <= R * 0.85 || Math.hypot(o.x - cx, (o.y - 44) - cy) <= R) {
@@ -362,7 +363,7 @@ class NitroSystem {
 
     // 3. 炸飛範圍內所有敵方小鬼
     for (const s of g.abilities.shikigami) {
-      if (s.owner === owner || s.hp <= 0) continue;
+      if (sameTeam(s.owner, owner) || s.hp <= 0) continue;
       if (Math.hypot(s.x - midX, s.y - midY) <= R) {
         s.hp = 0;
         g.fx.ring(s.x, s.y, 4, 52, 0.2, '#fef08a', 3);
@@ -370,6 +371,7 @@ class NitroSystem {
     }
 
     // 4. 毀滅級視聽回饋（克制版：單一重點狀聲詞 + 快收 Tier 3 震動）
+    g.impactVfx?.onExplosion(cx, cy, R, 'gas', '#f59e0b');
     this.blasts.push({ x: cx, y: cy, dx: 0, dy: -1, r: 22, maxR: R, t: 0, max: 0.36, kind: 'gas', col: '#f59e0b' });
     g.fx.ring(cx, cy, 18, R, 0.32, '#f59e0b', 6);
     g.fx.ring(cx, cy, 10, R * 0.65, 0.24, '#ffffff', 4);
@@ -470,7 +472,7 @@ class NitroSystem {
         });
       }
       for (const f of g.fighters) {
-        if (!f.launched || f.ko || f === info.owner) continue;
+        if (!f.launched || f.ko || sameTeam(f, info.owner)) continue;
         const sp = Math.hypot(f.vx, f.vy);
         if (sp >= 420 && this._distPointToBox(f.x, f.y - 44, box) <= 28) {
           this.detonateGasBuilding(bid, f, f.x, f.y - 44);
@@ -537,6 +539,7 @@ class NitroSystem {
       ctx.restore();
     }
 
+    if (this.g.impactVfx?.config.enabled) return;
     // 2. 噴射爆風與瓦斯二次大爆炸視覺
     for (const b of this.blasts) {
       const u = clamp(b.t / b.max, 0, 1);
