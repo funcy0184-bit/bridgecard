@@ -165,26 +165,37 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     expect(g.tune.combat.hpMultiplier).toBe(1.45);
     expect(g.tune.combat.matchDurationSec).toBe(120);
 
-    // 0. 查克拉放招限制與「防禦按住才可以恢復」規則（0~30s: 16/s → 26/s → 42/s → 75/s）
-    expect(a.chakra).toBe(25);
+    // 0. 查克拉放招限制與「開局 0 氣、防禦按住才緩慢聚氣」規則（0~30s: 7/s → 14/s → 28/s → 60/s）
+    expect(a.chakra).toBe(0);
     g.matchElapsed = 10;
-    expect(a.getChakraRegenRate()).toBeCloseTo(16, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(7, 1);
     g.matchElapsed = 60;
-    expect(a.getChakraRegenRate()).toBeCloseTo(26, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(14, 1);
     g.matchElapsed = 90;
-    expect(a.getChakraRegenRate()).toBeCloseTo(42, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(28, 1);
     g.matchElapsed = 119;
-    expect(a.getChakraRegenRate()).toBeGreaterThan(70);
+    expect(a.getChakraRegenRate()).toBeGreaterThan(55);
     // 非防禦狀態不會自動回氣
     g.matchElapsed = 10;
-    a.state = "idle"; a.chakra = 25;
-    a.stepChakra(0.5);
-    expect(a.chakra).toBe(25);
+    a.state = "idle"; a.chakra = 0;
+    a.stepChakra(1.0);
+    expect(a.chakra).toBe(0);
     // 按住防禦（state === 'block'）才恢復查克拉
     a.state = "block";
-    a.stepChakra(0.5);
-    expect(a.chakra).toBeCloseTo(33, 1);
+    a.stepChakra(1.0);
+    expect(a.chakra).toBeCloseTo(7, 1);
     a.state = "idle";
+    // 斷肢影響移動速度、跳高與衝刺
+    a.limbs = { rightArm: true, leftArm: true, rightLeg: false, leftLeg: true };
+    const pen1 = a.getLimbPenalty();
+    expect(pen1.run).toBeCloseTo(0.72, 2);
+    expect(pen1.jump).toBeCloseTo(0.80, 2);
+    expect(pen1.dash).toBeCloseTo(0.82, 2);
+    a.limbs = { rightArm: true, leftArm: true, rightLeg: false, leftLeg: false };
+    const pen2 = a.getLimbPenalty();
+    expect(pen2.run).toBeCloseTo(0.50, 2);
+    expect(pen2.jump).toBeCloseTo(0.62, 2);
+    a.limbs = null;
     a.chakra = 20;
     const blocked = a.releaseSkill(0, 1, 0);
     expect(blocked.kind).toBe("noChakra");

@@ -74,15 +74,15 @@
     "dismemberStyle": "crimson_gore",
     "chakra": {
       "max": 100,
-      "start": 25,
+      "start": 0,
       "skillCost": 35,
       "holdSkillCost": 45,
       "heavyChargeCost": 25,
       "heavyChargeThreshold": 0.70,
       "guardOnlyRegen": true,
       "jabHitGain": 0,
-      "parryGain": 18,
-      "clashWinGain": 18,
+      "parryGain": 14,
+      "clashWinGain": 14,
       "trainingInfiniteChakra": false,
       "debugElapsedOverride": -1
     },

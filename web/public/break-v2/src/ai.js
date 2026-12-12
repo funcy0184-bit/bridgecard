@@ -150,8 +150,9 @@ class AIController {
       || (this.g.anchor && this.g.anchor.hasActive && this.g.anchor.hasActive(f));
     const isDismembered = !!(f.limbs && Object.values(f.limbs).some(v => v === false || v === 0));
 
-    // 查克拉不足且距離安全時，主動按住防禦聚氣（對手若衝過來會自動中斷）
-    if (!hasSkillChakra && f.onGround && dist > 145 && !this._wasRecent('chakraCharge') && Math.random() < 0.52) {
+    // 查克拉不足且距離安全時，主動按住防禦聚氣（開局前 15 秒偏重拳腳立回，之後提高聚氣意願）
+    const chargeProb = (this.g.matchElapsed || 0) < 15 ? 0.22 : 0.52;
+    if (!hasSkillChakra && f.onGround && dist > 145 && !this._wasRecent('chakraCharge') && Math.random() < chargeProb) {
       this._recordPlan('chakraCharge');
       this.planT = rnd(0.55, 1.15);
       this._set('defend', true);

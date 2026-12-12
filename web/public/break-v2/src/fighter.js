@@ -213,7 +213,26 @@ class Fighter {
     }
   }
 
-  // 2 分鐘漸進加速「按住防禦聚氣」查克拉速率（0~30s: 16/s → 30~60s: 26/s → 60~90s: 42/s → 90~120s: 75/s）
+  // 斷肢移動與蓄力影響（缺腿顯著降移速／跳高／衝刺，缺臂略降蓄力速度；完好時全為 1）
+  getLimbPenalty() {
+    if (!this.limbs) return { run: 1, jump: 1, dash: 1, charge: 1, missingLegs: 0, missingArms: 0 };
+    const mLegs = (this.limbs.leftLeg === false || this.limbs.leftLeg === 0 ? 1 : 0)
+      + (this.limbs.rightLeg === false || this.limbs.rightLeg === 0 ? 1 : 0);
+    const mArms = (this.limbs.leftArm === false || this.limbs.leftArm === 0 ? 1 : 0)
+      + (this.limbs.rightArm === false || this.limbs.rightArm === 0 ? 1 : 0);
+    const legRun = mLegs >= 2 ? 0.50 : mLegs === 1 ? 0.72 : 1.0;
+    const armRun = mArms >= 2 ? 0.90 : mArms === 1 ? 0.96 : 1.0;
+    return {
+      run: legRun * armRun,
+      jump: mLegs >= 2 ? 0.62 : mLegs === 1 ? 0.80 : 1.0,
+      dash: mLegs >= 2 ? 0.68 : mLegs === 1 ? 0.82 : 1.0,
+      charge: mArms >= 2 ? 0.72 : mArms === 1 ? 0.85 : 1.0,
+      missingLegs: mLegs,
+      missingArms: mArms,
+    };
+  }
+
+  // 2 分鐘漸進加速「按住防禦聚氣」查克拉速率（開局嚴控：0~30s: 7/s → 30~60s: 14/s → 60~90s: 28/s → 90~120s: 60/s）
   getChakraRegenRate() {
     const g = this.g, CK = g.tune.combat.chakra;
     if (!CK) return 100;
@@ -221,10 +240,10 @@ class Fighter {
     const dur = Math.max(30, g.tune.combat.matchDurationSec || 120);
     const rawElapsed = (CK.debugElapsedOverride >= 0) ? CK.debugElapsedOverride : (g.matchElapsed || 0);
     const t = clamp(rawElapsed / dur, 0, 1); // 0 ~ 1 對應 0:00 ~ 2:00
-    if (t < 0.25) return 16;
-    if (t < 0.50) return lerp(16, 26, (t - 0.25) / 0.25);
-    if (t < 0.75) return lerp(26, 42, (t - 0.50) / 0.25);
-    return lerp(42, 75, (t - 0.75) / 0.25);
+    if (t < 0.25) return 7;
+    if (t < 0.50) return lerp(7, 14, (t - 0.25) / 0.25);
+    if (t < 0.75) return lerp(14, 28, (t - 0.50) / 0.25);
+    return lerp(28, 60, (t - 0.75) / 0.25);
   }
 
   stepChakra(dt) {
@@ -577,8 +596,8 @@ class Fighter {
   }
 
   _doNormalJump(dirX) {
-    const g = this.g, M = g.tune.movement;
-    this.vy = -M.jumpSpeed;
+    const g = this.g, M = g.tune.movement, pen = this.getLimbPenalty();
+    this.vy = -M.jumpSpeed * pen.jump;
     this.onGround = false; this.coyote = 0; this.jumpCutArmed = true;
     this.squashX = 0.78; this.squashY = 1.28; this.squashT = 0.14;
     this.setState('air');
@@ -587,7 +606,8 @@ class Fighter {
   }
 
   locomotion(dt, dirX, dirY, deferGroundJump = false) {
-    const g = this.g, M = g.tune.movement, spMul = (this.ch.speedMult || 1) * (this.slowT > 0 ? 0.62 : 1);
+    const g = this.g, M = g.tune.movement, pen = this.getLimbPenalty();
+    const spMul = (this.ch.speedMult || 1) * (this.slowT > 0 ? 0.62 : 1) * pen.run;
     if (!deferGroundJump && this.c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) {
         this._doNormalJump(dirX);
@@ -595,8 +615,8 @@ class Fighter {
         this.jumpCutArmed = true;
       } else if (this.airJumps > 0) {
         this.airJumps--;
-        this.vy = -M.airJumpSpeed;
-        if (dirX && Math.sign(this.vx) !== dirX) this.vx = dirX * Math.max(Math.abs(this.vx), M.walkSpeed);
+        this.vy = -M.airJumpSpeed * pen.jump;
+        if (dirX && Math.sign(this.vx) !== dirX) this.vx = dirX * Math.max(Math.abs(this.vx), M.walkSpeed * pen.run);
         this.jumpCutArmed = true;
         this.squashX = 0.80; this.squashY = 1.25; this.squashT = 0.12;
         g.fx.ring(this.x, this.y, 8, 52, 0.24, this.ch.color2, 2.5, { squash: 0.32 });
@@ -639,11 +659,11 @@ class Fighter {
   }
 
   doDodge(dirX, dirY) {
-    const g = this.g, M = g.tune.movement;
+    const g = this.g, M = g.tune.movement, pen = this.getLimbPenalty();
     const isNitro = this.charId === 'nitro' || this.archetype === 'NITRO';
     const dx = dirX || this.facing, dy = (this.onGround && !isNitro) ? 0 : dirY;
     const n = Math.hypot(dx, dy) || 1;
-    const sp = M.dodgeSpeed * (isNitro ? 1.28 : 1.0);
+    const sp = M.dodgeSpeed * (isNitro ? 1.28 : 1.0) * pen.dash;
     this.facing = dx > 0 ? 1 : -1;
     this.vx = (dx / n) * sp;
     this.vy = (dy / n) * sp * (isNitro ? 0.95 : 0.85);
@@ -758,7 +778,7 @@ class Fighter {
       : (isOC && kind === 'attack') ? BK.jMaxSec
       : (isOC && kind === 'skill') ? BK.kMaxSec
       : CH.maxTimeSec;
-    this.chargeT += dt;
+    this.chargeT += dt * this.getLimbPenalty().charge;
     if (kind === 'dash' && !this.onGround) this.airHoverT += dt;
     const prevU = this.chargeU;
     this.chargeU = clamp(this.chargeT / maxSec, 0, 1);

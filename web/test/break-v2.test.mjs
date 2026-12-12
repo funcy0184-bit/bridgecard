@@ -85,6 +85,7 @@ describe("Break V2｜三鍵長短按與 Combat Director", () => {
   it("J 點按觸發普攻、長按超過門檻進入蓄力並可蓄至 100% 放開釋放", () => {
     const { g } = bootSim();
     const a = g.fighters[0];
+    a.chakra = 100;
     let holdJ = true;
     a.ctrl = { held: k => k === "attack" && holdJ, pressed: () => false, dirX: () => 0, dirY: () => 0, update() {} };
     for (let i = 0; i < 30; i++) a.update(1 / 120);
