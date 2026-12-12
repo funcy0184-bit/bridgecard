@@ -736,7 +736,7 @@ class AbilitySystem {
     return { kind: 'rubble', count, u };
   }
 
-  // ---------- 1B. 互動 E：全角色共通「貼身抓摔撞牆（Wall-Slam Grab）」（<= 95px 純近身，絕不產生通用飛行道具） ----------
+  // ---------- 1B. 互動 E：全角色「專屬貼身抓摔撞牆（Signature Wall-Slam Grab）」（<= 95px 純近身，絕不產生通用飛行道具） ----------
   throwInteract(f, u, dirX, dirY) {
     const g = this.g, uC = clamp(u || 0, 0, 1), o = f.opp;
     if (g.colossus && g.colossus.tryBuildingBat(f)) return { kind: 'colossusBat' };
@@ -751,23 +751,119 @@ class AbilitySystem {
     }
     const fc = dirX ? sgn(dirX) : (f.facing || 1);
     f.facing = fc;
-    // 僅在貼身距離 <= 95px 有效：直接抓起對手朝面朝方向狠狠砸向最近的建築牆面
+    // 僅在貼身距離 <= 95px 有效：依各角色流派觸發專屬貼身抓摔連段起手
     if (o && !o.ko && Math.hypot(o.x - f.x, (o.y - 44) - (f.y - 44)) <= 95) {
-      const kb = Math.min(2600, 1450 + uC * 550);
+      const arch = f.archetype || (f.ch && f.ch.archetype) || '';
+      const cid = f.charId || '';
+      let kb = Math.min(2600, 1450 + uC * 550);
+      let dmg = 54 + uC * 32;
+      let throwDx = fc, throwDy = -0.16;
+      let destructMult = 3.4;
+      let comboTag = 'WALL-SLAM GRAB!';
+      let skipStandardHit = false;
+
       o.x = f.x + fc * 34;
       o.y = Math.min(o.y, f.y - 16);
-      g.applyHit(f, o, {
-        dmg: 54 + uC * 32,
-        kb, dirX: fc, dirY: -0.16,
-        grade: 3, px: o.x, py: o.y - 44, chargeU: Math.max(0.5, uC),
-        destructMult: 3.4, guardBreak: true, isThrow: true, isSkill: true,
-        comboTag: 'WALL-SLAM GRAB!',
-      });
-      g.hitstop(0.06, o.idx);
-      g.cam.shakeTier(2, fc, -0.15, 11, 0.70);
-      g.fx.ring(o.x, o.y - 44, 10, 88, 0.22, f.ch.color2, 4);
+
+      if (cid === 'breaker' || arch === 'OVERCHARGE') {
+        // 崩壞者：熱機裂牆摔 — 額外衝力＋立刻賦予 2.8s 熱機慣性
+        kb = Math.min(2650, kb + 240);
+        destructMult = 4.2;
+        f.thermalT = Math.max(f.thermalT || 0, 2.8);
+        comboTag = 'THERMAL SLAM!';
+      } else if (cid === 'hyakki' || arch === 'SUMMONER') {
+        // 百鬼：舉球回傳摔 — 若場上有自家小鬼，直接把對手精準甩向小鬼觸發舉球回傳！
+        const targetImp = this.findNearestShikigami(f, f.x + fc * 180, f.y - 40, 560);
+        if (targetImp) {
+          const dx = targetImp.x - o.x, dy = (targetImp.y - 24) - (o.y - 44);
+          const L = Math.hypot(dx, dy) || 1;
+          throwDx = dx / L; throwDy = clamp(dy / L - 0.12, -0.7, 0.45);
+          comboTag = 'IMP ALLEY-OOP!';
+        }
+      } else if (cid === 'earthking' || arch === 'EARTH') {
+        // 地葬：破土岩柱摔 — 砸飛對手同時補 1 顆護身衛星石並在落點召喚破土石柱
+        if (this.spawnSatelliteStone) this.spawnSatelliteStone(f);
+        if (this.spawnEarthPillar) this.spawnEarthPillar(f, o.x + fc * 140, g.world.groundY, 0.55);
+        throwDy = -0.34;
+        comboTag = 'PILLAR SLAM!';
+      } else if (cid === 'prism' || arch === 'PRISM') {
+        // 鏡界：稜鏡彈珠摔 — 朝最近力場鏡甩出，若無鏡則先在前方瞬立一面鏡子
+        if (g.prism) {
+          let m = g.prism.mirrors.find(mm => mm.owner === f);
+          if (!m) m = g.prism.placeMirror(f, 0);
+          if (m) {
+            const dx = m.cx - o.x, dy = m.cy - (o.y - 44), L = Math.hypot(dx, dy) || 1;
+            throwDx = dx / L; throwDy = dy / L;
+          }
+        }
+        comboTag = 'PRISM PINBALL!';
+      } else if (cid === 'anchor' || arch === 'ANCHOR') {
+        // 鎖魂：鎖鏈拆樓摔 — 賦予人形拆樓砲彈屬性，撞樓直接連環崩塌
+        o.anchorSlamT = Math.max(o.anchorSlamT || 0, 1.15);
+        kb = Math.min(2600, kb + 180);
+        destructMult = 4.6;
+        comboTag = 'CHAIN RIP SLAM!';
+      } else if (cid === 'nitro' || arch === 'NITRO') {
+        // 推進：貼胸零距爆破 — 炸飛對手同時自身反作用力後躍並補充 +45% 爆破熱能
+        f.vx = -fc * 480;
+        f.vy = -340;
+        f.onGround = false;
+        if (g.nitro && g.nitro.onDashBurst) g.nitro.onDashBurst(f, o.x, o.y - 44);
+        f.nitroCharge = clamp((f.nitroCharge || 0) + 0.45, 0, 1);
+        kb = Math.min(2600, kb + 180);
+        comboTag = 'POINT-BLANK BLAST!';
+      } else if (cid === 'wormhole' || arch === 'WORMHOLE') {
+        // 裂隙：蟲洞灌籃摔 — 朝場上最近傳送門精準灌籃（若無門則在前方開一扇）
+        if (g.wormhole) {
+          let p = g.wormhole.portals.find(pp => pp.owner === f);
+          if (!p) {
+            const res = g.wormhole.openPortal(f, fc, 0);
+            p = res && res.portal;
+          }
+          if (p) {
+            const dx = p.x - o.x, dy = p.y - (o.y - 44), L = Math.hypot(dx, dy) || 1;
+            throwDx = dx / L; throwDy = dy / L;
+          }
+        }
+        comboTag = 'PORTAL DUNK!';
+      } else if (cid === 'polarity' || arch === 'POLARITY') {
+        // 極性：磁極烙印摔 — 甩飛瞬間直接烙上 N 極標記，立刻可接空中磁暴彈射
+        if (g.polarity) g.polarity.applyMark(f, o);
+        comboTag = 'POLARITY BRAND!';
+      } else if (cid === 'colossus' || arch === 'COLOSSUS') {
+        // 泰坦：地震重摔 — 超高建築破壞倍率，巨化時額外引爆地裂震波
+        kb = Math.min(2650, kb + 260);
+        dmg += 18;
+        destructMult = 4.8;
+        if (g.colossus && f.giantT > 0) g.colossus.groundStomp(f);
+        comboTag = 'TITAN QUAKE!';
+      } else if (cid === 'stasis' || arch === 'STASIS') {
+        // 凝滯：零距定身拍掌 — 直接凍結對手並預存 2 層動能箭頭！
+        if (g.stasis && !g.stasis.locks.has(f)) {
+          g.stasis._lockTarget(f, 'fighter', o, o.x, o.y - 44);
+          g.stasis.onFrozenHit(f, o, { dmg: 38, kb: 780, dirX: fc, dirY: -0.18, chargeU: 0.35 });
+          g.stasis.onFrozenHit(f, o, { dmg: 38, kb: 780, dirX: fc, dirY: -0.18, chargeU: 0.35 });
+          g.hitstop(0.05, o.idx);
+          g.cam.shakeTier(1, fc, 0, 5, 0.72);
+          g.fx.ring(o.x, o.y - 44, 10, 84, 0.22, '#eab308', 4);
+          skipStandardHit = true;
+        }
+        comboTag = 'STASIS PALM!';
+      }
+
+      if (!skipStandardHit) {
+        g.applyHit(f, o, {
+          dmg, kb, dirX: throwDx, dirY: throwDy,
+          grade: 3, px: o.x, py: o.y - 44, chargeU: Math.max(0.5, uC),
+          destructMult, guardBreak: true, isThrow: true, isSkill: true,
+          comboTag,
+        });
+        g.hitstop(0.06, o.idx);
+        g.cam.shakeTier(2, fc, -0.15, 11, 0.70);
+        g.fx.ring(o.x, o.y - 44, 10, 88, 0.22, f.ch.color2, 4);
+      }
       g.sfx.whoosh(1.0);
-      return { kind: 'wallSlamGrab', u: uC };
+      return { kind: 'wallSlamGrab', u: uC, tag: comboTag };
     }
     // 未抓到人：短收招硬直，絕不產生飛行道具
     f.hitstun = Math.max(f.hitstun || 0, 0.16);

@@ -15,7 +15,7 @@ function bootSim() {
   const files = [
     "src/util.js", "src/sfx.js", "src/input.js", "src/world.js", "src/particles.js",
     "src/camera.js", "src/director.js", "src/abilities.js", "src/prism.js",
-    "src/anchor.js", "src/nitro.js", "src/wormhole.js", "src/polarity.js", "src/colossus.js",
+    "src/anchor.js", "src/nitro.js", "src/wormhole.js", "src/polarity.js", "src/colossus.js", "src/stasis.js",
     "src/fighter.js", "src/ai.js", "src/game.js",
   ];
   for (const f of files) vm.runInContext(read(f), ctx, { filename: f });
@@ -44,12 +44,14 @@ function bootSim() {
       if (h.comboTag) this.combo.push(h.comboTag);
       return "hit";
     },
-    registerComboHit(att, def, o) { this.combo.push(o.tag); return this.combo.length; },
+    registerComboHit(att, def, o) { this.combo.push(typeof o === "string" ? o : o && o.tag); return this.combo.length; },
     odAddHeat() { this.heat++; }, odStealHeat() {},
   };
   g.world = new World(g); g.fx = new FX(g); g.abilities = new AbilitySystem(g);
   g.anchor = new (get("AnchorSystem"))(g);
   g.nitro = new (get("NitroSystem"))(g);
+  g.polarity = new (get("PolaritySystem"))(g);
+  g.stasis = new (get("StasisSystem"))(g);
   g.fighters = [new Fighter(g, 0, "breaker"), new Fighter(g, 1, "hyakki")];
   g.cam = new Camera(g);
   g.world.generate(2026);
@@ -73,7 +75,8 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     const grab = g.abilities.throwInteract(a, 0.2, 1, 0);
     expect(grab.kind).toBe("wallSlamGrab");
     expect(g.abilities.projectiles.length).toBe(0);
-    expect(g.combo).toContain("WALL-SLAM GRAB!");
+    expect(g.combo).toContain("THERMAL SLAM!");
+    expect(a.thermalT).toBeGreaterThan(2);
     expect(b.vx).toBeGreaterThan(1200);
   });
 
@@ -153,5 +156,37 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     expect(g.combo).toContain("NITRO OVERBLAST!");
     expect(a.vy).toBeLessThan(-400); // 反作用力瀟灑後空翻滯空
     expect(g.nitro.getDashCharge(a)).toBe(0);
+  });
+
+  it("角色深度強化：HP=1500、極性上+術磁吸、凝滯下+術時停陷阱與全角色專屬 E 抓摔／精防反擊", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+    expect(g.tune.combat.hp).toBe(1500);
+
+    // 1. POLARITY 上 + 術：異極磁吸猛拉並保留標記
+    a.setChar("polarity");
+    b.x = a.x + 360; b.y = a.y;
+    g.polarity.applyMark(a, b);
+    const pull = g.abilities.cast(a, 0, 0, -1);
+    expect(pull.kind).toBe("polarityPull");
+    expect(b.vx).toBeLessThan(-500);
+    expect(g.polarity.marks.has(b)).toBe(true);
+
+    // 2. STASIS 地面 下 + 術：佈置時停陷阱圈，對手踩入自動凍結
+    a.setChar("stasis");
+    a.onGround = true; a.facing = 1;
+    b.x = a.x + 260; b.y = a.y;
+    const trapRes = g.abilities.cast(a, 0, 0, 1);
+    expect(trapRes.kind).toBe("stasisTrap");
+    b.x = trapRes.trap.x + 10; b.y = a.y;
+    g.stasis.update(0.016);
+    expect(g.stasis.isFrozen(b)).toBe(true);
+
+    // 3. STASIS 零距 E 抓摔（STASIS PALM!）
+    g.stasis.reset();
+    b.x = a.x + 65; b.y = a.y;
+    const palm = g.abilities.throwInteract(a, 0, 1, 0);
+    expect(palm.tag).toBe("STASIS PALM!");
+    expect(g.stasis.isFrozen(b)).toBe(true);
   });
 });

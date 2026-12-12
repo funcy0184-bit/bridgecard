@@ -44,7 +44,11 @@ class PolaritySystem {
     if (hold >= C.polarityRepelHoldSec && hasMark) {
       return this.polarityRepel(f, o);
     }
-    // 3. 點按：發射磁力脈衝貼 N 極標記
+    // 3. 上 + 術（有標記）：異極磁吸猛拉 — 把遠處標記敵人扯進懷裡接連段（保留標記！）
+    if (dirY < 0 && hasMark) {
+      return this.polarityPull(f, o);
+    }
+    // 4. 點按：發射磁力脈衝貼 N 極標記
     return this.firePulse(f, dirX, dirY);
   }
 
@@ -102,6 +106,27 @@ class PolaritySystem {
     g.fx.text(o.x, o.y - 96, '斥!!', 46, '#ef4444', 0.42, { priority: 2, dx: dx / dn, dy: -0.4 });
     this.sfxRepel();
     return { kind: 'polarityRepel', kb };
+  }
+
+  // 異極磁吸猛拉（上 + 術，保留標記以便馬上接 J 連段或磁暴彈射）
+  polarityPull(f, o) {
+    const g = this.g;
+    const tx = f.x + sgn(o.x - f.x || f.facing || 1) * 58;
+    const dx = tx - o.x, dy = (f.y - 48) - (o.y - 44);
+    const dn = Math.hypot(dx, dy) || 1;
+    const pullSp = clamp(dn * 3.1, 680, 1280);
+    o.vx = (dx / dn) * pullSp;
+    o.vy = Math.min(-260, (dy / dn) * pullSp * 0.72 - 180);
+    o.onGround = false;
+    o.launched = true;
+    o.hitstun = Math.max(o.hitstun || 0, 0.34);
+    if (o.setState) o.setState('launched');
+    if (g.registerComboHit) g.registerComboHit(f, o, 14, pullSp, 'MAGNETIC PULL!');
+    this.waves.push({ x: o.x, y: o.y - 44, r: 96, maxR: 16, t: 0, max: 0.20, col: '#3b82f6' });
+    g.fx.ring(f.x, f.y - 44, 52, 12, 0.18, '#60a5fa', 3);
+    g.hitstop(0.03, f.idx);
+    this.sfxPulse(1.45);
+    return { kind: 'polarityPull', speed: pullSp };
   }
 
   magneticStorm(f, o) {

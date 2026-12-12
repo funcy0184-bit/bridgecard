@@ -15,6 +15,7 @@ class StasisSystem {
     this.g = g;
     this.beams = new Map(); // owner -> { owner, x, y, prevX, prevY, ux, uy, dist, maxRange }
     this.locks = new Map(); // owner -> { owner, kind, target, x, y, life, max, vx, vy, hits, hasHeavy, rot }
+    this.traps = new Map(); // owner -> { owner, x, y, r, life, max, rot }（下 + 術 時停陷阱圈）
     this.flashes = [];      // 碎裂閃光環
   }
 
@@ -24,6 +25,7 @@ class StasisSystem {
   reset() {
     this.beams.clear();
     this.locks.clear();
+    this.traps.clear();
     this.flashes.length = 0;
   }
 
@@ -31,6 +33,7 @@ class StasisSystem {
     if (!f) return;
     this.beams.delete(f);
     this.locks.delete(f);
+    this.traps.delete(f);
   }
 
   isFrozen(target) {
@@ -53,6 +56,10 @@ class StasisSystem {
     if (this.locks.has(f)) {
       return this.detonate(f, dirX, dirY, false);
     }
+    // 地面 下 + 術 → 佈置時停陷阱圈（對手踩入自動凍結！）
+    if (f.onGround && dirY > 0.35 && Math.abs(dirX || 0) < 0.5) {
+      return this.placeTrap(f);
+    }
     // 已有飛行中光束不重複發射
     if (this.beams.has(f)) return { kind: 'stasisBusy' };
 
@@ -71,6 +78,18 @@ class StasisSystem {
     this.beams.set(f, beam);
     this.sfxBeam();
     return { kind: 'stasisBeam', beam };
+  }
+
+  // 地面 下 + 術：佈置時停陷阱圈（最多 1 個，踩到敵人／小鬼自動觸發定身）
+  placeTrap(f) {
+    const g = this.g;
+    const tx = clamp(f.x + (f.facing || 1) * 56, 64, g.world.W - 64);
+    const ty = f.y - 8;
+    const trap = { owner: f, x: tx, y: ty, r: 76, life: 4.5, max: 4.5, rot: 0 };
+    this.traps.set(f, trap);
+    g.fx.ring(tx, ty, 8, trap.r, 0.20, '#eab308', 3, { squash: 0.35 });
+    this.sfxBeam();
+    return { kind: 'stasisTrap', trap };
   }
 
   // ---------- 凍結期間命中攔截：累加動能向量，目標維持絕對定格 ----------
@@ -385,6 +404,35 @@ class StasisSystem {
       }
     }
 
+    // 3. 時停陷阱圈偵測（敵人或敵方小鬼踩入即自動凍結！）
+    for (const [f, tr] of this.traps.entries()) {
+      if (!f || f.ko) { this.traps.delete(f); continue; }
+      tr.life -= dt;
+      tr.rot += dt * 2.2;
+      if (tr.life <= 0) { this.traps.delete(f); continue; }
+      if (this.locks.has(f)) continue;
+      let triggered = false;
+      const enemies = g.enemiesOf ? g.enemiesOf(f) : (f.opp ? [f.opp] : []);
+      for (const e of enemies) {
+        if (!e || e.ko || this.isFrozen(e)) continue;
+        if (Math.hypot(e.x - tr.x, (e.y - 24) - tr.y) <= tr.r + 22) {
+          this._lockTarget(f, 'fighter', e, e.x, e.y);
+          this.traps.delete(f);
+          triggered = true;
+          break;
+        }
+      }
+      if (triggered) continue;
+      for (const s of (g.abilities && g.abilities.shikigami ? g.abilities.shikigami : [])) {
+        if (!s || s.owner === f || s.hp <= 0 || this.isFrozen(s)) continue;
+        if (Math.hypot(s.x - tr.x, s.y - tr.y) <= tr.r + 18) {
+          this._lockTarget(f, 'shikigami', s, s.x, s.y);
+          this.traps.delete(f);
+          break;
+        }
+      }
+    }
+
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       this.flashes[i].t += dt;
       if (this.flashes[i].t >= this.flashes[i].max) this.flashes.splice(i, 1);
@@ -393,6 +441,19 @@ class StasisSystem {
 
   // ---------- 繪製（世界座標） ----------
   draw(ctx) {
+    // 0. 地面時停陷阱圈（下 + 術）
+    for (const tr of this.traps.values()) {
+      const fade = clamp(tr.life / 0.5, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = fade * (0.65 + 0.2 * Math.sin(this.g.time * 10));
+      ctx.translate(tr.x, tr.y);
+      ctx.strokeStyle = '#eab308'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(0, 0, tr.r, tr.r * 0.28, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 0, tr.r * 0.68, tr.r * 0.19, 0, tr.rot, tr.rot + Math.PI * 1.35); ctx.stroke();
+      ctx.restore();
+    }
+
     // 1. 飛行中金青色凝滯光束
     for (const b of this.beams.values()) {
       const tx = b.x - b.ux * Math.min(b.dist, 95), ty = b.y - b.uy * Math.min(b.dist, 95);

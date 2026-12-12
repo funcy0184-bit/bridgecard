@@ -734,6 +734,66 @@ class Game {
     }
   }
 
+  // 10 流派專屬精準格擋（Just Guard）反擊回饋（不加按鍵、直接串聯各自循環）
+  applyArchetypeParryBonus(def, att, h) {
+    if (!def || !att) return;
+    const cid = def.charId || '';
+    const arch = def.archetype || (def.ch && def.ch.archetype) || '';
+    const dirToAtt = sgn(att.x - def.x || def.facing || 1);
+
+    if (cid === 'breaker' || arch === 'OVERCHARGE') {
+      // 崩壞者：瞬間進入 2.8s 熱機慣性，下一次蓄力直接從 50% 起跳
+      def.thermalT = Math.max(def.thermalT || 0, 2.8);
+      att.vx = dirToAtt * 680;
+    } else if (cid === 'hyakki' || arch === 'SUMMONER') {
+      // 百鬼：在攻擊者背後瞬召一隻突襲影獸夾擊
+      if (this.abilities && this.abilities.spawnShikigami) {
+        this.abilities.spawnShikigami(def, 'hound', att.x + dirToAtt * 58, att.y, 0.35);
+      }
+    } else if (cid === 'earthking' || arch === 'EARTH') {
+      // 地葬：岩盾彈反震出 2 顆懸浮地葬石＋1 顆護身衛星石
+      if (this.abilities) {
+        if (this.abilities.spawnHoverRock) {
+          this.abilities.spawnHoverRock(def, def.x + def.facing * 64, def.y - 16);
+          this.abilities.spawnHoverRock(def, def.x - def.facing * 48, def.y - 24);
+        }
+        if (this.abilities.spawnSatelliteStone) this.abilities.spawnSatelliteStone(def);
+      }
+    } else if (cid === 'prism' || arch === 'PRISM') {
+      // 鏡界：在身前瞬立一面反擊力場鏡
+      if (this.prism) this.prism.placeMirror(def, 0);
+    } else if (cid === 'anchor' || arch === 'ANCHOR') {
+      // 鎖魂：立刻甩出零起手反擊鎖鏈抓人
+      if (this.anchor && !this.anchor.hasActive(def)) {
+        this.anchor.fire(def, 0, dirToAtt, 0);
+      }
+    } else if (cid === 'nitro' || arch === 'NITRO') {
+      // 推進：補滿 +55% 爆破熱能並炸開反推氣浪
+      def.nitroCharge = clamp((def.nitroCharge || 0) + 0.55, 0, 1);
+      att.vx = dirToAtt * 680;
+      att.vy = -220;
+      att.onGround = false;
+    } else if (cid === 'wormhole' || arch === 'WORMHOLE') {
+      // 裂隙：在攻擊者背後開啟繞背傳送門
+      if (this.wormhole) this.wormhole.openPortal(def, dirToAtt, 0);
+    } else if (cid === 'polarity' || arch === 'POLARITY') {
+      // 極性：順勢為攻擊者烙上 N 極磁場標記
+      if (this.polarity) this.polarity.applyMark(def, att);
+    } else if (cid === 'colossus' || arch === 'COLOSSUS') {
+      // 泰坦：震地反擊挑空，巨化期間延長 +0.8s
+      att.vy = -420;
+      att.onGround = false;
+      att.hitstun = Math.max(att.hitstun || 0, 0.52);
+      if (def.giantT > 0) def.giantT += 0.8;
+    } else if (cid === 'stasis' || arch === 'STASIS') {
+      // 凝滯：將攻擊者直接反制時停 0.75s！
+      if (this.stasis && !this.stasis.locks.has(def)) {
+        const lk = this.stasis._lockTarget(def, 'fighter', att, att.x, att.y - 44);
+        if (lk) { lk.life = 0.75; lk.maxLife = 0.75; }
+      }
+    }
+  }
+
   applyHit(att, def, h) {
     if (def.invuln > 0 || def.ko) return 'evade';
     const CB = this.tune.combat, HS = this.tune.hitstopMs, R = CB.regen;
@@ -753,11 +813,7 @@ class Game {
         this.fx.flashScreen(0.16, '#e8fbff');
         this.fx.text(h.px, h.py - 64, '彈!!', 40, isEarthDef ? '#f4b938' : '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
         att.vx = -att.facing * 520; att.hitstun = 0.42; att.move = null; att.setState('hitstun');
-        // 地葬岩盾彈反：順勢震出 2 顆懸浮地葬石立刻反打！
-        if (isEarthDef && this.abilities && this.abilities.spawnHoverRock) {
-          this.abilities.spawnHoverRock(def, def.x + def.facing * 64, def.y - 16);
-          this.abilities.spawnHoverRock(def, def.x - def.facing * 48, def.y - 24);
-        }
+        this.applyArchetypeParryBonus(def, att, h);
         this.odStealHeat(def, att, h.px, h.py);
         return 'parry';
       }
