@@ -176,6 +176,7 @@ class Game {
     this.matchTimer = (this.tune.combat && this.tune.combat.matchDurationSec) || 120;
     this.overdriveFlowAnnounced = false;
     this.matchBestCombo = [0, 0, 0, 0];
+    this.matchStats = { severs: 0, parryRegens: 0 };
     this.finalOverdriveActive = false;
     this.finalOverdriveT = 0;
     this.dramaticLoser = null;
@@ -358,18 +359,27 @@ class Game {
         const rt = document.querySelector('#resTitle');
         const rs = document.querySelector('#resStats');
         if (res && res.hidden) {
-          if (this.teamMode) {
+          const ms = this.matchStats || { severs: 0, parryRegens: 0 };
+          const collapses = (this.world && this.world.collapses) || 0;
+          const extraStats = `拆樓 ${collapses} 棟 · 斷肢 ${ms.severs} · 格擋再生 ${ms.parryRegens}`;
+          if (this.timeUpDraw) {
+            if (rt) rt.textContent = 'TIME UP · DRAW!';
+            const best = Math.max(...this.matchBestCombo);
+            if (rs) rs.textContent = `最高連段 ${best} HITS  ｜  ${extraStats}`;
+          } else if (this.teamMode) {
             const wt = this.winner ? this.winner.team : 0;
             const names = this.fighters.filter(f => f.team === wt).map(f => f.ch.name).join('＋');
             if (rt) rt.textContent = `TEAM ${wt + 1} WIN! (${names})`;
             const mb = this.matchBestCombo;
             const best = Math.max(...mb);
-            if (rs) rs.textContent = `本局最高連段：${best} HITS  ·  TEAM 1 ${Math.max(mb[0], mb[2])} / TEAM 2 ${Math.max(mb[1], mb[3])}`;
+            if (rs) rs.textContent = `最高連段 ${best} HITS (T1 ${Math.max(mb[0], mb[2])} / T2 ${Math.max(mb[1], mb[3])})  ｜  ${extraStats}`;
           } else {
             const p1Won = this.winner === this.fighters[0];
-            if (rt) rt.textContent = p1Won ? `1P WIN! (${this.fighters[0].ch.name})` : `2P WIN! (${this.fighters[1].ch.name})`;
+            const tag1 = this.playMode === 'watch' ? 'AI-1' : '1P';
+            const tag2 = this.playMode === 'watch' ? 'AI-2' : (this.playMode === 'vs_2p' ? '2P' : 'CPU');
+            if (rt) rt.textContent = p1Won ? `${tag1} WIN! (${this.fighters[0].ch.name})` : `${tag2} WIN! (${this.fighters[1].ch.name})`;
             const best = Math.max(this.matchBestCombo[0], this.matchBestCombo[1]);
-            if (rs) rs.textContent = `本局最高連段：${best} HITS  ·  1P ${this.matchBestCombo[0]} / 2P ${this.matchBestCombo[1]}`;
+            if (rs) rs.textContent = `最高連段 ${best} HITS (${tag1} ${this.matchBestCombo[0]} / ${tag2} ${this.matchBestCombo[1]})  ｜  ${extraStats}`;
           }
           res.hidden = false;
           // 結算面板一出來就收掉戰鬥橫幅與狀聲詞：慢動作讓橫幅計時（遊戲時間）拖很長，不收會跟「1P WIN!」疊字
@@ -423,6 +433,7 @@ class Game {
     limbs[name] = false;
     def.regenProgress = 0;
     st.lost++; st.cd = 1.0; st.regen = false;
+    if (this.matchStats) this.matchStats.severs++;
     const isArm = name.endsWith('Arm');
     const dir = dx >= 0 ? 1 : -1;
     const sp = 620 + Math.random() * 380;
@@ -463,10 +474,11 @@ class Game {
     f.regenProgress = 0.05;
     return true;
   }
-  // 格擋再生／拼拳勝出逆轉再生：0.35s 極速長回 1 截斷肢＋無傷推敵震盪氣浪＋回 12% 白血
+  // 格擋再生／拼拳勝出逆轉再生：極速長回 1 截斷肢＋無傷推敵震盪氣浪＋回 12% 白血
   triggerParryRegen(f, opp) {
     const st = this.limbState[f.idx];
     if (!st || !st.lost || f.ko) return false;
+    if (this.matchStats) this.matchStats.parryRegens++;
     this.startFastRegrow(f, Game.LIMB_REGEN.fastSec);
     const maxHp = this.tune.combat.hp;
     const heal = Math.min(f.recoverableHp || (maxHp * 0.12), maxHp * 0.12);
@@ -726,7 +738,8 @@ class Game {
     if (!this.overdriveFlowAnnounced && this.matchTimer <= 30 && this.matchTimer > 0) {
       this.overdriveFlowAnnounced = true;
       this.fx.showBanner('OVERDRIVE FLOW', '查克拉無限解放！最後 30 秒全力爆發', '#ff4e24', 1.4);
-      this.sfx.hit(2);
+      if (this.sfx && this.sfx.overdriveFlow) this.sfx.overdriveFlow();
+      else if (this.sfx) this.sfx.hit(2);
     }
     if (this.matchTimer <= 0) {
       const maxHp = Math.max(1, this.tune.combat.hp);
@@ -742,7 +755,11 @@ class Game {
         this.timeUpDraw = false;
         const winTeam = t0 > t1 ? 0 : 1;
         this.winner = this.fighters.find(f => (f.team ?? f.idx) === winTeam) || this.fighters[winTeam];
-        const label = winTeam === 0 ? '1P WIN!' : (this.playMode === 'vs_2p' ? '2P WIN!' : 'CPU WIN!');
+        const label = this.teamMode
+          ? `TEAM ${winTeam + 1} WIN!`
+          : this.playMode === 'watch'
+            ? (winTeam === 0 ? 'AI-1 WIN!' : 'AI-2 WIN!')
+            : (winTeam === 0 ? '1P WIN!' : (this.playMode === 'vs_2p' ? '2P WIN!' : 'CPU WIN!'));
         this.fx.showBanner(`TIME UP · ${label}`, `${this.winner.ch.name} 血量判定獲勝`, this.winner.ch.color, 2.4);
       }
       this.sfx.hit(3);

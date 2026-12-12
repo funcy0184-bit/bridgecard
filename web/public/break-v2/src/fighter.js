@@ -248,7 +248,8 @@ class Fighter {
     if (g.playMode === 'practice' && CK.trainingInfiniteChakra) return true;
     if ((this.chakra ?? 0) + 1e-6 < cost) {
       this.chakraFlashT = 0.28;
-      if (g.sfx && g.sfx.whoosh) g.sfx.whoosh(0.28);
+      if (g.sfx && g.sfx.noChakra) g.sfx.noChakra();
+      else if (g.sfx && g.sfx.whoosh) g.sfx.whoosh(0.28);
       return false;
     }
     this.chakra = Math.max(0, this.chakra - cost);
