@@ -1487,6 +1487,22 @@ class Renderer {
       ctx.restore();
     }
 
+    // 防禦聚氣查克拉光環（按住 L 防禦且氣力未滿時顯示上升氣場，清晰提示雙方「正在回氣」）
+    const CK = g.tune.combat && g.tune.combat.chakra;
+    if (CK && f.state === 'block' && (f.chakra ?? 0) < (CK.max || 100) - 0.5) {
+      const pulse = 0.32 + 0.22 * Math.sin(T * 13);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = f.ch.color2 || '#7ff3ff';
+      ctx.globalAlpha = pulse;
+      ctx.lineWidth = 3;
+      const lift = ((T * 38) % 44);
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y - 12 - lift, 28 - lift * 0.15, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // OVERCHARGE 熱機慣性（Thermal Momentum）：熾紅光暈（零 UI 條）
     if (f.thermalT > 0) {
       const pulse = 0.35 + 0.22 * Math.sin(T * 14);

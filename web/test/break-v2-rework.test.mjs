@@ -165,16 +165,26 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     expect(g.tune.combat.hpMultiplier).toBe(1.45);
     expect(g.tune.combat.matchDurationSec).toBe(120);
 
-    // 0. 查克拉加速曲線與放招限制（開局 25 → 4.5/s → 10/s → 20/s → 最後 30 秒加速至 48/s）
+    // 0. 查克拉放招限制與「防禦按住才可以恢復」規則（0~30s: 16/s → 26/s → 42/s → 75/s）
     expect(a.chakra).toBe(25);
     g.matchElapsed = 10;
-    expect(a.getChakraRegenRate()).toBeCloseTo(4.5, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(16, 1);
     g.matchElapsed = 60;
-    expect(a.getChakraRegenRate()).toBeCloseTo(10, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(26, 1);
     g.matchElapsed = 90;
-    expect(a.getChakraRegenRate()).toBeCloseTo(20, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(42, 1);
     g.matchElapsed = 119;
-    expect(a.getChakraRegenRate()).toBeGreaterThan(45);
+    expect(a.getChakraRegenRate()).toBeGreaterThan(70);
+    // 非防禦狀態不會自動回氣
+    g.matchElapsed = 10;
+    a.state = "idle"; a.chakra = 25;
+    a.stepChakra(0.5);
+    expect(a.chakra).toBe(25);
+    // 按住防禦（state === 'block'）才恢復查克拉
+    a.state = "block";
+    a.stepChakra(0.5);
+    expect(a.chakra).toBeCloseTo(33, 1);
+    a.state = "idle";
     a.chakra = 20;
     const blocked = a.releaseSkill(0, 1, 0);
     expect(blocked.kind).toBe("noChakra");

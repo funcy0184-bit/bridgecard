@@ -94,6 +94,14 @@ class AIController {
       if (this.planT <= 0) { this._recordPlan('approach'); this.planT = 0.22; }
       return;
     }
+    // 防禦按住聚氣查克拉（對手貼近抓摔距離或氣力 >= 55 立刻中斷進攻）
+    if (this.plan === 'chakraCharge') {
+      this.dx = 0; this.dy = 0;
+      const done = this.planT <= 0 || dist < 105 || (f.chakra ?? 100) >= 58;
+      this._set('defend', !done);
+      if (done) { this._recordPlan('approach'); this.planT = 0.20; }
+      return;
+    }
 
     if (this.thinkT > 0 && this.planT > 0) {
       if (this.plan === 'approach' || this.plan === 'rush') this.dx = dist > 86 ? toward : 0;
@@ -141,6 +149,14 @@ class AIController {
       || (this.g.stasis && this.g.stasis.locks && this.g.stasis.locks.has(f))
       || (this.g.anchor && this.g.anchor.hasActive && this.g.anchor.hasActive(f));
     const isDismembered = !!(f.limbs && Object.values(f.limbs).some(v => v === false || v === 0));
+
+    // 查克拉不足且距離安全時，主動按住防禦聚氣（對手若衝過來會自動中斷）
+    if (!hasSkillChakra && f.onGround && dist > 145 && !this._wasRecent('chakraCharge') && Math.random() < 0.52) {
+      this._recordPlan('chakraCharge');
+      this.planT = rnd(0.55, 1.15);
+      this._set('defend', true);
+      return;
+    }
 
     // 角色專屬戰術判斷（需具備足夠查克拉才嘗試放術）
     if (hasSkillChakra) {

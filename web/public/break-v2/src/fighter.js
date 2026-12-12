@@ -213,7 +213,7 @@ class Fighter {
     }
   }
 
-  // 2 分鐘漸進加速查克拉回氣速率（慢節奏版：0~30s: 4.5/s → 30~60s: 10/s → 60~90s: 20/s → 90~120s: 48/s）
+  // 2 分鐘漸進加速「按住防禦聚氣」查克拉速率（0~30s: 16/s → 30~60s: 26/s → 60~90s: 42/s → 90~120s: 75/s）
   getChakraRegenRate() {
     const g = this.g, CK = g.tune.combat.chakra;
     if (!CK) return 100;
@@ -221,10 +221,10 @@ class Fighter {
     const dur = Math.max(30, g.tune.combat.matchDurationSec || 120);
     const rawElapsed = (CK.debugElapsedOverride >= 0) ? CK.debugElapsedOverride : (g.matchElapsed || 0);
     const t = clamp(rawElapsed / dur, 0, 1); // 0 ~ 1 對應 0:00 ~ 2:00
-    if (t < 0.25) return 4.5;
-    if (t < 0.50) return lerp(4.5, 10, (t - 0.25) / 0.25);
-    if (t < 0.75) return lerp(10, 20, (t - 0.50) / 0.25);
-    return lerp(20, 48, (t - 0.75) / 0.25);
+    if (t < 0.25) return 16;
+    if (t < 0.50) return lerp(16, 26, (t - 0.25) / 0.25);
+    if (t < 0.75) return lerp(26, 42, (t - 0.50) / 0.25);
+    return lerp(42, 75, (t - 0.75) / 0.25);
   }
 
   stepChakra(dt) {
@@ -232,8 +232,17 @@ class Fighter {
     if (!CK) return;
     if (this.chakraFlashT > 0) this.chakraFlashT = Math.max(0, this.chakraFlashT - dt);
     if (this.ko) return;
-    const rate = this.getChakraRegenRate();
-    this.chakra = Math.min(CK.max, (this.chakra ?? CK.start) + rate * dt);
+    const inf = g.playMode === 'practice' && CK.trainingInfiniteChakra;
+    const guardOnly = CK.guardOnlyRegen !== false;
+    // 防禦按住（state === 'block'）才可以聚氣恢復查克拉！
+    if (inf || !guardOnly || this.state === 'block') {
+      const rate = this.getChakraRegenRate();
+      const prev = this.chakra ?? CK.start;
+      this.chakra = Math.min(CK.max, prev + rate * dt);
+      if (!inf && this.state === 'block' && this.chakra < CK.max && g.particles && Math.random() < dt * 12) {
+        g.particles.spawn(PK.GLOW, this.x + rnd(-22, 22), this.y - rnd(8, 36), rnd(-14, 14), -rnd(75, 135), rnd(0.22, 0.42), rnd(1.8, 3.0), this.ch ? this.ch.color2 : '#7ff3ff');
+      }
+    }
   }
 
   gainChakra(amt) {
@@ -776,10 +785,15 @@ class Fighter {
 
     if (!holding) {
       const u = this.chargeU;
+      const CK = g.tune.combat && g.tune.combat.chakra;
       if (kind === 'skill') this.releaseSkill(u, dirX, dirY);
-      else if (kind === 'jump') this.releaseSuperJump(u, dirX);
-      else if (kind === 'dash') this.releaseMeteorDash(u, dirX, dirY);
-      else if (kind === 'throw') {
+      else if (kind === 'jump') {
+        const effU = (CK && u >= 0.4 && !this.spendChakra(15)) ? 0.25 : u;
+        this.releaseSuperJump(effU, dirX);
+      } else if (kind === 'dash') {
+        const effU = (CK && u >= 0.4 && !this.spendChakra(15)) ? 0.25 : u;
+        this.releaseMeteorDash(effU, dirX, dirY);
+      } else if (kind === 'throw') {
         this.setState(this.onGround ? 'idle' : 'air');
         g.abilities.throwInteract(this, u, dirX, dirY);
       } else {
