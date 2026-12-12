@@ -123,6 +123,53 @@ describe("飛天斷肢外掛接進遊戲", () => {
     expect(b.limbs).toBe(null);
   });
 
+  it("再生放慢：訓練場血秒回滿也要重建 3.5 秒；正式對戰脫戰 2 秒還沒長、3.5 秒才長回 1 截；極速再生 0.6 秒", () => {
+    const LR = (g => g.constructor.LIMB_REGEN)(bootGame());
+    expect(LR).toEqual({ oocLimbSec: 3.5, oocLimbHeal: 0.25, practiceMinSec: 3.5, fastSec: 0.6 });
+    // 訓練場：一幀就回滿，但 3 秒時還在重建、3.6 秒才長好
+    let g = bootGame();
+    g.startMatch({ mode: "practice", p1Archetype: "OVERCHARGE", p2Archetype: "SUMMONER" });
+    let [a, b] = g.fighters;
+    g.applyHit(a, b, peak(b));
+    b.hp = g.tune.combat.hp; g.stepLimbFX(1 / 60);
+    run(g, 3.0);
+    expect(g.limbState[b.idx].lost).toBe(1);
+    expect(b.regenProgress).toBeGreaterThan(0.8);
+    expect(b.regenProgress).toBeLessThan(1);
+    run(g, 0.6);
+    expect(g.limbState[b.idx].lost).toBe(0);
+    expect(b.limbs).toBe(null);
+    // 正式對戰：脫戰回血慢慢回（不到 25%），2 秒還沒長，3.5 秒長回
+    g = bootGame();
+    g.startMatch({ mode: "vs_ai", p1Archetype: "OVERCHARGE", p2Archetype: "SUMMONER" });
+    [a, b] = g.fighters;
+    g.applyHit(a, b, peak(b));
+    const max = g.tune.combat.hp;
+    b.hp = max * 0.5; b.recoverableHp = max * 0.4; b.isRegenerating = true; b.outOfCombatTimer = 5;
+    const tick = sec => { for (let t = 0; t < sec - 1e-9; t += 1 / 60) { b.hp += max * 0.01 / 60; b.recoverableHp -= max * 0.01 / 60; g.stepLimbFX(1 / 60); } };
+    tick(2.0);
+    expect(g.limbState[b.idx].lost).toBe(1);
+    tick(1.6);
+    expect(g.limbState[b.idx].lost).toBe(0);
+    // 極速再生（格擋逆轉）：0.5 秒還沒好、0.6 秒長好
+    g.applyHit(a, b, peak(b));
+    g.limbState[b.idx].cd = 0;
+    expect(g.startFastRegrow(b)).toBe(true);
+    b.isRegenerating = false;
+    run(g, 0.5);
+    expect(g.limbState[b.idx].lost).toBe(1);
+    run(g, 0.15);
+    expect(g.limbState[b.idx].lost).toBe(0);
+  });
+
+  it("再生音效放輕：斷肢模組總音量 0.28，持續音與嘶嘶聲都降一半以上", () => {
+    const g = bootGame();
+    expect(g.limbFX.opts.volume).toBeCloseTo(0.28);
+    const src = read("src/limbRegenFX.js");
+    expect(src).toMatch(/L\.rg\.gain\.setTargetAtTime\(0\.025 \+ 0\.05 \* p/);
+    expect(src).toMatch(/L\.hg\.gain\.setTargetAtTime\(0\.02 \+ 0\.02 \* \(1 - p\)/);
+  });
+
   it("R 重開／新局：斷肢、粒子、狀態全清", () => {
     const g = bootGame();
     g.startMatch({ mode: "vs_ai", p1Archetype: "OVERCHARGE", p2Archetype: "SUMMONER" });

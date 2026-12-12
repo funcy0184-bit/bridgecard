@@ -55,7 +55,7 @@ class Game {
     this.odHeat = [0, 0, 0, 0];
     // 外掛：飛天斷肢＋濺射＋再生演出（純裝飾、零判定；檔案沒載入就整套略過）
     this.limbFX = typeof OverdriveLimbFX === 'function'
-      ? new OverdriveLimbFX({ groundY: this.world.groundY, solidAt: (x, y) => this.world.solidAt(x, y), autoCreateAudio: false })
+      ? new OverdriveLimbFX({ groundY: this.world.groundY, solidAt: (x, y) => this.world.solidAt(x, y), autoCreateAudio: false, volume: 0.28 })
       : null;
     this.limbState = [null, null, null, null];
     this.renderer = new Renderer(this);
@@ -394,6 +394,11 @@ class Game {
     this.odHeat[att.idx] = Math.min(1, this.odHeat[att.idx] + add);
   }
   // ── 飛天斷肢＋再生（純裝飾）：極限重擊打飛一截肢體 → 脫戰回血時再生 → 長好「鏘」──
+  // 再生節奏（製作人回饋：放慢一點）
+  //   oocLimbSec／oocLimbHeal：正式對戰脫戰回血多久／回多少就長回 1 截（原 2.0 秒／15%）
+  //   practiceMinSec：訓練場木樁至少重建這麼久才長好（原本血一回滿就長好）
+  //   fastSec：格擋／拼拳逆轉的極速再生（原 0.35 秒）
+  static LIMB_REGEN = { oocLimbSec: 3.5, oocLimbHeal: 0.25, practiceMinSec: 3.5, fastSec: 0.6 };
   limbAudio() {
     const L = this.limbFX;
     if (L && !L.ac && this.sfx.ctx) L.attachAudio(this.sfx.ctx, this.sfx.out);   // 走主音效通道：靜音／音量一起生效
@@ -445,7 +450,7 @@ class Game {
     this.limbFX?.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
     this.limbAudio()?.playRegenComplete();
   }
-  startFastRegrow(f, dur = 0.35) {
+  startFastRegrow(f, dur = Game.LIMB_REGEN.fastSec) {
     if (!f || f.ko) return false;
     const st = this.limbState[f.idx];
     if (!st || !st.lost) return false;
@@ -459,7 +464,7 @@ class Game {
   triggerParryRegen(f, opp) {
     const st = this.limbState[f.idx];
     if (!st || !st.lost || f.ko) return false;
-    this.startFastRegrow(f, 0.35);
+    this.startFastRegrow(f, Game.LIMB_REGEN.fastSec);
     const maxHp = this.tune.combat.hp;
     const heal = Math.min(f.recoverableHp || (maxHp * 0.12), maxHp * 0.12);
     if (heal > 0) {
@@ -506,21 +511,24 @@ class Game {
         continue;
       }
       // 2. 訓練場木樁／玩家自動回滿；正式模式跟著脫戰回血（isRegenerating）走
-      const regenerating = this.playMode === 'practice' ? rose : !!f.isRegenerating;
-      const target = this.playMode === 'practice' ? maxHp
+      const LR = Game.LIMB_REGEN, practice = this.playMode === 'practice';
+      const target = practice ? maxHp
         : R.regenGreyHealthOnly ? Math.min(maxHp, f.hp + (f.recoverableHp || 0)) : maxHp;
+      // 訓練場：血回滿了但重建時間還沒到 → 繼續重建（不算被打斷）
+      const regenerating = practice ? (rose || (st.regen && f.hp >= target - 0.5)) : !!f.isRegenerating;
       if (regenerating) {
         if (!st.regen) { st.regen = true; st.base = f.hp; st.oocSec = 0; st.oocHeal = 0; }
         st.oocSec = (st.oocSec || 0) + dt;
         st.oocHeal = (st.oocHeal || 0) + healed;
         const span = Math.max(1, target - st.base);
         const pHp = Math.max(0, Math.min(1, (f.hp - st.base) / span));
-        const pOoc = Math.max(st.oocSec / 2.0, st.oocHeal / (maxHp * 0.15));
-        const p = Math.min(1, Math.max(pHp, pOoc));
+        const pOoc = Math.max(st.oocSec / LR.oocLimbSec, st.oocHeal / (maxHp * LR.oocLimbHeal));
+        const pT = practice ? st.oocSec / LR.practiceMinSec : 1;
+        const p = Math.min(1, Math.max(pHp, pOoc), pT);
         f.regenProgress = p;                          // 交給 renderer：線框 → 外殼 → 實體
         loopP = Math.max(loopP, p);
-        if (f.hp >= target - 0.5) this.regrowLimbs(f);
-        else if (this.playMode !== 'practice' && (st.oocSec >= 2.0 || st.oocHeal >= maxHp * 0.15)) {
+        if (f.hp >= target - 0.5 && pT >= 1) this.regrowLimbs(f);
+        else if (!practice && (st.oocSec >= LR.oocLimbSec || st.oocHeal >= maxHp * LR.oocLimbHeal)) {
           this.regrowOneLimb(f);
         }
       } else if (st.regen) {
@@ -1044,7 +1052,7 @@ class Game {
           stL.guardHeavyCount = (stL.guardHeavyCount || 0) + 1;
           if (stL.guardHeavyCount >= 3) {
             stL.guardHeavyCount = 0;
-            this.startFastRegrow(def, 0.35);
+            this.startFastRegrow(def, Game.LIMB_REGEN.fastSec);
           }
         }
         return 'block';

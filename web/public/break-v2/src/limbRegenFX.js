@@ -361,7 +361,7 @@ class OverdriveLimbFX {
       o1.connect(lp); o2.connect(lp); lp.connect(rg).connect(g);
       // 顫音 LFO（越接近完成越快）
       const lfo = ac.createOscillator(), lg = ac.createGain();
-      lfo.frequency.value = 5; lg.gain.value = 0.04;
+      lfo.frequency.value = 5; lg.gain.value = 0.02;
       lfo.connect(lg).connect(rg.gain);
       n.start(t); o1.start(t); o2.start(t); lfo.start(t);
       g.gain.setTargetAtTime(1, t, 0.05);
@@ -372,8 +372,8 @@ class OverdriveLimbFX {
     L.o1.frequency.setTargetAtTime(f, t, 0.05);
     L.o2.frequency.setTargetAtTime(f * 1.5, t, 0.05);
     L.lp.frequency.setTargetAtTime(600 + 3200 * p, t, 0.05);
-    L.rg.gain.setTargetAtTime(0.05 + 0.1 * p, t, 0.05);
-    L.hg.gain.setTargetAtTime(0.06 + 0.05 * (1 - p), t, 0.05);
+    L.rg.gain.setTargetAtTime(0.025 + 0.05 * p, t, 0.05);           // 再生持續音放輕（原 0.05+0.1p）
+    L.hg.gain.setTargetAtTime(0.02 + 0.02 * (1 - p), t, 0.05);      // 嘶嘶聲放輕（原 0.06+0.05(1-p)）
     L.hissHp.frequency.setTargetAtTime(3800 + 2200 * p, t, 0.05);
     L.lfo.frequency.setTargetAtTime(5 + 12 * p, t, 0.05);
   }
