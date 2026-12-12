@@ -351,6 +351,16 @@ const LimbArt = (() => {
   return { read, pose, render, mix };
 })();
 
+// 網址加 ?motion=0 或設 OverdriveMotionVFX.MOTION_VFX_CONFIG.enabled = false 可關掉流派動態特效
+function motionVfxOn() {
+  const MV = typeof window !== 'undefined' ? window.OverdriveMotionVFX : null;
+  if (!MV || (MV.MOTION_VFX_CONFIG && MV.MOTION_VFX_CONFIG.enabled === false)) return false;
+  if (motionVfxOn.urlOff === undefined) {
+    try { motionVfxOn.urlOff = typeof location !== 'undefined' && /[?&]motion=0\b/.test(location.search || ''); } catch (_) { motionVfxOn.urlOff = false; }
+  }
+  return !motionVfxOn.urlOff;
+}
+
 class Renderer {
   constructor(g) {
     this.g = g;
@@ -441,10 +451,10 @@ class Renderer {
       const sc = f.colossusScale || 1;
       if (sc > 1.01) {
         ctx.save(); ctx.translate(f.x, f.y); ctx.scale(sc, sc); ctx.translate(-f.x, -f.y);
-        this.drawFighterFull(ctx, f, realDt);
+        this.drawFighterWithMotion(ctx, f, realDt);
         ctx.restore();
       } else {
-        this.drawFighterFull(ctx, f, realDt);
+        this.drawFighterWithMotion(ctx, f, realDt);
       }
     }
     g.limbFX?.render(ctx);   // 飛天斷肢＋濺射＋再生（純裝飾）
@@ -1273,6 +1283,61 @@ class Renderer {
     if (d > 420 || d < -4) return;
     ctx.fillStyle = `rgba(0,0,0,${0.46 * (1 - d / 420)})`;
     ctx.beginPath(); ctx.ellipse(f.x, sy, 26 * (1 - d / 650), 5.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // GPT 流派動態特效（archetypeMotionVFX.js）：後層 → 角色本體 → 前層。
+  // 只畫特效，不改角色骨架；模組沒載入或關掉時就是原本的畫法。
+  drawFighterWithMotion(ctx, f, realDt = 1 / 60) {
+    const MV = typeof window !== 'undefined' ? window.OverdriveMotionVFX : null;
+    if (!MV || !motionVfxOn() || f.blastedToSky) { this.drawFighterFull(ctx, f, realDt); return; }
+    let body = false;
+    const drawBody = () => { body = true; this.drawFighterFull(ctx, f, realDt); };
+    try {
+      MV.renderArchetypeVFX(ctx, this.motionPlayer(f), this.motionState(f), realDt, drawBody);
+    } catch (e) {
+      if (!body) this.drawFighterFull(ctx, f, realDt);
+    }
+  }
+
+  // 給動態特效看的角色快照（同一個角色每幀沿用同一個物件，模組靠它記殘影與時鐘）
+  motionPlayer(f) {
+    if (!this._motionPlayers) this._motionPlayers = new WeakMap();
+    let p = this._motionPlayers.get(f);
+    if (!p) { p = {}; this._motionPlayers.set(f, p); }
+    p.x = f.x; p.y = f.y; p.vx = f.vx; p.vy = f.vy;
+    p.facing = f.facing || 1;
+    p.grounded = !!f.onGround;
+    p.comboStep = (f.comboStep || 0) + 1;
+    p.limbs = f.limbs || null;
+    p.hitstopTimer = this.g.hitstopT || 0;
+    return p;
+  }
+
+  // 招式狀態：技能升級模組有變招就用它的；沒有就從角色本身的狀態推（普攻、蓄力、衝刺）
+  motionState(f) {
+    const U = typeof window !== 'undefined' ? window.OverdriveSkillUpgrades : null;
+    const arch = f.archetype || (f.ch && f.ch.archetype) || '';
+    let s = null;
+    try { s = U && U.getArchetypeVisualState ? U.getArchetypeVisualState(f) : null; } catch (_) { s = null; }
+    if (!s) s = { archetype: arch, skillPhase: 'idle', skillVariant: '', skillProgress: 0, chargeRatio: 0, isOverdriveFlow: false, orbitCount: 0, accentIntensity: 0.6 };
+    if (s.skillPhase !== 'idle') return s;
+    const out = Object.assign({}, s);
+    if (f.state === 'chargeAttack' || f.state === 'chargeSkill') {
+      out.skillPhase = 'startup';
+      out.skillProgress = clamp(f.chargeU || 0, 0, 1);
+      out.chargeRatio = Math.max(out.chargeRatio || 0, out.skillProgress);
+      out.skillVariant = 'charge';
+    } else if (f.state === 'attack' && f.move && f.move.d) {
+      const m = f.move, d = m.d, st = d.st || 0.05, ac = d.ac || 0.06, rc = d.rc || 0.12;
+      if (m.t < st) { out.skillPhase = 'startup'; out.skillProgress = clamp(m.t / st, 0, 1); }
+      else if (m.t < st + ac) { out.skillPhase = s.isOverdriveFlow ? 'overdrive_burst' : 'active'; out.skillProgress = clamp((m.t - st) / ac, 0, 1); }
+      else { out.skillPhase = 'recovery'; out.skillProgress = clamp((m.t - st - ac) / rc, 0, 1); }
+      out.skillVariant = d.rise || /up/i.test(d.id || '') ? 'uppercut' : (d.id || '');
+      if (d.charge) out.chargeRatio = Math.max(out.chargeRatio || 0, m.chargeU || 0);
+    } else if (f.state === 'dodge') {
+      out.skillPhase = 'dash';
+    }
+    return out;
   }
 
   drawFighterFull(ctx, f, realDt = 1 / 60) {

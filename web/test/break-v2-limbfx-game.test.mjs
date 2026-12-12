@@ -28,7 +28,9 @@ describe("飛天斷肢外掛接進遊戲", () => {
     expect(html.indexOf('src="src/limbRegenFX.js"')).toBeGreaterThan(-1);
     expect(html.indexOf('src="src/limbRegenFX.js"')).toBeLessThan(html.indexOf('src="src/game.js"'));
     const r = read("src/renderer.js");
-    expect(r.indexOf("g.limbFX?.render(ctx)")).toBeGreaterThan(r.indexOf("this.drawFighterFull(ctx, f, realDt);"));
+    // 角色迴圈改走 drawFighterWithMotion（裡面一定呼叫 drawFighterFull，見 break-v2-motion-vfx.test.mjs）
+    expect(r.indexOf("this.drawFighterWithMotion(ctx, f, realDt);")).toBeGreaterThan(-1);
+    expect(r.indexOf("g.limbFX?.render(ctx)")).toBeGreaterThan(r.lastIndexOf("this.drawFighterWithMotion(ctx, f, realDt);"));
   });
 
   it("極限重擊（isPeak）打飛一截斷肢；輕攻擊不會", () => {
