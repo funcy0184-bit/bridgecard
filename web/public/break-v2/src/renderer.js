@@ -95,7 +95,8 @@ const LIMB_VFX_CONFIG = {
   highlight: '#ffffff',
   ink: '#100e1c',
   sparks: '#ffae48',
-  wireAlpha: 0.72,
+  wireAlpha: 0.9,
+  wireWidth: 2.2, // 線框粗細倍率（遊戲鏡頭較遠，1 會細到看不見）
   theme: {}, // Optional overrides by archetype. Defaults to the fighter's primary colour.
   wireEnd: 0.4,
   solidEnd: 0.85,
@@ -303,8 +304,8 @@ const LimbArt = (() => {
               const angle = Math.atan2(v.y - u.y, v.x - u.x);
               const distance = rail ? rail * 4 : Math.sin(t * 23 - tick * 15) * 5;
               const next = offset(point, -Math.sin(angle) * distance, Math.cos(angle) * distance);
-              if (prev) line(ctx, prev, next, rail ? 1.15 : 1.4, rail ? theme : C.highlight);
-              if (rail === 1 && j % 5 === 0) line(ctx, next, point, 1, C.highlight);
+              if (prev) line(ctx, prev, next, (rail ? 1.15 : 1.4) * C.wireWidth, rail ? theme : C.highlight);
+              if (rail === 1 && j % 5 === 0) line(ctx, next, point, C.wireWidth, C.highlight);
               prev = next;
             }
           }
