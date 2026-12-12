@@ -28,10 +28,10 @@ function sample(fx) {
   );
   return rects;
 }
-it('FX11–23 resolve by ID and key to reproducible opaque pixels', () => {
+it('FX11–32 resolve by ID and key to reproducible opaque pixels', () => {
   const fx = make(),
     list = fx.constructor.effects;
-  expect(new Set(list.map((e) => e[1])).size).toBe(13);
+  expect(new Set(list.map((e) => e[1])).size).toBe(22);
   list.forEach(([tag, key], i) => {
     expect(tag).toBe('FX' + (11 + i));
     const frames = [tag, key].map((id) => {
@@ -65,4 +65,17 @@ it('keeps light hits sparse and clears on disable', () => {
   fx.update(0.016);
   fx.onElement('bolt', 50, 80);
   expect(fx.count).toBe(0);
+});
+it('routes all nine signatures and keeps highlights independent of trajectories', () => {
+  const fx = make();
+  for (const [tag, , , , , , role] of fx.constructor.effects.slice(13)) {
+    const render = (enabled) => {
+      fx.config.highlights = enabled;
+      fx.reset();
+      fx.onHit(640, 360, 1, 0, 3, '#ffffff', role);
+      fx.update(0.18);
+      return sample(fx);
+    };
+    expect(render(true).length, tag).toBeGreaterThan(render(false).length);
+  }
 });

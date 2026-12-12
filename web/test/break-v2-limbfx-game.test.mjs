@@ -42,6 +42,12 @@ describe("飛天斷肢外掛接進遊戲", () => {
     expect(g.limbFX.limbs.length).toBe(1);
     expect(g.limbState[b.idx].lost).toBe(1);
     expect(g.limbFX.limbs[0].color).toBe(b.ch.color);
+    // 角色身上真的少一截（給 renderer 的 LimbArt 畫缺肢姿態），而且飛出去的種類跟少掉的一致
+    const missing = Object.entries(b.limbs).filter(([, v]) => v === false).map(([k]) => k);
+    expect(missing.length).toBe(1);
+    expect(missing[0].endsWith("Arm") ? "arm" : "leg").toBe(g.limbFX.limbs[0].type);
+    expect(b.regenProgress).toBe(0);
+    expect(a.limbs ?? null).toBe(null);
   });
 
   it("每人最多同時斷 2 截，且兩次斷肢至少間隔 1 秒", () => {
@@ -54,6 +60,7 @@ describe("飛天斷肢外掛接進遊戲", () => {
     run(g, 1.05); g.applyHit(a, b, peak(b));
     expect(g.limbState[b.idx].lost).toBe(2);
     expect(g.limbFX.limbs.length).toBe(2);
+    expect(Object.values(b.limbs).filter(v => v === false).length).toBe(2);
   });
 
   it("斷肢不改血量以外的戰鬥結果：同一擊有沒有外掛，傷害與擊退一樣", () => {
@@ -73,12 +80,20 @@ describe("飛天斷肢外掛接進遊戲", () => {
     const [a, b] = g.fighters;
     g.applyHit(a, b, peak(b));
     expect(g.limbState[b.idx].lost).toBe(1);
-    // 模擬木樁自動回血（遊戲本體 260 HP/秒）
+    // 模擬木樁自動回血（遊戲本體 260 HP/秒）；重建進度單調往上給 renderer 畫三段
+    let last = 0, sawMid = false;
     for (let i = 0; i < 600 && g.limbState[b.idx].lost; i++) {
       b.hp = Math.min(g.tune.combat.hp, b.hp + 260 / 60);
       g.stepLimbFX(1 / 60);
+      if (g.limbState[b.idx].lost) {
+        expect(b.regenProgress).toBeGreaterThanOrEqual(last);
+        last = b.regenProgress;
+        if (last > 0.4 && last < 0.85) sawMid = true;
+      }
     }
+    expect(sawMid).toBe(true);
     expect(g.limbState[b.idx].lost).toBe(0);
+    expect(b.limbs).toBe(null);
     expect(g.limbFX.flashes.length).toBe(1);
   });
 
@@ -92,14 +107,18 @@ describe("飛天斷肢外掛接進遊戲", () => {
     // 回到一半被打斷
     b.isRegenerating = true; b.outOfCombatTimer = 5;
     for (let i = 0; i < 10; i++) { b.hp += 5; if (b.recoverableHp) b.recoverableHp -= 5; g.stepLimbFX(1 / 60); }
+    expect(b.regenProgress).toBeGreaterThan(0);
     b.isRegenerating = false; b.outOfCombatTimer = 0; g.stepLimbFX(1 / 60);
     expect(g.limbState[b.idx].lost).toBe(1);
+    expect(b.regenProgress).toBe(0);          // 被打斷：重建歸零
+    expect(Object.values(b.limbs).includes(false)).toBe(true);
     expect(g.limbFX.flashes.length).toBe(0);
     // 重新開始回，一路回滿
     b.isRegenerating = true; b.outOfCombatTimer = 5;
     while (b.hp < max) { b.hp = Math.min(max, b.hp + 5); if (b.recoverableHp) b.recoverableHp = Math.max(0, b.recoverableHp - 5); g.stepLimbFX(1 / 60); }
     expect(g.limbState[b.idx].lost).toBe(0);
     expect(g.limbFX.flashes.length).toBe(1);
+    expect(b.limbs).toBe(null);
   });
 
   it("R 重開／新局：斷肢、粒子、狀態全清", () => {
@@ -111,6 +130,7 @@ describe("飛天斷肢外掛接進遊戲", () => {
     g.startMatch(g.currentConfig);
     expect(g.limbFX.counts()).toEqual({ limbs: 0, particles: 0, stains: 0, flashes: 0 });
     expect(g.limbState).toEqual([null, null, null, null]);
+    expect(g.fighterPool.every(f => !f.limbs)).toBe(true);
   });
 
   it("2v2 也能斷肢；模組檔沒載入時遊戲照跑、什麼都不做", () => {

@@ -179,6 +179,7 @@ class Game {
     if (this.od) this.od.reset();
     this.limbFX?.reset();
     this.limbState = [null, null, null, null];
+    for (const f of this.fighterPool) { f.limbs = null; f.regenProgress = 0; }
     this.cam.snap();
     this.showHud = mode !== 'title';
     this.inputLock = false;
@@ -396,15 +397,33 @@ class Game {
     if (!L || !def) return;
     const st = this.limbState[def.idx] || (this.limbState[def.idx] = { lost: 0, cd: 0, regen: false, base: 0, prevHp: def.hp });
     if (st.cd > 0 || st.lost >= 2) return;            // 每人最多同時斷 2 截，間隔至少 1 秒
+    // 角色身上真的少一截：renderer 的 LimbArt 讀 f.limbs（false＝缺）與 f.regenProgress（0~1 三段重建）
+    const all = ['rightArm', 'leftArm', 'rightLeg', 'leftLeg'];
+    const limbs = def.limbs || (def.limbs = { rightArm: true, leftArm: true, rightLeg: true, leftLeg: true });
+    const left = all.filter(k => limbs[k] !== false && limbs[k] !== 0);
+    if (!left.length) return;
+    const arms = left.filter(k => k.endsWith('Arm'));
+    const pool = arms.length && Math.random() < 0.6 ? arms : left;
+    const name = pool[Math.floor(Math.random() * pool.length)];
+    limbs[name] = false;
+    def.regenProgress = 0;
     st.lost++; st.cd = 1.0; st.regen = false;
+    const isArm = name.endsWith('Arm');
     const dir = dx >= 0 ? 1 : -1;
     const sp = 620 + Math.random() * 380;
     L.spawnSeveredLimb({
-      x: def.x + dir * 6, y: def.y - (st.lost === 1 ? 58 : 30),
+      x: def.x + dir * 6, y: def.y - (isArm ? 58 : 26),
       vx: dir * sp + (dx || 0) * 120, vy: -520 - Math.random() * 360 + (dy || 0) * 200,
-      limbType: Math.random() < 0.6 ? 'arm' : 'leg', color: def.ch.color, facing: dir,
+      limbType: isArm ? 'arm' : 'leg', color: def.ch.color, facing: dir,
     });
     this.limbAudio()?.playDismember();
+  }
+  regrowLimbs(f) {
+    const st = this.limbState[f.idx];
+    if (st) { st.lost = 0; st.regen = false; }
+    f.limbs = null; f.regenProgress = 0;
+    this.limbFX?.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
+    this.limbAudio()?.playRegenComplete();
   }
   stepLimbFX(dt) {
     const L = this.limbFX;
@@ -427,20 +446,13 @@ class Game {
         if (!st.regen) { st.regen = true; st.base = f.hp; }
         const span = Math.max(1, target - st.base);
         const p = Math.max(0, Math.min(1, (f.hp - st.base) / span));
+        f.regenProgress = p;                          // 交給 renderer：線框 → 外殼 → 實體
         loopP = Math.max(loopP, p);
-        if (f.hp >= target - 0.5) {
-          st.lost = 0; st.regen = false;
-          L.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
-          this.limbAudio()?.playRegenComplete();
-        }
+        if (f.hp >= target - 0.5) this.regrowLimbs(f);
       } else if (st.regen) {
-        // 回血被打斷（挨打／格擋）→ 重來；脫戰回血自然結束（timer 沒歸零）＝長好了
-        if (this.playMode !== 'practice' && f.outOfCombatTimer > 0 && f.hp >= target - 0.5) {
-          st.lost = 0;
-          L.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
-          this.limbAudio()?.playRegenComplete();
-        }
-        st.regen = false;
+        // 回血被打斷（挨打／格擋）→ 重建歸零重來；脫戰回血自然結束（timer 沒歸零）＝長好了
+        if (this.playMode !== 'practice' && f.outOfCombatTimer > 0 && f.hp >= target - 0.5) this.regrowLimbs(f);
+        else { st.regen = false; f.regenProgress = 0; }
       }
     }
     if (loopP >= 0) this.limbAudio()?.playRegenLoop(loopP);
@@ -1008,7 +1020,7 @@ class Game {
 
     const col = att ? att.ch.color : '#ffffff';
     if (isPeak && this.limbFX) this.severLimb(def, dx, dy);
-    this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
+    this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col, att?.ch?.archetype);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
     const nSparks = isLight ? 5 : 6 + h.grade * 3;
@@ -1196,6 +1208,7 @@ class Game {
     if (g.impactVfx) {
       const cfg = g.impactVfx.config;
       document.querySelector('#f2Solid')?.addEventListener('change', e => { cfg.enabled = e.target.checked; });
+      document.querySelector('#f2Highlights')?.addEventListener('change', e => { cfg.highlights = e.target.checked; });
       bindRange('f2Density', () => cfg.density, v => { cfg.density = v; });
     }
     bindRange('f2Steer', () => g.tune.combat.stoneHoming.steerRateRad, v => { g.tune.combat.stoneHoming.steerRateRad = v; });
