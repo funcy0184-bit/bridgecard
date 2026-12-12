@@ -13,6 +13,7 @@
     pixelSize: 3,
     adaptive: true,
     reducedFlash: false,
+    highlights: true,
     seed: 45173,
     // Original pixel edition ramps, dark to light. Edit before constructing.
     palette: [
@@ -53,6 +54,23 @@
       '#ff729c',
       '#65dca6',
       '#c2ffac',
+      '#ff3255',
+      '#ff7846',
+      '#ffe24d',
+      '#984aff',
+      '#ff2993',
+      '#ff89d4',
+      '#ffe7fc',
+      '#007967',
+      '#00e7a9',
+      '#90ff66',
+      '#efffbc',
+      '#30faff',
+      '#406aff',
+      '#cf570b',
+      '#fff5bf',
+      '#492ac4',
+      '#aa3442',
     ],
   };
   const TAU = Math.PI * 2,
@@ -64,6 +82,20 @@
     arc = [29, 27, 30],
     smoke = [15, 16, 17, 17, 18, 19],
     hot = [10, 11, 12, 13, 14];
+  const tones = {
+    9: 37,
+    10: 38,
+    12: 39,
+    13: 51,
+    26: 49,
+    27: 48,
+    29: 49,
+    32: 40,
+    33: 42,
+    34: 41,
+    35: 45,
+    36: 47,
+  };
   class ImpactVfx {
     // Stable gallery IDs. Particle colours reference the original ramps.
     static effects = [
@@ -80,6 +112,63 @@
       ['FX21', 'tide', '逆潮追擊', '追擊起步 · 水花拋起後分兩層落下', [26, 29, 27, 30], 42],
       ['FX22', 'bloom', '新芽回息', '開始回血 · 三枚薄荷綠十字依序浮起', [35, 36, 13], 15],
       ['FX23', 'guard', '金弧格擋', '格擋 · 金粒在受力側排成弧，破防時向外散開', [11, 12, 13, 14], 34],
+      ['FX24', 'solar', '日冕裂拳', '崩壞者 · 赤金日冕穿出白熱拳芯', [37, 38, 11, 39, 14], 118, 'OVERCHARGE'],
+      [
+        'FX25',
+        'specter',
+        '百鬼蝶焰',
+        '百鬼 · 紫紅雙翼展開，鬼火延遲升起',
+        [40, 41, 42, 43, 14],
+        116,
+        'SUMMONER',
+      ],
+      ['FX26', 'jade', '翡翠地刺', '地葬 · 翠綠晶簇逐列破土', [44, 45, 46, 47, 30], 108, 'EARTH'],
+      [
+        'FX27',
+        'rainbow',
+        '七曜碎鏡',
+        '鏡界 · 七道分色稜光朝前迸射',
+        [37, 38, 39, 45, 48, 49, 41],
+        147,
+        'PRISM',
+      ],
+      [
+        'FX28',
+        'halo',
+        '聖金絞環',
+        '鎖魂 · 兩道金環依序撐開，沿軸拋出金屑',
+        [50, 11, 39, 51, 14],
+        114,
+        'ANCHOR',
+      ],
+      ['FX29', 'plasma', '蒼炎超燃', '推進 · 藍白內焰穿過珊瑚紅外焰', [37, 38, 49, 48, 30], 120, 'NITRO'],
+      [
+        'FX30',
+        'nova',
+        '星雲反轉',
+        '裂隙 · 靛紫星屑收縮後反向炸出粉白星芒',
+        [52, 49, 40, 42, 43],
+        132,
+        'WORMHOLE',
+      ],
+      [
+        'FX31',
+        'aurora',
+        '極光交軌',
+        '極性 · 桃紅與青綠沿交錯波形分流',
+        [41, 42, 45, 48, 30],
+        128,
+        'POLARITY',
+      ],
+      [
+        'FX32',
+        'meteor',
+        '熔星墜雨',
+        '泰坦 · 銅紅熔岩碎塊上拋，亮金火雨落下',
+        [53, 37, 38, 39, 51],
+        106,
+        'COLOSSUS',
+      ],
     ];
     onElement(id, x, y, dx = 1, dy = 0, strength = 1) {
       if (!C.enabled || !finite(x, y, dx, dy, strength)) return;
@@ -93,6 +182,25 @@
         floor = this._floor(x, y);
       const n = this._n(budget);
       if (!n) return;
+      if (spec[6] && !C.reducedFlash && C.highlights) {
+        for (let i = 0; i < this._n(18); i++) {
+          const t = i * 2.39996,
+            v = 90 + (i % 6) * 75;
+          this._put(
+            x,
+            y,
+            Math.cos(t) * v,
+            Math.sin(t) * v,
+            i % 4 ? 5 : 10,
+            31,
+            0.075,
+            5,
+            0,
+            Infinity,
+            key === 'nova' ? 0.14 : 0,
+          );
+        }
+      }
       if (key === 'titan') this._ground(x, y, 135 * k, 17);
       if (key === 'bloom') {
         // Keep each cross intact even under adaptive density reduction.
@@ -241,6 +349,104 @@
             base = floor;
             life = 0.5;
             break;
+          case 'solar': {
+            const t = u * TAU,
+              r = 490 + jitter * 72;
+            vx = i % 3 ? Math.cos(t) * r : 680 + u * 920;
+            vy = i % 3 ? Math.sin(t) * r : jitter * 105;
+            col = i % 3 ? colors[i % 2] : colors[2 + Math.floor(u * 3)];
+            size = 5 + u * 6;
+            break;
+          }
+          case 'specter': {
+            const t = u * PI,
+              r = 340 + 480 * Math.abs(Math.cos(t * 2));
+            vx = Math.sin(t) * r - 120;
+            vy = side * (130 + Math.abs(Math.cos(t)) * r);
+            gravity = -560;
+            delay = u * 0.08;
+            life = 0.44;
+            col = colors[Math.floor(u * 5)];
+            break;
+          }
+          case 'jade': {
+            local = false;
+            const step = i % 5;
+            px = (step - 2) * 28 + jitter * 6;
+            vx = (step - 2) * 115;
+            vy = -u * (1180 - 190 * Math.abs(step - 2));
+            gravity = 1320;
+            size = 12 - u * 7;
+            delay = step * 0.027;
+            col = colors[Math.floor(u * 5)];
+            life = 0.52;
+            break;
+          }
+          case 'rainbow': {
+            const band = i % 7,
+              t = (band - 3) * 0.27 + jitter * 0.035,
+              r = 270 + u * 1100;
+            vx = Math.cos(t) * r;
+            vy = Math.sin(t) * r;
+            col = colors[band];
+            size = 4 + u * 6;
+            delay = (band % 2) * 0.025;
+            break;
+          }
+          case 'halo': {
+            const t = u * TAU,
+              r = 560 + jitter * 48;
+            vx = side * 320 + Math.cos(t) * r * 0.42;
+            vy = Math.sin(t) * r;
+            delay = side > 0 ? 0.035 : 0;
+            life = 0.36;
+            break;
+          }
+          case 'plasma': {
+            vx = 300 + u * (lane ? 860 : 1480);
+            vy = lane * (105 + u * 210) + jitter * 55;
+            col = lane ? (u > 0.5 ? 38 : 37) : colors[2 + Math.floor(u * 3)];
+            size = 10 - u * 6;
+            break;
+          }
+          case 'nova': {
+            const t = u * TAU;
+            if (i % 3) {
+              px = 108 * Math.cos(t);
+              py = 76 * Math.sin(t);
+              drag = 0;
+              life = 0.16;
+              vx = -px / life;
+              vy = -py / life;
+              col = side > 0 ? 49 : 40;
+            } else {
+              const r = 850 + jitter * 450;
+              vx = Math.cos(t) * r;
+              vy = Math.sin(t) * r * 0.63;
+              delay = 0.14;
+              col = side > 0 ? 42 : 43;
+            }
+            break;
+          }
+          case 'aurora': {
+            vx = 110 + u * 1180;
+            vy = side * 310 * Math.sin(u * TAU) + jitter * 36;
+            col = side > 0 ? (u > 0.6 ? 42 : 41) : u > 0.6 ? 48 : 45;
+            life = 0.38;
+            break;
+          }
+          case 'meteor': {
+            local = false;
+            vx = side * (110 + u * 550);
+            vy = -410 + jitter * 320;
+            gravity = 2050;
+            drag = 1.2;
+            life = 0.69;
+            base = floor;
+            size = 4 + u * 11;
+            delay = u * 0.06;
+            break;
+          }
           case 'guard': {
             const t = jitter * 1.22;
             px = 24 * Math.cos(t);
@@ -279,6 +485,8 @@
         this.items = Array.from({ length: n }, () => ({}));
         this.next = new Int32Array(n);
       }
+      this.glints = new Int32Array(72);
+
       this.first = 0;
       this.count = 0;
       this.quality = 1;
@@ -325,7 +533,12 @@
       p.vx = vx;
       p.vy = vy;
       p.size = size;
-      p.color = color;
+      // Stable variants and glints never consume gameplay or trajectory randomness.
+      const stamp = Math.abs(Math.round(vx * 17 + vy * 31 + size * 13));
+      const alternate = tones[color];
+      p.color = alternate !== undefined && stamp % 3 === 0 ? alternate : color;
+      p.shine = stamp % 5 === 0 && color >= 9 && (color < 15 || color >= 24);
+      p.star = stamp % 25 === 0 && size >= 5;
       p.life = life;
       p.age = -delay;
       p.drag = drag;
@@ -431,7 +644,7 @@
         this._spray(x, y - 2, side > 0 ? -0.44 : PI + 0.44, 0.41, n * 0.36, r * 4, rock, 7, y);
       }
     }
-    onHit(x, y, dirX, dirY, grade, color) {
+    onHit(x, y, dirX, dirY, grade, color, archetype) {
       if (!C.enabled || !finite(x, y, dirX, dirY, grade)) return;
       const a = Math.atan2(dirY, dirX),
         accent = this._accent(color),
@@ -453,6 +666,13 @@
           );
         }
         this._spray(x, floor - y < 72 ? floor - 2 : y, -PI / 2, 1.45, 3, 92, dust, 4, floor, 210, 6);
+        return;
+      }
+      const signature = grade >= 3 && archetype && ImpactVfx.effects.find((e) => e[6] === archetype);
+      if (signature) {
+        this.onElement(signature[1], x, y, dirX, dirY, grade >= 4 ? 1.35 : 1);
+        this._spray(x, y, a + PI, 0.9, 12, 410, signature[4], 7, floor, 420, 4);
+        if (grade >= 4 && floor - y < 132) this._ground(x, floor, 142, 12);
         return;
       }
       const full = grade >= 4,
@@ -621,6 +841,9 @@
       const unit = Math.max(1, Math.round(C.pixelSize * dpr)),
         W = ctx.canvas.width,
         H = ctx.canvas.height;
+      let lights = 0;
+      const shine = C.highlights && !C.reducedFlash,
+        limit = Math.round(this.glints.length * this.quality);
       this.head.fill(-1);
       for (let i = 0; i < this.count; i++) {
         const idx = (this.first + i) % this.items.length,
@@ -633,6 +856,7 @@
         p.top = Math.round(m.b * p.x + m.d * p.y + m.f - size * 0.5);
         p.width = size;
         if (p.left >= W || p.top >= H || p.left + size <= 0 || p.top + size <= 0) continue;
+        if (shine && p.shine && t < 0.63 && lights < limit) this.glints[lights++] = idx;
         this.next[idx] = this.head[p.color];
         this.head[p.color] = idx;
       }
@@ -649,6 +873,20 @@
           for (let i = this.head[col]; i >= 0; i = this.next[i]) {
             const p = this.items[i];
             ctx.fillRect(p.left, p.top, p.width, p.width);
+          }
+        }
+        // One opaque top-edge pixel, with short four-point glints on selected leading shards.
+        ctx.fillStyle = '#ffffff';
+        for (let j = 0; j < lights; j++) {
+          const p = this.items[this.glints[j]],
+            x = p.left + (p.vx >= 0 ? p.width - unit : 0),
+            y = p.top;
+          ctx.fillRect(x, y, unit, unit);
+          if (p.star && p.age < 0.16) {
+            ctx.fillRect(x - unit, y, unit, unit);
+            ctx.fillRect(x + unit, y, unit, unit);
+            ctx.fillRect(x, y - unit, unit, unit);
+            ctx.fillRect(x, y + unit, unit, unit);
           }
         }
       } finally {
