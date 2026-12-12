@@ -10,6 +10,7 @@
     enabled: true,
     maxParticles: 1200,
     density: 1,
+    speed: 1, gravity: 1, life: 1, spread: 1, core: 1,
     pixelSize: 3,
     adaptive: true,
     reducedFlash: false,
@@ -1011,8 +1012,8 @@
       else this.count++;
       p.x = x;
       p.y = y;
-      p.vx = vx;
-      p.vy = vy;
+      p.vx = vx * C.speed;
+      p.vy = vy * C.speed;
       p.size = size;
       // Stable variants and glints never consume gameplay or trajectory randomness.
       const stamp = Math.abs(Math.round(vx * 17 + vy * 31 + size * 13));
@@ -1020,10 +1021,10 @@
       p.color = alternate !== undefined && stamp % 3 === 0 ? alternate : color;
       p.shine = stamp % 5 === 0 && color >= 9 && (color < 15 || color >= 24);
       p.star = stamp % 25 === 0 && size >= 5;
-      p.life = life;
+      p.life = life * C.life;
       p.age = -delay;
       p.drag = drag;
-      p.gravity = gravity;
+      p.gravity = gravity * C.gravity;
       p.floor = floor;
       p.bounces = 0;
     }
@@ -1032,7 +1033,7 @@
     _burst(x, y, r, a, spread, n, accent, floor, jet = false) {
       const rays = Math.max(4, Math.round(Math.sqrt(n) * 1.13));
       for (let j = 0; j < rays; j++) {
-        const angle = a + spread * ((2 * (j + this._r(0.14, 0.86))) / rays - 1);
+        const angle = a + C.spread * spread * ((2 * (j + this._r(0.14, 0.86))) / rays - 1);
         const reach = this._r(0.78, 1.34) * (j % 4 === 0 ? 1.22 : 1);
         const count = Math.ceil((n - j) / rays),
           drag = this._r(3.5, 5.2),
@@ -1167,6 +1168,8 @@
     }
     onExplosion(x, y, radius, kind, color, direction = null) {
       if (!C.enabled || !finite(x, y, radius) || radius <= 0) return;
+      this.game?.stage?.emit('blast', x, y, Math.min(1.4, radius / 130), color || '#ff923d');
+      radius *= C.core;
       const r = Math.min(radius, 360),
         jet = kind === 'jet',
         gas = kind === 'gas',

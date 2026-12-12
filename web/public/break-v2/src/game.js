@@ -59,6 +59,7 @@ class Game {
       : null;
     this.limbState = [null, null, null, null];
     this.renderer = new Renderer(this);
+    this.stage = typeof CombatStage === 'function' ? new CombatStage(this) : null;
     this.pad = new TouchPad(this);
     if (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search))) {
       this.pad.enable();
@@ -136,6 +137,8 @@ class Game {
     this.debris.reset();
     this.fx.reset();
     this.impactVfx?.reset();
+    this.stage?.reset();
+    if (this.stage) this.renderer._motionPlayers = new WeakMap();
     this.abilities.reset();
     if (this.prism) this.prism.reset();
     if (this.anchor) this.anchor.reset();
@@ -912,6 +915,7 @@ class Game {
     this.cam.shakeTier(breaks ? 3 : 2, 0, 0);
     this.cam.focusPoint(x, y, 0.32);
     if (breaks) this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
+    this.stage?.emit('clash', x, y, breaks ? 1.3 : 1, a.ch.color);
     this.impactVfx?.onElement('bolt', x, y, b.x-a.x, b.y-a.y);
     this.fx.burst('clash', x, y, b.x - a.x, b.y - a.y, a.ch.color, breaks ? 155 : 112, 0.22, b.ch.color);
     if (breaks) this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000);
@@ -1219,6 +1223,7 @@ class Game {
       || h.comboTag === 'NITRO OVERBLAST!'
       || h.comboTag === 'CHAIN RIP SLAM!';
     if (heavyDismember && this.limbFX) this.severLimb(def, dx, dy);
+    this.stage?.hit(def, h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
     this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col, att?.ch?.archetype);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
@@ -1290,6 +1295,7 @@ class Game {
   }
 
   wallCrashFX(f, x, y, sp, dx, dy, destroyed) {
+    this.stage?.emit('wall', x, y, clamp(sp / 1900, .3, 1), '#ffbc76', { dx, dy });
     this.impactVfx?.onWallCrash(x, y, dx, dy, sp, destroyed);
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 600) / 2200, 0, 1);
@@ -1348,7 +1354,9 @@ class Game {
 
   onCollapse(b, count) {
     const cs = this.world.cell;
-    this.impactVfx?.onBuildingCollapse({ x0:b.c0*cs, x1:(b.c1+1)*cs, y0:b.top*cs, y1:(b.bot+1)*cs });
+    const box = { x0:b.c0*cs, x1:(b.c1+1)*cs, y0:b.top*cs, y1:(b.bot+1)*cs };
+    this.impactVfx?.onBuildingCollapse(box);
+    this.stage?.collapse(box);
     const x = (b.c0 + b.c1 + 1) / 2 * this.world.cell, y = (b.top + b.bot) / 2 * this.world.cell;
     this.sfx.rumble(1, 2.0);
     this.cam.shakeTier(3, 0, 1);

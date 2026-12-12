@@ -344,6 +344,7 @@ class World {
       const c = i % this.cols, r = (i / this.cols) | 0;
       if (this.cellOccupied(c, r)) continue;
       this.place(c, r, this.origMat[i], this.origBid[i], this.origOneWay[i]);
+      this.g.stage?.restore(c * this.cell, r * this.cell, this.cell);
       this.pending.delete(i);
       const bid = this.origBid[i];
       if (bid > 0 && this.buildings[bid - 1]) {

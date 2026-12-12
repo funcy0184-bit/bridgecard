@@ -427,15 +427,19 @@ class Renderer {
     const v = g.cam.view(), s = v.scale;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    g.stage?.begin(realDt);
     this.drawSky(ctx, v, W, H, realDt);
+    g.stage?.skyline(ctx, v, W, H);
 
     const wt = () => ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (W / 2 - v.cx * s), dpr * (H / 2 - v.cy * s));
     wt();
 
     this.drawWorld(ctx, v);
+    g.stage?.city(ctx, v);
     this.drawCracks(ctx);
     this.drawPillars(ctx);
     this.drawDebris(ctx, v);
+    g.stage?.world(ctx, v);
     this.drawDust(ctx, v, true);
     if (!g.fx.impact) g.impactVfx?.drawWorld(ctx, v);
     for (const f of g.fighters) this.drawShadow(ctx, f);
@@ -448,6 +452,7 @@ class Renderer {
       : g.fighters.map((f, i) => i).sort((p, q) => (g.fighters[p].state === 'attack') - (g.fighters[q].state === 'attack'));
     for (const i of order) {
       const f = g.fighters[i];
+      if (g.stage && (f.x < v.x0-360 || f.x > v.x1+360 || f.y < v.y0-360 || f.y > v.y1+450)) continue;
       const sc = f.colossusScale || 1;
       if (sc > 1.01) {
         ctx.save(); ctx.translate(f.x, f.y); ctx.scale(sc, sc); ctx.translate(-f.x, -f.y);
@@ -474,12 +479,14 @@ class Renderer {
     this.drawSpeedLines(ctx, v, W, H);
     if (g.fx.impact) this.drawImpactFrame(ctx, v, W, H, wt);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.stage?.screen(ctx, W, H, v);
     g.impactVfx?.drawScreen(ctx, W, H);
     this.drawScreenOverlays(ctx, W, H);
     if (g.showHud) this.drawHUD(ctx, W, H);
     this.drawBanner(ctx, W, H);
     // 最後一層：演出導演疊層（終局氣象／逆轉閃光／KO 黑邊與星芒），螢幕座標
     if (g.od) { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); g.od.renderOverlay(ctx, W, H); }
+    g.stage?.end();
   }
 
   drawSky(ctx, v, W, H, dt) {
@@ -608,37 +615,41 @@ class Renderer {
     const r1 = clamp(Math.ceil(v.y1 / cs) + 1, 0, w.rows - 1);
 
     const T = this.g.time;
-    for (let r = r0; r <= r1; r++) {
-      for (let c = c0; c <= c1; c++) {
-        const i = r * w.cols + c, m = w.mat[i];
-        if (!m) continue;
-        const bid = w.bid[i], bs = bid ? w.buildingShake.get(bid) : null;
-        let ox = 0, oy = 0;
-        if (bs && bs.t > 0) {
-          const a = bs.amp * (bs.t / bs.max);
-          ox = Math.sin(T * 190 + bid * 3.1) * a;
-          oy = Math.cos(T * 165 + bid * 1.7) * a * 0.55;
-        }
-        const d = MAT_DEF[m], x = c * cs + ox, y = r * cs + oy;
-        const door = w.oneWay[i] === 2;
-        if (door) ctx.globalAlpha = 0.5;   // 門／隔間：半透明＝走得過去（被打飛時才是實牆）
-        ctx.fillStyle = d.col;
-        ctx.fillRect(x, y, cs + 0.5, cs + 0.5);
-        if (door) ctx.globalAlpha = 1;
-        if (m === MAT.GLASS) {
-          ctx.fillStyle = 'rgba(180,232,255,.32)';
-          ctx.fillRect(x + 2, y + 2, cs - 4, cs - 4);
-        } else if (r === w.groundRow || !w.solidCell(c, r - 1)) {
-          ctx.fillStyle = d.rim;
-          ctx.fillRect(x, y, cs, 2.5);
-        }
-        // 受損裂痕
-        if (w.maxHp[i] > 0 && w.hp[i] < w.maxHp[i] * 0.82) {
-          ctx.strokeStyle = '#09090d'; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.moveTo(x + 2, y + 3); ctx.lineTo(x + cs - 3, y + cs - 2); ctx.stroke();
+    const paint = (ctx, c0, c1, r0, r1) => {
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const i = r * w.cols + c, m = w.mat[i];
+          if (!m) continue;
+          const bid = w.bid[i], bs = bid ? w.buildingShake.get(bid) : null;
+          let ox = 0, oy = 0;
+          if (bs && bs.t > 0) {
+            const a = bs.amp * (bs.t / bs.max);
+            ox = Math.sin(T * 190 + bid * 3.1) * a;
+            oy = Math.cos(T * 165 + bid * 1.7) * a * 0.55;
+          }
+          const d = MAT_DEF[m], x = c * cs + ox, y = r * cs + oy;
+          const door = w.oneWay[i] === 2;
+          if (door) ctx.globalAlpha = 0.5;   // 門／隔間：半透明＝走得過去（被打飛時才是實牆）
+          ctx.fillStyle = d.col;
+          ctx.fillRect(x, y, cs + 0.5, cs + 0.5);
+          if (door) ctx.globalAlpha = 1;
+          if (m === MAT.GLASS) {
+            ctx.fillStyle = 'rgba(180,232,255,.32)';
+            ctx.fillRect(x + 2, y + 2, cs - 4, cs - 4);
+          } else if (r === w.groundRow || !w.solidCell(c, r - 1)) {
+            ctx.fillStyle = d.rim;
+            ctx.fillRect(x, y, cs, 2.5);
+          }
+          // 受損裂痕
+          if (w.maxHp[i] > 0 && w.hp[i] < w.maxHp[i] * 0.82) {
+            ctx.strokeStyle = '#09090d'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(x + 2, y + 3); ctx.lineTo(x + cs - 3, y + cs - 2); ctx.stroke();
+          }
         }
       }
-    }
+    };
+    if (this.g.stage) this.g.stage.terrainLayer(ctx, w, c0, c1, r0, r1, paint);
+    else paint(ctx, c0, c1, r0, r1);
 
     // 再生預覽外框（城市逐漸重構）
     if (w.pending.size) {
@@ -1286,12 +1297,12 @@ class Renderer {
   }
 
   // GPT 流派動態特效（archetypeMotionVFX.js）：後層 → 角色本體 → 前層。
-  // 只畫特效，不改角色骨架；模組沒載入或關掉時就是原本的畫法。
+  // 將流派姿態套用到繪製用關節副本。
   drawFighterWithMotion(ctx, f, realDt = 1 / 60) {
     const MV = typeof window !== 'undefined' ? window.OverdriveMotionVFX : null;
     if (!MV || !motionVfxOn() || f.blastedToSky) { this.drawFighterFull(ctx, f, realDt); return; }
     let body = false;
-    const drawBody = () => { body = true; this.drawFighterFull(ctx, f, realDt); };
+    const drawBody = (_, pose) => { body = true; this.drawFighterFull(ctx, f, realDt, pose); };
     try {
       MV.renderArchetypeVFX(ctx, this.motionPlayer(f), this.motionState(f), realDt, drawBody);
     } catch (e) {
@@ -1320,7 +1331,15 @@ class Renderer {
     let s = null;
     try { s = U && U.getArchetypeVisualState ? U.getArchetypeVisualState(f) : null; } catch (_) { s = null; }
     if (!s) s = { archetype: arch, skillPhase: 'idle', skillVariant: '', skillProgress: 0, chargeRatio: 0, isOverdriveFlow: false, orbitCount: 0, accentIntensity: 0.6 };
-    if (s.skillPhase !== 'idle') return s;
+    if (s.skillPhase !== 'idle') {
+      const variants = {
+        sat_spike_wave: 'stomp', imp_night_parade: 'summon', prism_overload_beam: 'shatter',
+        titan_aftershock: 'stomp', rift_quake: 'collapse', polarity_debris_chase: 'attract',
+        stasis_volley: 'freeze', chain_pendulum: 'swing', whip_spin_release: 'slam'
+      };
+      return { ...s, skillVariant: variants[s.skillVariant] || s.skillVariant,
+        chargeRatio: Math.max(s.chargeRatio || 0, f.chargeU || 0) };
+    }
     const out = Object.assign({}, s);
     if (f.state === 'chargeAttack' || f.state === 'chargeSkill') {
       out.skillPhase = 'startup';
@@ -1328,6 +1347,7 @@ class Renderer {
       out.chargeRatio = Math.max(out.chargeRatio || 0, out.skillProgress);
       out.skillVariant = 'charge';
     } else if (f.state === 'attack' && f.move && f.move.d) {
+      if (/^jab[123]$/.test(f.move.d.id)) return out;
       const m = f.move, d = m.d, st = d.st || 0.05, ac = d.ac || 0.06, rc = d.rc || 0.12;
       if (m.t < st) { out.skillPhase = 'startup'; out.skillProgress = clamp(m.t / st, 0, 1); }
       else if (m.t < st + ac) { out.skillPhase = s.isOverdriveFlow ? 'overdrive_burst' : 'active'; out.skillProgress = clamp((m.t - st) / ac, 0, 1); }
@@ -1340,10 +1360,11 @@ class Renderer {
     return out;
   }
 
-  drawFighterFull(ctx, f, realDt = 1 / 60) {
+  drawFighterFull(ctx, f, realDt = 1 / 60, motionPose = null) {
     if (f.blastedToSky) return;
     const g = this.g, T = g.time;
     const vis = this.computeJComboVisualPose(f, realDt);
+    g.stage?.pose(f, vis, motionPose);
     this.framePoses[f.idx] = vis;
     // 殘影
     if (f.after.length) {
@@ -1925,6 +1946,7 @@ class Renderer {
         b = LimbArt.mix(a,b,amount);
         if (!mono && c !== '#07060a') c = config.theme[f.ch.archetype || f.archetype] || col1;
       }
+      if (part === 1 && key[0] === 'e' && vis?.forearm) w *= vis.forearm[key[1]];
       ctx.strokeStyle=c; ctx.lineWidth=w;
       ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
     };
