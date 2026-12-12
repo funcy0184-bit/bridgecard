@@ -2021,7 +2021,12 @@ class Renderer {
     const g = this.g, maxHp = g.tune.combat.hp;
     const s = clamp(W / 1280, 0.62, 1.15);
     if (g.teamMode && g.fighters.length > 2) { this.drawTeamHUD(ctx, W, H, s); this.drawComboHUD(ctx, W, H, s); return; }
-    const barW = Math.min(430 * s, W * 0.39), barH = 18 * s, top = 20 * s, pad = 24 * s;
+    const barW = Math.min(410 * s, W * 0.37), barH = 18 * s, top = 20 * s, pad = 24 * s;
+    const CK = g.tune.combat.chakra;
+    const dur = Math.max(30, g.tune.combat.matchDurationSec || 120);
+    const rawElapsed = (CK && CK.debugElapsedOverride >= 0) ? CK.debugElapsedOverride : (g.matchElapsed || 0);
+    const overFlow = g.playMode !== 'practice' && rawElapsed >= dur - 30;
+
     for (let i = 0; i < 2; i++) {
       const f = g.fighters[i];
       const x = i === 0 ? pad : W - pad - barW;
@@ -2065,20 +2070,107 @@ class Renderer {
       ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1.5;
       ctx.strokeRect(x, by, barW, barH);
 
+      // 極簡漫畫風斜切查克拉氣力條（緊貼血條下方，標示 35 點放招刻度）
+      if (CK) {
+        const ckY = by + barH + 5 * s, ckH = 6.5 * s;
+        const ckRatio = clamp((f.chakra ?? CK.start) / (CK.max || 100), 0, 1);
+        const tickRatio = clamp((CK.skillCost || 35) / (CK.max || 100), 0, 1);
+        const rate = f.getChakraRegenRate ? f.getChakraRegenRate() : 8;
+        const flowSpeed = clamp(rate / 25, 0.4, 4.5);
+        const skew = i === 0 ? -4 * s : 4 * s;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x + Math.max(0, skew), ckY);
+        ctx.lineTo(x + barW + Math.min(0, skew), ckY);
+        ctx.lineTo(x + barW - Math.max(0, skew), ckY + ckH);
+        ctx.lineTo(x - Math.min(0, skew), ckY + ckH);
+        ctx.closePath();
+        ctx.fillStyle = f.chakraFlashT > 0 ? 'rgba(255,48,48,.82)' : 'rgba(6,6,12,.84)';
+        ctx.fill();
+        ctx.clip();
+
+        const fillW = barW * ckRatio;
+        const fx0 = i === 0 ? x : x + barW - fillW;
+        if (overFlow) {
+          const p = 0.72 + 0.28 * Math.sin(g.time * 18);
+          ctx.fillStyle = `rgba(255,255,255,${p.toFixed(2)})`;
+        } else {
+          ctx.fillStyle = f.chakraFlashT > 0 ? '#ff3b3b' : (ckRatio >= tickRatio ? f.ch.color2 : shade(f.ch.color, 0.55));
+        }
+        ctx.fillRect(fx0, ckY, fillW, ckH);
+
+        // 流動光澤條（速度隨回氣加速階段越來越快）
+        const sheenPos = ((g.time * 0.55 * flowSpeed) % 1.4) - 0.2;
+        const sx = i === 0 ? (x + barW * sheenPos) : (x + barW * (1 - sheenPos));
+        ctx.fillStyle = overFlow ? 'rgba(255,230,120,.65)' : 'rgba(255,255,255,.32)';
+        ctx.fillRect(sx - 18 * s, ckY, 36 * s, ckH);
+
+        // 35 點放招刻度線
+        const tx = i === 0 ? x + barW * tickRatio : x + barW * (1 - tickRatio);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(tx - 1, ckY, 2, ckH);
+        ctx.restore();
+      }
+
       // 蓄力條（僅蓄力中亮起）
       if (f.charging()) {
-        const cy = by + barH + 6 * s, chH = 6 * s;
+        const cy = by + barH + 15 * s, chH = 5.5 * s;
         ctx.fillStyle = 'rgba(0,0,0,.6)';
         ctx.fillRect(x, cy, barW * 0.65, chH);
         ctx.fillStyle = f.chargeU >= 0.95 ? '#ffffff' : f.ch.color2;
         ctx.fillRect(x, cy, barW * 0.65 * f.chargeU, chH);
       }
     }
+    this.drawMatchTimer(ctx, W, s);
     this.drawComboHUD(ctx, W, H, s);
+  }
+
+  // 2 分鐘正式對局倒數計時器（02:00 → 00:00，最後 30 秒熾紅脈動＋OVERDRIVE FLOW）
+  drawMatchTimer(ctx, W, s) {
+    const g = this.g;
+    if (g.playMode === 'practice' && g.tune.combat.chakra && g.tune.combat.chakra.trainingInfiniteChakra) return;
+    const rem = Math.max(0, Math.ceil(g.matchTimer ?? 120));
+    const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+    const ss = String(rem % 60).padStart(2, '0');
+    const isFinal30 = rem <= 30;
+    const cx = W / 2, top = 18 * s;
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const boxW = 92 * s, boxH = 38 * s;
+    ctx.fillStyle = isFinal30 ? 'rgba(42,8,10,.88)' : 'rgba(8,8,14,.82)';
+    ctx.strokeStyle = isFinal30 ? `rgba(255,78,36,${(0.75 + 0.25 * Math.sin(g.time * 12)).toFixed(2)})` : 'rgba(255,255,255,.32)';
+    ctx.lineWidth = isFinal30 ? 2.5 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - boxW / 2 + 6 * s, top);
+    ctx.lineTo(cx + boxW / 2, top);
+    ctx.lineTo(cx + boxW / 2 - 6 * s, top + boxH);
+    ctx.lineTo(cx - boxW / 2, top + boxH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    const pulseScale = isFinal30 ? (1 + 0.05 * Math.sin(g.time * 12)) : 1;
+    ctx.save();
+    ctx.translate(cx, top + 6 * s);
+    ctx.scale(pulseScale, pulseScale);
+    ctx.font = `900 ${24 * s}px ${FONT}`;
+    ctx.fillStyle = isFinal30 ? '#ff5733' : '#ffffff';
+    ctx.fillText(`${mm}:${ss}`, 0, 0);
+    ctx.restore();
+
+    if (isFinal30) {
+      ctx.font = `900 ${9.5 * s}px ${FONT}`;
+      ctx.fillStyle = '#ffd166';
+      ctx.fillText('OVERDRIVE FLOW', cx, top + boxH + 3 * s);
+    }
+    ctx.restore();
   }
 
   // 2v2 精簡雙層隊伍血條：左上 TEAM 1 兩條、右上 TEAM 2 兩條，條高只有 1v1 的一半，不遮戰鬥區
   drawTeamHUD(ctx, W, H, s) {
+    this.drawMatchTimer(ctx, W, s);
     const g = this.g, maxHp = g.tune.combat.hp;
     const barW = Math.min(300 * s, W * 0.3), barH = 9 * s, top = 14 * s, pad = 22 * s, rowH = 30 * s;
     const teamCol = ['#5ab4ff', '#ff5a6e'];

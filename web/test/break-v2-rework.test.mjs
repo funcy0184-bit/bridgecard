@@ -158,10 +158,30 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     expect(g.nitro.getDashCharge(a)).toBe(0);
   });
 
-  it("角色深度強化：HP=1500、極性上+術磁吸、凝滯下+術時停陷阱與全角色專屬 E 抓摔／精防反擊", () => {
+  it("角色深度強化：HP=1450(+45%)、2 分鐘加速查克拉曲線、極性上+術磁吸、凝滯下+術時停陷阱與全角色專屬 E 抓摔", () => {
     const { g } = bootSim();
     const [a, b] = g.fighters;
-    expect(g.tune.combat.hp).toBe(1500);
+    expect(g.tune.combat.hp).toBe(1450);
+    expect(g.tune.combat.hpMultiplier).toBe(1.45);
+    expect(g.tune.combat.matchDurationSec).toBe(120);
+
+    // 0. 查克拉加速曲線與放招限制（開局 35 → 8/s → 30s 8→18/s → 90~120s 飆升至 95+/s）
+    expect(a.chakra).toBe(35);
+    g.matchElapsed = 10;
+    expect(a.getChakraRegenRate()).toBeCloseTo(8, 1);
+    g.matchElapsed = 60;
+    expect(a.getChakraRegenRate()).toBeCloseTo(18, 1);
+    g.matchElapsed = 90;
+    expect(a.getChakraRegenRate()).toBeCloseTo(38, 1);
+    g.matchElapsed = 119;
+    expect(a.getChakraRegenRate()).toBeGreaterThan(90);
+    a.chakra = 20;
+    const blocked = a.releaseSkill(0, 1, 0);
+    expect(blocked.kind).toBe("noChakra");
+    expect(a.chakraFlashT).toBeGreaterThan(0);
+    a.chakra = 50;
+    a.releaseSkill(0, 1, 0);
+    expect(a.chakra).toBe(15);
 
     // 1. POLARITY 上 + 術：異極磁吸猛拉並保留標記
     a.setChar("polarity");

@@ -168,6 +168,10 @@ class Game {
     if (this.input2) this.input2.clear();
     this.hitstopT = 0; this.postSlow = null; this.slowT = 0; this.acc = 0;
     this.koT = 0; this.winner = null;
+    this.timeUpDraw = false;
+    this.matchElapsed = 0;
+    this.matchTimer = (this.tune.combat && this.tune.combat.matchDurationSec) || 120;
+    this.overdriveFlowAnnounced = false;
     this.matchBestCombo = [0, 0, 0, 0];
     this.finalOverdriveActive = false;
     this.finalOverdriveT = 0;
@@ -178,6 +182,9 @@ class Game {
     this.odHeat = [0, 0, 0, 0];
     if (this.od) this.od.reset();
     this.limbFX?.reset();
+    if (this.limbFX && this.tune.combat && this.tune.combat.dismemberStyle) {
+      this.limbFX.setStyle(this.tune.combat.dismemberStyle);
+    }
     this.limbState = [null, null, null, null];
     for (const f of this.fighterPool) { f.limbs = null; f.regenProgress = 0; }
     this.cam.snap();
@@ -420,10 +427,59 @@ class Game {
   }
   regrowLimbs(f) {
     const st = this.limbState[f.idx];
-    if (st) { st.lost = 0; st.regen = false; }
+    if (st) { st.lost = 0; st.regen = false; st.fastDur = 0; st.fastT = 0; st.oocSec = 0; st.oocHeal = 0; st.guardHeavyCount = 0; }
     f.limbs = null; f.regenProgress = 0;
     this.limbFX?.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
     this.limbAudio()?.playRegenComplete();
+  }
+  regrowOneLimb(f) {
+    const st = this.limbState[f.idx];
+    if (!f || !f.limbs) { if (st) st.lost = 0; return; }
+    const missing = ['rightArm', 'leftArm', 'rightLeg', 'leftLeg'].filter(k => f.limbs[k] === false || f.limbs[k] === 0);
+    if (!missing.length) { this.regrowLimbs(f); return; }
+    f.limbs[missing[0]] = true;
+    const rem = missing.length - 1;
+    if (st) { st.lost = rem; st.regen = false; st.fastDur = 0; st.fastT = 0; st.oocSec = 0; st.oocHeal = 0; }
+    if (rem <= 0) f.limbs = null;
+    f.regenProgress = 0;
+    this.limbFX?.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
+    this.limbAudio()?.playRegenComplete();
+  }
+  startFastRegrow(f, dur = 0.35) {
+    if (!f || f.ko) return false;
+    const st = this.limbState[f.idx];
+    if (!st || !st.lost) return false;
+    st.fastDur = dur;
+    st.fastT = 0;
+    st.regen = false;
+    f.regenProgress = 0.05;
+    return true;
+  }
+  // 格擋再生／拼拳勝出逆轉再生：0.35s 極速長回 1 截斷肢＋無傷推敵震盪氣浪＋回 12% 白血
+  triggerParryRegen(f, opp) {
+    const st = this.limbState[f.idx];
+    if (!st || !st.lost || f.ko) return false;
+    this.startFastRegrow(f, 0.35);
+    const maxHp = this.tune.combat.hp;
+    const heal = Math.min(f.recoverableHp || (maxHp * 0.12), maxHp * 0.12);
+    if (heal > 0) {
+      f.hp = Math.min(maxHp, f.hp + heal);
+      if (f.recoverableHp > 0) f.recoverableHp = Math.max(0, f.recoverableHp - heal);
+    }
+    this.fx.ring(f.x, f.y - 44, 16, 175, 0.24, '#e0f7ff', 4.5);
+    // 無傷推敵氣浪，幫殘缺玩家搶回喘息空間
+    const enemies = this.enemiesOf ? this.enemiesOf(f) : (opp ? [opp] : []);
+    for (const e of enemies) {
+      if (!e || e.ko) continue;
+      const dx = e.x - f.x, dy = (e.y - 44) - (f.y - 44);
+      if (Math.hypot(dx, dy) <= 185) {
+        const dir = sgn(dx || -f.facing || 1);
+        e.vx = dir * 680;
+        e.vy = Math.min(e.vy, -240);
+        e.onGround = false;
+      }
+    }
+    return true;
   }
   stepLimbFX(dt) {
     const L = this.limbFX;
@@ -435,24 +491,42 @@ class Game {
       const st = this.limbState[f.idx];
       if (!st) continue;
       if (st.cd > 0) st.cd -= dt;
-      const rose = f.hp > st.prevHp + 1e-6;
+      const prevHp = st.prevHp;
+      const rose = f.hp > prevHp + 1e-6;
+      const healed = Math.max(0, f.hp - prevHp);
       st.prevHp = f.hp;
-      if (!st.lost || f.ko) { st.regen = false; continue; }
-      // 訓練場的木樁／玩家會自動回滿，其他模式跟著脫戰回血（isRegenerating）走
+      if (!st.lost || f.ko) { st.regen = false; st.fastDur = 0; continue; }
+      // 1. 腎上腺素逆轉極速再生（0.35s 長回 1 截斷肢，不受回血打斷）
+      if (st.fastDur > 0) {
+        st.fastT = (st.fastT || 0) + dt;
+        const p = Math.min(1, st.fastT / st.fastDur);
+        f.regenProgress = p;
+        loopP = Math.max(loopP, p);
+        if (p >= 1) this.regrowOneLimb(f);
+        continue;
+      }
+      // 2. 訓練場木樁／玩家自動回滿；正式模式跟著脫戰回血（isRegenerating）走
       const regenerating = this.playMode === 'practice' ? rose : !!f.isRegenerating;
       const target = this.playMode === 'practice' ? maxHp
         : R.regenGreyHealthOnly ? Math.min(maxHp, f.hp + (f.recoverableHp || 0)) : maxHp;
       if (regenerating) {
-        if (!st.regen) { st.regen = true; st.base = f.hp; }
+        if (!st.regen) { st.regen = true; st.base = f.hp; st.oocSec = 0; st.oocHeal = 0; }
+        st.oocSec = (st.oocSec || 0) + dt;
+        st.oocHeal = (st.oocHeal || 0) + healed;
         const span = Math.max(1, target - st.base);
-        const p = Math.max(0, Math.min(1, (f.hp - st.base) / span));
+        const pHp = Math.max(0, Math.min(1, (f.hp - st.base) / span));
+        const pOoc = Math.max(st.oocSec / 2.0, st.oocHeal / (maxHp * 0.15));
+        const p = Math.min(1, Math.max(pHp, pOoc));
         f.regenProgress = p;                          // 交給 renderer：線框 → 外殼 → 實體
         loopP = Math.max(loopP, p);
         if (f.hp >= target - 0.5) this.regrowLimbs(f);
+        else if (this.playMode !== 'practice' && (st.oocSec >= 2.0 || st.oocHeal >= maxHp * 0.15)) {
+          this.regrowOneLimb(f);
+        }
       } else if (st.regen) {
         // 回血被打斷（挨打／格擋）→ 重建歸零重來；脫戰回血自然結束（timer 沒歸零）＝長好了
         if (this.playMode !== 'practice' && f.outOfCombatTimer > 0 && f.hp >= target - 0.5) this.regrowLimbs(f);
-        else { st.regen = false; f.regenProgress = 0; }
+        else { st.regen = false; st.oocSec = 0; st.oocHeal = 0; f.regenProgress = 0; }
       }
     }
     if (loopP >= 0) this.limbAudio()?.playRegenLoop(loopP);
@@ -624,6 +698,43 @@ class Game {
     for (const f of this.fighters) this.fx.trackFlight(f, dt);
     if (this.step % 6 === 0) this.world.updateStructure();
     this.world.updateRegen(dt);
+    this.stepMatchTimer(dt);
+  }
+
+  // 2 分鐘正式對局計時器（02:00 → 00:00，最後 30 秒觸發 OVERDRIVE FLOW，歸零依剩餘血量百分比判定勝負或 DRAW）
+  stepMatchTimer(dt) {
+    if (this.mode !== 'fight') return;
+    const dur = Math.max(30, (this.tune.combat && this.tune.combat.matchDurationSec) || 120);
+    this.matchElapsed = (this.matchElapsed || 0) + dt;
+    if (this.playMode === 'practice') {
+      this.matchTimer = Math.max(0, dur - this.matchElapsed);
+      return;
+    }
+    this.matchTimer = Math.max(0, dur - this.matchElapsed);
+    if (!this.overdriveFlowAnnounced && this.matchTimer <= 30 && this.matchTimer > 0) {
+      this.overdriveFlowAnnounced = true;
+      this.fx.showBanner('OVERDRIVE FLOW', '查克拉無限解放！最後 30 秒全力爆發', '#ff4e24', 1.4);
+      this.sfx.hit(2);
+    }
+    if (this.matchTimer <= 0) {
+      const maxHp = Math.max(1, this.tune.combat.hp);
+      const t0 = this.fighters.filter(f => (f.team ?? f.idx) === 0).reduce((s, f) => s + Math.max(0, f.hp), 0) / maxHp;
+      const t1 = this.fighters.filter(f => (f.team ?? f.idx) === 1).reduce((s, f) => s + Math.max(0, f.hp), 0) / maxHp;
+      this.mode = 'ko';
+      this.koT = 0;
+      if (Math.abs(t0 - t1) < 1e-4) {
+        this.winner = null;
+        this.timeUpDraw = true;
+        this.fx.showBanner('TIME UP · DRAW', '雙方平手！按 R / Space 再戰', '#ffffff', 2.4);
+      } else {
+        this.timeUpDraw = false;
+        const winTeam = t0 > t1 ? 0 : 1;
+        this.winner = this.fighters.find(f => (f.team ?? f.idx) === winTeam) || this.fighters[winTeam];
+        const label = winTeam === 0 ? '1P WIN!' : (this.playMode === 'vs_2p' ? '2P WIN!' : 'CPU WIN!');
+        this.fx.showBanner(`TIME UP · ${label}`, `${this.winner.ch.name} 血量判定獲勝`, this.winner.ch.color, 2.4);
+      }
+      this.sfx.hit(3);
+    }
   }
 
   separate() {
@@ -804,6 +915,9 @@ class Game {
     }
     if (breaks) {
       const win = sa > sb ? a : b, lose = win === a ? b : a;
+      const CK = this.tune.combat.chakra;
+      if (CK && win.gainChakra) win.gainChakra(CK.clashWinGain || 25);
+      this.triggerParryRegen(win, lose);
       this.odStealHeat(win, lose, x, y);
       this.applyHit(win, lose, { dmg: 110, kb: 1750, dirX: win.facing, dirY: -0.25, grade: 3, px: x, py: y, chargeU: 0.85, isHeavy: true, evaporateGrey: true });
     } else {
@@ -882,7 +996,8 @@ class Game {
     if (def.state === 'block' || def.state === 'blockstun') {
       const isEarthDef = def.charId === 'earthking' || def.archetype === 'EARTH';
       const since = this.time - def.blockStart;
-      if (since >= 0 && since <= this.tune.input.parryWindowSec && !h.isSkill && !h.guardBreak) {
+      const parryWin = Math.max(this.tune.input.parryWindowSec || 0.14, (CB.parryRegenWindowMs || 110) / 1000);
+      if (since >= 0 && since <= parryWin && !h.isSkill && !h.guardBreak) {
         if (att && att.markCombat) att.markCombat(true);
         if (def.markCombat) def.markCombat(true);
         this.sfx.parry();
@@ -894,6 +1009,8 @@ class Game {
         this.fx.flashScreen(0.16, '#e8fbff');
         this.fx.text(h.px, h.py - 64, '彈!!', 40, isEarthDef ? '#f4b938' : '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
         att.vx = -att.facing * 520; att.hitstun = 0.42; att.move = null; att.setState('hitstun');
+        if (CB.chakra && def.gainChakra) def.gainChakra(CB.chakra.parryGain || 25);
+        this.triggerParryRegen(def, att);
         this.applyArchetypeParryBonus(def, att, h);
         this.odStealHeat(def, att, h.px, h.py);
         return 'parry';
@@ -920,6 +1037,15 @@ class Game {
         if (isEarthDef && this.abilities && this.abilities.spawnHoverRock) {
           this.dustBurst(def.x + def.facing * 32, def.y - 44, 5, 0.6);
           this.abilities.spawnHoverRock(def, def.x + def.facing * 68, def.y - 14);
+        }
+        // 普通防禦擋下重擊累計 3 次同樣觸發長回 1 截斷肢
+        const stL = this.limbState[def.idx];
+        if (stL && stL.lost > 0 && (h.isHeavy || (h.grade || 0) >= 2 || (h.chargeU || 0) >= 0.35)) {
+          stL.guardHeavyCount = (stL.guardHeavyCount || 0) + 1;
+          if (stL.guardHeavyCount >= 3) {
+            stL.guardHeavyCount = 0;
+            this.startFastRegrow(def, 0.35);
+          }
         }
         return 'block';
       }
@@ -1075,7 +1201,16 @@ class Game {
     }
 
     const col = att ? att.ch.color : '#ffffff';
-    if (isPeak && this.limbFX) this.severLimb(def, dx, dy);
+    if (isLight && att && att.gainChakra && CB.chakra) att.gainChakra(CB.chakra.jabHitGain || 4);
+    const attCombo = att && this.comboStates ? this.comboStates[att.idx] : null;
+    const heavyDismember = isPeak
+      || dmg >= CB.hp * 0.16
+      || (attCombo && (attCombo.totalDmg || 0) >= CB.hp * 0.22)
+      || h.buildingPierce
+      || h.comboTag === 'STASIS OVERDRIVE!'
+      || h.comboTag === 'NITRO OVERBLAST!'
+      || h.comboTag === 'CHAIN RIP SLAM!';
+    if (heavyDismember && this.limbFX) this.severLimb(def, dx, dy);
     this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col, att?.ch?.archetype);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
@@ -1361,6 +1496,34 @@ class Game {
       bindRange('f2StasisMaxRange', () => ST.stasisMaxRange, v => { ST.stasisMaxRange = v; });
       bindRange('f2StasisMaxLaunchSpeed', () => ST.stasisMaxLaunchSpeed, v => { ST.stasisMaxLaunchSpeed = v; });
       bindRange('f2StasisPierceThresholdHits', () => ST.stasisPierceThresholdHits, v => { ST.stasisPierceThresholdHits = v; });
+    }
+    const CMB = g.tune.combat;
+    if (CMB) {
+      bindRange('f2HpMultiplier', () => CMB.hpMultiplier || 1.45, v => {
+        CMB.hpMultiplier = v;
+        CMB.hp = Math.round((CMB.baseHp || 1000) * v);
+      });
+      bindRange('f2MatchDurationSec', () => CMB.matchDurationSec || 120, v => {
+        CMB.matchDurationSec = v;
+        g.matchTimer = Math.max(0, v - (g.matchElapsed || 0));
+      });
+      bindRange('f2ParryRegenWindowMs', () => CMB.parryRegenWindowMs || 110, v => { CMB.parryRegenWindowMs = v; });
+      if (CMB.chakra) {
+        bindRange('f2ChakraElapsedDebug', () => CMB.chakra.debugElapsedOverride ?? -1, v => { CMB.chakra.debugElapsedOverride = v; });
+        const infCb = document.querySelector('#f2TrainingInfiniteChakra');
+        if (infCb) {
+          infCb.checked = !!CMB.chakra.trainingInfiniteChakra;
+          infCb.addEventListener('change', () => { CMB.chakra.trainingInfiniteChakra = infCb.checked; });
+        }
+      }
+      const styleSel = document.querySelector('#f2DismemberStyle');
+      if (styleSel) {
+        styleSel.value = CMB.dismemberStyle || 'crimson_gore';
+        styleSel.addEventListener('change', () => {
+          CMB.dismemberStyle = styleSel.value;
+          g.limbFX?.setStyle(styleSel.value);
+        });
+      }
     }
 
     this.input.hooks.push(e => {

@@ -23,7 +23,7 @@ function bootSim() {
   const g = {
     tune: JSON.parse(JSON.stringify(tuning)),
     W: 1280, H: 720, time: 0, inputLock: false, hitstopT: 0, hitstopTarget: -1,
-    mode: "fight", playMode: "vs", slowT: 0, slowScale: 1,
+    mode: "fight", playMode: "practice", slowT: 0, slowScale: 1,
     sfx: new Sfx(),
     particles: new Particles(400),
     debris: new DebrisPool(100),

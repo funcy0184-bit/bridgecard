@@ -121,7 +121,17 @@ class AIController {
       return;
     }
 
-    // 角色專屬戰術判斷
+    // 查克拉檢查與斷肢狀態感知（氣力不足時不空按術，斷肢時提高格擋再生意願）
+    const CK = this.g.tune && this.g.tune.combat && this.g.tune.combat.chakra;
+    const hasSkillChakra = !CK
+      || (this.g.playMode === 'practice' && CK.trainingInfiniteChakra)
+      || (f.chakra ?? 100) >= (CK.skillCost || 35)
+      || (this.g.stasis && this.g.stasis.locks && this.g.stasis.locks.has(f))
+      || (this.g.anchor && this.g.anchor.hasActive && this.g.anchor.hasActive(f));
+    const isDismembered = !!(f.limbs && Object.values(f.limbs).some(v => v === false || v === 0));
+
+    // 角色專屬戰術判斷（需具備足夠查克拉才嘗試放術）
+    if (hasSkillChakra) {
     if (f.charId === 'hyakki' && this.g.abilities) {
       const nearM = this.g.abilities.findNearestShikigami(f, f.x, f.y - 40, 155);
       if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && Math.random() < 0.48) {
@@ -265,23 +275,25 @@ class AIController {
       this._set('dash', true);
       return;
     }
+    } // end hasSkillChakra
 
     // 看到對手已進入蓄力態（可見狀態）→ 嘗試逼近打斷，仍保留玩家反制與蓄滿空檔
     if (o.charging() && dist < 340 && Math.random() < 0.52) {
       this.dx = toward;
       if (dist < 130) this._tap('attack');
-      else if (f.skillCd <= 0 && Math.random() < 0.42) this._tap('skill');
+      else if (hasSkillChakra && f.skillCd <= 0 && Math.random() < 0.42) this._tap('skill');
       this._recordPlan('rush'); this.planT = 0.22;
       return;
     }
 
-    // 面對近身攻擊 → 偶爾格擋或閃避（blockStreak >= 2 時強制改進攻不龜防）
-    if (o.state === 'attack' && dist < 130 && this.blockStreak < 2 && Math.random() < 0.30) {
-      if (Math.random() < 0.52) {
+    // 面對近身攻擊 → 偶爾格擋或閃避（斷肢時提高格擋再生意願；blockStreak >= 2 時強制改進攻不龜防）
+    const defendProb = isDismembered ? 0.56 : 0.30;
+    if (o.state === 'attack' && dist < 130 && this.blockStreak < 2 && Math.random() < defendProb) {
+      if (!isDismembered && Math.random() < 0.52) {
         this.dx = -toward; this._tap('defend');
         this._recordPlan('dodge'); this.planT = 0.22;
       } else {
-        this._recordPlan('block'); this.planT = rnd(0.20, 0.36);
+        this._recordPlan('block'); this.planT = rnd(0.18, 0.34);
         this._set('defend', true);
       }
       return;

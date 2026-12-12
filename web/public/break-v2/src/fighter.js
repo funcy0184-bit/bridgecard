@@ -86,6 +86,9 @@ class Fighter {
     this.onGround = true; this.wasGround = true;
     this.hp = g.tune.combat.hp;
     this.hpGhost = this.hp;
+    const CK = g.tune.combat.chakra;
+    this.chakra = CK ? (g.playMode === 'practice' && CK.trainingInfiniteChakra ? CK.max : CK.start) : 100;
+    this.chakraFlashT = 0;
     this.ko = false;
     this.state = 'idle';
     this.stT = 0;
@@ -172,6 +175,7 @@ class Fighter {
     if (this.regenInterruptFlash > 0) this.regenInterruptFlash = Math.max(0, this.regenInterruptFlash - dt);
     if (!R || this.ko || g.mode === 'ko') { this.isRegenerating = false; return; }
     // 訓練模式木樁維持原本自動回滿邏輯，不與脫戰回血衝突
+    this.stepChakra(dt);
     if (g.playMode === 'practice' && this.idx === 1) return;
     const maxHp = g.tune.combat.hp;
     this.outOfCombatTimer += dt;
@@ -207,6 +211,48 @@ class Fighter {
     } else if (this.hp >= capHp - 0.01) {
       this.isRegenerating = false;
     }
+  }
+
+  // 2 分鐘漸進加速查克拉回氣速率（0~30s: 8/s → 30~60s: 18/s → 60~90s: 38/s → 90~120s: 95+/s）
+  getChakraRegenRate() {
+    const g = this.g, CK = g.tune.combat.chakra;
+    if (!CK) return 100;
+    if (g.playMode === 'practice' && CK.trainingInfiniteChakra) return 999;
+    const dur = Math.max(30, g.tune.combat.matchDurationSec || 120);
+    const rawElapsed = (CK.debugElapsedOverride >= 0) ? CK.debugElapsedOverride : (g.matchElapsed || 0);
+    const t = clamp(rawElapsed / dur, 0, 1); // 0 ~ 1 對應 0:00 ~ 2:00
+    if (t < 0.25) return 8;
+    if (t < 0.50) return lerp(8, 18, (t - 0.25) / 0.25);
+    if (t < 0.75) return lerp(18, 38, (t - 0.50) / 0.25);
+    return lerp(38, 98, (t - 0.75) / 0.25);
+  }
+
+  stepChakra(dt) {
+    const g = this.g, CK = g.tune.combat.chakra;
+    if (!CK) return;
+    if (this.chakraFlashT > 0) this.chakraFlashT = Math.max(0, this.chakraFlashT - dt);
+    if (this.ko) return;
+    const rate = this.getChakraRegenRate();
+    this.chakra = Math.min(CK.max, (this.chakra ?? CK.start) + rate * dt);
+  }
+
+  gainChakra(amt) {
+    const CK = this.g.tune.combat.chakra;
+    if (!CK || !(amt > 0)) return;
+    this.chakra = Math.min(CK.max, (this.chakra ?? CK.start) + amt);
+  }
+
+  spendChakra(cost) {
+    const g = this.g, CK = g.tune.combat.chakra;
+    if (!CK || !(cost > 0)) return true;
+    if (g.playMode === 'practice' && CK.trainingInfiniteChakra) return true;
+    if ((this.chakra ?? 0) + 1e-6 < cost) {
+      this.chakraFlashT = 0.28;
+      if (g.sfx && g.sfx.whoosh) g.sfx.whoosh(0.28);
+      return false;
+    }
+    this.chakra = Math.max(0, this.chakra - cost);
+    return true;
   }
 
   charging() {
@@ -736,9 +782,16 @@ class Fighter {
         this.setState(this.onGround ? 'idle' : 'air');
         g.abilities.throwInteract(this, u, dirX, dirY);
       } else {
+        const CK = g.tune.combat.chakra;
+        let effU = u;
+        if (CK && effU >= (CK.heavyChargeThreshold || 0.70)) {
+          if (!this.spendChakra(CK.heavyChargeCost || 25)) {
+            effU = Math.min(effU, 0.65);
+          }
+        }
         const mDef = CombatDirector.pickHeavyMove(this, dirY);
-        const guardBreak = isOC ? (u >= 0.25 || this.chargeT >= BK.guardBreakChargeSec) : (this.charId === 'breaker' && this.chargeT >= BK.guardBreakChargeSec);
-        this.startMove(mDef, u, dirX, dirY, guardBreak);
+        const guardBreak = isOC ? (effU >= 0.25 || this.chargeT >= BK.guardBreakChargeSec) : (this.charId === 'breaker' && this.chargeT >= BK.guardBreakChargeSec);
+        this.startMove(mDef, effU, dirX, dirY, guardBreak);
       }
     }
   }
@@ -890,13 +943,26 @@ class Fighter {
     const g = this.g;
     if (dirX) this.facing = dirX; else this.faceOpp();
     this.skillHoldT = this.chargeKind === 'skill' ? this.chargeT : 0;   // setState 會清 chargeT，先記住按了多久
+    const CK = g.tune.combat && g.tune.combat.chakra;
+    if (CK) {
+      const freeFollowUp = (g.stasis && g.stasis.locks && g.stasis.locks.has(this))
+        || (g.anchor && g.anchor.hasActive && g.anchor.hasActive(this));
+      if (!freeFollowUp) {
+        const isHoldUlt = (this.skillHoldT || 0) >= 0.35 || (u || 0) >= 0.45;
+        const cost = isHoldUlt ? (CK.holdSkillCost || 45) : (CK.skillCost || 35);
+        if (!this.spendChakra(cost)) {
+          this.setState(this.onGround ? 'idle' : 'air');
+          return { kind: 'noChakra', cost };
+        }
+      }
+    }
     this.skillCd = this.ch.ability.cooldownSec;
     // 雙軌取消（術 → 跳躍／衝刺）：開啟 0.15s 機動取消窗並重置閃避冷卻以便搶先起跳追擊
     this.skillCancelT = g.tune.combat.skillMoveCancelSec || 0.15;
     this.dodgeCd = 0;
     this.move = null;
     this.setState(this.onGround ? 'idle' : 'air');
-    g.abilities.cast(this, u, dirX, dirY);
+    return g.abilities.cast(this, u, dirX, dirY);
   }
 
   startMove(def, chargeU = 0, dirX = 0, dirY = 0, guardBreak = false, envDir = 0) {
