@@ -112,13 +112,25 @@ class AIController {
     const diffAggro = diff === 'hard' ? 1.28 : diff === 'easy' ? 0.72 : 1.0;
     const diffThink = diff === 'hard' ? 0.68 : diff === 'easy' ? 1.55 : 1.0;
     const diffFeint = diff === 'hard' ? 0.03 : diff === 'easy' ? 0.22 : 0.08;
-    const aggroMul = (this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0) * diffAggro;
-    this.thinkT = rnd(0.15, 0.32) * diffThink;
+    const dur = Math.max(30, (this.g.tune && this.g.tune.combat && this.g.tune.combat.matchDurationSec) || 120);
+    const isFlow = (this.g.matchElapsed || 0) >= dur - 30;
+    const aggroMul = (this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0) * diffAggro * (isFlow ? 1.32 : 1.0);
+    this.thinkT = rnd(0.15, 0.32) * diffThink * (isFlow ? 0.72 : 1.0);
 
     // 偶發合理失誤／停頓（保持對戰像真人對決）
     if (Math.random() < diffFeint) {
       this._recordPlan('feint'); this.planT = rnd(0.18, 0.30);
       return;
+    }
+
+    // 貼身專屬 E 抓摔（免費、破防、直接觸發 10 流派招牌摔技連段！）
+    if (dist <= 86 && Math.abs(dy) < 52 && !this._wasRecent('grab')) {
+      const grabProb = (o.state === 'block' || o.state === 'blockstun') ? 0.62 : 0.24 * aggroMul;
+      if (Math.random() < grabProb) {
+        this.dx = toward; this._tap('interact');
+        this._recordPlan('grab'); this.planT = 0.28;
+        return;
+      }
     }
 
     // 查克拉檢查與斷肢狀態感知（氣力不足時不空按術，斷肢時提高格擋再生意願）
@@ -218,7 +230,14 @@ class AIController {
       }
     } else if (f.charId === 'polarity' && this.g.polarity && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
       const hasMark = this.g.polarity.marks.has(o);
-      if (hasMark && Math.random() < 0.52 * aggroMul) {
+      if (hasMark && dist > 175 && Math.random() < 0.45 * aggroMul) {
+        // 異極磁吸猛拉（上 + 術）把遠處標記敵人扯進懷裡接連段！
+        this.dx = 0; this.dy = -1;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.24;
+        return;
+      }
+      if (hasMark && Math.random() < 0.54 * aggroMul) {
         this._recordPlan('chargeK'); this.planT = rnd(0.40, 0.50);
         this._set('skill', true);
         return;
@@ -262,6 +281,13 @@ class AIController {
         }
         this.dx = toward; this._tap('attack');
         this._recordPlan('rush'); this.planT = 0.14;
+        return;
+      }
+      // 地面中距離佈置時停陷阱圈（下 + 術）抓衝過來的對手
+      if (f.onGround && dist > 105 && dist < 240 && !this.g.stasis.traps.has(f) && !this._wasRecent('skill') && Math.random() < 0.30 * aggroMul) {
+        this.dx = 0; this.dy = 1;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.24;
         return;
       }
       if (dist > 90 && dist < 420 && !this._wasRecent('skill') && Math.random() < 0.48 * aggroMul) {

@@ -209,4 +209,30 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     expect(palm.tag).toBe("STASIS PALM!");
     expect(g.stasis.isFrozen(b)).toBe(true);
   });
+
+  it("拆樓改寫地形：45° 傾倒大樓斜坡彈射上天 ＋ 打穿柏油路露出地底高壓電纜彈跳床", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+
+    // 1. 生成 45° 傾倒大樓斜坡並測試被擊飛敵人撞上去 45° 彈射上平流層
+    const ramp = g.world.spawnRamp(g.world.buildings[0]);
+    ramp.tilt = 1;
+    const midX = (ramp.x0 + ramp.x1) * 0.5;
+    const midY = (ramp.baseY + ramp.topY) * 0.5;
+    b.x = midX; b.y = midY; b.launched = true; b.vx = ramp.dir * 800; b.vy = 0;
+    g.world.stepTerrainHazards(0.016);
+    expect(b.vy).toBeLessThan(-650);
+    expect(g.combo).toContain("RAMP LAUNCH!");
+
+    // 2. 連續重砸柏油路露出地底高壓電纜彈跳床 → 受擊落坑直接高壓電飛
+    const pitX = a.x + 120;
+    g.world.crater(pitX, g.world.groundY, 1500, 1.0);
+    g.world.crater(pitX, g.world.groundY, 1500, 1.0);
+    expect(g.world.cablePits.length).toBeGreaterThanOrEqual(1);
+    const pit = g.world.cablePits[0];
+    b.x = pit.x; b.y = pit.y - 2; b.launched = true; b.vx = 200; b.vy = 320;
+    g.world.stepTerrainHazards(0.016);
+    expect(b.vy).toBeLessThan(-1000);
+    expect(g.combo).toContain("HIGH-VOLTAGE!");
+  });
 });

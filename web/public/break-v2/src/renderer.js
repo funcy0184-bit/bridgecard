@@ -433,6 +433,7 @@ class Renderer {
     wt();
 
     this.drawWorld(ctx, v);
+    this.drawTerrainHazards(ctx, v);
     this.drawCracks(ctx);
     this.drawPillars(ctx);
     this.drawDebris(ctx, v);
@@ -598,6 +599,95 @@ class Renderer {
       ctx.fillRect(-sz * 0.35, -sz * 0.35 * squash, sz * 0.7, sz * 0.7 * squash);
     }
     ctx.restore();
+  }
+
+  // 拆樓改寫地形：45° 傾倒大樓斜坡 ＋ 柏油路裂開露出的地底高壓電纜彈跳床
+  drawTerrainHazards(ctx, v) {
+    const w = this.g.world, T = this.g.time;
+    if (!w) return;
+    // 1. 45° 傾倒大樓斜坡
+    if (w.ramps && w.ramps.length) {
+      for (const r of w.ramps) {
+        const fade = clamp(r.life / 2.0, 0, 1);
+        const k = easeOut(clamp(r.tilt, 0, 1));
+        const curTopY = lerp(r.baseY - 12, r.topY, k);
+        const thick = 26;
+        ctx.save();
+        ctx.globalAlpha = fade * 0.94;
+        // 主斜坡混凝土板（硬邊賽璐珞）
+        ctx.fillStyle = r.col || '#4a5568';
+        ctx.strokeStyle = '#09090d';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(r.x0, r.baseY);
+        ctx.lineTo(r.x1, curTopY);
+        ctx.lineTo(r.x1, curTopY + thick);
+        ctx.lineTo(r.x0, r.baseY + 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 斜坡頂面亮邊（清晰提示可衝刺起飛／彈射）
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(r.x0, r.baseY - 1);
+        ctx.lineTo(r.x1, curTopY - 1);
+        ctx.stroke();
+        // 3 個朝斜坡頂端的方向箭頭提示
+        if (k >= 0.7) {
+          ctx.strokeStyle = 'rgba(255,224,130,0.75)';
+          ctx.lineWidth = 2.2;
+          for (let j = 0; j < 3; j++) {
+            const u = ((j * 0.33 + T * 0.45) % 0.82) + 0.10;
+            const ax = lerp(r.x0, r.x1, u);
+            const ay = lerp(r.baseY, curTopY, u) - 7;
+            ctx.beginPath();
+            ctx.moveTo(ax - r.dir * 6, ay + 5);
+            ctx.lineTo(ax + r.dir * 5, ay - 4);
+            ctx.lineTo(ax - r.dir * 1, ay - 9);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+    // 2. 地底高壓電纜彈跳床
+    if (w.cablePits && w.cablePits.length) {
+      for (const pit of w.cablePits) {
+        const fade = clamp(pit.life / 2.0, 0, 1);
+        const hw = pit.w * 0.5;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        // 焦黑裂開柏油坑口
+        ctx.fillStyle = '#0b0c12';
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(pit.x - hw, pit.y);
+        ctx.lineTo(pit.x - hw + 10, pit.y + 12);
+        ctx.lineTo(pit.x + hw - 10, pit.y + 12);
+        ctx.lineTo(pit.x + hw, pit.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 滋滋作響的青黃色高壓電弧
+        const seed = Math.floor(T * 18);
+        for (let a = 0; a < 2; a++) {
+          ctx.strokeStyle = a === 0 ? '#38bdf8' : '#fef08a';
+          ctx.lineWidth = a === 0 ? 2.8 : 1.5;
+          ctx.beginPath();
+          ctx.moveTo(pit.x - hw * 0.72, pit.y + 4);
+          for (let s = 1; s <= 4; s++) {
+            const px = lerp(pit.x - hw * 0.72, pit.x + hw * 0.72, s / 5);
+            const jy = -4 - ((hash(seed * 13 + s * 7 + a * 31) * 18) | 0);
+            ctx.lineTo(px, pit.y + jy);
+          }
+          ctx.lineTo(pit.x + hw * 0.72, pit.y + 4);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
   }
 
   drawWorld(ctx, v) {

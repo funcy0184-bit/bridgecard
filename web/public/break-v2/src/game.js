@@ -706,6 +706,7 @@ class Game {
     for (const f of this.fighters) this.fx.trackFlight(f, dt);
     if (this.step % 6 === 0) this.world.updateStructure();
     this.world.updateRegen(dt);
+    if (this.world.stepTerrainHazards) this.world.stepTerrainHazards(dt);
     this.stepMatchTimer(dt);
   }
 
