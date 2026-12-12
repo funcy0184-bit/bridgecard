@@ -694,7 +694,7 @@
         break;
       }
       case 'NITRO':
-        if (has('gas') || has('blast') || has('deton') || phase === 'overdrive_burst') {
+        if (has('gas') || has('blast') || has('deton') || d.phase === 'overdrive_burst') {
           for (let i = 0; i < 4; i++) {
             const u = sat((t - i * 0.105) / 0.57);
             if (!u || u >= 1) continue;
