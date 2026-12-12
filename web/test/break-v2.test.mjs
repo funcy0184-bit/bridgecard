@@ -521,6 +521,7 @@ describe("Break V2｜防卡人幽靈穿出、小鬼智慧回傳、地葬石軟�
     const [a] = g.fighters;
     const inp = new (get("Input"))(g.tune);
     a.ctrl = new (get("HumanCtrl"))(inp);
+    a.chakra = 100;
     a.startMove(get("MOVES").jab1, 0, 1, 0);
     a.move.hitAny = true;
     a.move.t = a.move.d.st + 0.01;

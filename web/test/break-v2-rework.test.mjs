@@ -165,16 +165,16 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     expect(g.tune.combat.hpMultiplier).toBe(1.45);
     expect(g.tune.combat.matchDurationSec).toBe(120);
 
-    // 0. 查克拉加速曲線與放招限制（開局 35 → 8/s → 30s 8→18/s → 90~120s 飆升至 95+/s）
-    expect(a.chakra).toBe(35);
+    // 0. 查克拉加速曲線與放招限制（開局 25 → 4.5/s → 10/s → 20/s → 最後 30 秒加速至 48/s）
+    expect(a.chakra).toBe(25);
     g.matchElapsed = 10;
-    expect(a.getChakraRegenRate()).toBeCloseTo(8, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(4.5, 1);
     g.matchElapsed = 60;
-    expect(a.getChakraRegenRate()).toBeCloseTo(18, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(10, 1);
     g.matchElapsed = 90;
-    expect(a.getChakraRegenRate()).toBeCloseTo(38, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(20, 1);
     g.matchElapsed = 119;
-    expect(a.getChakraRegenRate()).toBeGreaterThan(90);
+    expect(a.getChakraRegenRate()).toBeGreaterThan(45);
     a.chakra = 20;
     const blocked = a.releaseSkill(0, 1, 0);
     expect(blocked.kind).toBe("noChakra");
@@ -208,5 +208,31 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     const palm = g.abilities.throwInteract(a, 0, 1, 0);
     expect(palm.tag).toBe("STASIS PALM!");
     expect(g.stasis.isFrozen(b)).toBe(true);
+  });
+
+  it("拆樓改寫地形：45° 傾倒大樓斜坡彈射上天 ＋ 打穿柏油路露出地底高壓電纜彈跳床", () => {
+    const { g } = bootSim();
+    const [a, b] = g.fighters;
+
+    // 1. 生成 45° 傾倒大樓斜坡並測試被擊飛敵人撞上去 45° 彈射上平流層
+    const ramp = g.world.spawnRamp(g.world.buildings[0]);
+    ramp.tilt = 1;
+    const midX = (ramp.x0 + ramp.x1) * 0.5;
+    const midY = (ramp.baseY + ramp.topY) * 0.5;
+    b.x = midX; b.y = midY; b.launched = true; b.vx = ramp.dir * 800; b.vy = 0;
+    g.world.stepTerrainHazards(0.016);
+    expect(b.vy).toBeLessThan(-650);
+    expect(g.combo).toContain("RAMP LAUNCH!");
+
+    // 2. 連續重砸柏油路露出地底高壓電纜彈跳床 → 受擊落坑直接高壓電飛
+    const pitX = a.x + 120;
+    g.world.crater(pitX, g.world.groundY, 1500, 1.0);
+    g.world.crater(pitX, g.world.groundY, 1500, 1.0);
+    expect(g.world.cablePits.length).toBeGreaterThanOrEqual(1);
+    const pit = g.world.cablePits[0];
+    b.x = pit.x; b.y = pit.y - 2; b.launched = true; b.vx = 200; b.vy = 320;
+    g.world.stepTerrainHazards(0.016);
+    expect(b.vy).toBeLessThan(-1000);
+    expect(g.combo).toContain("HIGH-VOLTAGE!");
   });
 });

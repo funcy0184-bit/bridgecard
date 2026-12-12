@@ -36,6 +36,9 @@ class World {
     this.pending = new Map();
     this.buildingShake = new Map();
     this.buildings = [];
+    this.ramps = [];
+    this.cablePits = [];
+    this.roadDmg = new Map();
     this.destroyedTotal = 0;
     this.collapses = 0;
     this.regenClock = 0;
@@ -78,6 +81,9 @@ class World {
     this.pending.clear();
     this.buildingShake.clear();
     this.buildings = [];
+    this.ramps = [];
+    this.cablePits = [];
+    this.roadDmg.clear();
     this.destroyedTotal = 0;
     this.collapses = 0;
     this.regenClock = 0;
@@ -284,7 +290,147 @@ class World {
     const p = clamp((speed - 650) / 1600, 0.2, 1.4);
     const rad = 34 + p * 74 * Math.min(1.6, mult);
     const power = (140 + p * 340) * mult;
-    return this.damageCircle(x, y + 6, rad, power, { dirY: 1 });
+    const res = this.damageCircle(x, y + 6, rad, power, { dirY: 1 });
+    // 打穿柏油路露出地底高壓電纜（同一地板區域累積重砸即爆出電纜彈跳床）
+    if (y >= this.groundY - 48) {
+      const zone = Math.floor(clamp(x, 80, this.W - 80) / 110);
+      const prev = this.roadDmg.get(zone) || 0;
+      const next = prev + Math.max(400, speed) * Math.max(0.8, mult);
+      this.roadDmg.set(zone, next);
+      if (next >= 2100 && !this.cablePits.some(pt => Math.abs(pt.x - x) < 95)) {
+        this.spawnCablePit(clamp(x, 96, this.W - 96));
+        this.roadDmg.set(zone, 0);
+      }
+    }
+    return res;
+  }
+
+  // 生成 45° 傾倒大樓斜坡（傾倒過程完全無傷，絕不卡人）
+  spawnRamp(b) {
+    const cx = ((b.c0 + b.c1 + 1) * 0.5) * this.cell;
+    const dir = cx < this.W * 0.5 ? 1 : -1;
+    const span = clamp((b.c1 - b.c0 + 1) * this.cell * 0.95, 160, 260);
+    const height = clamp(span * 0.72, 115, 185);
+    const x0 = clamp(dir > 0 ? (b.c0 * this.cell) : ((b.c1 + 1) * this.cell), 90, this.W - 90);
+    const x1 = clamp(x0 + dir * span, 90, this.W - 90);
+    if (this.ramps.length >= 3) this.ramps.shift();
+    const ramp = {
+      id: b.id, x0, x1, dir,
+      baseY: this.groundY,
+      topY: this.groundY - height,
+      tilt: 0,
+      life: 24, maxLife: 24,
+      col: b.style === 'brick' ? '#6d443b' : '#4a5568',
+      cdMap: new Map(),
+    };
+    this.ramps.push(ramp);
+    return ramp;
+  }
+
+  // 生成地底高壓電纜彈跳床
+  spawnCablePit(x) {
+    if (this.cablePits.length >= 3) this.cablePits.shift();
+    const pit = {
+      x, y: this.groundY, w: 96,
+      life: 26, maxLife: 26,
+      sparkT: 0,
+      cdMap: new Map(),
+    };
+    this.cablePits.push(pit);
+    if (this.g.fx) this.g.fx.ring(x, this.groundY - 4, 8, 72, 0.24, '#38bdf8', 3.5, { squash: 0.3 });
+    return pit;
+  }
+
+  // 每幀更新地形玩具：45° 斜坡衝刺加速／彈射上天 ＋ 地底高壓電纜彈跳床
+  stepTerrainHazards(dt) {
+    const g = this.g;
+    const fighters = g.fighters || [];
+    // 1. 45° 傾倒大樓斜坡
+    for (let i = this.ramps.length - 1; i >= 0; i--) {
+      const r = this.ramps[i];
+      r.tilt = Math.min(1, r.tilt + dt * 1.85);
+      r.life -= dt;
+      for (const [k, v] of r.cdMap.entries()) {
+        if (v - dt <= 0) r.cdMap.delete(k); else r.cdMap.set(k, v - dt);
+      }
+      if (r.life <= 0) { this.ramps.splice(i, 1); continue; }
+      if (r.tilt < 0.7) continue; // 傾倒動畫期間完全無傷不碰撞
+
+      const minX = Math.min(r.x0, r.x1), maxX = Math.max(r.x0, r.x1);
+      const spanX = Math.max(1, maxX - minX);
+      for (const f of fighters) {
+        if (!f || f.ko || r.cdMap.has(f)) continue;
+        if (f.x < minX || f.x > maxX) continue;
+        const prog = clamp((f.x - r.x0) * r.dir / spanX, 0, 1); // 0=斜坡底, 1=斜坡頂
+        const surfY = lerp(r.baseY, r.topY, prog);
+        if (f.y < surfY - 24 || f.y > surfY + 34) continue;
+
+        const sp = Math.hypot(f.vx, f.vy);
+        if (f.launched && sp >= 460) {
+          // 被打飛的敵人撞上斜坡 → 順著 45° 角高速彈射上平流層！
+          const outSp = clamp(sp * 1.18, 980, 2150);
+          f.vx = r.dir * outSp * 0.707;
+          f.vy = -outSp * 0.707;
+          f.y = surfY - 4;
+          f.onGround = false;
+          r.cdMap.set(f, 0.35);
+          if (g.registerComboHit && f.opp) g.registerComboHit(f.opp, f, { dmg: 22, speed: outSp, tag: 'RAMP LAUNCH!' });
+          if (g.hitstop) g.hitstop(0.05, f.idx);
+          if (g.cam) g.cam.shakeTier(1, r.dir, -1, 5, 0.70);
+          if (g.fx) g.fx.ring(f.x, surfY, 8, 76, 0.22, '#ffd166', 3.5);
+          if (g.sfx) g.sfx.whoosh(1.1);
+        } else if (!f.launched && f.vx * r.dir >= 220 && f.vy >= -80) {
+          // 玩家順著斜坡奔跑／衝刺 → 平滑托起並在頂段加速起飛！
+          f.y = Math.min(f.y, surfY);
+          if (prog >= 0.62) {
+            f.vx = r.dir * Math.max(Math.abs(f.vx) * 1.28, 760);
+            f.vy = Math.min(f.vy, -760);
+            f.onGround = false;
+            r.cdMap.set(f, 0.40);
+            if (g.fx) g.fx.ring(f.x, surfY, 6, 56, 0.18, '#7ff3ff', 2.8);
+            if (g.sfx) g.sfx.whoosh(0.85);
+          }
+        }
+      }
+    }
+
+    // 2. 地底高壓電纜彈跳床
+    for (let i = this.cablePits.length - 1; i >= 0; i--) {
+      const pit = this.cablePits[i];
+      pit.life -= dt;
+      pit.sparkT -= dt;
+      for (const [k, v] of pit.cdMap.entries()) {
+        if (v - dt <= 0) pit.cdMap.delete(k); else pit.cdMap.set(k, v - dt);
+      }
+      if (pit.life <= 0) { this.cablePits.splice(i, 1); continue; }
+
+      if (pit.sparkT <= 0 && g.particles) {
+        pit.sparkT = 0.18;
+        g.particles.spawn(PK.SPARK, pit.x + rnd(-pit.w * 0.4, pit.w * 0.4), pit.y - 2, rnd(-90, 90), -rnd(120, 260), 0.18, 2.2, '#38bdf8');
+      }
+      for (const f of fighters) {
+        if (!f || f.ko || pit.cdMap.has(f)) continue;
+        if (Math.abs(f.x - pit.x) > pit.w * 0.54 || f.y < pit.y - 20) continue;
+        // 僅在受擊／擊飛／下砸落地時觸發高壓彈射（平時走過不誤傷卡人）
+        if (f.launched || f.state === 'hitstun' || f.vy >= 240) {
+          pit.cdMap.set(f, 0.65);
+          f.vy = -1260;
+          f.vx = f.vx * 0.55;
+          f.y = pit.y - 6;
+          f.onGround = false;
+          f.launched = true;
+          f.hitstun = Math.max(f.hitstun || 0, 0.45);
+          if (f.setState) f.setState('launched');
+          const shockDmg = 28;
+          f.hp = Math.max(g.playMode === 'practice' ? 1 : 0, f.hp - shockDmg);
+          if (g.registerComboHit && f.opp) g.registerComboHit(f.opp, f, { dmg: shockDmg, speed: 1260, tag: 'HIGH-VOLTAGE!' });
+          if (g.hitstop) g.hitstop(0.05, f.idx);
+          if (g.cam) g.cam.shakeTier(1, 0, -1, 6, 0.70);
+          if (g.fx) g.fx.ring(pit.x, pit.y - 6, 10, 92, 0.22, '#38bdf8', 4, { squash: 0.32 });
+          if (g.sfx) g.sfx.clash(0.7);
+        }
+      }
+    }
   }
 
   // 結構支撐檢查：某層承重剩不到 collapseSupportRatio → 以上整段連鎖倒塌
@@ -309,9 +455,10 @@ class World {
             }
           }
           if (count > 8) {
-            // 整棟倒塌：多躺 collapseRegenExtraSec 秒，讓廢墟留在場上當戰場
+            // 整棟倒塌：多躺 collapseRegenExtraSec 秒，並生成 45° 傾倒大樓斜坡改寫地形！
             b.quietUntil = Math.max(b.quietUntil || 0, this.g.time + this.g.tune.destruction.regenDelaySec + (this.g.tune.destruction.collapseRegenExtraSec || 0));
             this.collapses++;
+            this.spawnRamp(b);
             this.g.onCollapse(b, count);
           }
           break;

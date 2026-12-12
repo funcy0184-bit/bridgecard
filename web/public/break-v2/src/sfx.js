@@ -166,4 +166,17 @@ class Sfx {
     this.tone({ f0: 659.25, f1: 664, dur: 0.20, type: 'sine', gain: 0.038, a: 0.015, delay: 0.045 });
     this.tone({ f0: 783.99, f1: 790, dur: 0.24, type: 'triangle', gain: 0.032, a: 0.015, delay: 0.09 });
   }
+  overdriveFlow() {
+    if (!this.ok('odf', 0.5)) return;
+    // 最後 30 秒 OVERDRIVE FLOW：低頻重壓＋高能電湧爬升和弦
+    this.tone({ f0: 72, f1: 38, dur: 0.42, type: 'sine', gain: 0.28, a: 0.01 });
+    this.tone({ f0: 330, f1: 660, dur: 0.34, type: 'sawtooth', gain: 0.08, a: 0.02, delay: 0.04 });
+    this.tone({ f0: 495, f1: 990, dur: 0.38, type: 'triangle', gain: 0.07, a: 0.02, delay: 0.09 });
+    this.noise({ dur: 0.26, type: 'bandpass', f0: 700, f1: 2800, q: 1.8, gain: 0.14 });
+  }
+  noChakra() {
+    if (!this.ok('nck', 0.09)) return;
+    this.tone({ f0: 175, f1: 92, dur: 0.075, type: 'triangle', gain: 0.09, a: 0.004 });
+    this.noise({ dur: 0.055, type: 'lowpass', f0: 420, f1: 160, gain: 0.06 });
+  }
 }

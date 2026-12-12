@@ -110,6 +110,18 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 
 <div id="f2Panel" hidden style="position:fixed;right:12px;top:52px;z-index:20;background:rgba(10,8,16,.92);border:1px solid rgba(255,210,120,.4);border-radius:10px;padding:12px 14px;color:#fff;font-size:12px;width:250px;max-height:82vh;overflow-y:auto;line-height:1.7">
   <div style="font-weight:900;color:#f4b938;margin-bottom:6px">F2 即時微調面板</div>
+  <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.15)">
+    <label style="display:flex;justify-content:space-between;font-weight:700;color:#7ff3ff">戰鬥時間速度 <span id="f2BattleTimeScaleVal">1.00x</span></label>
+    <input id="f2BattleTimeScale" type="range" min="0" max="1.5" step="0.05" value="1" style="width:100%">
+    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">
+      <button type="button" data-timescale="0" style="flex:1;padding:2px 4px;background:#261a24;color:#ffd166;border:1px solid rgba(255,210,120,.35);border-radius:4px;cursor:pointer;font-size:11px">暫停</button>
+      <button type="button" data-timescale="0.25" style="flex:1;padding:2px 4px;background:#1a2230;color:#7ff3ff;border:1px solid rgba(127,243,255,.35);border-radius:4px;cursor:pointer;font-size:11px">0.25x</button>
+      <button type="button" data-timescale="0.5" style="flex:1;padding:2px 4px;background:#1a2230;color:#7ff3ff;border:1px solid rgba(127,243,255,.35);border-radius:4px;cursor:pointer;font-size:11px">0.5x</button>
+      <button type="button" data-timescale="1" style="flex:1;padding:2px 4px;background:#1a2c24;color:#9ff7c6;border:1px solid rgba(159,247,198,.35);border-radius:4px;cursor:pointer;font-size:11px">1.0x</button>
+      <button type="button" id="f2StepFrame" style="flex:1;padding:2px 4px;background:#2a1d38;color:#e0b8ff;border:1px solid rgba(224,184,255,.35);border-radius:4px;cursor:pointer;font-size:11px">+1幀</button>
+    </div>
+    <div style="font-size:10px;color:rgba(255,255,255,.6);margin-top:3px">快捷鍵：[ 放慢 · ] 加快 · P 暫停 · N 單幀 · 0 還原</div>
+  </div>
   <a href="./studio.html" target="_blank" rel="noopener" style="display:block;color:#ffbc76;font-weight:bold">開啟動作特效編輯器 ↗</a>
   <output id="stageStats" style="display:block;color:#8aedd6"></output>
   <a href="./effects.html" target="_blank" rel="noopener" style="color:#6ddfe4">元素圖鑑 FX01–32 ↗</a>
