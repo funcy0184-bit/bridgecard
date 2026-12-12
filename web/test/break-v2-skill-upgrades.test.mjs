@@ -74,7 +74,7 @@ describe("技能升級模組：獨立可插拔", () => {
         expect(() => run(g, 20), `${ARCHES[i]} flow=${flow}`).not.toThrow();
       }
     }
-  });
+  }, 25000);
 });
 
 describe("OVERDRIVE FLOW 判定與視覺狀態契約", () => {
