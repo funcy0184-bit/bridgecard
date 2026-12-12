@@ -84,6 +84,271 @@ const J_COMBO_ANIM_CONFIG = {
   },
 };
 
+// V4.4 · false/0 = missing. Progress may be a scalar or a map keyed like limbs.
+// Mirroring preserves limb identity. Swap the mapping here for a reversed rig.
+const LIMB_VFX_CONFIG = {
+  nearIsRight: true,
+  smokeDensity: 1,
+  smoke: '#fff9ea',
+  vaporShade: '#cec8df',
+  highlight: '#ffffff',
+  ink: '#100e1c',
+  sparks: '#ffae48',
+  wireAlpha: 0.72,
+  theme: {}, // Optional overrides by archetype. Defaults to the fighter's primary colour.
+  wireEnd: 0.4,
+  solidEnd: 0.85,
+};
+if (typeof window !== 'undefined') window.LIMB_VFX_CONFIG = LIMB_VFX_CONFIG;
+
+const LimbArt = (() => {
+  const C = LIMB_VFX_CONFIG;
+  const bones = { n: ['shN', 'en', 'hn'], f: ['shF', 'ef', 'hf'] };
+  function read(f) {
+    if (!f.limbs) return null;
+    function progress(name) {
+      const flag = f.limbs[name];
+      if (flag !== false && flag !== 0) return 1;
+      const v = typeof f.regenProgress === 'number' ? f.regenProgress : f.regenProgress?.[name];
+      return Number.isFinite(v) ? clamp(v, 0, 1) : 0;
+    }
+    const near = C.nearIsRight ? 'right' : 'left',
+      far = C.nearIsRight ? 'left' : 'right';
+    const p = {
+      en: progress(near + 'Arm'),
+      ef: progress(far + 'Arm'),
+      kn: progress(near + 'Leg'),
+      kf: progress(far + 'Leg'),
+    };
+    return Object.values(p).every((v) => v === 1) ? null : p;
+  }
+  const mix = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
+  const offset = (p, x, y) => ({ x: p.x + x, y: p.y + y });
+  // Blend toward the next available stance during the last part of shell formation.
+  // Only a limb crossing this short interval needs a second pose evaluation.
+  function pose(f, J, p, id, t, time) {
+    const start = C.solidEnd - 0.15;
+    const changing = ['en', 'ef', 'kn', 'kf'].filter((key) => p[key] > start && p[key] < C.solidEnd);
+    const restored = changing.length ? { ...J } : null;
+    adapt(f, J, p, id, t, time);
+    if (!restored) return;
+    const next = { en: p.en, ef: p.ef, kn: p.kn, kf: p.kf };
+    for (const key of changing) next[key] = 1;
+    adapt(f, restored, next, id, t, time);
+    const u = clamp((Math.min(...changing.map((key) => p[key])) - start) / 0.15, 0, 1);
+    const blend = u * u * (3 - 2 * u);
+    for (const name of Object.keys(J)) J[name] = mix(J[name], restored[name], blend);
+    if (p.kick) p.scale = lerp(p.scale, next.scale ?? 1, blend);
+  }
+  function adapt(f, J, p, id, t, time) {
+    const fc = f.facing;
+    const armN = p.en < C.solidEnd,
+      armF = p.ef < C.solidEnd;
+    const legN = p.kn < C.solidEnd,
+      legF = p.kf < C.solidEnd;
+    const combo = ['jab1', 'jab2', 'jab3'].includes(id);
+    const singleLeg = legN !== legF;
+    const leg = legN ? 'f' : 'n';
+    const peak = t < 0.14 ? 0 : t < 0.36 ? easeOut((t - 0.14) / 0.22) : 1 - easeOut((t - 0.36) / 0.64);
+    const coil = Math.sin(Math.PI * clamp(t / 0.21, 0, 1));
+    const transform = (point, angle, drop, lift) => {
+      const x = point.x - J.hip.x,
+        y = point.y - J.hip.y,
+        c = Math.cos(angle),
+        s = Math.sin(angle);
+      return offset(J.hip, x * c - y * s, x * s + y * c + drop - lift);
+    };
+    function lean(angle, drop = 0, lift = 0) {
+      for (const name of ['neck', 'head', 'shN', 'shF', 'en', 'hn', 'ef', 'hf'])
+        J[name] = transform(J[name], angle * fc, drop, lift);
+      J.hip = offset(J.hip, 0, drop - lift);
+    }
+    if (singleLeg && f.onGround && ['idle', 'run', 'dodge', 'dash', 'chase'].includes(f.state)) {
+      const running = f.state !== 'idle',
+        phase = time * (running ? 17 : 5);
+      const hop = Math.max(0, Math.sin(phase)) * (running ? 12 : 1.8);
+      const compression = Math.max(0, -Math.sin(phase));
+      const drop = 7 + compression * (running ? 8 : 3);
+      lean(0.29 + compression * 0.1, drop, hop);
+      const foot = { x: J.hip.x - fc * (running ? Math.cos(phase) * 7 : 2), y: f.y - 3 - hop };
+      const mid = mix(J.hip, foot, 0.5),
+        length = Math.hypot(mid.x - foot.x, mid.y - foot.y);
+      J['k' + leg] = offset(mid, fc * Math.sqrt(Math.max(0, 400 - length * length)), 0);
+      J['f' + leg] = foot;
+      for (const side of ['f', 'n'])
+        if (p['k' + side] < C.solidEnd) {
+          J['k' + side] = offset(J.hip, -fc * 12, 15);
+          J['f' + side] = offset(J['k' + side], -fc * 16, 9);
+        }
+      p.scrape = ['dodge', 'dash', 'chase'].includes(f.state) || Math.abs(f.vx) > 415;
+    }
+    if (!combo) return;
+    if (armN !== armF && id !== 'jab3') {
+      const active = armN ? 'f' : 'n',
+        source = id === 'jab1' ? 'n' : 'f';
+      if (active !== source) {
+        for (let i = 0; i < 3; i++) {
+          const a = bones.n[i],
+            b = bones.f[i];
+          [J[a], J[b]] = [J[b], J[a]];
+        }
+      }
+      lean(0.15 * peak - 0.08 * coil);
+      for (const key of bones[active]) J[key] = offset(J[key], fc * 4 * peak, -peak);
+      p.front = active;
+    }
+    if ((armN && armF) || (id === 'jab3' && singleLeg)) {
+      if (legN && legF) return;
+      const knee = id === 'jab1',
+        spin = id === 'jab3';
+      const weight = clamp(peak + coil * 0.72, 0, 1);
+      const lift = (knee ? 12 : spin ? 6 : 3) * peak;
+      lean((spin ? -0.49 : knee ? 0.18 : -0.28) * peak + 0.15 * coil, 6 * coil + 3 * peak, lift);
+      const support = leg === 'n' ? 'f' : 'n';
+      if (f.onGround) {
+        J['k' + support] = offset(J.hip, fc * (5 + 8 * coil), 18);
+        J['f' + support] = offset(J.hip, -fc * 6, f.y - J.hip.y - 4 - lift);
+      }
+      const sweep = spin ? 1.35 * Math.sin((t - 0.23) * 9) : 0;
+      const thigh = knee ? -0.62 : spin ? 0.43 - sweep : -0.17;
+      const shin = knee ? 2.04 : spin ? 0.32 - sweep : 0;
+      const bone = (a, r) => ({ x: fc * Math.cos(a) * r, y: Math.sin(a) * r });
+      const a = bone(thigh + coil * 0.6, 20),
+        b = bone(shin + coil * 0.94, 20);
+      const k = mix(J['k' + leg], offset(J.hip, a.x, a.y), weight);
+      J['f' + leg] = mix(J['f' + leg], offset(k, b.x, b.y), weight);
+      J['k' + leg] = k;
+      p.kick = leg;
+      p.scale = knee ? 1 : 1 + peak * 0.6;
+    }
+  }
+  function line(ctx, a, b, w, c) {
+    ctx.lineWidth = w;
+    ctx.strokeStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  function steam(ctx, o, time, theme, hot) {
+    const count = Math.min(16, Math.max(0, Math.round((hot ? 10 : 4) * C.smokeDensity)));
+    for (let i = 0; i < count; i++) {
+      const t = (time * 1.9 + i * 0.618) % 1,
+        side = i % 2 ? 1 : -1;
+      const size = Math.ceil((1 - t) * (hot ? 5 : 3));
+      ctx.fillStyle = i % 3 === 0 ? C.vaporShade : C.smoke;
+      ctx.fillRect(
+        Math.round(o.x + side * t * (hot ? 16 : 7) + Math.sin(i + t * 6) * 2),
+        Math.round(o.y - t * (hot ? 27 : 16)),
+        size,
+        size,
+      );
+    }
+    for (let i = 0; i < 4; i++) {
+      const t = (time * 2.6 + i / 4) % 1;
+      ctx.fillStyle = i % 2 ? theme : C.highlight;
+      ctx.fillRect(Math.round(o.x + (i % 2 ? 1 : -1) * t * 10), Math.round(o.y - 11 * t + i), 2, 2);
+    }
+  }
+  function render(ctx, f, J, p, time) {
+    const theme = C.theme[f.ch.archetype || f.archetype] || f.ch.color;
+    ctx.save();
+    ctx.lineCap = 'butt';
+    try {
+      for (const [index, key] of ['kf', 'ef', 'kn', 'en'].entries()) {
+        const progress = p[key];
+        if (progress >= 1) continue;
+        const arm = key[0] === 'e',
+          near = key[1] === 'n',
+          sign = (near ? 1 : -1) * f.facing;
+        const joint = arm ? J[near ? 'shN' : 'shF'] : J.hip;
+        const root = offset(joint, sign * (arm ? 9 : 6), arm ? 2 : 7),
+          mid = J[key],
+          tip = J[(arm ? 'h' : 'f') + key[1]];
+        const tick = time + index * 0.137;
+        const fill = clamp((progress - C.wireEnd) / (C.solidEnd - C.wireEnd), 0, 1);
+        const wire = clamp(progress / C.wireEnd, 0, 1);
+        const path = (t) => (t < 0.5 ? mix(root, mid, t * 2) : mix(mid, tip, t * 2 - 1));
+        const front = path(fill);
+        if (fill < 1) {
+          const left = offset(root, -5, sign * 2),
+            right = offset(root, 5, -sign * 2);
+          line(ctx, left, right, 6, C.ink);
+          line(ctx, left, right, 3, theme);
+          line(ctx, left, right, 1.4, C.highlight);
+          if ((tick * 4) % 1 < 0.42) {
+            const a = offset(root, sign * 6, -6),
+              b = offset(root, sign * 4, -5),
+              c = offset(root, sign * 10, -13);
+            for (const [color, w] of [
+              [theme, 2.6],
+              [C.highlight, 1],
+            ]) {
+              line(ctx, root, a, w, color);
+              line(ctx, a, b, w, color);
+              line(ctx, b, c, w, color);
+            }
+          }
+          steam(ctx, front, tick, theme, fill > 0);
+          if (!wire) continue;
+          ctx.globalAlpha = C.wireAlpha;
+          for (const rail of [-1, 1, 0]) {
+            let prev = null;
+            for (let j = 0; j <= 20; j++) {
+              const t = lerp(fill, wire, j / 20),
+                point = path(t);
+              const u = t < 0.5 ? root : mid,
+                v = t < 0.5 ? mid : tip;
+              const angle = Math.atan2(v.y - u.y, v.x - u.x);
+              const distance = rail ? rail * 4 : Math.sin(t * 23 - tick * 15) * 5;
+              const next = offset(point, -Math.sin(angle) * distance, Math.cos(angle) * distance);
+              if (prev) line(ctx, prev, next, rail ? 1.15 : 1.4, rail ? theme : C.highlight);
+              if (rail === 1 && j % 5 === 0) line(ctx, next, point, 1, C.highlight);
+              prev = next;
+            }
+          }
+          ctx.globalAlpha = 1;
+          if (fill > 0) line(ctx, offset(front, -3, 0), offset(front, 3, 0), 2, C.highlight);
+        } else {
+          const u = (progress - C.solidEnd) / (1 - C.solidEnd),
+            radius = 6 + easeOut(u) * 19;
+          ctx.globalAlpha = 1 - u;
+          ctx.strokeStyle = theme;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(tip.x, tip.y, radius, radius * 0.64, -0.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = C.highlight;
+          for (let i = 0; i < 4; i++) {
+            const angle = (i * Math.PI) / 2 - 0.28,
+              r = (i % 2 ? 12 : 19) * (1 - u);
+            ctx.beginPath();
+            ctx.moveTo(tip.x + Math.sin(angle) * 2, tip.y - Math.cos(angle) * 2);
+            ctx.lineTo(tip.x + Math.cos(angle) * r, tip.y + Math.sin(angle) * r);
+            ctx.lineTo(tip.x - Math.sin(angle) * 2, tip.y + Math.cos(angle) * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
+      if (p.scrape)
+        for (let i = 0; i < 9; i++) {
+          const t = (time * 5 + i * 0.618) % 1;
+          ctx.fillStyle = i % 3 ? C.sparks : C.highlight;
+          ctx.fillRect(
+            Math.round(f.x - Math.sign(f.vx || f.facing) * t * 36),
+            Math.round(f.y - 2 - Math.sin(t * Math.PI) * (2 + (i % 5))),
+            2,
+            2,
+          );
+        }
+    } finally {
+      ctx.restore();
+    }
+  }
+  return { read, pose, render, mix };
+})();
+
 class Renderer {
   constructor(g) {
     this.g = g;
@@ -959,6 +1224,8 @@ class Renderer {
         ctx.strokeStyle = a.col; ctx.lineWidth = 8.5;
         ctx.beginPath();
         for (const [i, j] of [[0, 1], [1, 2], [0, 3], [3, 4], [0, 5], [6, 8], [8, 9], [6, 10], [10, 11]]) {
+          const limb = [null,'kf','kf','kn','kn',null,null,null,'ef','ef','en','en'][j];
+          if (vis.limbs && vis.limbs[limb] < LIMB_VFX_CONFIG.solidEnd) continue;
           ctx.moveTo(p[i * 2], p[i * 2 + 1]); ctx.lineTo(p[j * 2], p[j * 2 + 1]);
         }
         ctx.stroke();
@@ -1038,7 +1305,9 @@ class Renderer {
     this.drawSkeleton(ctx, f, null, vis);
     if (vis.smear) this.drawJComboSmear(ctx, f, vis);
     if (f.charging() && f.chargeU >= 0.99) {
-      const hand = vis.J.hf, pulse = 1 + 0.06 * Math.sin(T * 19);
+      const hand = !vis.limbs || vis.limbs.ef >= LIMB_VFX_CONFIG.solidEnd ? vis.J.hf
+        : vis.limbs.en >= LIMB_VFX_CONFIG.solidEnd ? vis.J.hn : vis.J.neck;
+      const pulse = 1 + 0.06 * Math.sin(T * 19);
       for (let i = 0; i < 4; i++) {
         const a = i * Math.PI / 2 - 0.21;
         this.blade(ctx, hand.x, hand.y, a, (i % 2 ? 17 : 36) * pulse, 8, f.ch.color);
@@ -1083,7 +1352,7 @@ class Renderer {
     let squashX = 1, squashY = 1;
     let centrifugalWhip = 0;
     let strikeLimbKey = null;
-    let smear = null;
+    let smear = null, comboTime = 0;
 
     if (isJCombo) {
       const d = m.d;
@@ -1094,6 +1363,7 @@ class Renderer {
         t = 0.28;
       }
 
+      comboTime = t;
       // 三拍非線性動畫節奏曲線：
       // 1) t in [0, 0.14] 壓縮蓄勢（anticipation: 0 → -1）
       // 2) t in [0.14, 0.36] Out-Expo 瞬間爆發過衝（burst: 0 → 1 + overshoot）
@@ -1263,6 +1533,13 @@ class Renderer {
     }
 
     // 0.035s Hit-Cancel 姿態平滑過渡緩衝（防止 J1→J2→J3 或取消接 K/術/衝刺時關節瞬移抽搐）
+    const limbs = LimbArt.read(f);
+    if (limbs) {
+      LimbArt.pose(f, target, limbs, mid, comboTime, g.time || 0);
+      if (limbs.front) swapArms = limbs.front === 'f';
+      if (limbs.kick) footScale = limbs.scale;
+      if (limbs.front || limbs.kick || (mid === 'jab3' && limbs.kn < LIMB_VFX_CONFIG.solidEnd)) smear = null;
+    }
     const moveKey = isJCombo ? `${mid}:${m.t < 0.03 ? 's' : 'm'}` : `${f.state}:${mid}`;
     const idx = f.idx || 0;
     let cache = this._poseVisualCache[idx];
@@ -1295,7 +1572,7 @@ class Renderer {
 
     return {
       isJCombo,
-      J: outJ,
+      J: outJ, limbs,
       swapArms,
       footScale,
       shoulderWidthScale,
@@ -1491,6 +1768,8 @@ class Renderer {
   }
 
   drawSkeleton(ctx, f, mono, vis = null) {
+    if (!vis && f.limbs) vis = this.computeJComboVisualPose(f, 1/60);
+    const limbs = vis?.limbs ?? LimbArt.read(f);
     const J = (vis && vis.J) || f.J;
     const shF = J.shF || J.sh, shN = J.shN || J.sh;
     const swapArms = !!(vis && vis.swapArms);
@@ -1501,21 +1780,37 @@ class Renderer {
     const bulk = f.charId === 'breaker' ? 1.15 : f.charId === 'earthking' ? 1.18 : 0.96;
     const fl = f.flash > 0 && !mono ? '#ffffff' : null;
     const pick = c => mono || fl || c;
-    const seg = (a, b, w, c) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+    const config = LIMB_VFX_CONFIG;
+    const whole = key => !limbs || limbs[key] >= config.solidEnd;
+    const seg = (a,b,w,c,key,part) => {
+      if (!whole(key)) {
+        const amount = clamp(2*(limbs[key]-config.wireEnd)/(config.solidEnd-config.wireEnd)-part,0,1);
+        if (!amount) return;
+        if (part === 0) {
+          const sign = (key[1] === 'n' ? 1 : -1)*fc;
+          const arm = key[0] === 'e';
+          a = {x:a.x+sign*(arm?9:6), y:a.y+(arm?2:7)};
+        }
+        b = LimbArt.mix(a,b,amount);
+        if (!mono && c !== '#07060a') c = config.theme[f.ch.archetype || f.archetype] || col1;
+      }
+      ctx.strokeStyle=c; ctx.lineWidth=w;
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    };
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 
     for (let pass = 0; pass < 2; pass++) {
       const o = pass === 0, K = o ? (mono || '#07060a') : null, add = o ? 4.2 : 0;
       // 遠側腿
-      seg(J.hip, J.kf, 11 * bulk + add, K || pick('#1b1a24'));
-      seg(J.kf, J.ff, 9.5 * bulk + add, K || pick('#15141c'));
+      seg(J.hip, J.kf, 11 * bulk + add, K || pick('#1b1a24'), 'kf', 0);
+      seg(J.kf, J.ff, 9.5 * bulk + add, K || pick('#15141c'), 'kf', 1);
       // 遠側手臂（J2 轉腰過半時動態切換前後層級）
       if (!swapArms) {
-        seg(shF, J.ef, 8.5 * bulk + add, K || pick(shade(col1, 0.65)));
-        seg(J.ef, J.hf, 7.5 * bulk + add, K || pick('#e8b896'));
+        seg(shF, J.ef, 8.5 * bulk + add, K || pick(shade(col1, 0.65)), 'ef', 0);
+        seg(J.ef, J.hf, 7.5 * bulk + add, K || pick('#e8b896'), 'ef', 1);
       } else {
-        seg(shN, J.en, 8.5 * bulk + add, K || pick(shade(col1, 0.65)));
-        seg(J.en, J.hn, 7.5 * bulk + add, K || pick('#e8b896'));
+        seg(shN, J.en, 8.5 * bulk + add, K || pick(shade(col1, 0.65)), 'en', 0);
+        seg(J.en, J.hn, 7.5 * bulk + add, K || pick('#e8b896'), 'en', 1);
       }
       // 飄動頭帶／披風（J2 轉腰時順著離心力猛烈橫甩）
       for (const t of f.tails) {
@@ -1556,9 +1851,15 @@ class Renderer {
         ctx.fillRect(J.head.x + fc * 3, J.head.y - 1.5, fc * 4.5, 2.4);
       }
       // 近側腿（J3 終結推踢峰值時透視放大鞋底輪廓）
-      seg(J.hip, J.kn, 11.5 * bulk + add, K || pick('#262433'));
-      seg(J.kn, J.fn, 10 * bulk + add, K || pick('#1b1924'));
-      if (footScale > 1.05) {
+      seg(J.hip, J.kn, 11.5 * bulk + add, K || pick('#262433'), 'kn', 0);
+      seg(J.kn, J.fn, 10 * bulk + add, K || pick('#1b1924'), 'kn', 1);
+      if (whole('kf') && limbs?.kick === 'f' && footScale > 1.05) {
+        ctx.fillStyle = K || pick(col2);
+        ctx.beginPath();
+        ctx.ellipse(J.ff.x + fc * 3, J.ff.y, 4.8 * footScale + add / 2, 7.6 * footScale + add / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (whole('kn') && limbs?.kick !== 'f' && footScale > 1.05) {
         ctx.fillStyle = K || pick(col2);
         ctx.beginPath();
         ctx.ellipse(J.fn.x + fc * 3, J.fn.y, 4.8 * footScale + add / 2, 7.6 * footScale + add / 2, 0, 0, Math.PI * 2);
@@ -1566,17 +1867,18 @@ class Renderer {
       }
       // 近側手臂（J2 轉腰過半時由甩到身前的後手佔據前景層級）
       if (!swapArms) {
-        seg(shN, J.en, 9 * bulk + add, K || pick(col1));
-        seg(J.en, J.hn, 8 * bulk + add, K || pick(col2));
+        seg(shN, J.en, 9 * bulk + add, K || pick(col1), 'en', 0);
+        seg(J.en, J.hn, 8 * bulk + add, K || pick(col2), 'en', 1);
         ctx.fillStyle = K || pick(col2);
-        ctx.beginPath(); ctx.arc(J.hn.x, J.hn.y, 5.8 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();
+        if (whole('en')) {ctx.beginPath(); ctx.arc(J.hn.x, J.hn.y, 5.8 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();}
       } else {
-        seg(shF, J.ef, 9 * bulk + add, K || pick(col1));
-        seg(J.ef, J.hf, 8 * bulk + add, K || pick(col2));
+        seg(shF, J.ef, 9 * bulk + add, K || pick(col1), 'ef', 0);
+        seg(J.ef, J.hf, 8 * bulk + add, K || pick(col2), 'ef', 1);
         ctx.fillStyle = K || pick(col2);
-        ctx.beginPath(); ctx.arc(J.hf.x, J.hf.y, 6.2 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();
+        if (whole('ef')) {ctx.beginPath(); ctx.arc(J.hf.x, J.hf.y, 6.2 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();}
       }
     }
+    if (limbs && !mono) LimbArt.render(ctx,f,J,limbs,this.g.time || 0);
   }
 
   drawFXWorld(ctx) {
