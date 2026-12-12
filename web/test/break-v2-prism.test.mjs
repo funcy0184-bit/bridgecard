@@ -20,8 +20,10 @@ function bootSim() {
   const FX = get("FX"), AbilitySystem = get("AbilitySystem"), Fighter = get("Fighter"), Sfx = get("Sfx"), Camera = get("Camera");
   const PrismSystem = get("PrismSystem");
 
+  const tuneCopy = JSON.parse(JSON.stringify(tuning));
+  if (tuneCopy.combat && tuneCopy.combat.chakra) tuneCopy.combat.chakra.trainingInfiniteChakra = true;
   const g = {
-    tune: JSON.parse(JSON.stringify(tuning)),
+    tune: tuneCopy,
     W: 1280, H: 720, time: 0, inputLock: false, hitstopT: 0, hitstopTarget: -1,
     mode: "fight", playMode: "practice", slowT: 0, slowScale: 1,
     sfx: new Sfx(),

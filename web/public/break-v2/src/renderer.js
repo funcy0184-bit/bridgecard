@@ -2340,6 +2340,17 @@ class Renderer {
         else ctx.fillRect(x + barW * (1 - hpR), by, barW * hpR, barH);
         ctx.strokeStyle = teamCol[team]; ctx.lineWidth = 1.2;
         ctx.strokeRect(x, by, barW, barH);
+        const CK = g.tune.combat.chakra;
+        if (CK) {
+          const ckY = by + barH + 2 * s, ckH = 3.5 * s;
+          const ckR = clamp((f.chakra ?? CK.start) / (CK.max || 100), 0, 1);
+          const tickR = clamp((CK.skillCost || 35) / (CK.max || 100), 0, 1);
+          ctx.fillStyle = f.chakraFlashT > 0 ? 'rgba(255,48,48,.85)' : 'rgba(6,6,12,.8)';
+          ctx.fillRect(x, ckY, barW, ckH);
+          ctx.fillStyle = f.chakraFlashT > 0 ? '#ff3b3b' : (ckR >= tickR ? f.ch.color2 : shade(f.ch.color, 0.55));
+          if (left) ctx.fillRect(x, ckY, barW * ckR, ckH);
+          else ctx.fillRect(x + barW * (1 - ckR), ckY, barW * ckR, ckH);
+        }
         ctx.globalAlpha = 1;
       });
     }

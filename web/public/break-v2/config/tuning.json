@@ -82,7 +82,7 @@
       "jabHitGain": 4,
       "parryGain": 25,
       "clashWinGain": 25,
-      "trainingInfiniteChakra": true,
+      "trainingInfiniteChakra": false,
       "debugElapsedOverride": -1
     },
     "baseLightDmg": 38,
