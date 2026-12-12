@@ -153,7 +153,7 @@ describe("⛓️ 鎖魂：抓人摔樓", () => {
     expect(g.anchor.chains.has(a)).toBe(false);
   });
 
-  it("連環拍擊：撞牆 0.35s 內反向＋術 → 扯去另一棟（扣 15 查克拉），第 3 摔必肢解", () => {
+  it("連環拍擊：撞牆 0.5s 內反向＋術 → 扯去另一棟（扣 15 查克拉），第 3 摔必肢解", () => {
     const B = match("ANCHOR");
     const { g, a, b } = B;
     arena(B, [[1300, 1500, 500], [2150, 2350, 500]]);
@@ -186,7 +186,24 @@ describe("⛓️ 鎖魂：抓人摔樓", () => {
     expect(r4 && r4.kind).not.toBe("anchorPingPongSlam");
   });
 
-  it("錯過 0.35s 黃金時機就不能連；同方向也不行", () => {
+  it("乒乓摔窗口放寬到 0.5s：撞牆後 0.45s 才按反向＋術也接得上", () => {
+    const B = match("ANCHOR");
+    const { g, a, b } = B;
+    expect(B.api.config.anchor.pingWindowSec).toBe(0.5);
+    arena(B, [[1300, 1500, 500], [2150, 2350, 500]]);
+    place(g, a, 1800); place(g, b, 1920);
+    a.chakra = 100;
+    hook(B);
+    a.releaseSkill(0, 1, 0);
+    for (let i = 0; i < 90; i++) { g.tick(1 / 60); const S = g.advancedMoves.slams.get(a); if (S && S.wallT !== null) break; }
+    expect(g.advancedMoves.slams.get(a)?.wallT).not.toBe(null);
+    tick(g, 0.45);
+    a.skillCd = 0;
+    const r = a.releaseSkill(0, -1, 0);
+    expect(r && r.kind).toBe("anchorPingPongSlam");
+  });
+
+  it("錯過黃金時機就不能連；同方向也不行", () => {
     const B = match("ANCHOR");
     const { g, a, b } = B;
     arena(B, [[1300, 1500, 500], [2150, 2350, 500]]);
@@ -198,7 +215,7 @@ describe("⛓️ 鎖魂：抓人摔樓", () => {
     a.skillCd = 0;
     const same = a.releaseSkill(0, 1, 0);
     expect(same.kind).not.toBe("anchorPingPongSlam");
-    tick(g, 0.4);
+    tick(g, B.api.config.anchor.pingWindowSec + 0.05);
     a.skillCd = 0;
     const late = a.releaseSkill(0, -1, 0);
     expect(late && late.kind).not.toBe("anchorPingPongSlam");
