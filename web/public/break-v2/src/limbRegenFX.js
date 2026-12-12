@@ -63,6 +63,7 @@ class OverdriveLimbFX {
       scale: 1,                  // 斷肢大小倍率（角色高 88px 時 1 剛好）
       volume: 0.5,
       audioContext: null,        // 想跟主遊戲共用 AudioContext 就傳進來
+      autoCreateAudio: true,     // false＝不自己開 AudioContext，等主程式 attachAudio() 再出聲
       seed: 20261211,
     }, opts);
     if (!STYLES[this.opts.styleMode]) this.opts.styleMode = 'crimson_gore';
@@ -280,6 +281,13 @@ class OverdriveLimbFX {
     this.stains = [];
     this.flashes = [];
     if (this._loop) this.stopRegenLoop(true);
+  }
+
+  /** 共用主遊戲的 AudioContext；dest 給主音效的輸出節點，全域靜音／音量就會一起生效 */
+  attachAudio(ac, dest = null) {
+    if (!ac || this.ac) return !!this.ac;
+    try { this._initAudio(ac, dest); } catch (_) { this.ac = null; return false; }
+    return true;
   }
 
   setStyle(mode) { if (STYLES[mode]) this.opts.styleMode = mode; return this.opts.styleMode; }
@@ -648,18 +656,19 @@ class OverdriveLimbFX {
   _audio() {
     if (this.muted) return null;
     if (this.ac) { if (this.ac.state === 'suspended' && this.ac.resume) this.ac.resume().catch(() => {}); return this.ac; }
+    if (!this.opts.autoCreateAudio) return null;
     const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
     if (!AC) return null;
     try { this._initAudio(new AC()); } catch (_) { return null; }
     return this.ac;
   }
-  _initAudio(ac) {
+  _initAudio(ac, dest = null) {
     this.ac = ac;
     const comp = ac.createDynamicsCompressor();
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.12;
     this.master = ac.createGain();
     this.master.gain.value = this.opts.volume;
-    this.master.connect(comp).connect(ac.destination);
+    this.master.connect(comp).connect(dest || ac.destination);
   }
   _noiseSrc(ac) {
     if (!this._noise) {

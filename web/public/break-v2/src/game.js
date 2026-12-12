@@ -53,6 +53,11 @@ class Game {
     // 外掛：動態戰鬥音場＋終局演出導演（檔案沒載入就整套略過，不影響遊戲）
     this.od = typeof OverdriveDirector !== 'undefined' ? new OverdriveDirector() : null;
     this.odHeat = [0, 0, 0, 0];
+    // 外掛：飛天斷肢＋濺射＋再生演出（純裝飾、零判定；檔案沒載入就整套略過）
+    this.limbFX = typeof OverdriveLimbFX === 'function'
+      ? new OverdriveLimbFX({ groundY: this.world.groundY, solidAt: (x, y) => this.world.solidAt(x, y), autoCreateAudio: false })
+      : null;
+    this.limbState = [null, null, null, null];
     this.renderer = new Renderer(this);
     this.pad = new TouchPad(this);
     if (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || /[?&]touch=1/.test(location.search))) {
@@ -172,6 +177,8 @@ class Game {
     for (const f of this.fighterPool) f.blastedToSky = false;
     this.odHeat = [0, 0, 0, 0];
     if (this.od) this.od.reset();
+    this.limbFX?.reset();
+    this.limbState = [null, null, null, null];
     this.cam.snap();
     this.showHud = mode !== 'title';
     this.inputLock = false;
@@ -378,6 +385,67 @@ class Game {
     const add = 0.07 + (h.grade || 0) * 0.03 + ((h.chargeU || 0) >= 0.5 ? 0.08 : 0);
     this.odHeat[att.idx] = Math.min(1, this.odHeat[att.idx] + add);
   }
+  // ── 飛天斷肢＋再生（純裝飾）：極限重擊打飛一截肢體 → 脫戰回血時再生 → 長好「鏘」──
+  limbAudio() {
+    const L = this.limbFX;
+    if (L && !L.ac && this.sfx.ctx) L.attachAudio(this.sfx.ctx, this.sfx.out);   // 走主音效通道：靜音／音量一起生效
+    return L && L.ac ? L : null;
+  }
+  severLimb(def, dx, dy) {
+    const L = this.limbFX;
+    if (!L || !def) return;
+    const st = this.limbState[def.idx] || (this.limbState[def.idx] = { lost: 0, cd: 0, regen: false, base: 0, prevHp: def.hp });
+    if (st.cd > 0 || st.lost >= 2) return;            // 每人最多同時斷 2 截，間隔至少 1 秒
+    st.lost++; st.cd = 1.0; st.regen = false;
+    const dir = dx >= 0 ? 1 : -1;
+    const sp = 620 + Math.random() * 380;
+    L.spawnSeveredLimb({
+      x: def.x + dir * 6, y: def.y - (st.lost === 1 ? 58 : 30),
+      vx: dir * sp + (dx || 0) * 120, vy: -520 - Math.random() * 360 + (dy || 0) * 200,
+      limbType: Math.random() < 0.6 ? 'arm' : 'leg', color: def.ch.color, facing: dir,
+    });
+    this.limbAudio()?.playDismember();
+  }
+  stepLimbFX(dt) {
+    const L = this.limbFX;
+    if (!L) return;
+    L.update(dt);
+    const maxHp = this.tune.combat.hp, R = this.tune.combat.regen || {};
+    let loopP = -1;
+    for (const f of this.fighters) {
+      const st = this.limbState[f.idx];
+      if (!st) continue;
+      if (st.cd > 0) st.cd -= dt;
+      const rose = f.hp > st.prevHp + 1e-6;
+      st.prevHp = f.hp;
+      if (!st.lost || f.ko) { st.regen = false; continue; }
+      // 訓練場的木樁／玩家會自動回滿，其他模式跟著脫戰回血（isRegenerating）走
+      const regenerating = this.playMode === 'practice' ? rose : !!f.isRegenerating;
+      const target = this.playMode === 'practice' ? maxHp
+        : R.regenGreyHealthOnly ? Math.min(maxHp, f.hp + (f.recoverableHp || 0)) : maxHp;
+      if (regenerating) {
+        if (!st.regen) { st.regen = true; st.base = f.hp; }
+        const span = Math.max(1, target - st.base);
+        const p = Math.max(0, Math.min(1, (f.hp - st.base) / span));
+        loopP = Math.max(loopP, p);
+        if (f.hp >= target - 0.5) {
+          st.lost = 0; st.regen = false;
+          L.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
+          this.limbAudio()?.playRegenComplete();
+        }
+      } else if (st.regen) {
+        // 回血被打斷（挨打／格擋）→ 重來；脫戰回血自然結束（timer 沒歸零）＝長好了
+        if (this.playMode !== 'practice' && f.outOfCombatTimer > 0 && f.hp >= target - 0.5) {
+          st.lost = 0;
+          L.spawnRegenBurst(f.x, f.y - 50, f.ch.color);
+          this.limbAudio()?.playRegenComplete();
+        }
+        st.regen = false;
+      }
+    }
+    if (loopP >= 0) this.limbAudio()?.playRegenLoop(loopP);
+  }
+
   // 動能逆轉（彈反、拼拳打破）：反轉方搶走對方的熱度＋逆轉閃光
   odStealHeat(taker, victim, x, y) {
     if (!this.od || !taker || !victim) return;
@@ -538,6 +606,7 @@ class Game {
     if (this.stasis) this.stasis.update(dt);
     this.stepComboStates(dt);
     this.particles.update(dt, this.world);
+    if (this.limbFX) this.stepLimbFX(dt);
     this.debris.update(dt, this.world);
     this.fx.update(dt);
     for (const f of this.fighters) this.fx.trackFlight(f, dt);
@@ -938,6 +1007,7 @@ class Game {
     }
 
     const col = att ? att.ch.color : '#ffffff';
+    if (isPeak && this.limbFX) this.severLimb(def, dx, dy);
     this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);

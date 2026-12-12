@@ -173,6 +173,7 @@ class Renderer {
         this.drawFighterFull(ctx, f, realDt);
       }
     }
+    g.limbFX?.render(ctx);   // 飛天斷肢＋濺射＋再生（純裝飾）
     this.drawProjectiles(ctx);
     if (g.prism) g.prism.draw(ctx);
     if (g.anchor) g.anchor.render(ctx);
