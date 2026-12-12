@@ -213,7 +213,7 @@ class Fighter {
     }
   }
 
-  // 2 分鐘漸進加速查克拉回氣速率（0~30s: 8/s → 30~60s: 18/s → 60~90s: 38/s → 90~120s: 95+/s）
+  // 2 分鐘漸進加速查克拉回氣速率（慢節奏版：0~30s: 4.5/s → 30~60s: 10/s → 60~90s: 20/s → 90~120s: 48/s）
   getChakraRegenRate() {
     const g = this.g, CK = g.tune.combat.chakra;
     if (!CK) return 100;
@@ -221,10 +221,10 @@ class Fighter {
     const dur = Math.max(30, g.tune.combat.matchDurationSec || 120);
     const rawElapsed = (CK.debugElapsedOverride >= 0) ? CK.debugElapsedOverride : (g.matchElapsed || 0);
     const t = clamp(rawElapsed / dur, 0, 1); // 0 ~ 1 對應 0:00 ~ 2:00
-    if (t < 0.25) return 8;
-    if (t < 0.50) return lerp(8, 18, (t - 0.25) / 0.25);
-    if (t < 0.75) return lerp(18, 38, (t - 0.50) / 0.25);
-    return lerp(38, 98, (t - 0.75) / 0.25);
+    if (t < 0.25) return 4.5;
+    if (t < 0.50) return lerp(4.5, 10, (t - 0.25) / 0.25);
+    if (t < 0.75) return lerp(10, 20, (t - 0.50) / 0.25);
+    return lerp(20, 48, (t - 0.75) / 0.25);
   }
 
   stepChakra(dt) {

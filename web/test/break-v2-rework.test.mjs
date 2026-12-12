@@ -165,16 +165,16 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     expect(g.tune.combat.hpMultiplier).toBe(1.45);
     expect(g.tune.combat.matchDurationSec).toBe(120);
 
-    // 0. 查克拉加速曲線與放招限制（開局 35 → 8/s → 30s 8→18/s → 90~120s 飆升至 95+/s）
-    expect(a.chakra).toBe(35);
+    // 0. 查克拉加速曲線與放招限制（開局 25 → 4.5/s → 10/s → 20/s → 最後 30 秒加速至 48/s）
+    expect(a.chakra).toBe(25);
     g.matchElapsed = 10;
-    expect(a.getChakraRegenRate()).toBeCloseTo(8, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(4.5, 1);
     g.matchElapsed = 60;
-    expect(a.getChakraRegenRate()).toBeCloseTo(18, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(10, 1);
     g.matchElapsed = 90;
-    expect(a.getChakraRegenRate()).toBeCloseTo(38, 1);
+    expect(a.getChakraRegenRate()).toBeCloseTo(20, 1);
     g.matchElapsed = 119;
-    expect(a.getChakraRegenRate()).toBeGreaterThan(90);
+    expect(a.getChakraRegenRate()).toBeGreaterThan(45);
     a.chakra = 20;
     const blocked = a.releaseSkill(0, 1, 0);
     expect(blocked.kind).toBe("noChakra");
