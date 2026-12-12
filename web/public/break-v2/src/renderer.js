@@ -95,7 +95,8 @@ const LIMB_VFX_CONFIG = {
   highlight: '#ffffff',
   ink: '#100e1c',
   sparks: '#ffae48',
-  wireAlpha: 0.72,
+  wireAlpha: 0.9,
+  wireWidth: 2.2, // 線框粗細倍率（遊戲鏡頭較遠，1 會細到看不見）
   theme: {}, // Optional overrides by archetype. Defaults to the fighter's primary colour.
   wireEnd: 0.4,
   solidEnd: 0.85,
@@ -303,8 +304,8 @@ const LimbArt = (() => {
               const angle = Math.atan2(v.y - u.y, v.x - u.x);
               const distance = rail ? rail * 4 : Math.sin(t * 23 - tick * 15) * 5;
               const next = offset(point, -Math.sin(angle) * distance, Math.cos(angle) * distance);
-              if (prev) line(ctx, prev, next, rail ? 1.15 : 1.4, rail ? theme : C.highlight);
-              if (rail === 1 && j % 5 === 0) line(ctx, next, point, 1, C.highlight);
+              if (prev) line(ctx, prev, next, (rail ? 1.15 : 1.4) * C.wireWidth, rail ? theme : C.highlight);
+              if (rail === 1 && j % 5 === 0) line(ctx, next, point, C.wireWidth, C.highlight);
               prev = next;
             }
           }
@@ -364,6 +365,10 @@ class Renderer {
       { p: 0.34, py: 0.28, cv: this.makeSkyline(53, 2600, 600, '#0d070d', [110, 230], [210, 520], '#ff6338') },
     ];
     this.embers = Array.from({ length: 55 }, () => ({ x: Math.random(), y: Math.random(), s: rnd(1.2, 2.8), v: rnd(0.015, 0.045), w: rnd(0, 6) }));
+    // FINAL OVERDRIVE 遠景：大片燃燒灰燼（只在終局超載時畫）
+    this.flakes = Array.from({ length: 28 }, () => ({
+      x: Math.random(), y: Math.random(), s: rnd(4, 9), v: rnd(0.03, 0.07), w: rnd(0, 6), r: rnd(0, 6), spin: rnd(-2.4, 2.4), hot: Math.random() < 0.35,
+    }));
   }
 
   resize() {
@@ -379,6 +384,8 @@ class Renderer {
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
     const x = cv.getContext('2d'), R = seeded(seed);
+    // 終局紅窗閃爍候選位：用獨立亂數挑，原本的 R() 序列（城市剪影長相）完全不變
+    const RW = seeded(seed * 31 + 7), redWins = [];
     let px = 0;
     while (px < w - 40) {
       const bW = Math.min(lerp(bw[0], bw[1], R()), w - 20 - px);
@@ -395,11 +402,13 @@ class Renderer {
       for (let wy = top + 16; wy < h - 14; wy += 18) {
         for (let wx = px + 10; wx < px + bW - 12; wx += 14) {
           if (R() < 0.055) { x.fillStyle = lightCol; x.globalAlpha = 0.25 + R() * 0.45; x.fillRect(wx, wy, 5, 6); x.globalAlpha = 1; }
+          else if (redWins.length < 90 && RW() < 0.018) redWins.push(wx, wy, RW() * 6.283, 0.6 + RW() * 1.8);
         }
       }
       px += bW + R() * 55;
     }
     x.fillStyle = col; x.fillRect(0, h - 18, w, 18);
+    cv.redWins = redWins;
     return cv;
   }
 
@@ -515,6 +524,8 @@ class Renderer {
     if (fo > 0.01) {
       ctx.fillStyle = `rgba(10,3,6,${(0.42 * fo).toFixed(2)})`;
       ctx.fillRect(0, 0, W, H);
+      this.drawOverdriveWindows(ctx, v, W, H, fo);
+      this.drawOverdriveFlakes(ctx, v, W, H, dt, fo);
     }
 
     // 漂浮餘燼
@@ -525,6 +536,58 @@ class Renderer {
       const x = ((e.x * W - v.cx * s * 0.35) % W + W) % W;
       ctx.fillRect(x, e.y * H, e.s, e.s);
     }
+  }
+
+  // 終局遠景：遠方大樓偶爾閃爍的紅色窗戶（不是 UI、不動鏡頭）
+  drawOverdriveWindows(ctx, v, W, H, fo) {
+    const g = this.g, s = v.scale, ls = H / g.tune.camera.viewH, T = g.time || 0;
+    ctx.save();
+    for (let li = 0; li < 2; li++) {
+      const L = this.layers[li], wins = L.cv.redWins;
+      if (!wins || !wins.length) continue;
+      const tw = L.cv.width * ls, th = L.cv.height * ls;
+      const base = H / 2 + (g.world.groundY - v.cy) * s * L.py + H * 0.10 * (1 - L.py) + 18;
+      let ox = -((v.cx * s * L.p) % tw);
+      if (ox > 0) ox -= tw;
+      const ww = Math.max(2, 5 * ls), wh = Math.max(2, 6 * ls);
+      for (let x0 = ox; x0 < W; x0 += tw) {
+        for (let i = 0; i < wins.length; i += 4) {
+          // 每扇窗各自的閃爍節奏：大部分時間暗，偶爾亮一下再抖兩下
+          const k = Math.sin(T * wins[i + 3] * 2.2 + wins[i + 2]) + 0.35 * Math.sin(T * 17 + wins[i + 2] * 3);
+          if (k < 1.05 - 0.25 * fo) continue;
+          const x = x0 + wins[i] * ls, y = base - th + wins[i + 1] * ls;
+          if (x < -10 || x > W + 10) continue;
+          ctx.fillStyle = `rgba(255,40,48,${(0.28 * fo).toFixed(2)})`;
+          ctx.fillRect(x - ww * 0.6, y - wh * 0.5, ww * 2.2, wh * 2);
+          ctx.fillStyle = k > 1.2 ? '#ff6a5a' : '#e0242c';
+          ctx.globalAlpha = Math.min(1, 0.35 + 0.65 * fo);
+          ctx.fillRect(x, y, ww, wh);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  // 終局遠景：緩慢上飄、翻轉的大片燃燒灰燼（深色芯＋橘紅燒邊）
+  drawOverdriveFlakes(ctx, v, W, H, dt, fo) {
+    const g = this.g, s = v.scale, n = Math.round(this.flakes.length * Math.min(1, fo));
+    ctx.save();
+    for (let i = 0; i < n; i++) {
+      const e = this.flakes[i];
+      e.y -= e.v * dt; e.x += Math.sin(g.time * 0.5 + e.w) * 0.006 * dt; e.r += e.spin * dt;
+      if (e.y < -0.05) { e.y = 1.05; e.x = Math.random(); }
+      const x = ((e.x * W - v.cx * s * 0.12) % W + W) % W, y = e.y * H;
+      const sz = e.s * (0.7 + 0.3 * Math.min(1, fo)), squash = 0.35 + 0.65 * Math.abs(Math.cos(e.r));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.translate(x * this.dpr, y * this.dpr); ctx.scale(this.dpr, this.dpr);
+      ctx.rotate(e.r * 0.5);
+      ctx.fillStyle = e.hot ? '#ff8a3a' : '#c8322c';
+      ctx.fillRect(-sz * 0.6, -sz * 0.6 * squash, sz * 1.2, sz * 1.2 * squash);
+      ctx.fillStyle = '#2a0d12';
+      ctx.fillRect(-sz * 0.35, -sz * 0.35 * squash, sz * 0.7, sz * 0.7 * squash);
+    }
+    ctx.restore();
   }
 
   drawWorld(ctx, v) {

@@ -15,6 +15,13 @@
     reducedFlash: false,
     highlights: true,
     seed: 45173,
+    // V4.4 硬邊幾何層（紋章／抓摔爆發／拉力線／陷阱鐘面／煙塵／鋼筋電光／焦黑裂紋）
+    geometry: true,
+    geoMaxGlyphs: 24,
+    geoMaxPuffs: 90,
+    geoMaxDecals: 10,
+    geoMaxRebar: 14,
+    geoDecalSec: 6,
     // Original pixel edition ramps, dark to light. Edit before constructing.
     palette: [
       '#171225',
@@ -95,6 +102,111 @@
     34: 41,
     35: 45,
     36: 47,
+  };
+  // ── 幾何層小工具 ──
+  const S = (p, c, w = 2.5, closed = false, fill = false) => ({ p, c, w, closed, fill });
+  const easeOutQ = (k) => 1 - (1 - k) * (1 - k);
+  const easeInQ = (k) => k * k;
+  function ringPts(r, n = 28, sy = 1, a0 = 0, a1 = TAU) {
+    const out = [];
+    for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; out.push(Math.cos(a) * r, Math.sin(a) * r * sy); }
+    return out;
+  }
+  function polyPts(n, r, rot = 0, sx = 1, sy = 1) {
+    const out = [];
+    for (let i = 0; i < n; i++) { const a = rot + (i * TAU) / n; out.push(Math.cos(a) * r * sx, Math.sin(a) * r * sy); }
+    return out;
+  }
+  function line(ctx, p) {
+    ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+    ctx.stroke();
+  }
+  // 一條線：先畫深色描邊再畫本色；vis < 1 時只畫前段（從尾端收掉）
+  function strokeOf(ctx, s, vis, inv) {
+    const p = s.p, n = p.length / 2;
+    if (s.fill) {
+      if (vis < 0.35) return;
+      ctx.fillStyle = s.c;
+      ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+      for (let i = 1; i < n; i++) ctx.lineTo(p[2 * i], p[2 * i + 1]);
+      ctx.closePath(); ctx.fill();
+      return;
+    }
+    const pts = s.closed && vis >= 1 ? p.concat([p[0], p[1]]) : p;
+    const m = Math.max(2, Math.ceil((pts.length / 2) * vis));
+    let q = pts.slice(0, m * 2);
+    if (n === 2 && vis < 1) q = [p[0], p[1], p[0] + (p[2] - p[0]) * vis, p[1] + (p[3] - p[1]) * vis];
+    ctx.lineWidth = (s.w + 2.4) * inv; ctx.strokeStyle = '#120f21'; line(ctx, q);
+    ctx.lineWidth = s.w * inv; ctx.strokeStyle = s.c; line(ctx, q);
+  }
+  // 賽璐珞煙塵配色：[暗面, 亮面, 高光]
+  const PUFF_TONES = {
+    smoke: ['#382842', '#efb789', '#fff38c'],
+    steam: ['#8e1831', '#ff5518', '#ffdb32'],
+    heat: ['#32223d', '#58405b', '#88617a'],
+  };
+  // 精準格擋 10 流派紋章（本地座標，半徑約 34）
+  const tick = (a, r0, r1, c, w) => S([Math.cos(a) * r0, Math.sin(a) * r0, Math.cos(a) * r1, Math.sin(a) * r1], c, w);
+  const EMBLEMS = {
+    STASIS: () => {
+      const st = [S(ringPts(34), '#eab308', 3), S(ringPts(25), '#22d3ee', 2)];
+      for (let i = 0; i < 12; i++) st.push(tick((i * TAU) / 12 - PI / 2, i % 3 ? 29 : 25, 34, i % 3 ? '#eab308' : '#fffbea', i % 3 ? 2 : 3));
+      st.push(S([0, 0, 0, -20], '#fffbea', 3), S([0, 0, 14, 7], '#fffbea', 3)); // 停格的時針與分針
+      return st;
+    },
+    PRISM: () => [
+      S(polyPts(4, 40, 0, 0.78, 1), '#c493ff', 3, true), S(polyPts(4, 22, PI / 4), '#6ddfe4', 2, true),
+      S([-16, -10, 16, -22], '#ff729c', 2.5), S([-16, 0, 16, -12], '#fffbea', 2.5), S([-16, 10, 16, -2], '#6ddfe4', 2.5),
+    ],
+    POLARITY: () => [
+      S(ringPts(34, 16, 1, PI / 2, PI * 1.5), '#ff3255', 3.5), S(ringPts(34, 16, 1, -PI / 2, PI / 2), '#2785ed', 3.5),
+      S([0, -40, -6, -30, 6, -22, -4, -12], '#fffbea', 2), S([0, 40, 6, 30, -6, 22, 4, 12], '#fffbea', 2),
+    ],
+    NITRO: () => {
+      const st = [S(ringPts(36), '#ff9711', 3.5), S(ringPts(25), '#fffbea', 2.5)];
+      for (let i = 0; i < 8; i++) {
+        const a = (i * TAU) / 8, c = Math.cos(a), s = Math.sin(a), px = -s * 5, py = c * 5;
+        st.push(S([c * 46 + px, s * 46 + py, c * 39, s * 39, c * 46 - px, s * 46 - py], i % 2 ? '#ff9711' : '#fffbea', 2.5));
+      }
+      return st;
+    },
+    OVERCHARGE: () => [S(polyPts(6, 34, PI / 6), '#da2530', 3.5, true), S([4, -22, -8, 2, 6, 0, -4, 24], '#fffbea', 3)],
+    SUMMONER: () => {
+      const st = [S(ringPts(24), '#ff89d4', 2.5)];
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6, b = 0.28;
+        st.push(S([Math.cos(a - b) * 28, Math.sin(a - b) * 28, Math.cos(a) * 44, Math.sin(a) * 44, Math.cos(a + b) * 28, Math.sin(a + b) * 28], '#984aff', 3));
+      }
+      return st;
+    },
+    EARTH: () => {
+      const st = [S(polyPts(4, 30, PI / 4), '#00e7a9', 3.5, true)];
+      for (let i = 0; i < 4; i++) st.push(tick((i * TAU) / 4, 34, 46, '#007967', 5));
+      return st;
+    },
+    ANCHOR: () => {
+      const st = [S(ringPts(32), '#ffdb32', 3.5)];
+      for (let i = 0; i < 6; i++) {
+        const a = (i * TAU) / 6 + PI / 6, c = Math.cos(a), s = Math.sin(a);
+        st.push(S([c * 38 - s * 4, s * 38 + c * 4, c * 46 - s * 4, s * 46 + c * 4, c * 46 + s * 4, s * 46 - c * 4, c * 38 + s * 4, s * 38 - c * 4], '#ffdb32', 2, true));
+      }
+      return st;
+    },
+    WORMHOLE: () => {
+      const spiral = (r0, r1, a0, c) => { const p = []; for (let i = 0; i <= 18; i++) { const t = i / 18, a = a0 + t * PI * 1.25, r = r0 + (r1 - r0) * t; p.push(Math.cos(a) * r, Math.sin(a) * r); } return S(p, c, 3); };
+      return [spiral(8, 38, 0, '#30faff'), spiral(8, 38, PI, '#ff7846')];
+    },
+    COLOSSUS: () => {
+      const st = [];
+      for (let i = 0; i < 5; i++) {
+        const a0 = (i * TAU) / 5 + 0.18, a1 = a0 + TAU / 5 - 0.36;
+        st.push(S(ringPts(34, 6, 1, a0, a1), '#cf570b', 5));
+        st.push(tick(a0 - 0.18, 38, 48, '#ffba62', 5));
+      }
+      return st;
+    },
+    DEFAULT: () => [S(ringPts(32), '#6ddfe4', 3)],
   };
   class ImpactVfx {
     // Stable gallery IDs. Particle colours reference the original ramps.
@@ -495,6 +607,375 @@
       // Up to nine opaque character accents in addition to the fixed palette.
       this.colors = C.palette.slice();
       this.head = new Int32Array(this.colors.length + 9);
+      this._geoReset();
+    }
+    // ═══════════ V4.4 硬邊幾何層（純視覺、只讀遊戲狀態、全不透明）═══════════
+    // 紋章／爆發／拉力線／陷阱鐘面／賽璐珞煙塵／鋼筋電火花／焦黑裂紋貼花。
+    // 淡出一律靠「線段逐截收掉、尺寸縮小」，不用半透明，跟方塊粒子同一套硬邊美術。
+    _geoReset() {
+      this.geo = { glyphs: [], puffs: [], decals: [], links: [], rebar: [] };
+      this._trapSeen = new Map();
+      this._lastWallPuff = { x: 0, y: 0, t: -1 };
+      this._geoTime = 0;
+    }
+    // 只觀察的掛點：原方法照常執行、參數與回傳值原封不動，結束後才讀結果放特效。
+    installHooks() {
+      const g = this.game;
+      if (this._hooked || !g || !g.abilities) return false;
+      this._hooked = true;
+      const vfx = this;
+      const wrap = (obj, name, after) => {
+        const orig = obj && obj[name];
+        if (typeof orig !== 'function' || orig.__vfxObserved) return;
+        const observed = function (...args) {
+          const res = orig.apply(this, args);
+          try { after(res, args); } catch (_) { /* 特效出錯絕不影響戰鬥 */ }
+          return res;
+        };
+        observed.__vfxObserved = true;
+        observed.__vfxOriginal = orig;
+        obj[name] = observed;
+      };
+      wrap(g.abilities, 'throwInteract', (res, [f]) => {
+        if (res && res.kind === 'wallSlamGrab' && f) vfx.onSignatureGrab(res.tag, f, f.opp);
+      });
+      if (g.polarity) wrap(g.polarity, 'polarityPull', (res, [f, o]) => {
+        if (res && res.kind === 'polarityPull') vfx.onMagnetPull(f, o);
+      });
+      wrap(g, 'applyArchetypeParryBonus', (res, [def, att]) => vfx.onParryEmblem(def, att));
+      return true;
+    }
+    _observeTraps() {
+      const st = this.game?.stasis;
+      if (!st || !st.traps) return;
+      const seen = this._trapSeen;
+      for (const [f, tr] of seen) {
+        if (st.traps.get(f) === tr) continue;
+        seen.delete(f);
+        // 踩中＝陷阱還有壽命就消失，而且主人身上剛多了一個鎖定（_lockTarget）
+        if (!st.traps.has(f) && tr.life > 0.02 && st.locks?.has(f)) this.onTrapTrigger(tr.x, tr.y, tr.r);
+      }
+      for (const [f, tr] of st.traps) seen.set(f, tr);
+    }
+    _glyph(x, y, strokes, opt = {}) {
+      if (!C.enabled || !C.geometry) return null;
+      const G = this.geo.glyphs;
+      if (G.length >= C.geoMaxGlyphs) G.shift();
+      const gl = {
+        x, y, strokes, t: -(opt.delay || 0), life: opt.life || 0.18, mode: opt.mode || 'pop',
+        rot: opt.rot || 0, tag: opt.tag || '', follow: opt.follow || null, oy: opt.oy || 0,
+      };
+      G.push(gl);
+      return gl;
+    }
+    _puff(x, y, vx, vy, r, life, tone, delay = 0, rise = 60) {
+      if (!C.enabled || !C.geometry) return;
+      const P = this.geo.puffs;
+      if (P.length >= C.geoMaxPuffs) P.shift();
+      const lobes = [];
+      for (let i = 0; i < 3; i++) lobes.push(this._r(-0.55, 0.55), this._r(-0.4, 0.3), this._r(0.62, 1));
+      P.push({ x, y, vx, vy, r, life, t: -delay, tone, lobes, rise });
+    }
+    _rebarAt(x, y, a) {
+      if (!C.enabled || !C.geometry) return;
+      const R = this.geo.rebar;
+      if (R.length >= C.geoMaxRebar) R.shift();
+      R.push({ x, y, a, len: this._r(14, 26), bend: this._r(-0.9, 0.9), t: 0, life: this._r(0.32, 0.46), seed: (this._rand() * 997) | 0 });
+    }
+    // 焦黑放射裂紋：同一處連續重擊會疊加裂紋並重新計時
+    _decal(x, y, power = 1) {
+      if (!C.enabled || !C.geometry || !finite(x, y)) return;
+      const D = this.geo.decals;
+      const near = D.find(d => Math.abs(d.x - x) < 46 && Math.abs(d.y - y) < 20);
+      const addRays = (d, n) => {
+        for (let i = 0; i < n && d.rays.length < 14; i++) {
+          const a = this._r(0, TAU);
+          d.rays.push({ a, len: this._r(26, 62) * power, br: this._r(-0.55, 0.55), bl: this._r(0.3, 0.5) });
+        }
+      };
+      if (near) {
+        near.t = 0; near.hot = 0.8; near.power = Math.min(1.8, near.power + 0.3);
+        addRays(near, 3);
+        return;
+      }
+      if (D.length >= C.geoMaxDecals) D.shift();
+      const d = { x, y, t: 0, life: C.geoDecalSec, hot: 0.8, power, rays: [], smokeT: 0.2 };
+      addRays(d, 6);
+      D.push(d);
+    }
+
+    // ── 精準格擋：依防禦者流派閃 0.18s 專屬幾何紋章（跟著防禦者胸口）──
+    onParryEmblem(def, att) {
+      if (!def) return;
+      const arch = def.archetype || def.ch?.archetype || '';
+      const make = EMBLEMS[arch] || EMBLEMS.DEFAULT;
+      this._glyph(def.x, def.y - 48, make(), {
+        life: 0.18, mode: arch === 'NITRO' ? 'contract' : 'pop', follow: def, oy: -48, tag: 'parry:' + (arch || 'DEFAULT'),
+      });
+    }
+    // ── 專屬 E 抓摔爆發 ──
+    onSignatureGrab(tag, f, o) {
+      if (!f || !o || !C.enabled || !C.geometry) return;
+      const fc = Math.sign(o.x - f.x) || f.facing || 1;
+      const ox = o.x, oy = o.y - 44, floor = this._floor(ox, oy);
+      if (tag === 'THERMAL SLAM!') {
+        // 赤紅蒸氣爆破：蒸氣團圍在對手外圈往外翻（不蓋住身體中心），後方白熱星芒
+        for (let i = 0; i < 9; i++) {
+          const a = -PI / 2 + this._r(-1.6, 1.6) + (i % 2 ? PI * 0.15 * fc : 0), d = this._r(40, 64);
+          this._puff(ox + Math.cos(a) * d, oy + Math.sin(a) * d, Math.cos(a) * this._r(120, 260), Math.sin(a) * this._r(120, 240) - 60,
+            this._r(20, 30), this._r(0.42, 0.62), 'steam', this._r(0, 0.04), 90);
+        }
+        const st = [];
+        for (let i = 0; i < 10; i++) {
+          const a = i * TAU / 10 + 0.15, r0 = i % 2 ? 34 : 28, r1 = i % 2 ? 58 : 76;
+          st.push(S([Math.cos(a) * r0, Math.sin(a) * r0, Math.cos(a) * r1, Math.sin(a) * r1], i % 2 ? '#ff5518' : '#fffbea', i % 2 ? 3 : 4));
+        }
+        this._glyph(ox, oy, st, { life: 0.24, mode: 'expand', tag: tag });
+        this._spray(ox, oy, -PI / 2, 1.3, 16, 520, hot, 6, floor, 520, 3);
+      } else if (tag === 'POINT-BLANK BLAST!') {
+        // 貼胸錐形衝擊焰：從推進胸口朝前噴的三層實心錐
+        const cx = f.x + fc * 14, cy = f.y - 50, a = Math.atan2(oy - cy, (ox - cx) || fc);
+        const cone = (L, w, c) => S([0, -w * 0.25, L, -w, L * 1.08, 0, L, w, 0, w * 0.25], c, 0, true, true);
+        this._glyph(cx, cy, [cone(132, 46, '#ff9711'), cone(104, 30, '#ffdb32'), cone(74, 14, '#fffbea'),
+          S([0, 0, 150, 0], '#fffbea', 2)], { life: 0.2, mode: 'stretch', rot: a, tag: tag });
+        this._spray(cx, cy, a, 0.34, 30, 980, hot, 6, floor, 160, 3);
+        for (let i = 0; i < 3; i++) this._puff(cx + Math.cos(a) * 60 * i, cy + Math.sin(a) * 60 * i, Math.cos(a) * 220, -40, 10 + i * 3, 0.4, 'steam', 0.05 + i * 0.03, 40);
+      } else if (tag === 'STASIS PALM!') {
+        // 掌心金色時停波紋：三圈往外推、第一圈帶鐘面刻度
+        const px = ox - fc * 16, py = oy;
+        for (let k = 0; k < 3; k++) {
+          const st = [S(ringPts(30 + k * 6, 30), k % 2 ? '#22d3ee' : '#eab308', k ? 2 : 3)];
+          if (!k) for (let i = 0; i < 12; i++) {
+            const a = i * TAU / 12, r0 = i % 3 ? 24 : 19;
+            st.push(S([Math.cos(a) * r0, Math.sin(a) * r0, Math.cos(a) * 30, Math.sin(a) * 30], i % 3 ? '#eab308' : '#fffbea', 2));
+          }
+          this._glyph(px, py, st, { life: 0.3, mode: 'expand', delay: k * 0.05, tag: tag });
+        }
+      } else if (tag === 'POLARITY BRAND!') {
+        // 紅藍磁極烙印十字：烙在對手胸口，外圈一半紅一半藍
+        this._glyph(ox, oy, [
+          S([-22, -22, 22, 22], '#ff3255', 5), S([22, -22, -22, 22], '#2785ed', 5),
+          S(polyPts(4, 15, PI / 4), '#fffbea', 2, true),
+          S(ringPts(32, 14, 1, PI * 0.6, PI * 1.4), '#ff3255', 3), S(ringPts(32, 14, 1, -PI * 0.4, PI * 0.4), '#2785ed', 3),
+        ], { life: 0.3, mode: 'pop', follow: o, oy: -44, tag: tag });
+      }
+    }
+    // ── 極性磁吸：雙方之間 0.16s 藍色磁力彎曲拉力線（端點跟著兩人走）──
+    onMagnetPull(f, o) {
+      if (!f || !o || !C.enabled || !C.geometry) return;
+      const L = this.geo.links;
+      if (L.length >= 6) L.shift();
+      L.push({ f, o, t: 0, life: 0.16 });
+    }
+    // ── 凝滯陷阱被踩中：收縮的金青色時空波紋 ──
+    onTrapTrigger(x, y, r = 76) {
+      for (let k = 0; k < 3; k++) {
+        this._glyph(x, y, [S(ringPts(r * 1.15, 32, 0.32), k % 2 ? '#22d3ee' : '#eab308', k ? 2 : 3)],
+          { life: 0.32, mode: 'implode', delay: k * 0.06, tag: 'trap' });
+      }
+      this._glyph(x, y - 30, [S([0, -34, 0, 34], '#fffbea', 3), S([-26, 0, 26, 0], '#22d3ee', 2)], { life: 0.2, mode: 'pop', tag: 'trap' });
+    }
+    // ── 撞牆／貫穿：賽璐珞煙塵翻湧＋斷裂鋼筋電火花 ──
+    _geoWall(x, y, dx, dy, speed, destroyed, contact) {
+      if (!C.geometry || !finite(x, y, dx, dy)) return;
+      const lw = this._lastWallPuff;
+      const exit = contact?.phase === 'exit';
+      const px = exit && finite(contact?.exitX) ? contact.exitX : x, py = exit && finite(contact?.exitY) ? contact.exitY : y;
+      // 同一處 60ms 內只翻一次，避免逐格碰撞把煙疊爆
+      if (this._geoTime - lw.t < 0.06 && Math.abs(lw.x - px) < 40 && Math.abs(lw.y - py) < 40) return;
+      lw.x = px; lw.y = py; lw.t = this._geoTime;
+      const a = Math.atan2(dy, dx), back = exit ? a : a + PI;
+      const n = Math.min(5, 2 + (destroyed | 0));
+      for (let i = 0; i < n; i++) {
+        const b = back + this._r(-0.9, 0.9), v = this._r(60, 170) * Math.min(1.5, 0.6 + Math.abs(speed) / 1500);
+        this._puff(px, py, Math.cos(b) * v, Math.sin(b) * v - 30, this._r(24, 38), this._r(0.6, 0.95), 'smoke', i * 0.02, 40);
+      }
+      if (destroyed >= 1 || Math.abs(speed) > 900) {
+        const m = destroyed >= 2 ? 3 : 2;
+        for (let i = 0; i < m; i++) this._rebarAt(px + this._r(-8, 8), py + this._r(-10, 10), back + this._r(-0.8, 0.8));
+      }
+    }
+    _geoCollapse(x0, x1, y0, y1) {
+      if (!C.geometry) return;
+      const w = x1 - x0;
+      const n = Math.min(14, 6 + Math.round(w / 60));
+      for (let i = 0; i < n; i++) {
+        const x = x0 + w * (i + this._r(0.1, 0.9)) / n;
+        this._puff(x, y1 - this._r(4, 26), this._r(-70, 70), -this._r(40, 110), this._r(38, 62), this._r(1.1, 1.7), 'smoke', this._r(0, 0.25), 60);
+      }
+      for (let i = 0; i < 3; i++) this._rebarAt(this._r(x0, x1), this._r(y0, y1), this._r(0, TAU));
+    }
+    _stepGeo(dt) {
+      this._geoTime += dt;
+      const g = this.geo;
+      for (const gl of g.glyphs) gl.t += dt;
+      g.glyphs = g.glyphs.filter(gl => gl.t < gl.life);
+      for (const p of g.puffs) {
+        p.t += dt;
+        if (p.t <= 0) continue;
+        const drag = Math.exp(-2.4 * dt);
+        p.vx *= drag; p.vy = p.vy * drag - p.rise * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        p.r += dt * 6;
+      }
+      g.puffs = g.puffs.filter(p => p.t < p.life);
+      for (const r of g.rebar) r.t += dt;
+      g.rebar = g.rebar.filter(r => r.t < r.life);
+      for (const l of g.links) l.t += dt;
+      g.links = g.links.filter(l => l.t < l.life);
+      for (const d of g.decals) {
+        d.t += dt; d.hot = Math.max(0, d.hot - dt);
+        if (d.t < d.life * 0.6 && (d.smokeT -= dt) <= 0) {
+          d.smokeT = this._r(0.45, 0.8);
+          const ray = d.rays[(this._rand() * d.rays.length) | 0];
+          const L = ray ? ray.len * this._r(0.2, 0.7) : 0;
+          this._puff(d.x + (ray ? Math.cos(ray.a) * L : 0), d.y - 3, this._r(-8, 8), -this._r(26, 44), this._r(6, 10), this._r(0.9, 1.3), 'heat', 0, 12);
+        }
+      }
+      g.decals = g.decals.filter(d => d.t < d.life);
+    }
+    _drawGeo(ctx) {
+      if (!C.enabled || !C.geometry) return;
+      const g = this.geo;
+      ctx.save();
+      try {
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.lineCap = 'butt';
+        ctx.lineJoin = 'miter';
+        for (const d of g.decals) this._drawDecal(ctx, d);
+        this._drawTraps(ctx);
+        for (const p of g.puffs) this._drawPuff(ctx, p);
+        for (const r of g.rebar) this._drawRebar(ctx, r);
+        for (const l of g.links) this._drawLink(ctx, l);
+        for (const gl of g.glyphs) if (gl.t >= 0) this._drawGlyph(ctx, gl);
+      } finally {
+        ctx.restore();
+      }
+    }
+    _drawGlyph(ctx, gl) {
+      const k = Math.min(1, gl.t / gl.life);
+      let sc = 1, sx = 1;
+      if (gl.mode === 'pop') sc = k < 0.22 ? 0.6 + 0.5 * (k / 0.22) : 1.1 - 0.1 * ((k - 0.22) / 0.78);
+      else if (gl.mode === 'contract') sc = 1.35 - 0.45 * easeOutQ(k);
+      else if (gl.mode === 'expand') sc = 0.35 + 1.1 * easeOutQ(k);
+      else if (gl.mode === 'implode') sc = 1 - 0.92 * easeInQ(k);
+      else if (gl.mode === 'stretch') { sx = k < 0.3 ? 0.3 + 0.7 * (k / 0.3) : 1; sc = 1; }
+      // 後半段：每條線從尾端逐截收掉（不靠透明度）
+      const vis = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
+      if (vis <= 0.02) return;
+      const x = gl.follow ? gl.follow.x : gl.x, y = gl.follow ? gl.follow.y + gl.oy : gl.y;
+      ctx.save();
+      ctx.translate(x, y);
+      if (gl.rot) ctx.rotate(gl.rot);
+      ctx.scale(sc * sx, sc);
+      const inv = 1 / Math.max(0.2, sc);
+      for (const s of gl.strokes) strokeOf(ctx, s, vis, inv);
+      ctx.restore();
+    }
+    _drawPuff(ctx, p) {
+      if (p.t < 0) return;
+      const k = p.t / p.life;
+      const f = k < 0.2 ? 0.55 + 2.25 * k : 1 - Math.pow((k - 0.2) / 0.8, 1.6);
+      if (f <= 0.04) return;
+      const tone = PUFF_TONES[p.tone] || PUFF_TONES.smoke, r = p.r * f, L = p.lobes;
+      // 暗面整團 → 亮面往左上偏 → 一點高光：硬邊雙色賽璐珞
+      ctx.fillStyle = tone[0];
+      for (let i = 0; i < 9; i += 3) { ctx.beginPath(); ctx.arc(p.x + L[i] * r, p.y + L[i + 1] * r, r * L[i + 2], 0, TAU); ctx.fill(); }
+      ctx.fillStyle = tone[1];
+      for (let i = 0; i < 9; i += 3) { ctx.beginPath(); ctx.arc(p.x + L[i] * r - r * 0.26, p.y + L[i + 1] * r - r * 0.3, r * L[i + 2] * 0.56, 0, TAU); ctx.fill(); }
+      if (k < 0.55) {
+        ctx.fillStyle = tone[2];
+        ctx.beginPath(); ctx.arc(p.x + L[0] * r - r * 0.32, p.y + L[1] * r - r * 0.36, r * 0.22, 0, TAU); ctx.fill();
+      }
+    }
+    _drawRebar(ctx, r) {
+      const k = r.t / r.life, len = r.len * (k < 0.15 ? k / 0.15 : 1);
+      const a2 = r.a + r.bend;
+      const mx = r.x + Math.cos(r.a) * len * 0.55, my = r.y + Math.sin(r.a) * len * 0.55;
+      const tx = mx + Math.cos(a2) * len * 0.45, ty = my + Math.sin(a2) * len * 0.45;
+      const bar = [r.x, r.y, mx, my, tx, ty];
+      strokeOf(ctx, S(bar, '#69475b', 3), 1, 1);
+      // 電光：每 25ms 換一次形狀的鋸齒，最後 30% 只剩零星閃一下
+      const frame = ((r.t * 40) | 0) + r.seed;
+      if (k > 0.7 && frame % 2) return;
+      let s = frame * 9301 + 49297;
+      const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+      const pts = [tx, ty];
+      let x = tx, y = ty;
+      for (let i = 0; i < 4; i++) {
+        const b = a2 + (rnd() - 0.5) * 2.2, d = 5 + rnd() * 7;
+        x += Math.cos(b) * d; y += Math.sin(b) * d; pts.push(x, y);
+      }
+      strokeOf(ctx, S(pts, '#30faff', 2), 1, 1);
+      ctx.fillStyle = '#fffbea';
+      ctx.fillRect(tx - 1.5, ty - 1.5, 3, 3);
+    }
+    _drawLink(ctx, l) {
+      const f = l.f, o = l.o, k = l.t / l.life;
+      const ax = o.x, ay = o.y - 44, bx = f.x, by = f.y - 48;
+      const dx = bx - ax, dy = by - ay, n = Math.hypot(dx, dy) || 1, nx = -dy / n, ny = dx / n;
+      const flow = (k * 14) | 0;
+      for (const [bend, col, w] of [[-26, '#406aff', 2.5], [0, '#30faff', 3], [26, '#406aff', 2.5]]) {
+        const b = bend * (1 - k * 0.6) + (bend === 0 ? 10 * Math.sin(k * PI) : 0);
+        const cx = (ax + bx) / 2 + nx * b, cy = (ay + by) / 2 + ny * b;
+        const N = 16;
+        let px = ax, py = ay;
+        for (let i = 1; i <= N; i++) {
+          const t = i / N, u = 1 - t;
+          const qx = u * u * ax + 2 * u * t * cx + t * t * bx, qy = u * u * ay + 2 * u * t * cy + t * t * by;
+          // 虛線往施術者方向流動＝被拉過去的方向感
+          if ((i + flow) % 3 !== 0) strokeOf(ctx, S([px, py, qx, qy], col, w), 1, 1);
+          px = qx; py = qy;
+        }
+      }
+    }
+    _drawTraps(ctx) {
+      const st = this.game?.stasis;
+      if (!st || !st.traps || !st.traps.size) return;
+      const T = this.game.time || this._geoTime;
+      for (const tr of st.traps.values()) {
+        const n = tr.life < 0.5 ? Math.max(0, Math.round((12 * tr.life) / 0.5)) : 12;
+        const R = tr.r * 0.56, sy = 0.28, rot = -(tr.rot || 0) * 0.6;
+        for (let i = 0; i < n; i++) {
+          const a = rot + (i * TAU) / 12, ca = Math.cos(a), sa = Math.sin(a);
+          const major = i % 3 === 0, r0 = R * (major ? 0.7 : 0.84);
+          const glow = Math.sin(T * 6 + i * 1.7) > 0.55;
+          const col = glow ? '#fffbea' : major ? '#eab308' : '#fde68a';
+          const x0 = tr.x + ca * r0, y0 = tr.y + sa * r0 * sy, x1 = tr.x + ca * R, y1 = tr.y + sa * R * sy;
+          if (major) {
+            // 羅馬數字式雙槓刻度（XII／III／VI／IX 的意象）
+            const ox = -sa * 2.2, oy = ca * 2.2 * sy;
+            strokeOf(ctx, S([x0 + ox, y0 + oy, x1 + ox, y1 + oy], col, 1.6), 1, 1);
+            strokeOf(ctx, S([x0 - ox, y0 - oy, x1 - ox, y1 - oy], col, 1.6), 1, 1);
+          } else {
+            strokeOf(ctx, S([x0, y0, x1, y1], col, 1.2), 1, 1);
+          }
+        }
+      }
+    }
+    _drawDecal(ctx, d) {
+      const k = d.t / d.life;
+      const shrink = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
+      if (shrink <= 0.02) return;
+      const sy = 0.24, P = d.power;
+      // 焦黑中心
+      if (k < 0.85) {
+        ctx.fillStyle = '#171225';
+        ctx.beginPath(); ctx.ellipse(d.x, d.y - 1, 16 * P * shrink, 4.2 * P * shrink, 0, 0, TAU); ctx.fill();
+      }
+      const hot = d.hot > 0;
+      for (const ray of d.rays) {
+        const L = ray.len * shrink;
+        const ex = d.x + Math.cos(ray.a) * L, ey = d.y - 1 + Math.sin(ray.a) * L * sy;
+        const bx = d.x + Math.cos(ray.a) * L * 0.6, by = d.y - 1 + Math.sin(ray.a) * L * 0.6 * sy;
+        const ba = ray.a + ray.br, bl = L * ray.bl;
+        const pts = [d.x, d.y - 1, bx, by, ex, ey];
+        ctx.lineWidth = 3; ctx.strokeStyle = '#120f21';
+        line(ctx, pts);
+        line(ctx, [bx, by, bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl * sy]);
+        if (hot) { ctx.lineWidth = 1.2; ctx.strokeStyle = '#ff5518'; line(ctx, pts); }
+      }
     }
     _rand() {
       this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
@@ -649,6 +1130,8 @@
       const a = Math.atan2(dirY, dirX),
         accent = this._accent(color),
         floor = this._floor(x, y);
+      // 滿級重擊打在地板附近：焦黑放射裂紋（普攻不加任何東西）
+      if (grade >= 4 && floor - y < 132) this._decal(x, floor, 1);
       if (grade <= 1) {
         for (let i = 0; i < this._n(10); i++) {
           const b = a + this._r(-0.8, 0.8),
@@ -722,6 +1205,7 @@
     }
     onWallCrash(x, y, dx, dy, speed, destroyed, contact = null) {
       if (!C.enabled || !finite(x, y, dx, dy, speed, destroyed)) return;
+      this._geoWall(x, y, dx, dy, speed, destroyed, contact);
       const a = Math.atan2(dy, dx),
         v = Math.min(1700, 380 + Math.abs(speed) * 0.4),
         exit = contact?.phase === 'exit';
@@ -741,6 +1225,8 @@
     onGroundSmash(x, y, speed) {
       if (!C.enabled || !finite(x, y, speed)) return;
       const r = Math.min(265, 93 + Math.abs(speed) * 0.066);
+      this._decal(x, y, Math.min(1.4, Math.max(0.6, Math.abs(speed) / 1400)));
+      for (let i = 0; i < 3; i++) this._puff(x + this._r(-40, 40), y - 10, this._r(-90, 90), -this._r(50, 120), this._r(20, 30), this._r(0.55, 0.85), 'smoke', i * 0.03, 30);
       this._ground(x, y, r, 40);
       this._spray(x, y, -PI / 2, 1.18, 30, r * 3.2, rock, 11, y);
       this._spray(x, y, -PI / 2, 1.45, 21, r * 4, [5, 6, 13, 14], 5, y);
@@ -752,6 +1238,7 @@
       const w = x1 - x0,
         h = y1 - y0,
         x = (x0 + x1) / 2;
+      this._geoCollapse(x0, x1, y0, y1);
       for (let i = 0; i < this._n(210); i++) {
         const u = this._rand(),
           v = this._rand(),
@@ -795,6 +1282,9 @@
         return;
       }
       if (!(dt > 0 && Number.isFinite(dt))) return;
+      if (!this._hooked) this.installHooks();
+      this._observeTraps();
+      this._stepGeo(dt);
       this.mean += (Math.min(0.08, dt) - this.mean) * 0.065;
       if (!C.adaptive) this.quality = 1;
       else if (this.mean > 0.021) this.quality = Math.max(0.35, this.quality - dt * 1.6);
@@ -834,6 +1324,7 @@
       this.count = keep;
     }
     drawWorld(ctx, view) {
+      this._drawGeo(ctx);
       if (!C.enabled || !this.count) return;
       const m = ctx.getTransform(),
         scale = Math.hypot(m.a, m.b),
