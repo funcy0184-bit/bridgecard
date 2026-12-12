@@ -81,6 +81,8 @@ class Game {
     this.showHud = false;
     this.inputLock = false;
     this.paused = false;
+    this.battleTimeScale = 1.0;
+    this._savedTimeScale = 1.0;
     this.time = 0; this.step = 0; this.acc = 0;
     this.hitstopT = 0; this.hitstopTarget = -1;
     this.postSlow = null; this.slowT = 0; this.slowScale = 1;
@@ -295,25 +297,67 @@ class Game {
     requestAnimationFrame(t => this.frame(t));
   }
 
+  setBattleTimeScale(v) {
+    const s = clamp(Math.round(Number(v) * 100) / 100, 0, 1.5);
+    this.battleTimeScale = s;
+    if (s > 0) this._savedTimeScale = s;
+    if (typeof document !== 'undefined') {
+      const el = document.querySelector('#f2BattleTimeScale');
+      const valEl = document.querySelector('#f2BattleTimeScaleVal');
+      if (el) el.value = String(s);
+      if (valEl) valEl.textContent = s === 0 ? '0.00x (暫停)' : `${s.toFixed(2)}x`;
+    }
+    return s;
+  }
+  stepBattleTimeScale(dir) {
+    const steps = [0, 0.1, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5];
+    const cur = this.battleTimeScale ?? 1;
+    let idx = steps.findIndex(x => x >= cur - 1e-4);
+    if (idx < 0) idx = steps.length - 1;
+    if (dir < 0 && steps[idx] > cur + 1e-4) idx = Math.max(0, idx - 1);
+    const next = steps[clamp(idx + (dir > 0 ? 1 : -1), 0, steps.length - 1)];
+    return this.setBattleTimeScale(next);
+  }
+  toggleTimePause() {
+    if ((this.battleTimeScale ?? 1) === 0) return this.setBattleTimeScale(this._savedTimeScale || 1.0);
+    this._savedTimeScale = this.battleTimeScale || 1.0;
+    return this.setBattleTimeScale(0);
+  }
+  stepSingleFrame() {
+    if (this.mode === 'title') return;
+    const dt = this.tune.physics.dt || (1 / 60);
+    this.fx.updateReal(dt);
+    this.impactVfx?.update(dt);
+    if (this.hitstopT > 0) this.hitstopT = Math.max(0, this.hitstopT - dt);
+    else this.tick(dt);
+    this.cam.update(dt);
+  }
+
   advance(real, ts) {
     // 選角大廳開啟期間完全暫停物理更新與戰鬥判定，防止背景互毆或按鍵誤觸
     if (this.mode === 'title') {
       this.cam.update(real);
       return 0;
     }
+    const userScale = clamp(this.battleTimeScale ?? 1, 0, 1.5);
+    if (userScale <= 0) {
+      this.cam.update(real);
+      return 0;
+    }
+    const scaledReal = real * userScale;
     const P = this.tune.physics;
-    this.fx.updateReal(real);
-    this.impactVfx?.update(real);
-    const frozen = Math.min(real, this.hitstopT);
+    this.fx.updateReal(scaledReal);
+    this.impactVfx?.update(scaledReal);
+    const frozen = Math.min(scaledReal, this.hitstopT);
     this.hitstopT -= frozen;
     let n = 0;
-    if (real > frozen) {
+    if (scaledReal > frozen) {
       let sc = 1;
-      if (this.slowT > 0) { this.slowT -= real; sc = this.slowScale; }
+      if (this.slowT > 0) { this.slowT -= scaledReal; sc = this.slowScale; }
       else this.slowScale = 1;
       // 演出導演的建議倍率取「較慢的那個」，不跟既有慢動作相乘疊加；頓幀（frozen）完全不受影響
       if (this.od) sc = Math.min(sc, this.od.getRecommendedTimeScale());
-      this.acc += (real - frozen) * sc;
+      this.acc += (scaledReal - frozen) * sc;
       while (this.acc >= P.dt && n < P.maxSteps) {
         this.input.stamp = ts;
         if (this.input2) this.input2.stamp = ts;
@@ -1559,12 +1603,27 @@ class Game {
         });
       }
     }
+    const tsEl = document.querySelector('#f2BattleTimeScale');
+    if (tsEl) {
+      g.setBattleTimeScale(g.battleTimeScale);
+      tsEl.addEventListener('input', () => g.setBattleTimeScale(parseFloat(tsEl.value)));
+    }
+    document.querySelectorAll('[data-timescale]').forEach(btn => {
+      btn.addEventListener('click', () => g.setBattleTimeScale(parseFloat(btn.dataset.timescale)));
+    });
+    const stepBtn = document.querySelector('#f2StepFrame');
+    if (stepBtn) stepBtn.addEventListener('click', () => { g.setBattleTimeScale(0); g.stepSingleFrame(); });
 
     this.input.hooks.push(e => {
       g.sfx.unlock();
       if (e.code === 'F2' && f2) { e.preventDefault(); f2.hidden = !f2.hidden; return false; }
       if (e.code === 'F3' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(0); return false; }
       if (e.code === 'F4' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(1); return false; }
+      if (e.code === 'BracketLeft' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(-1); return false; }
+      if (e.code === 'BracketRight' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(1); return false; }
+      if ((e.code === 'Digit0' || e.code === 'Backslash') && g.mode !== 'title') { e.preventDefault(); g.setBattleTimeScale(1.0); return false; }
+      if (e.code === 'KeyP' && g.mode !== 'title') { e.preventDefault(); g.toggleTimePause(); return false; }
+      if (e.code === 'KeyN' && g.mode !== 'title' && g.battleTimeScale === 0) { e.preventDefault(); g.stepSingleFrame(); return false; }
       if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Space' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Escape' && g.mode !== 'title') { e.preventDefault(); g.toTitle(); return false; }

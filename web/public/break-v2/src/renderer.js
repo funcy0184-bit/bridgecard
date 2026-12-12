@@ -2405,6 +2405,14 @@ class Renderer {
       ctx.fillStyle = '#ffd166';
       ctx.fillText('OVERDRIVE FLOW', cx, top + boxH + 3 * s);
     }
+    const ts = g.battleTimeScale ?? 1;
+    if (Math.abs(ts - 1) > 0.01) {
+      const sy = top + boxH + (isFinal30 ? 16 * s : 4 * s);
+      const label = ts <= 0 ? '⏸ PAUSED (P 繼續 · N 單幀 · 0 還原)' : `⏱ ${ts.toFixed(2)}x ([ / ] 調速 · 0 還原)`;
+      ctx.font = `800 ${10.5 * s}px ${FONT}`;
+      ctx.fillStyle = ts <= 0 ? '#ffd166' : '#7ff3ff';
+      ctx.fillText(label, cx, sy);
+    }
     ctx.restore();
   }
 
