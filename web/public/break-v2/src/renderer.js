@@ -1542,6 +1542,21 @@ class Renderer {
       ctx.restore();
     }
 
+    // 隱藏過熱氣場（Overheat，零 UI 條）：連段／彈射熱度 >= 0.45 時周身燃起熾熱細炎弧，蓄力加速 +35%
+    const odH = (g.odHeat && g.odHeat[f.idx]) || 0;
+    if (odH >= 0.45 && !f.ko) {
+      const k = clamp((odH - 0.45) / 0.55, 0, 1);
+      const flick = 0.24 + k * 0.34 + 0.12 * Math.sin(T * 18 + f.idx * 2);
+      ctx.save();
+      ctx.strokeStyle = k > 0.65 ? '#ff5518' : f.ch.color2;
+      ctx.globalAlpha = flick;
+      ctx.lineWidth = 2.2 + k * 2.2;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y - 46, 24 + k * 10, 44 + k * 10, 0, -Math.PI * 0.85, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // OVERCHARGE 熱機慣性（Thermal Momentum）：熾紅光暈（零 UI 條）
     if (f.thermalT > 0) {
       const pulse = 0.35 + 0.22 * Math.sin(T * 14);

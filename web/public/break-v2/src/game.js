@@ -617,14 +617,20 @@ class Game {
     if (loopP >= 0) this.limbAudio()?.playRegenLoop(loopP);
   }
 
-  // 動能逆轉（彈反、拼拳打破）：反轉方搶走對方的熱度＋逆轉閃光
+  // 動能逆轉（彈反、拼拳打破）：反轉方搶走對方的過熱氣場＋逆轉閃光
   odStealHeat(taker, victim, x, y) {
-    if (!this.od || !taker || !victim) return;
+    if (!taker || !victim || !this.odHeat) return;
     const i = taker.idx, j = victim.idx;
-    this.odHeat[i] = Math.min(1, Math.max(this.odHeat[i], this.odHeat[j]) + 0.12);
-    this.odHeat[j] *= 0.3;
-    const p = this.toScreen(x, y);
-    this.od.triggerHeatSteal(p.x, p.y, taker.ch.color);
+    const prevVic = this.odHeat[j] || 0;
+    this.odHeat[i] = Math.min(1, Math.max(this.odHeat[i] || 0, prevVic) + 0.14);
+    this.odHeat[j] = prevVic * 0.25;
+    if (prevVic >= 0.35 && this.fx) {
+      this.fx.ring(taker.x, taker.y - 44, 52, 10, 0.22, taker.ch.color2, 3.5);
+    }
+    if (this.od) {
+      const p = this.toScreen(x, y);
+      this.od.triggerHeatSteal(p.x, p.y, taker.ch.color);
+    }
   }
   odKO(def, dx, dy) {
     if (!this.od) return;

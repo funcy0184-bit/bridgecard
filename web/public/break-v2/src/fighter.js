@@ -913,7 +913,9 @@ class Fighter {
       : (isOC && kind === 'attack') ? BK.jMaxSec
       : (isOC && kind === 'skill') ? BK.kMaxSec
       : CH.maxTimeSec;
-    this.chargeT += dt * this.getLimbPenalty().charge;
+    const heat = (g.odHeat && g.odHeat[this.idx]) || 0;
+    const heatMul = 1 + clamp(heat, 0, 1) * 0.35;
+    this.chargeT += dt * this.getLimbPenalty().charge * heatMul;
     if (kind === 'dash' && !this.onGround) this.airHoverT += dt;
     const prevU = this.chargeU;
     this.chargeU = clamp(this.chargeT / maxSec, 0, 1);
