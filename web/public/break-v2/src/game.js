@@ -850,14 +850,18 @@ class Game {
 
   stepCombat() {
     const fs = this.fighters;
-    // 寬容拼拳判定（只在敵對雙方之間）
+    // 寬容拼拳判定（只在敵對雙方之間：只要雙方都在出招窗口內且攻擊盒或近身重疊即觸發拼拳！）
     for (let i = 0; i < fs.length; i++) for (let j = i + 1; j < fs.length; j++) {
       const a = fs[i], b = fs[j];
       if (a.team === b.team || a.ko || b.ko) continue;
-      const ha = a.hitbox(), hb = b.hitbox();
-      if (ha && hb && !a.move.clashed && !b.move.clashed && overlap(ha, hb)) {
-        this.resolveClash(a, b, ha, hb);
-        return;
+      const ca = a.clashBox ? a.clashBox() : a.hitbox();
+      const cb = b.clashBox ? b.clashBox() : b.hitbox();
+      if (ca && cb && !a.move.clashed && !b.move.clashed) {
+        const hitClose = overlap(ca, cb) || (Math.hypot(a.x - b.x, a.y - b.y) <= 132 && Math.abs(a.y - b.y) <= 78);
+        if (hitClose) {
+          this.resolveClash(a, b, ca, cb);
+          return;
+        }
       }
     }
     for (const att of fs) {
@@ -1006,7 +1010,11 @@ class Game {
     this.fx.burst('clash', x, y, b.x - a.x, b.y - a.y, a.ch.color, breaks ? 155 : 112, 0.22, b.ch.color);
     if (breaks) this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000, { ang: Math.atan2(b.y - a.y, b.x - a.x), col: a.ch.color, kind: 'clash' });
     else this.fx.impactFrame(x, y, 0.036, { ang: Math.atan2(b.y - a.y, b.x - a.x), col: '#ffffff', kind: 'heavy' });
-    this.fx.text(x, y - 68, breaks ? '破!!' : '彈!!', 46, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1 });
+    const now = this.time || 0;
+    this.clashChain = (now - (this.lastClashT ?? -9) <= 1.35) ? ((this.clashChain || 0) + 1) : 1;
+    this.lastClashT = now;
+    const chainTxt = breaks ? '破!!' : (this.clashChain >= 2 ? `連拼×${this.clashChain}!!` : '彈!!');
+    this.fx.text(x, y - 68, chainTxt, breaks ? 48 : (this.clashChain >= 2 ? 44 : 40), this.clashChain >= 2 && !breaks ? '#ffd400' : '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1 });
     this.world.damageCircle(x, y, 85, 220, { power: 360 });
     for (let k = 0; k < 28; k++) {
       const ang = rnd(Math.PI * 2), sp = rnd(320, 1100);
@@ -1018,11 +1026,14 @@ class Game {
       if (CK && win.gainChakra) win.gainChakra(CK.clashWinGain || 25);
       this.triggerParryRegen(win, lose);
       this.odStealHeat(win, lose, x, y);
+      this.clashChain = 0;
       this.applyHit(win, lose, { dmg: 110, kb: 1750, dirX: win.facing, dirY: -0.25, grade: 3, px: x, py: y, chargeU: 0.85, isHeavy: true, evaporateGrey: true });
     } else {
+      // 互彈後保留較近距離（320 px/s），方便雙方直接連按 J/K 接出熱血「連拼×2、×3」！
       const dir = sgn(b.x - a.x || 1);
-      a.vx = -dir * 540; b.vx = dir * 540;
+      a.vx = -dir * 320; b.vx = dir * 320;
       a.move = null; b.move = null;
+      a.skillCd = 0; b.skillCd = 0;
       a.setState(a.onGround ? 'idle' : 'air');
       b.setState(b.onGround ? 'idle' : 'air');
     }

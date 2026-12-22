@@ -391,6 +391,17 @@ class Fighter {
     const cx = this.x + this.facing * (w * 0.46), cy = this.y - 46 + (m.d.dive ? 14 : m.d.rise ? -14 : 0);
     return { x: cx - w / 2, y: cy - h / 2, w, h };
   }
+  // 寬容拼拳判定盒：涵蓋出招前搖、判定中與收招初期（±clashWindowSec），並外擴 26px 讓對拳更好觸發
+  clashBox() {
+    const m = this.move;
+    if (!m || this.state !== 'attack' || m.clashed) return null;
+    const win = (this.g.tune && this.g.tune.combat && this.g.tune.combat.clashWindowSec) || 0.16;
+    if (m.t < Math.max(0, m.d.st - win) || m.t > m.d.st + m.d.ac + win * 0.6) return null;
+    const sc = 1 + (m.chargeU || 0) * 0.42;
+    const w = m.d.reach * sc + 30, h = m.d.h * sc + 26;
+    const cx = this.x + this.facing * (w * 0.42), cy = this.y - 46 + (m.d.dive ? 14 : m.d.rise ? -14 : 0);
+    return { x: cx - w / 2, y: cy - h / 2, w, h };
+  }
   setState(s) {
     if (this.state !== s) { this.state = s; this.stT = 0; }
     if (!this.charging()) { this.chargeKind = null; this.chargeT = 0; this.chargeU = 0; this.lastCue = 0; this.airHoverT = 0; }

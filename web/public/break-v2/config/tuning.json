@@ -96,9 +96,9 @@
     "parryHitstopMs": 120,
     "parrySlowScale": 0.32,
     "parrySlowSec": 0.26,
-    "clashWindowSec": 0.08,
+    "clashWindowSec": 0.16,
     "clashRatioBreak": 1.28,
-    "clashHitstopMs": 110,
+    "clashHitstopMs": 115,
     "comboWindowSec": 0.65,
     "skillMoveCancelSec": 0.15,
     "stoneHoming": {

@@ -131,6 +131,16 @@ class AIController {
       return;
     }
 
+    // 迎拳對拚本能：對手近距離揮拳時，AI 有高機率主動出拳對拚觸發熱血連拼！
+    if (o.state === 'attack' && dist <= 145 && Math.abs(dy) < 66 && f.canAct() && !this._wasRecent('clashSwing')) {
+      const clashProb = diff === 'hard' ? 0.52 : diff === 'easy' ? 0.24 : 0.38;
+      if (Math.random() < clashProb) {
+        this.dx = toward; this._tap('attack');
+        this._recordPlan('clashSwing'); this.planT = 0.20;
+        return;
+      }
+    }
+
     // 貼身專屬 E 抓摔（免費、破防、直接觸發 10 流派招牌摔技連段！）
     if (dist <= 86 && Math.abs(dy) < 52 && !this._wasRecent('grab')) {
       const grabProb = (o.state === 'block' || o.state === 'blockstun') ? 0.62 : 0.24 * aggroMul;

@@ -133,4 +133,24 @@ describe("日系作畫三拍衝擊幀", () => {
     expect(g.fx.impact.kind).toBe("peak");
     expect(Number.isFinite(g.fx.impact.seed)).toBe(true);
   });
+
+  it("寬容拼拳：一方還在起手前搖（未進 activeOn）也能觸發拼拳，連續拼拳會累計 clashChain", () => {
+    const { g, a, b } = boot("OVERCHARGE", "OVERCHARGE");
+    a.x = 500; b.x = 590; a.y = b.y = g.world.groundY;
+    a.facing = 1; b.facing = -1;
+    const d = { st: 0.08, ac: 0.08, rc: 0.14, reach: 78, h: 52, dmg: 38, kb: 520, grade: 1 };
+    a.state = "attack"; a.move = { d, t: 0.09, activeOn: true, clashed: false, hitSet: new Set(), chargeU: 0 };
+    // b 還在起手前搖（t = 0.02, activeOn = false），但因 clashWindowSec=0.16 仍可觸發拼拳！
+    b.state = "attack"; b.move = { d, t: 0.02, activeOn: false, clashed: false, hitSet: new Set(), chargeU: 0 };
+    g.stepCombat();
+    expect(g.clashChain).toBe(1);
+    expect(a.state).toBe("idle");
+    // 0.3 秒內再對揮一次 → 觸發連拼 ×2
+    g.time += 0.3;
+    a.x = 500; b.x = 590;
+    a.state = "attack"; a.move = { d, t: 0.09, activeOn: true, clashed: false, hitSet: new Set(), chargeU: 0 };
+    b.state = "attack"; b.move = { d, t: 0.03, activeOn: false, clashed: false, hitSet: new Set(), chargeU: 0 };
+    g.stepCombat();
+    expect(g.clashChain).toBe(2);
+  });
 });
