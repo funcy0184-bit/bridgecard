@@ -34,6 +34,7 @@ class Game {
     this.debris = new DebrisPool(tune.fx.maxDebris);
     this.fx = new FX(this);
     this.impactVfx = typeof ImpactVfx === 'function' ? new ImpactVfx(this) : null;
+    this.brawlVfx = typeof BrawlClarityVfx === 'function' ? new BrawlClarityVfx(this) : null;
     this.abilities = new AbilitySystem(this);
     // 獨立流派系統（鏡界／鎖魂／推進／裂隙／極性／泰坦／凝滯）
     this.prism = typeof PrismSystem !== 'undefined' ? new PrismSystem(this) : null;
@@ -140,6 +141,7 @@ class Game {
     this.debris.reset();
     this.fx.reset();
     this.impactVfx?.reset();
+    this.brawlVfx?.reset();
     this.stage?.reset();
     if (this.stage) this.renderer._motionPlayers = new WeakMap();
     this.abilities.reset();
@@ -339,6 +341,7 @@ class Game {
     const dt = this.tune.physics.dt || (1 / 60);
     this.fx.updateReal(dt);
     this.impactVfx?.update(dt);
+    this.brawlVfx?.update(dt);
     if (this.hitstopT > 0) this.hitstopT = Math.max(0, this.hitstopT - dt);
     else this.tick(dt);
     this.cam.update(dt);
@@ -350,7 +353,7 @@ class Game {
       this.cam.update(real);
       return 0;
     }
-    const userScale = clamp(this.battleTimeScale ?? 1, 0, 1.5);
+    const userScale = clamp(this.battleTimeScale ?? 1, 0, 2.0);
     if (userScale <= 0) {
       this.cam.update(real);
       return 0;
@@ -359,6 +362,7 @@ class Game {
     const P = this.tune.physics;
     this.fx.updateReal(scaledReal);
     this.impactVfx?.update(scaledReal);
+    this.brawlVfx?.update(scaledReal);
     const frozen = Math.min(scaledReal, this.hitstopT);
     this.hitstopT -= frozen;
     let n = 0;
@@ -523,6 +527,7 @@ class Game {
       limbType: isArm ? 'arm' : 'leg', color: def.ch.color, facing: dir,
     });
     this.limbAudio()?.playDismember();
+    this.brawlVfx?.onSeverLimb(def, name, dx, dy);
     // 地面斷腿瞬間直接失衡撲摔進入布娃娃模式！
     if (!isArm && def.onGround && !def.launched && !def.ko && def.triggerRagdoll) {
       def.triggerRagdoll(dir, 0.56, 8.8);
@@ -563,6 +568,7 @@ class Game {
     const st = this.limbState[f.idx];
     if (!st || !st.lost || f.ko) return false;
     if (this.matchStats) this.matchStats.parryRegens++;
+    this.brawlVfx?.onParryRegen(f);
     this.startFastRegrow(f, Game.LIMB_REGEN.fastSec);
     const maxHp = getFighterConfig(f, this).combat.hp;
     const heal = Math.min(f.recoverableHp || (maxHp * 0.12), maxHp * 0.12);
@@ -1160,6 +1166,7 @@ class Game {
       if (h.guardBreak) {
         // 破防瞬間（高光 #4）
         this.impactVfx?.onElement('guard', h.px, h.py, def.facing, 0, 1.5);
+        this.brawlVfx?.onGuardBreak(def, h.dirX);
         this.fx.impactFrame(h.px, h.py, 0.042, { ang: att.facing > 0 ? 0 : Math.PI, col: '#ff4d2e', kind: 'heavy' });
         if (!this.impactVfx?.config.enabled) this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
         this.fx.text(h.px, h.py - 68, '破防!!', 40, '#ffd400', 0.42, { priority: 2, dx: h.dirX, dy: -0.3 });
@@ -1361,6 +1368,8 @@ class Game {
     if (heavyDismember && this.limbFX) this.severLimb(def, dx, dy);
     this.stage?.hit(def, h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
     this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col, att?.ch?.archetype);
+    this.brawlVfx?.onHit(att, def, h, dmg);
+    if (shakeTier >= 2 && Number.isFinite(h.px) && Number.isFinite(h.py)) this.cam.focusPoint(h.px, h.py, 0.22);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
     const nSparks = isLight ? 5 : 6 + h.grade * 3;
@@ -1433,6 +1442,7 @@ class Game {
   wallCrashFX(f, x, y, sp, dx, dy, destroyed) {
     this.stage?.emit('wall', x, y, clamp(sp / 1900, .3, 1), '#ffbc76', { dx, dy });
     this.impactVfx?.onWallCrash(x, y, dx, dy, sp, destroyed);
+    this.brawlVfx?.onWallSlam(f, dx, dy, sp);
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 600) / 2200, 0, 1);
     const fRC = getFighterConfig(f, this);

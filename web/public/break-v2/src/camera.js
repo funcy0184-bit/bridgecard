@@ -41,14 +41,17 @@ class Camera {
     }
     const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x));
     const y0 = Math.min(...pts.map(p => p.y0)), y1 = Math.max(...pts.map(p => p.y1));
-    // 高空戰自動增加垂直視野
+    // 高空戰自動增加垂直視野；近身貼打時縮小留白拉近特寫，讓拳腳、吐血、斷肢清清楚楚
     const highAir = Math.min(...pts.map(p => p.y1)) < g.world.groundY - 220;
-    const padY = C.padY + (highAir ? 120 : 0);
-    let z = Math.min(asp * C.viewH / (x1 - x0 + C.padX * 2), C.viewH / (y1 - y0 + padY * 2));
-    z = clamp(z, C.zMin, C.zMax);
     const flying = live.find(f => f.launched) || null;
+    const spanX = x1 - x0;
+    const closeBrawl = !flying && !highAir && live.length <= 2 && spanX < 320;
+    const padX = closeBrawl ? C.padX * 0.78 : C.padX;
+    const padY = (closeBrawl ? C.padY * 0.80 : C.padY) + (highAir ? 120 : 0);
+    let z = Math.min(asp * C.viewH / (spanX + padX * 2), C.viewH / (y1 - y0 + padY * 2));
+    z = clamp(z, C.zMin, C.zMax);
     let cx = (x0 + x1) / 2 + (flying ? clamp(flying.vx * C.lookAheadSec, -C.lookAheadMaxX, C.lookAheadMaxX) : 0);
-    let cy = (y0 + y1) / 2 - (highAir ? 72 : 48) + (flying ? clamp(flying.vy * C.lookAheadSec * 0.72, -C.lookAheadMaxY, C.lookAheadMaxY) : 0);
+    let cy = (y0 + y1) / 2 - (highAir ? 72 : closeBrawl ? 18 : 42) + (flying ? clamp(flying.vy * C.lookAheadSec * 0.72, -C.lookAheadMaxY, C.lookAheadMaxY) : 0);
     // 建築貫穿路徑／拼拳碰撞中心聚焦混合（不鎖死鏡頭、不影響操作）
     if (this.focusT > 0) {
       const k = clamp(this.focusT / this.focusMax, 0, 1) * 0.48;

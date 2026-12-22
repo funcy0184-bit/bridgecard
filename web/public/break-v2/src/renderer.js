@@ -444,6 +444,7 @@ class Renderer {
     g.stage?.city(ctx, v);
     this.drawTerrainHazards(ctx, v);
     this.drawCracks(ctx);
+    g.brawlVfx?.drawStains(ctx);
     this.drawPillars(ctx);
     this.drawDebris(ctx, v);
     g.stage?.world(ctx, v);
@@ -470,6 +471,8 @@ class Renderer {
       }
     }
     g.limbFX?.render(ctx);   // 飛天斷肢＋濺射＋再生（純裝飾）
+    g.brawlVfx?.drawBlood(ctx);
+    for (const f of g.fighters) g.brawlVfx?.drawFighterStatus(ctx, f);
     this.drawProjectiles(ctx);
     if (g.prism) g.prism.draw(ctx);
     if (g.anchor) g.anchor.render(ctx);
@@ -2197,6 +2200,7 @@ class Renderer {
         if (whole('ef')) {ctx.beginPath(); ctx.arc(J.hf.x, J.hf.y, 6.2 * bulk + add / 2, 0, Math.PI * 2); ctx.fill();}
       }
     }
+    if (!mono && !fl) this.g.brawlVfx?.drawBodyWounds(ctx, f, J);
     if (limbs && !mono) LimbArt.render(ctx,f,J,limbs,this.g.time || 0);
   }
 
