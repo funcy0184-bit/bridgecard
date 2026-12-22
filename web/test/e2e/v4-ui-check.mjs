@@ -27,7 +27,7 @@ async function open(url, vp, mobile) {
       for (const c of document.querySelectorAll("#stock .faceup .card, #mySlot .card, #oppSlot .card")) window.__public.add(Number(c.dataset.id));
     }).observe(document, { subtree: true, childList: true });
   });
-  await p.goto(url + "/?solo=new");
+  await p.goto(url + "/bridge/?solo=new");
   await p.waitForSelector("#hand .card");
   await sleep(500);
   return { ctx, p, errs };

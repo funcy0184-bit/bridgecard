@@ -1,3 +1,19 @@
+# 蟲洞遊樂場（網站首頁）
+
+`/` 是遊戲大廳：每一扇傳送門通往一款遊戲。橋牌從首頁搬到 `/bridge/`；舊的邀請連結 `/?room=…` 和 `/?solo=…`、`/?play=…` 會自動轉過去。
+
+| 網址 | 內容 |
+|---|---|
+| `/` | 大廳：`public/index.html`＋`public/hub/`（`games.js` 遊戲清單、`hub.js` 門框與轉場、`hub.css`、`art/` 門裡的景色） |
+| `/bridge/` | 來打橋牌、梭了啦！這局賭什麼？（`/bridge/?play=shuo`） |
+| `/story/` | 阿元的教學故事 |
+| `/fist/` | 拳刃交鋒 |
+| `/break-v2/`、`/break/` | 斷界之拳 V2、初代 |
+
+**多開一扇門**：遊戲放進 `public/<名字>/`，截一張直式 3:4 的實際畫面放 `public/hub/art/`，在 `public/hub/games.js` 加一筆。遊戲裡記得放一個 `<a href="/">← 回蟲洞遊樂場</a>`。改完跑 `node test/e2e/hub-check.mjs`。
+
+---
+
 # 來打橋牌 · 蜜月橋牌網頁版
 
 打開網址有三條路：
@@ -196,20 +212,20 @@ node test/e2e/p2-cast.mjs http://127.0.0.1:8787 test-results
 - 整場在手機上跑（`src/client/laststand-solo.ts`）：規則用同一份引擎、AI 用 `src/laststand/ai.ts` 的六套策略，**只看得到 AI 自己那一邊**；不開房、不連網路、不寫正式戰績，存檔只放在這支手機（`hb-laststand-ai-v1`，不碰經典單機和朋友連線）
 - 畫面上一直標著「單人測試｜不計正式戰績」；等待室不顯示房號、玩法、邀請
 - 牌桌選單 →「測試工具」：目前第幾墩／階段／輪到誰、AI 策略（保守、激進、隨機、詐唬、留牌、均衡；是打法類型，不是難度）、AI 速度（一般 0.6～1 秒／快速／不等）、跳過 AI 等待、第 1 墩宣戰權（照 seed／我先／AI 先）、同一副牌重來、換下一副牌、指定 seed 重開、測試紀錄（可以複製；不含暱稱、賭上之物、AI 沒公開的牌）
-- 同一個 seed、同一場一定是同一副牌；中途重新整理會接著打（網址 `/?lsai=1`）
+- 同一個 seed、同一場一定是同一副牌；中途重新整理會接著打（網址 `/bridge/?lsai=1`）
 
 ### 入口開關（建置時決定：`LS_AI`）
 
 | 值 | 效果 | 預設 |
 |---|---|---|
 | `on` | 入口一直看得到 | 自己電腦上 `npm run build`／`npm run dev` |
-| `dev` | 入口藏起來；這支手機開過一次 `/?dev=1` 才出現，`/?dev=0` 收回去；直接打 `/?lsai=1` 也進不去 | Cloudflare 自動部署（Workers Builds） |
+| `dev` | 入口藏起來；這支手機開過一次 `/bridge/?dev=1` 才出現，`/bridge/?dev=0` 收回去；直接打 `/bridge/?lsai=1` 也進不去 | Cloudflare 自動部署（Workers Builds） |
 | `off` | 整段程式不打包（正式版的 app.js 裡沒有單人測試，小 32 KB） | 要的話在 Workers Builds 設 |
 
 改法：Cloudflare 後台 → Workers & Pages → `bridgecard` → Settings → Build → Variables and secrets（建置變數）加 `LS_AI` = `on`／`dev`／`off`，下次部署生效。
 
 **安全性**：單人測試沒有任何伺服器權限（不開房、不呼叫 `/api`、不開 WebSocket、不碰 Durable Objects、不寫戰績），也沒有改牌、改籌碼、強制結算的介面，所以就算被一般玩家打開，最多是在自己手機上跟 AI 打一場不算數的牌。
-- `dev` 只是把入口藏起來（不是門禁）：知道 `/?dev=1` 的人都打得開，但打開了也沒有任何特權
+- `dev` 只是把入口藏起來（不是門禁）：知道 `/bridge/?dev=1` 的人都打得開，但打開了也沒有任何特權
 - `off` 是「只納入開發建置」：正式網站的程式裡根本沒有這段
 - 真正的存取驗證（例如 Cloudflare Access 只放行你的帳號）要另外開一個網址或路徑來保護；只有將來加了「有特權的開發功能」才需要，這次不需要
 
@@ -219,7 +235,7 @@ node test/e2e/p2-cast.mjs http://127.0.0.1:8787 test-results
 npx wrangler dev --ip 0.0.0.0
 ```
 
-手機跟電腦連同一個 Wi-Fi，手機打開 `http://<電腦的區網 IP>:8787/?play=shuo` →「跟 AI 試打一局」。
+手機跟電腦連同一個 Wi-Fi，手機打開 `http://<電腦的區網 IP>:8787/bridge/?play=shuo` →「跟 AI 試打一局」。
 
 ## 在自己電腦上跑（開發用）
 
@@ -317,7 +333,7 @@ node test/e2e/layout-check.mjs http://127.0.0.1:8787
   - `laststand-ui.mjs`：兩個瀏覽器（房主 iPhone 13、朋友桌機）真的點：契約書占位句輪播／聚焦停止／不蓋掉玩家的字／減少動態不輪播／空白蓋章、牌桌資訊（方向、下一墩、籌碼、大中小、底注上限）、第 3 墩重新整理、每一種按鈕都點過、面對加注有「若接戰／若棄牌」、結算列出賭上之物、再戰換先手、梭哈按鈕寫「每人押 X」
   - `laststand-forfeit.mjs`：斷線逾時判輸、選單認輸離開（自己開一個 wrangler dev、斷線時間軸縮短，不用先 `npm run dev`）：暫停 → 逾時判輸只記一場、回來只看得到自己的牌、再戰換先手、認輸後座位讓出
   - `lsai-ui.mjs`：單人測試（真人 vs 測試 AI）：入口、等待室不假裝有房間、契約書、點完整一場、AI 思考中重新整理接得上、AI 思考中離開沒有幽靈計時器、從入口接著打、結算「不計正式戰績」、再戰交換先手、測試工具（策略、跳過等待、複製紀錄、同 seed 同一副牌、指定先手、換牌）、只用自己的存檔鍵、全程沒有 /api 也沒有 WebSocket、六種手機大小的版面
-  - `lsai-gate.mjs`：入口開關（要先 `LS_AI=dev npm run build`）：一般玩家看不到、直接打網址進不去、`/?dev=1` 才出現、`/?dev=0` 收回
+  - `lsai-gate.mjs`：入口開關（要先 `LS_AI=dev npm run build`）：一般玩家看不到、直接打網址進不去、`/bridge/?dev=1` 才出現、`/bridge/?dev=0` 收回
   - `laststand-layout.mjs`：版面校正（同 layout-check 的六種大小）：契約書（含 24 字）、等待室、牌桌每一個階段（宣戰權、保命、鎖牌、輪到你下注、面對加注、第 7–9 墩梭哈）、上一墩開牌、結算、每墩紀錄、選單；牌桌不准捲：雙方籌碼、方向、雙方已投入、輪到誰、輸贏試算、手牌、按鈕都要在畫面裡、而且沒被底部固定區蓋住
 
   - `p15-ui.mjs`：P1.5 介面驗收（模擬手機）：首頁兩個玩法入口、轉場時間與只動 transform／opacity、減少動態不播、新玩法選單（兩行標題、輸了交出來。、規則小抄）；跟阿元玩的教學分流（第一次問、直接開打、教學打完／舊版存檔／問過的直接開打、學到一半會問、重新教學入口）；從梭了啦選單開桌自動是梭了啦；契約書固定標題／欄位／副標、19 句提示一字不差、連抽 570 句不連續重複、聚焦／有字停止、豪言字數和太衝字眼、雙方名牌；牌桌提示條不蓋對手那一格
@@ -376,7 +392,7 @@ npm run sim:laststand
 | `src/server/` | `worker.ts` 開房、查房、轉接 WebSocket；`room.ts` 房間本體；`protocol.ts` 手機 ↔ 雲端的訊息格式 |
 | `src/client/` | 手機畫面：`main.ts` 牌桌與流程、`fx.ts` 動畫與回饋（含牌桌顏色）、`net.ts` 連線與自動重連、`solo.ts` 單機（電腦在手機上跑，對牌桌來說跟雲端連線長得一樣） |
 | `src/story/` | 阿元的故事：`script.ts` 四幕牌局與台詞（不碰畫面，測試直接跑）、`main.ts` 故事頁的牌桌、動畫、進度 |
-| `public/` | `index.html`、`style.css`；`app.js` 由 `npm run build` 產生（部署時自動跑） |
+| `public/` | `index.html`（大廳）、`bridge/index.html`、`style.css`；`app.js` 由 `npm run build` 產生（部署時自動跑） |
 | `public/story/` | 故事頁 `index.html`、`story.css`、茶杯 `teacup.svg`（取自故事素材包）；`story.js` 由 build 產生 |
 | `public/art/` | 原創向量素材：阿元郵票 `stamp-ahe.svg`、蠟封 `seal.svg`、迴紋針 `clip.svg`、金框角飾 `corner.svg` |
 | `test/` | 規則測試、兩支手機的端對端測試 |

@@ -23,7 +23,7 @@ await p.addInitScript(() => {
   addEventListener("DOMContentLoaded", () => new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) if (n.classList?.contains("crack")) window.__cracks.push(n.getAttribute("class")); })
     .observe(document.body, { childList: true, subtree: true }));
 });
-await p.goto(base + "/?solo=new"); await p.waitForSelector("#hand .card");
+await p.goto(base + "/bridge/?solo=new"); await p.waitForSelector("#hand .card");
 
 console.log("1. 操作反應：點牌立刻有反饋（不等前一個動畫）");
 const resp = [];

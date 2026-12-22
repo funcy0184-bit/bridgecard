@@ -33,7 +33,7 @@ async function open(viewport, mobile = true) {
     window.__sent = 0; window.__scrolls = 0;
     addEventListener("scroll", () => { window.__scrolls++; }, true);
   }, snap);
-  await p.goto(base + "/?solo=1");
+  await p.goto(base + "/bridge/?solo=1");
   await p.waitForSelector("#hand .card");
   await sleep(400);
   const cdp = mobile ? await ctx.newCDPSession(p) : null;

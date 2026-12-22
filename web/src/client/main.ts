@@ -183,7 +183,7 @@ async function showInvite(code: string) {
     say(nameInput.value ? "暱稱沒問題就按「加入牌桌」。" : "填好你的暱稱，按「加入牌桌」。");
   } catch (e) { say((e as Error).message, true); }
 }
-$("inviteExit").addEventListener("click", () => { setInvite(false); codeInput.value = ""; say(""); history.replaceState(null, "", "/"); refreshResume(); });
+$("inviteExit").addEventListener("click", () => { setInvite(false); codeInput.value = ""; say(""); history.replaceState(null, "", "/bridge/"); refreshResume(); });
 
 $("goOnline").addEventListener("click", () => offerStoryFirst(() => openOnline(null)));
 $("onlineBack").addEventListener("click", () => show(wantMode === "laststand" ? "shuo" : "home"));
@@ -278,7 +278,7 @@ function goHome(msg = "", err = false, toOnline = false) {
   for (const id of ["result", "menu", "banner", "storyOffer", "rulesModal", "homeMenu", "newsModal", "pause", "matchEnd", "recap", "shuoRules", "lsDev"]) $(id).hidden = true;
   clearInterval(pauseTimer); pauseTimer = 0;
   hideCoach(true);
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", "/bridge/");
   show(toOnline ? "online" : wantMode === "laststand" ? "shuo" : "home");
   say(toOnline ? msg : "", err);
   if (msg && !toOnline) banner(msg, 3200);
@@ -347,7 +347,7 @@ function enterSolo(fresh: boolean) {
   conn?.close();
   resetTable();
   say("");
-  history.replaceState(null, "", "/?solo=1");     // 重新整理會回到同一局
+  history.replaceState(null, "", "/bridge/?solo=1");     // 重新整理會回到同一局
   const t = new LocalTable(myName(), fresh);
   conn = t;
   t.onMessage = onMsg;
@@ -374,7 +374,7 @@ function enterLsAi(fresh = false) {
   resetTable();
   say("");
   wantMode = "laststand";
-  history.replaceState(null, "", "/?lsai=1");         // 重新整理會回到同一場
+  history.replaceState(null, "", "/bridge/?lsai=1");         // 重新整理會回到同一場
   const t = new LsAiTable(myName(), fresh);
   conn = t;
   t.onMessage = m => { onMsg(m); if (!$("lsDev").hidden) renderLsDev(); };
@@ -482,7 +482,7 @@ function enter(code: string, name = myName()) {
   resetTable();
   setInvite(false);
   say("連線中…");
-  history.replaceState(null, "", `/?room=${code}`);
+  history.replaceState(null, "", `/bridge/?room=${code}`);
   const c = new Connection(code, name);
   conn = c;
   c.onMessage = onMsg;
@@ -1130,7 +1130,7 @@ $("readyBtn").addEventListener("click", () => {
   if (!sent) { readyBusy = false; showWait(); }
   else if (want) fx.punch($("readyBtn"));
 });
-const inviteUrl = () => `${location.origin}/?room=${conn?.code ?? ""}`;
+const inviteUrl = () => `${location.origin}/bridge/?room=${conn?.code ?? ""}`;
 $("share").addEventListener("click", async () => {
   const url = inviteUrl();
   const text = `來打橋牌！我開好一桌了，房號 ${conn?.code}，點連結就能加入。`;

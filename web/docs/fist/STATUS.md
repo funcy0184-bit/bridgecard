@@ -5,9 +5,9 @@
 
 ## 📌 版本資訊
 <!-- AUTO:version -->
-- 分支：`claude/determined-einstein-n3nn2w`
-- 最新 commit：`f257c61`（2026-12-06）合併 feature/fist-duel-proto（b5c9c26）：拳刃交鋒 engageGap 48 → 72（f
-- 本表產生：2026-12-06（`node web/scripts/fist-status.mjs`；commit 碼是產生當下的 HEAD，本次改動的 commit 會在它之後）
+- 分支：`claude/busy-heisenberg-6h76mw`
+- 最新 commit：`44caa6d`（2026-12-22）feat(break-v2): 傳送門與打擊大字改像素風
+- 本表產生：2026-12-22（`node web/scripts/fist-status.mjs`；commit 碼是產生當下的 HEAD，本次改動的 commit 會在它之後）
 - 正式站：`feature/web-online-v1` → https://bridgecard.funcy0184.workers.dev/fist/（部署需製作人同意）
 <!-- /AUTO:version -->
 
@@ -17,6 +17,7 @@
 - [已完成] 猜拳 2.8s（亮招＋藏招）→ 開牌 → 連勝 1、2 單發重擊 → 3 連勝爆發四套拳（逐拳反擊）
 - [已完成] 平手累積 2 次 → 五連斬拼刀 → 三種專屬大招（傷害與擊飛統一）
 - [已完成] 過熱、越打越快、7 格擂台、3 命、擊飛 KO
+- [已完成] 主選單返回鈕改成「← 回蟲洞遊樂場」（首頁換成遊戲大廳，網址仍是 `/fist/`，玩法沒動）
 - [已完成] 線上房間（Durable Object、斷線重連、藏招不外洩）、AI 分級、教學道場
 - [已完成] 開牌／勝利加購圖重新接上預載（之前漏掉）
 - [已完成] 修正 KO 時沒有「KO！」大字、還會誤跳「⚡ 加速」橫幅的舊 bug

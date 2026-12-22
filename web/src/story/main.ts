@@ -497,7 +497,7 @@ function choose(ln: Line, ch: Choice) {
   progress.picks[ask] = ch.key; save();
   if (ask === "attitude") rememberAttitude(ch.key);
   sfx.select(); fx.buzz(8);
-  if (ch.do === "solo") { try { sessionStorage.removeItem(THEN_KEY); } catch { /* 無痕模式 */ } location.href = "/?solo=new&coach=1"; return; }
+  if (ch.do === "solo") { try { sessionStorage.removeItem(THEN_KEY); } catch { /* 無痕模式 */ } location.href = "/bridge/?solo=new&coach=1"; return; }
   if (ch.do === "chapters") { openChapters(); return; }
   const said = answer(ask, ch.key, run, ctx());
   if (mode === "prompt") {
@@ -630,7 +630,7 @@ function choiceButtons(ln: Line): HTMLElement[] {
     const letter = "ABC"[i] ?? "";
     if (ch.do === "solo") {
       const a = document.createElement("a");
-      a.className = "s-choice s-go"; a.id = "toSolo"; a.href = "/?solo=new&coach=1";
+      a.className = "s-choice s-go"; a.id = "toSolo"; a.href = "/bridge/?solo=new&coach=1";
       a.innerHTML = `<i>${letter}</i>${ch.label}`;
       a.addEventListener("click", () => { progress.picks[ln.ask!] = ch.key; save(); try { sessionStorage.removeItem(THEN_KEY); } catch { /* 無痕模式 */ } });
       return a;

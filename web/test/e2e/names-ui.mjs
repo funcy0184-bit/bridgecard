@@ -20,7 +20,7 @@ const S = P => P.evaluate(() => globalThis.__hbState?.() ?? null);
 const text = (P, sel) => P.textContent(sel).then(t => (t ?? "").trim());
 const until = async (P, fn, arg, ms = 6000) => P.waitForFunction(fn, arg, { timeout: ms }).then(() => true).catch(() => false);
 
-async function phone(kind, label, url = BASE) {
+async function phone(kind, label, url = BASE + "/bridge/") {
   const ctx = await browser.newContext(kind === "desktop" ? { viewport: { width: 1280, height: 800 } } : { ...devices["iPhone 13"] });
   await ctx.addInitScript(() => { try { localStorage.setItem("hb-story-offered", "1"); } catch { /* */ } });
   const p = await ctx.newPage();
@@ -93,7 +93,7 @@ ok((await text(H.p, "#plateMeName")) === "阿明" && (await text(H.p, "#plateMe 
 ok(await H.p.evaluate(() => localStorage.getItem("hb-name")) === "阿明", "記住這次的暱稱（下次自動帶出來，可以改）");
 
 console.log("朋友點邀請連結（手機）");
-const G = await phone("mobile", "朋友-手機", `${BASE}/?room=${code}`);
+const G = await phone("mobile", "朋友-手機", `${BASE}/bridge/?room=${code}`);
 await G.p.waitForSelector("#online:not([hidden])");
 await until(G.p, () => document.getElementById("inviteText").textContent.includes("開的桌"));
 ok(await G.p.isVisible("#inviteCard:not([hidden])") && (await text(G.p, "#inviteText")).includes("「阿明」開的桌"), `看到房間簡介：「${await text(G.p, "#inviteText")}」`);

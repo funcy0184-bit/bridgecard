@@ -47,7 +47,7 @@ async function open(talk, w = 390, h = 844) {
     localStorage.setItem("hb-web-settings", JSON.stringify({ fast: true, talk: t }));
     localStorage.removeItem("hb-solo-v1");
   }, talk);
-  await p.goto(base + "/?solo=new");
+  await p.goto(base + "/bridge/?solo=new");
   await p.waitForSelector("#hand .card");
   // 一直看著：同時可見的泡泡數、泡泡有沒有蓋到手牌和按鈕、表情記號有沒有累積
   await p.evaluate(() => {
@@ -178,10 +178,10 @@ console.log("回個話（朋友連線）：對方看到你的暱稱，阿元不�
     return { ctx, p, errs };
   };
   const A = await mk("阿明"), B = await mk("小美");
-  await A.p.goto(base + "/"); await A.p.click("#goOnline"); await A.p.click("#create");
+  await A.p.goto(base + "/bridge/"); await A.p.click("#goOnline"); await A.p.click("#create");
   await A.p.waitForSelector("#wait:not([hidden])");
   const code = (await A.p.innerText("#bigCode")).replace(/\s/g, "");
-  await B.p.goto(base + "/"); await B.p.click("#goOnline"); await B.p.fill("#code", code); await B.p.click("#join");
+  await B.p.goto(base + "/bridge/"); await B.p.click("#goOnline"); await B.p.fill("#code", code); await B.p.click("#join");
   // 第 2 版：兩人入座後都要按「準備好了」才開打
   await A.p.waitForFunction(() => !document.getElementById("readyBtn").disabled, null, { timeout: 15000 });
   await A.p.click("#readyBtn"); await sleep(300);

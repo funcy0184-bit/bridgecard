@@ -109,7 +109,7 @@ for (const [name, w, h] of SIZES) {
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/lsl-${w}x${h}-${results.length}.png` });
   };
 
-  await p.goto(`${BASE}/?room=${code}`);
+  await p.goto(`${BASE}/bridge/?room=${code}`);
   await p.fill("#name", "小美"); await p.click("#join");
   await p.waitForSelector("#wait:not([hidden])");
   let r = await H.cmd({ t: "mode", mode: "laststand" });

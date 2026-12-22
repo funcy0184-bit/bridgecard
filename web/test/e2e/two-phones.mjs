@@ -17,7 +17,7 @@ async function phone(device, label) {
   const page = await ctx.newPage();
   page.on("pageerror", e => errors.push(`[${label}] ${e.message}`));
   page.on("console", m => { if (m.type() === "error") errors.push(`[${label}] console: ${m.text()}`); });
-  await page.goto(BASE);
+  await page.goto(BASE + "/bridge/");
   return page;
 }
 

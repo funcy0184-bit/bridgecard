@@ -15,7 +15,7 @@ const browser = await chromium.launch(process.env.HB_PROXY ? { proxy: { server: 
 const shot = (P, n) => P.screenshot({ path: `${SHOTS}/ls-${n}.png` });
 const text = (P, sel) => P.textContent(sel).then(t => (t ?? "").trim());
 const LS = P => P.evaluate(() => globalThis.__hbLS?.() ?? null);
-async function phone(kind, label, url = BASE, extra = {}) {
+async function phone(kind, label, url = BASE + "/bridge/", extra = {}) {
   const ctx = await browser.newContext({ ...(kind === "desktop" ? { viewport: { width: 1280, height: 800 } } : devices["iPhone 13"]), ...extra });
   await ctx.addInitScript(() => { try { localStorage.setItem("hb-story-offered", "1"); } catch { /* */ } });
   const p = await ctx.newPage();
@@ -30,7 +30,7 @@ const H = await phone("mobile", "房主");
 await H.p.click("#goOnline"); await H.p.fill("#name", "大雞"); await H.p.click("#create");
 await H.p.waitForSelector("#wait:not([hidden])");
 const code = (await text(H.p, "#bigCode")).replace(/\s/g, "");
-const G = await phone("desktop", "朋友", `${BASE}/?room=${code}`);
+const G = await phone("desktop", "朋友", `${BASE}/bridge/?room=${code}`);
 await G.p.waitForSelector("#online:not([hidden])");
 await G.p.fill("#name", "小美"); await G.p.click("#join");
 await G.p.waitForSelector("#wait:not([hidden])");
@@ -63,9 +63,9 @@ await H.p.waitForFunction(() => document.getElementById("plateOppStake").textCon
 ok((await text(G.p, "#plateOppStake")) === "賭上『阿嬤的藍白拖』" && (await text(H.p, "#plateMeStake")) === "賭上『阿嬤的藍白拖』", "雙方名牌都看得到彼此賭上的東西；朋友空白蓋章 → 我最後的尊嚴");
 await shot(H.p, "contract-signed");
 // 減少動態效果：不輪播
-const R = await phone("mobile", "減少動態", `${BASE}/?room=${code}`, { reducedMotion: "reduce" });
+const R = await phone("mobile", "減少動態", `${BASE}/bridge/?room=${code}`, { reducedMotion: "reduce" });
 // 第三支手機進不了這桌（已坐滿）：改用 evaluate 直接測輪播函式的條件 → 開一桌自己的來看
-await R.p.goto(BASE); await R.p.click("#goOnline"); await R.p.fill("#name", "小動"); await R.p.click("#create");
+await R.p.goto(BASE + "/bridge/"); await R.p.click("#goOnline"); await R.p.fill("#name", "小動"); await R.p.click("#create");
 await R.p.waitForSelector("#wait:not([hidden])");
 await R.p.click('#modePick [data-mode="laststand"]');
 await R.p.waitForSelector("#contract:not([hidden])");

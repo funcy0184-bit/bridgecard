@@ -23,7 +23,7 @@ async function open(settings, snap) {
     localStorage.setItem("hb-web-settings", JSON.stringify(st));
     if (sn) localStorage.setItem("hb-solo-v1", JSON.stringify({ v: 1, game: sn })); else localStorage.removeItem("hb-solo-v1");
   }, [settings, snap]);
-  await p.goto(base + (snap ? "/?solo=1" : "/?solo=new"));
+  await p.goto(base + (snap ? "/bridge/?solo=1" : "/bridge/?solo=new"));
   await p.waitForSelector("#hand .card");
   await sleep(500);
   return { ctx, p, errs };
@@ -141,7 +141,7 @@ console.log("減少動態效果：效能再好也是精簡");
   const ctx = await b.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const p = await ctx.newPage();
   await p.addInitScript(() => { localStorage.setItem("hb-story-offered", "1"); localStorage.removeItem("hb-web-settings"); });
-  await p.goto(base + "/?solo=new"); await p.waitForSelector("#hand .card");
+  await p.goto(base + "/bridge/?solo=new"); await p.waitForSelector("#hand .card");
   ok((await p.evaluate(() => document.documentElement.dataset.q)) === "lite", "系統要求減少動態效果：自動品質用精簡");
   await ctx.close();
 }

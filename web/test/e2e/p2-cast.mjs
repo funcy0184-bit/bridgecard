@@ -32,7 +32,7 @@ async function phone(label, ctxOpt, name = "大雞") {
 }
 // 開一場 AI 測試局（AI 快速）
 async function startAi(P, stake = "宵夜錢", vow = "這局我閉著眼睛都能贏") {
-  await P.goto(BASE + "/?play=shuo");
+  await P.goto(BASE + "/bridge/?play=shuo");
   await P.click("#shuoAi");
   await P.waitForSelector("#contract:not([hidden])");
   await P.click("#aiDevWait"); await P.waitForSelector("#lsDev:not([hidden])");
@@ -154,7 +154,7 @@ console.log("AI 測試局：開場、位置、略過、重新整理、壓力、�
 console.log("設定：梭了啦轉播 關閉／精簡；系統減少動態效果");
 {
   const { ctx, p: P } = await phone("設定", { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
-  await P.goto(BASE);
+  await P.goto(BASE + "/bridge/");
   await P.evaluate(() => { const s = JSON.parse(localStorage.getItem("hb-web-settings") || "{}"); s.cast = "off"; localStorage.setItem("hb-web-settings", JSON.stringify(s)); });
   await startAi(P, "", "");
   for (let i = 0; i < 14; i++) { if (!(await act(P))) await sleep(200); else await sleep(500); }
@@ -206,10 +206,10 @@ console.log("朋友連線：雙方開場都有契約公證、打完戰報一模�
 {
   const H = await phone("房主", { ...devices["iPhone 13"] }, "大雞");
   const G = await phone("朋友", { ...devices["Pixel 7"] }, "小美");
-  await H.p.goto(BASE); await H.p.click("#goOnline"); await H.p.fill("#name", "大雞"); await H.p.click("#create");
+  await H.p.goto(BASE + "/bridge/"); await H.p.click("#goOnline"); await H.p.fill("#name", "大雞"); await H.p.click("#create");
   await H.p.waitForSelector("#wait:not([hidden])");
   const code = (await text(H.p, "#bigCode")).replace(/\s/g, "");
-  await G.p.goto(`${BASE}/?room=${code}`);
+  await G.p.goto(`${BASE}/bridge/?room=${code}`);
   await G.p.waitForSelector("#online:not([hidden])");
   await G.p.fill("#name", "小美"); await G.p.click("#join");
   await G.p.waitForSelector("#wait:not([hidden])");

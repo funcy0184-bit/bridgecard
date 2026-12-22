@@ -80,7 +80,7 @@ for (const [name, w, h] of SIZES) {
   };
 
   // 封面、選單、朋友連線、等朋友
-  await p.goto(base + "/"); await check("封面", [".cv-top", "#titleCard", "#modeClassic", "#modeShuo", "#solo", "#goOnline"]);
+  await p.goto(base + "/bridge/"); await check("封面", [".cv-top", "#titleCard", "#modeClassic", "#modeShuo", "#solo", "#goOnline"]);
   // 新玩法：梭了啦！這局賭什麼？的選單、規則小抄
   await p.click("#modeShuo"); await p.waitForSelector("#shuo:not([hidden])"); await p.waitForSelector("#modeFx", { state: "hidden" });
   await check("梭了啦選單", [".sh-title", "#shuoBack", "#shuoCreate", "#shuoJoin", "#shuoHow"]);
@@ -103,7 +103,7 @@ for (const [name, w, h] of SIZES) {
   await p.click("#navChapters"); await check("故事：章節抽屜", ["#contentsBox"]); await p.click("#closeChapters");
   await p.click("#setBtn"); await check("故事：設定", ["#setDlg"]); await p.click("#setClose");
   // 牌桌：搶牌 → 叫牌 → 出牌 → 結算
-  await p.goto(base + "/?solo=new"); await p.waitForSelector("#hand .card"); await check("牌桌：搶牌", ["#hand", "#actions", "#felt", ".topbar"]);
+  await p.goto(base + "/bridge/?solo=new"); await p.waitForSelector("#hand .card"); await check("牌桌：搶牌", ["#hand", "#actions", "#felt", ".topbar"]);
   await p.click("#talkBtn"); await check("牌桌：回個話", ["#emotePop", "#hand", "#playBtn"]);
   await p.locator('#emoteList button').first().click(); await p.waitForTimeout(200); await check("牌桌：你的泡泡", ["#myQuip", "#hand", "#playBtn"]);
   let saw = { bid: false, play: false };

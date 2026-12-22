@@ -53,7 +53,7 @@ async function playCard(card) { await pick(card); await confirm(); await settleS
 
 console.log(`裝置：${deviceName}　網址：${base}`);
 console.log("首頁");
-await page.goto(base + "/");
+await page.goto(base + "/bridge/");
 check((await text("#home h1")) === "來打橋牌", "首頁大標題是「來打橋牌」");
 check((await text("#solo .lbl")).startsWith("跟阿元玩") && !(await page.locator("#storyCard").count()), "首頁只有一顆「跟阿元玩」（跟阿元學／跟阿元打合併）");
 await page.locator("#solo").click();
@@ -214,7 +214,7 @@ check((await said()).includes("已經打不成了") && !(await said()).includes(
 await playCard("♠K");
 check((await fb()).includes("倒 2 墩") && (await fb()).includes("40 分") && (await said()).includes("被加倍還沒打成"), "加倍倒二：賠 40，「被加倍還沒打成，分數就送出去了」");
 for (let i = 0; i < 10 && (await mode()) === "outro"; i++) { await page.locator("#spoken").click(); await wait(60); }
-check(await choice("cheat").isVisible() && (await page.locator("#toSolo").getAttribute("href")) === "/?solo=new&coach=1" && !(await choice("more").count()),
+check(await choice("cheat").isVisible() && (await page.locator("#toSolo").getAttribute("href")) === "/bridge/?solo=new&coach=1" && !(await choice("more").count()),
   "結尾（從「跟阿元玩 → 先教我一下」進來）：打一場／你是不是偷放水，不繞去「再練一下」，教完直接開打");
 await choose("cheat");
 for (let i = 0; i < 10 && (await mode()) === "outro"; i++) { await page.locator("#spoken").click(); await wait(60); }
@@ -241,7 +241,7 @@ check(!(await said()).includes("對！先跟紅心"), "舊段落的對話沒有�
 
 // ---------------- 練習局 ----------------
 console.log("練習局（有提示）");
-await page.goto(base + "/?solo=new&coach=1");
+await page.goto(base + "/bridge/?solo=new&coach=1");
 await page.waitForSelector("#hand .card");
 await page.evaluate(() => { window.__coach = []; new MutationObserver(() => { const t = document.getElementById("coachTitle").textContent; if (t && window.__coach.at(-1) !== t) window.__coach.push(t); }).observe(document.getElementById("coach"), { subtree: true, childList: true, characterData: true, attributes: true }); });
 await wait(600);
