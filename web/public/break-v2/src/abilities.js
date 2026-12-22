@@ -1024,14 +1024,44 @@ class AbilitySystem {
     return true;
   }
 
-  // 百鬼之王：直接以 WASD + J + K 遙控式神移動、跳躍／飛行、撲咬與自爆飛彈
+  // 百鬼之王：遙控中點按 E 切換操控場上下一隻活著的式神
+  cyclePuppetTarget(f) {
+    const g = this.g;
+    const owned = this.shikigami.filter(s => s.owner === f && s.hp > 0 && s.life > 0 && s.aiState !== 'missile');
+    if (owned.length <= 1) return false;
+    const idx = owned.indexOf(f.puppetTarget);
+    const next = owned[(idx + 1) % owned.length];
+    if (f.puppetTarget) f.puppetTarget.controlledT = 0;
+    f.puppetTarget = next;
+    next.emergeT = 0;
+    next.controlledT = 0.12;
+    g.sfx.ui();
+    g.fx.ring(next.x, next.y, 6, 52 * next.scale, 0.2, next.col2, 2.8);
+    return true;
+  }
+
+  // 百鬼之王：直接以 WASD + Shift + J + K 遙控式神移動、影閃、跳躍／飛行、撲咬與自爆飛彈
   controlShikigami(f, s, dt, dirX, dirY, inp) {
     const g = this.g, w = g.world, o = f.opp;
     const hCfg = g.tune.characters.hyakki.ability;
     s.controlledT = 0.10;
     s.emergeT = 0;
+    if (s.dashCd > 0) s.dashCd = Math.max(0, s.dashCd - dt);
     if (dirX) s.facing = sgn(dirX);
     const fly = s.species === 'crow' || s.species === 'golem';
+    // Shift：式神影閃突進（瞬間穿位繞背或閃招）
+    if (inp.dTap && !(s.dashCd > 0)) {
+      const dx = dirX || s.facing || 1;
+      const dy = fly ? dirY : 0;
+      const n = Math.hypot(dx, dy) || 1;
+      g.fx.ring(s.x, s.y, 6, 40 * s.scale, 0.18, s.col, 2.5);
+      s.x = clamp(s.x + (dx / n) * 135, 52, w.W - 52);
+      if (fly) s.y = clamp(s.y + (dy / n) * 115, g.tune.physics.ceilY + 48, w.groundY - 24);
+      s.vx = (dx / n) * 480;
+      s.dashCd = 0.28;
+      g.sfx.whoosh(0.7);
+      g.fx.ring(s.x, s.y, 8, 48 * s.scale, 0.18, s.col2, 2.5);
+    }
     if (fly) {
       const spd = s.isGiant ? 540 : 650;
       const n = Math.hypot(dirX, dirY) || 1;

@@ -492,6 +492,8 @@ class Fighter {
             ps.controlledT = 0;
             g.fx.ring(this.x, this.y - 44, 8, 52, 0.18, this.ch.color2, 2.5);
             break;
+          } else if (inp.eTap && dirY <= 0 && g.abilities.cyclePuppetTarget && g.abilities.cyclePuppetTarget(this)) {
+            break;
           } else {
             this.vx = approach(this.vx, 0, M.groundFriction * 1.4 * dt);
             this.facing = sgn(ps.x - this.x || this.facing);

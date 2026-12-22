@@ -97,6 +97,19 @@ describe("百鬼之王：式神直接操控與戰術號令", () => {
     expect(b).toBeTruthy();
   });
 
+  it("遙控中按 Shift 觸發式神影閃突進，按 E 可在多隻式神間一鍵切換", () => {
+    const { g, a } = boot("SUMMONER", "OVERCHARGE");
+    a.chakra = 100;
+    g.abilities.castHyakki(a, 0.5, 1, 0); // 召喚 2 隻（hound + crow）
+    expect(g.abilities.togglePuppetControl(a)).toBe(true);
+    const first = a.puppetTarget;
+    const x0 = first.x;
+    g.abilities.controlShikigami(a, first, 0.016, 1, 0, { dTap: true, jTap: false, kTap: false, wTap: false });
+    expect(first.x).toBeGreaterThan(x0 + 90);
+    expect(g.abilities.cyclePuppetTarget(a)).toBe(true);
+    expect(a.puppetTarget).not.toBe(first);
+  });
+
   it("場上已有式神時，上／下／後 + K 下達全體戰術號令（dive / guard / flank）", () => {
     const { g, a } = boot("SUMMONER", "OVERCHARGE");
     a.chakra = 100;
