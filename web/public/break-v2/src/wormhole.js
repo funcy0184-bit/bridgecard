@@ -15,7 +15,7 @@ class WormholeSystem {
     this.flashes = [];         // 傳送閃光環
   }
 
-  cfg() { return this.g.tune.characters.wormhole.ability; }
+  cfg(f) { return getAbilityConfig(f, 'wormhole', this.g); }
   static isWormhole(f) { return !!f && (f.charId === 'wormhole' || f.archetype === 'WORMHOLE'); }
 
   reset() {
@@ -29,7 +29,7 @@ class WormholeSystem {
   }
 
   cast(f, u, dirX = 0, dirY = 0) {
-    const C = this.cfg();
+    const C = this.cfg(f);
     const hold = f.skillHoldT || 0;
     const mine = this.portals.filter(p => p.owner === f);
     if (hold >= C.wormholeCollapseHoldSec && mine.length >= 2) {
@@ -39,7 +39,8 @@ class WormholeSystem {
   }
 
   openPortal(f, dirX = 0, dirY = 0) {
-    const g = this.g, C = this.cfg(), fc = f.facing || 1;
+    const g = this.g, C = this.cfg(f), fc = f.facing || 1;
+    const ceilY = getFighterConfig(f, g).physics.ceilY;
     const mine = this.portals.filter(p => p.owner === f);
     let slot = 'blue';
     if (mine.length === 1) slot = mine[0].slot === 'blue' ? 'orange' : 'blue';
@@ -58,14 +59,15 @@ class WormholeSystem {
       py = Math.min(g.world.groundY - 18, f.y - 16);
     } else if (dirY < 0) {
       px = f.x + (dirX ? dirX * 110 : fc * 80);
-      py = Math.max(g.tune.physics.ceilY + 60, f.y - C.wormholeHighOffsetPx);
+      py = Math.max(ceilY + 60, f.y - C.wormholeHighOffsetPx);
     }
     px = clamp(px, 64, g.world.W - 64);
-    py = clamp(py, g.tune.physics.ceilY + 48, g.world.groundY - 14);
+    py = clamp(py, ceilY + 48, g.world.groundY - 14);
 
     const p = {
       id: this.nextId++,
       owner: f,
+      cfg: C,
       slot,
       x: px, y: py,
       r: C.wormholeRadiusPx || 44,
@@ -84,7 +86,7 @@ class WormholeSystem {
   }
 
   collapsePortals(f, mine) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     const [p1, p2] = mine.slice(0, 2);
     const mx = (p1.x + p2.x) * 0.5, my = (p1.y + p2.y) * 0.5;
     const R = C.wormholeCollapseRadius || 180;
@@ -140,7 +142,7 @@ class WormholeSystem {
   }
 
   _canTeleport(ent, portal) {
-    const C = this.cfg();
+    const C = this.cfg(portal.owner || portal);
     const last = portal.cdMap.get(ent);
     if (last !== undefined && (this.g.time - last) < (C.perEntityCdSec || 0.14)) return false;
     const rec = this.tpCount.get(ent);
@@ -158,7 +160,8 @@ class WormholeSystem {
   }
 
   _teleportEntity(ent, pIn, pOut, isFighter) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(pIn.owner || pIn);
+    const ceilY = getFighterConfig(pIn.owner, g).physics.ceilY;
     this._markTeleport(ent, pIn, pOut);
     const sp = Math.min(C.wormholeMaxSpeed || 2600, Math.hypot(ent.vx || 0, ent.vy || 0));
     const dirX = sp > 1 ? ent.vx / Math.hypot(ent.vx, ent.vy) : (ent.facing || 1);
@@ -168,10 +171,10 @@ class WormholeSystem {
     const push = (pOut.r || 44) * 0.55;
     ent.x = clamp(pOut.x + dirX * push, 48, g.world.W - 48);
     if (isFighter) {
-      ent.y = clamp(pOut.y + dirY * push + 44, g.tune.physics.ceilY + 60, g.world.groundY);
+      ent.y = clamp(pOut.y + dirY * push + 44, ceilY + 60, g.world.groundY);
       ent.onGround = false;
     } else {
-      ent.y = clamp(pOut.y + dirY * push, g.tune.physics.ceilY + 24, g.world.groundY - 8);
+      ent.y = clamp(pOut.y + dirY * push, ceilY + 24, g.world.groundY - 8);
     }
     if (sp > 1) {
       ent.vx = dirX * sp;

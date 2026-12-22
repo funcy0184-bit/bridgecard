@@ -1533,7 +1533,7 @@ class Renderer {
     }
 
     // 防禦聚氣查克拉光環（按住 L 防禦且氣力未滿時顯示上升氣場，清晰提示雙方「正在回氣」）
-    const CK = g.tune.combat && g.tune.combat.chakra;
+    const CK = getFighterConfig(f, g).combat && getFighterConfig(f, g).combat.chakra;
     if (CK && f.state === 'block' && (f.chakra ?? 0) < (CK.max || 100) - 0.5) {
       const pulse = 0.32 + 0.22 * Math.sin(T * 13);
       ctx.save();
@@ -2513,17 +2513,20 @@ class Renderer {
 
   // 極簡減法 HUD：只留雙方生命值、角色名、蓄力進度條（無戰勢條、無耐力條、無多餘文字）
   drawHUD(ctx, W, H) {
-    const g = this.g, maxHp = g.tune.combat.hp;
+    const g = this.g;
     const s = clamp(W / 1280, 0.62, 1.15);
     if (g.teamMode && g.fighters.length > 2) { this.drawTeamHUD(ctx, W, H, s); this.drawComboHUD(ctx, W, H, s); return; }
     const barW = Math.min(410 * s, W * 0.37), barH = 18 * s, top = 20 * s, pad = 24 * s;
-    const CK = g.tune.combat.chakra;
     const dur = Math.max(30, g.tune.combat.matchDurationSec || 120);
-    const rawElapsed = (CK && CK.debugElapsedOverride >= 0) ? CK.debugElapsedOverride : (g.matchElapsed || 0);
-    const overFlow = g.playMode !== 'practice' && rawElapsed >= dur - 30;
 
     for (let i = 0; i < 2; i++) {
       const f = g.fighters[i];
+      const fRC = getFighterConfig(f, g);
+      const maxHp = Math.max(1, fRC.combat.hp);
+      const CK = fRC.combat.chakra;
+      const debugEl = getLiveConfigFlag(f, g, 'combat.chakra.debugElapsedOverride', CK && CK.debugElapsedOverride);
+      const rawElapsed = (debugEl >= 0) ? debugEl : (g.matchElapsed || 0);
+      const overFlow = g.playMode !== 'practice' && rawElapsed >= dur - 30;
       const x = i === 0 ? pad : W - pad - barW;
       // 角色名稱與 P1/CPU 標籤
       ctx.font = `900 ${15 * s}px ${FONT}`;
@@ -2688,7 +2691,7 @@ class Renderer {
   // 2v2 精簡雙層隊伍血條：左上 TEAM 1 兩條、右上 TEAM 2 兩條，條高只有 1v1 的一半，不遮戰鬥區
   drawTeamHUD(ctx, W, H, s) {
     this.drawMatchTimer(ctx, W, s);
-    const g = this.g, maxHp = g.tune.combat.hp;
+    const g = this.g;
     const barW = Math.min(300 * s, W * 0.3), barH = 9 * s, top = 14 * s, pad = 22 * s, rowH = 30 * s;
     const teamCol = ['#5ab4ff', '#ff5a6e'];
     const tagOf = f => {
@@ -2704,6 +2707,9 @@ class Renderer {
       ctx.fillText(`TEAM ${team + 1}`, left ? x : x + barW, top);
       const members = g.fighters.filter(f => f.team === team);
       members.forEach((f, k) => {
+        const fRC = getFighterConfig(f, g);
+        const maxHp = Math.max(1, fRC.combat.hp);
+        const CK = fRC.combat.chakra;
         const rowY = top + 6 * s + k * rowH;
         ctx.globalAlpha = f.ko ? 0.42 : 1;
         ctx.font = `900 ${12 * s}px ${FONT}`;
@@ -2718,7 +2724,7 @@ class Renderer {
           else if (pen && pen.crawl) { stTxt = '匍匐'; stCol = '#ff4d4d'; }
           else if (pen && pen.missingLegs === 1) { stTxt = '易跌'; stCol = '#ff9234'; }
           else if (pen && pen.noGrab) { stTxt = '禁抓'; stCol = '#ff6b4a'; }
-          else if (f.state === 'block' && (f.chakra ?? 100) < 99.5) { stTxt = '集氣'; stCol = '#6ddfe4'; }
+          else if (f.state === 'block' && (f.chakra ?? 100) < ((CK && CK.max) || 100) - 0.5) { stTxt = '集氣'; stCol = '#6ddfe4'; }
           if (stTxt) {
             ctx.font = `900 ${10 * s}px ${FONT}`;
             ctx.textAlign = left ? 'right' : 'left';
@@ -2744,7 +2750,6 @@ class Renderer {
         else ctx.fillRect(x + barW * (1 - hpR), by, barW * hpR, barH);
         ctx.strokeStyle = teamCol[team]; ctx.lineWidth = 1.2;
         ctx.strokeRect(x, by, barW, barH);
-        const CK = g.tune.combat.chakra;
         if (CK) {
           const ckY = by + barH + 2 * s, ckH = 3.5 * s;
           const ckR = clamp((f.chakra ?? CK.start) / (CK.max || 100), 0, 1);
@@ -2763,11 +2768,12 @@ class Renderer {
   // 極簡高張力漫畫風 Combo HUD（count >= 2 淡入，2~4 純白 / 5~8 亮金 / 9+ 熾紅微光，0 額外畫面震動）
   drawComboHUD(ctx, W, H, s) {
     const g = this.g;
-    const settleMax = (g.tune.combat.combo && g.tune.combat.combo.settleShowSec) || 1.2;
     for (let k = 0; k < g.fighters.length; k++) {
       const f = g.fighters[k];
       const cs = f && f.comboState;
       if (!cs || cs.count < 2) continue;
+      const fCB = getFighterConfig(f, g).combat;
+      const settleMax = (fCB.combo && fCB.combo.settleShowSec) || 1.2;
       // i = 畫在哪一側（0 左／1 右）；2v2 時隊伍決定側邊、第二位隊員往下錯開
       const i = f.team !== undefined ? f.team : k;
       const stackY = k >= 2 ? 86 * s : 0;

@@ -14,7 +14,7 @@ class ColossusSystem {
     this.swings = []; // 巨型大樓球棒橫掃殘影 { x, y, fc, t, max, len }
   }
 
-  cfg() { return this.g.tune.characters.colossus.ability; }
+  cfg(f) { return getAbilityConfig(f, 'colossus', this.g); }
   static isColossus(f) { return !!f && (f.charId === 'colossus' || f.archetype === 'COLOSSUS'); }
   static isGiant(f) { return !!f && (f.colossusGiantT || 0) > 0; }
 
@@ -31,11 +31,11 @@ class ColossusSystem {
 
   clashMult(f) {
     if (!ColossusSystem.isGiant(f)) return 1;
-    return this.cfg().colossusClashMult || 1.85;
+    return this.cfg(f).colossusClashMult || 1.85;
   }
 
   cast(f, u, dirX = 0, dirY = 0) {
-    const C = this.cfg();
+    const C = this.cfg(f);
     const hold = f.skillHoldT || 0;
     if (hold >= C.colossusGiantHoldSec && !ColossusSystem.isGiant(f)) {
       return this.activateGiant(f);
@@ -45,7 +45,7 @@ class ColossusSystem {
 
   // ---------- 點按「術」：震地重踏 ----------
   groundStomp(f) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     const sc = ColossusSystem.isGiant(f) ? 1.35 : 1.0;
     const R = (C.colossusStompRadius || 155) * sc;
     g.world.damageCircle(f.x, f.y, R * 0.55, 55 * sc, { dirX: 0, dirY: 1 });
@@ -78,7 +78,7 @@ class ColossusSystem {
 
   // ---------- 長按 0.35s：瞬間巨化降臨（2.2 倍體型，維持 3.2 秒） ----------
   activateGiant(f) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     f.colossusGiantT = C.colossusGiantDurationSec || 3.2;
     f.colossusScale = C.colossusScale || 2.2;
     f.squashX = 1.3; f.squashY = 0.75; f.squashT = 0.14;
@@ -93,7 +93,7 @@ class ColossusSystem {
   // ---------- 巨化期間按 E：徒手拔樓當巨型球棒橫掃 ----------
   tryBuildingBat(f) {
     if (!ColossusSystem.isGiant(f)) return false;
-    const g = this.g, C = this.cfg(), w = g.world;
+    const g = this.g, C = this.cfg(f), w = g.world;
     const fc = f.facing || 1;
     const reach = C.colossusBatReachPx || 240;
 
@@ -136,9 +136,10 @@ class ColossusSystem {
   }
 
   update(dt) {
-    const g = this.g, C = this.cfg();
+    const g = this.g;
     for (const f of g.fighters) {
       if (f.colossusGiantT > 0) {
+        const C = this.cfg(f);
         f.colossusGiantT -= dt;
         f.colossusScale = C.colossusScale || 2.2;
         if (f.colossusGiantT <= 0) {

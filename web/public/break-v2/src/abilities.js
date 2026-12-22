@@ -66,7 +66,7 @@ class AbilitySystem {
     }
     const isEarth = f.charId === 'earthking' || f.archetype === 'EARTH';
     if (isEarth) {
-      const ER = this.g.tune.characters.earthking.ability.earthRocks;
+      const ER = getAbilityConfig(f, 'earth', this.g).earthRocks;
       const orbitRocks = this.getOrbitRocks(f);
       const hoverCount = this.projectiles.filter(p => p.owner === f && p.stoneMode === 'HOVER' && !p.barrageArmed).length;
       const hold = f.skillHoldT || f.chargeT || 0;
@@ -89,16 +89,13 @@ class AbilitySystem {
       if (f.triggerEarthPose) f.triggerEarthPose(f.onGround ? 'stompPull' : 'airCast', 0.22, f.onGround ? 5.0 : 2.0);
       return this.castEarthKing(f, uClamped, dirX, dirY);
     }
-    // 非 EARTH 角色維持既有術式分化
+    // 非 EARTH 角色維持既有術式分化（不把場上殘骸亂轉為追蹤飛石）
     if (f.onGround) {
       if (o && !o.ko && !o.launched && Math.hypot(o.x - f.x, o.y - f.y) < 118) {
         o.vy = Math.min(o.vy, -620 - uClamped * 220);
         o.onGround = false;
         o.hitstun = Math.max(o.hitstun, 0.28);
       }
-      this.popNearbyDebrisAsStones(f, 'POP_HOMING', uClamped);
-    } else {
-      this.popNearbyDebrisAsStones(f, 'AIR_HOMING', uClamped);
     }
     if (f.charId === 'breaker') return this.castBreaker(f, uClamped, dirX, dirY);
     if (f.charId === 'hyakki') return this.castHyakki(f, uClamped, dirX, dirY);
@@ -152,7 +149,7 @@ class AbilitySystem {
 
   // FIFO 浮石控場：單一角色同時在場活躍浮石／地葬石上限為 4 顆，超過則最早生成的崩解為無害塵土
   enforceRockFifo(owner) {
-    const ER = this.g.tune.characters.earthking.ability.earthRocks;
+    const ER = getAbilityConfig(owner, 'earth', this.g).earthRocks;
     const cap = ER ? ER.maxHoverRocks : 4;
     const owned = [];
     for (let i = 0; i < this.projectiles.length; i++) {
@@ -169,10 +166,10 @@ class AbilitySystem {
 
   // 空手拔岩：生成一顆上升 130px 後懸浮 1.8s 的地葬浮石（鏡頭震動 = 0）
   spawnHoverRock(owner, x, y) {
-    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const g = this.g, eCfg = getAbilityConfig(owner, 'earth', g), ER = eCfg.earthRocks;
     this.enforceRockFifo(owner);
     const rock = {
-      owner, x, y, vx: 0, vy: -1150,
+      owner, cfg: eCfg, x, y, vx: 0, vy: -1150,
       size: 34, u: 0.25,
       isEarthRock: true,
       stoneMode: 'HOVER',
@@ -210,7 +207,7 @@ class AbilitySystem {
   }
 
   spawnOrbitRock(owner) {
-    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const g = this.g, eCfg = getAbilityConfig(owner, 'earth', g), ER = eCfg.earthRocks;
     const maxOrbit = Math.max(1, Math.round(ER.maxHoverRocks || 4));
     const mine = this.getOrbitRocks(owner);
     while (mine.length >= maxOrbit) {
@@ -220,6 +217,7 @@ class AbilitySystem {
     }
     const rock = {
       owner,
+      cfg: eCfg,
       x: owner.x + (owner.facing || 1) * 58,
       y: owner.y - 46,
       vx: 0, vy: 0,
@@ -348,7 +346,8 @@ class AbilitySystem {
   }
 
   convertRockToMode(p, mode, u = 0.3) {
-    const g = this.g, SH = g.tune.combat.stoneHoming, ER = g.tune.characters.earthking.ability.earthRocks;
+    const g = this.g, pCfg = getFighterConfig(p.owner, g);
+    const SH = pCfg.combat.stoneHoming, ER = getAbilityConfig(p.owner || p, 'earth', g).earthRocks;
     const o = p.owner.opp;
     const tx = o ? o.x : p.x + p.owner.facing * 360;
     const ty = o ? o.y - 44 : p.y;
@@ -388,7 +387,7 @@ class AbilitySystem {
 
   // 貫穿型萬石齊發（Rock Barrage）：1750 px/s 錯落俯衝軟鎖定，撞飛敵方小鬼後繼續鎖定敵方本體
   triggerRockBarrage(owner) {
-    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const g = this.g, ER = getAbilityConfig(owner, 'earth', g).earthRocks;
     const rocks = this.projectiles.filter(p => p.owner === owner && p.stoneMode === 'HOVER' && !p.barrageArmed);
     if (!rocks.length) return 0;
     if (owner.triggerEarthPose) owner.triggerEarthPose('barrageRelease', 0.22, 3.0);
@@ -406,13 +405,13 @@ class AbilitySystem {
 
   // 踏石借力彈跳（Stone Vault）：空中腳底 45px 內有己方浮石並按跳躍 → 二段高機動起跳＋重置空中衝刺＋斜下踢射浮石
   tryStoneVault(f, dirX) {
-    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const g = this.g, fCfg = getFighterConfig(f, g), ER = getAbilityConfig(f, 'earth', g).earthRocks;
     const rad = ER ? ER.vaultRadiusPx : 45;
     for (const p of this.projectiles) {
       if (p.owner !== f || p.stoneMode !== 'HOVER' || p.barrageArmed) continue;
       if (Math.abs(f.x - p.x) <= 58 && p.y - f.y >= -20 && p.y - f.y <= rad) {
         f.vy = ER ? ER.vaultVy : -920;
-        if (dirX) f.vx = dirX * Math.max(Math.abs(f.vx), g.tune.movement.runSpeed * 0.9);
+        if (dirX) f.vx = dirX * Math.max(Math.abs(f.vx), fCfg.movement.runSpeed * 0.9);
         f.onGround = false;
         f.dodgeCd = 0;
         f.airJumps = Math.max(f.airJumps, 1);
@@ -439,7 +438,7 @@ class AbilitySystem {
 
   // 三招對浮石差異化連段：普攻 J → 1400 直射（0 震動）；蓄力重擊 → 3 顆 ±18° 散彈；100% 滿蓄 → 2400 破城槌！
   strikeFriendlyRock(att, p, m) {
-    const g = this.g, ER = g.tune.characters.earthking.ability.earthRocks;
+    const g = this.g, ER = getAbilityConfig(att || p, 'earth', g).earthRocks;
     const u = m.chargeU || 0;
     const isHeavy = !!m.d.charge;
     const o = att.opp;
@@ -535,7 +534,7 @@ class AbilitySystem {
 
   // 三態地葬石／殘骸發射：DIRECT（直射）、POP_HOMING（挑空0.22s→0.45s軟鎖定）、AIR_HOMING（空中0.35s即時軟鎖定）
   launchEarthStone(owner, x, y, mode = 'DIRECT', u = 0.3) {
-    const g = this.g, SH = g.tune.combat.stoneHoming, o = owner.opp;
+    const g = this.g, oCfg = getFighterConfig(owner, g), SH = oCfg.combat.stoneHoming, o = owner.opp;
     this.enforceRockFifo(owner);
     const tx = o ? o.x : x + owner.facing * 360;
     const ty = o ? o.y - 44 : y;
@@ -556,7 +555,7 @@ class AbilitySystem {
       vy = (dy / L) * SH.directSpeed * 0.22;
     }
     const stone = {
-      owner, x, y, vx, vy,
+      owner, cfg: getAbilityConfig(owner, 'earth', g), x, y, vx, vy,
       size: mode === 'DIRECT' ? 22 : 26 + u * 12,
       u, isEarthRock: true, stoneMode: mode,
       popT, homingT, locked: mode === 'AIR_HOMING',
@@ -576,7 +575,7 @@ class AbilitySystem {
 
   // 地葬石撞擊己方小鬼 — 雙模式引爆彈射（分支 A：撞球折射狙擊；分支 B：過載爆裂飛彈）
   detonateImpWithStone(p, s) {
-    const g = this.g, SY = g.tune.combat.impStoneSynergy, o = p.owner.opp;
+    const g = this.g, SY = getFighterConfig(p.owner, g).combat.impStoneSynergy, o = p.owner.opp;
     const sp = Math.hypot(p.vx, p.vy) || 1;
     p.impBoosted = true;
     s.squashT = 0.22;
@@ -626,7 +625,7 @@ class AbilitySystem {
 
   // 過載爆裂飛彈命中敵人或建築時的 200px 強力衝擊波
   triggerOverloadBlast(p, hx, hy) {
-    const g = this.g, SY = g.tune.combat.impStoneSynergy, o = p.owner.opp;
+    const g = this.g, SY = getFighterConfig(p.owner, g).combat.impStoneSynergy, o = p.owner.opp;
     const sp = Math.hypot(p.vx, p.vy) || 1;
     const dx = p.vx / sp, dy = p.vy / sp;
     g.world.damageCircle(hx, hy, SY.overloadBlastRadius, SY.overloadBlastWallDmg, { dirX: dx, dirY: dy });
@@ -669,7 +668,7 @@ class AbilitySystem {
 
   // 召喚小鬼「智慧回傳舉球（Alley-Oop Bounce）」：精準把敵人挑高打回玩家面前！
   triggerAlleyOop(s, o) {
-    const g = this.g, alley = g.tune.characters.hyakki.ability.alleyOop;
+    const g = this.g, alley = getAbilityConfig(s.owner || s, 'hyakki', g).alleyOop;
     if (s.alleyCd > 0) return false;
     const toOwner = s.owner.x - o.x;
     const dirX = Math.abs(toOwner) > 12 ? sgn(toOwner) : -s.facing;
@@ -694,7 +693,7 @@ class AbilitySystem {
 
   // ---------- 1. 崩壞者：碎石衝擊 ----------
   castBreaker(f, u, dirX, dirY) {
-    const g = this.g, cfg = g.tune.characters.breaker.ability, o = f.opp;
+    const g = this.g, cfg = getAbilityConfig(f, 'breaker', g), o = f.opp;
     const count = Math.round(lerp(cfg.minRocks, cfg.maxRocks, u));
     const speed = lerp(cfg.minSpeed, cfg.maxSpeed, u);
     const baseSize = lerp(cfg.minSize, cfg.maxSize, u);
@@ -879,7 +878,7 @@ class AbilitySystem {
 
   // 把自家小鬼以超高速轟飛變成活體飛彈！
   launchShikigamiAsMissile(f, s, dirX, dirY, powerU = 0.6) {
-    const g = this.g, cfg = g.tune.characters.hyakki.ability;
+    const g = this.g, cfg = getAbilityConfig(f || s, 'hyakki', g);
     const n = Math.hypot(dirX, dirY) || 1;
     const sp = cfg.missileSpeed * (0.85 + clamp(powerU, 0, 1) * 0.45);
     s.aiState = 'missile';
@@ -904,7 +903,7 @@ class AbilitySystem {
   }
 
   freeSlotsFor(owner, needed) {
-    const g = this.g, maxSlots = g.tune.characters.hyakki.ability.maxSlots || 4;
+    const g = this.g, maxSlots = getAbilityConfig(owner, 'hyakki', g).maxSlots || 4;
     while (this.usedSlots(owner) + needed > maxSlots) {
       // 優先替換閒置或最早召喚、且非重要碰撞／飛彈中的式神
       let idx = this.shikigami.findIndex(s => s.owner === owner && !s.evictPending && s.aiState !== 'missile' && s.strikeAnim <= 0);
@@ -923,7 +922,7 @@ class AbilitySystem {
   }
 
   castHyakki(f, u, dirX, dirY = 0) {
-    const g = this.g, cfg = g.tune.characters.hyakki.ability, o = f.opp;
+    const g = this.g, cfg = getAbilityConfig(f, 'hyakki', g), o = f.opp;
     // 場上已有式神時，短按「上/下/後 + K」直接下達全體式神戰術號令（俯衝包夾／回防護主／繞背夾擊）
     const owned = this.shikigami.filter(s => s.owner === f && s.hp > 0 && s.life > 0 && s.aiState !== 'missile');
     if (u < 0.35 && owned.length > 0 && (dirY < 0 || dirY > 0 || (dirX && dirX === -f.facing))) {
@@ -979,7 +978,7 @@ class AbilitySystem {
       const spawnY = species === 'crow' ? groundY - 120 : species === 'golem' ? groundY - 64 : groundY - 24;
       g.impactVfx?.onElement('soul', spawnX, spawnY);
       this.shikigami.push({
-        owner: f, species, role: species, slots,
+        owner: f, cfg, species, role: species, slots,
         isGiant: species === 'golem', u, scale,
         aiState: 'emerge', // 'emerge' | 'pursue' | 'guard' | 'intercept' | 'missile'
         emergeT: cfg.emergeSec || 0.22, emergeMax: cfg.emergeSec || 0.22,
@@ -1043,7 +1042,9 @@ class AbilitySystem {
   // 百鬼之王：直接以 WASD + Shift + J + K 遙控式神移動、影閃、跳躍／飛行、撲咬與自爆飛彈
   controlShikigami(f, s, dt, dirX, dirY, inp) {
     const g = this.g, w = g.world, o = f.opp;
-    const hCfg = g.tune.characters.hyakki.ability;
+    const fCfg = getFighterConfig(f, g);
+    const hCfg = getAbilityConfig(f || s, 'hyakki', g);
+    const ceilY = fCfg.physics.ceilY;
     s.controlledT = 0.10;
     s.emergeT = 0;
     if (s.dashCd > 0) s.dashCd = Math.max(0, s.dashCd - dt);
@@ -1056,7 +1057,7 @@ class AbilitySystem {
       const n = Math.hypot(dx, dy) || 1;
       g.fx.ring(s.x, s.y, 6, 40 * s.scale, 0.18, s.col, 2.5);
       s.x = clamp(s.x + (dx / n) * 135, 52, w.W - 52);
-      if (fly) s.y = clamp(s.y + (dy / n) * 115, g.tune.physics.ceilY + 48, w.groundY - 24);
+      if (fly) s.y = clamp(s.y + (dy / n) * 115, ceilY + 48, w.groundY - 24);
       s.vx = (dx / n) * 480;
       s.dashCd = 0.28;
       g.sfx.whoosh(0.7);
@@ -1070,7 +1071,7 @@ class AbilitySystem {
       s.vx = lerp(s.vx, tx, Math.min(1, dt * 14));
       s.vy = lerp(s.vy, ty, Math.min(1, dt * 14));
       s.x = clamp(s.x + s.vx * dt, 52, w.W - 52);
-      s.y = clamp(s.y + s.vy * dt, g.tune.physics.ceilY + 48, w.groundY - 24);
+      s.y = clamp(s.y + s.vy * dt, ceilY + 48, w.groundY - 24);
     } else {
       // 影獸：地面疾奔 + W/Space 跳躍
       const spd = 680;
@@ -1136,7 +1137,7 @@ class AbilitySystem {
   }
 
   castEarthKing(f, u, dirX) {
-    const g = this.g, cfg = g.tune.characters.earthking.ability, o = f.opp;
+    const g = this.g, cfg = getAbilityConfig(f, 'earth', g), o = f.opp;
     const isFull = u >= 0.95;
     const count = isFull ? 4 : u >= 0.75 ? 3 : u >= 0.5 ? 2 : 1;
 
@@ -1192,7 +1193,7 @@ class AbilitySystem {
       const px = this.safePillarX(rawX, w, mode === 'launchPillar', o);
       const groundY = g.world.surfaceY(px, g.world.groundY - 120);
       const pil = {
-        owner: f, x: px, baseY: groundY, w, h, curH: 0,
+        owner: f, cfg, x: px, baseY: groundY, w, h, curH: 0,
         tilt, mode, u,
         hp: lerp(150, 440, u) * (mode === 'guardWall' ? 1.35 : 1),
         maxHp: lerp(150, 440, u) * (mode === 'guardWall' ? 1.35 : 1),
@@ -1258,7 +1259,7 @@ class AbilitySystem {
   // 投射物分工：輕的＝「釘子」（不打斷，但背後有牆就把人釘在牆上，給你衝過去接的時間）；
   // 重的＝「大砲」（壓平角度、加大擊退，直接變成撞牆彈射的開球）
   isHeavyProjectile(p) {
-    const PR = this.g.tune.combat.projectileRole || {};
+    const PR = getFighterConfig(p && p.owner, this.g).combat.projectileRole || {};
     return !!(p.isBatteringRam || p.isThrowChunk || p.isOverloaded || p.impBoosted || (p.isEarthRock && p.stoneMode !== 'HOVER')
       || (p.u || 0) >= (PR.heavyMinU ?? 0.4) || (p.size || 0) >= (PR.heavyMinSize ?? 34));
   }
@@ -1273,7 +1274,7 @@ class AbilitySystem {
     return null;
   }
   projectileHit(p, o, sp) {
-    const g = this.g, PR = g.tune.combat.projectileRole || {};
+    const g = this.g, PR = getFighterConfig(p && p.owner, g).combat.projectileRole || {};
     const dx = p.vx / sp, dir = sgn(p.vx);
     if (p.skim) {
       // 鏟腳：輕傷但一定把人絆到半空（剛好接追擊／小鬼回傳）
@@ -1336,7 +1337,7 @@ class AbilitySystem {
   // OVERCHARGE 反震保齡球 / PRISM 碎鏡稜鏡飛彈：將敵方小鬼轉化為高速軟鎖定貫穿砲彈倒射回召喚師本體（命中蒸發白血）
   convertImpToBowlingMissile(attacker, s, speedOverride = null, homingSec = null) {
     if (!attacker || !s || s.hp <= 0) return false;
-    const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, BK = getFighterConfig(attacker, g).allKeyCharge;
     const sp = speedOverride || BK.impBowlingSpeed || 1650;
     const o = attacker.opp;
     const tx = o ? o.x : s.x + attacker.facing * 420;
@@ -1362,7 +1363,7 @@ class AbilitySystem {
 
   // EARTH 連鎖共振（Chain Tremor）：破土石柱頂中敵人／小鬼／浮石時，全場 HOVER 浮石同步原地炸開 140px 震盪波
   triggerChainTremor(owner) {
-    const g = this.g, eCfg = g.tune.characters.earthking.ability;
+    const g = this.g, eCfg = getAbilityConfig(owner, 'earth', g);
     const rad = eCfg.chainTremorRadius || 140;
     const o = owner.opp;
     let count = 0;
@@ -1397,12 +1398,12 @@ class AbilitySystem {
 
   // EARTH 蓄力 K 打牆「推土機巨型岩板（Bulldozer Slab）」：撕下巨型鋼筋水泥岩板 1350 px/s 無損碾碎小鬼與投射物
   spawnBulldozerSlab(owner, u = 0.5) {
-    const g = this.g, eCfg = g.tune.characters.earthking.ability;
+    const g = this.g, eCfg = getAbilityConfig(owner, 'earth', g);
     const sp = eCfg.bulldozerSpeed || 1350;
     const sx = owner.x + owner.facing * 56, sy = owner.y - 46;
     g.world.damageCircle(sx, sy, 52, 520, { dirX: owner.facing, dirY: 0 });
     const slab = {
-      owner, x: sx, y: sy,
+      owner, cfg: eCfg, x: sx, y: sy,
       vx: owner.facing * sp, vy: 0,
       size: 66, u,
       isEarthRock: true,
@@ -1446,11 +1447,13 @@ class AbilitySystem {
   }
 
   update(dt) {
-    const g = this.g, w = g.world, SH = g.tune.combat.stoneHoming, SY = g.tune.combat.impStoneSynergy;
-    const ER = g.tune.characters.earthking.ability.earthRocks;
+    const g = this.g, w = g.world;
     // 1. 更新碎石彈、E 投擲塊、懸浮浮石、三態軟鎖定地葬石與小鬼聯動引爆
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      const pRC = getFighterConfig(p.owner, g);
+      const SH = pRC.combat.stoneHoming, SY = pRC.combat.impStoneSynergy;
+      const ER = getAbilityConfig(p.owner || p, 'earth', g).earthRocks;
       p.life -= dt;
       if (p.lockFlash > 0) p.lockFlash = Math.max(0, p.lockFlash - dt);
       const opp = p.owner.opp;
@@ -1681,9 +1684,12 @@ class AbilitySystem {
     }
 
     // 2. 更新百鬼之主三種式神（含智慧回傳舉球 Alley-Oop ＋ 小鬼自主踢石頭 Imp Rock Kick）
-    const hCfg = g.tune.characters.hyakki.ability;
     for (let i = this.shikigami.length - 1; i >= 0; i--) {
       const s = this.shikigami[i];
+      const sRC = getFighterConfig(s.owner, g);
+      const hCfg = getAbilityConfig(s.owner || s, 'hyakki', g);
+      const SY = sRC.combat.impStoneSynergy;
+      const sCeilY = sRC.physics.ceilY;
       s.life -= dt;
       if (s.attackCd > 0) s.attackCd -= dt;
       if (s.hitCd > 0) s.hitCd -= dt;
@@ -1734,7 +1740,7 @@ class AbilitySystem {
         s.vx = lerp(s.vx, (ddx / dd) * Math.min(spd, dd * 10), Math.min(1, dt * 13));
         s.vy = lerp(s.vy, (ddy / dd) * Math.min(spd, dd * 10), Math.min(1, dt * 13));
         s.x = clamp(s.x + s.vx * dt, 52, w.W - 52);
-        s.y = clamp(s.y + s.vy * dt, g.tune.physics.ceilY + 48, w.groundY - 20);
+        s.y = clamp(s.y + s.vy * dt, sCeilY + 48, w.groundY - 20);
         s.facing = sgn(o.x - s.x || s.facing);
         if (s.attackCd <= 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < (s.isGiant ? 130 : 88)) {
           s.attackCd = 0.55; s.strikeAnim = 0.18;
@@ -1810,7 +1816,7 @@ class AbilitySystem {
           }
         } else {
           s.x = clamp(nx, 48, w.W - 48);
-          s.y = clamp(ny, g.tune.physics.ceilY + 40, w.groundY - 12);
+          s.y = clamp(ny, sCeilY + 40, w.groundY - 12);
         }
         s.facing = sgn(s.vx || s.facing);
         continue;
@@ -1934,7 +1940,7 @@ class AbilitySystem {
         s.vx *= Math.exp(-dt * 2.2);
         const rx = clamp(s.x + s.vx * dt, 48, w.W - 48);
         if (!w.solidAt(rx + sgn(s.vx) * 16, s.y)) s.x = rx; else s.vx = -s.vx * 0.4;
-        const ry = clamp(s.y + s.vy * dt, g.tune.physics.ceilY + 40, w.groundY - 14);
+        const ry = clamp(s.y + s.vy * dt, sCeilY + 40, w.groundY - 14);
         if (s.vy > 0 && w.solidAt(s.x, ry + 18)) s.vy = 0; else s.y = ry;
         continue;
       }
@@ -1958,7 +1964,7 @@ class AbilitySystem {
       }
       const nx = clamp(s.x + s.vx * dt, 48, w.W - 48);
       if (!w.solidAt(nx + sgn(s.vx) * 16, s.y)) s.x = nx;
-      const ny = clamp(s.y + s.vy * dt, g.tune.physics.ceilY + 40, w.groundY - 14);
+      const ny = clamp(s.y + s.vy * dt, sCeilY + 40, w.groundY - 14);
       if (s.vy > 0 && w.solidAt(s.x, ny + 18)) { s.vy = 0; } else { s.y = ny; }
       s.facing = sgn(o.x - s.x || s.facing);
 
@@ -1996,11 +2002,12 @@ class AbilitySystem {
     }
 
     // 3. 更新地葬之王石柱（生長期單向托舉 One-Way Lift ＋ 重疊延後實體化 ghostPassSet ＋ 0.3s 溫和滑推）
-    const eCfg = g.tune.characters.earthking.ability;
-    const D = g.tune.destruction;
     const lowSpd = g.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     for (let i = this.pillars.length - 1; i >= 0; i--) {
       const p = this.pillars[i];
+      const pRC = getFighterConfig(p.owner, g);
+      const eCfg = getAbilityConfig(p.owner || p, 'earth', g);
+      const D = pRC.destruction;
       p.life -= dt;
       if (p.shakeT > 0) p.shakeT = Math.max(0, p.shakeT - dt);
       if (p.life <= 0 || p.hp <= 0) {
@@ -2132,11 +2139,11 @@ class AbilitySystem {
             if (sp >= lowSpd) g.fx.text(p.x, f.y - 60, '碎!!', 38, p.col, 0.40, { priority: 2, dx: -normalX, dy: -0.2 });
           } else {
             f.x = p.x + normalX * (p.w / 2 + f.w / 2 + 2);
-            f.vx = normalX * Math.min(g.tune.physics.maxSpeed * 0.85, Math.abs(f.vx) * eCfg.bounceBoost);
+            f.vx = normalX * Math.min(pRC.physics.maxSpeed * 0.85, Math.abs(f.vx) * eCfg.bounceBoost);
             f.vy = Math.min(f.vy - 240, -340);
             f.bounces++;
             g.cam.shakeTier(sp >= lowSpd ? 2 : 1, -normalX, 0);
-            g.hitstop(g.tune.hitstopMs.wallMax / 1000);
+            g.hitstop(pRC.hitstopMs.wallMax / 1000);
             g.sfx.wallBreak(0.65);
             g.dustBurst(p.x + normalX * p.w * 0.5, f.y - 44, 10, 0.9);
             g.fx.ring(p.x + normalX * p.w * 0.5, f.y - 44, 8, 86, 0.26, p.col, 4);

@@ -19,7 +19,7 @@ class StasisSystem {
     this.flashes = [];      // 碎裂閃光環
   }
 
-  cfg() { return this.g.tune.characters.stasis.ability; }
+  cfg(f) { return getAbilityConfig(f, 'stasis', this.g); }
   static isStasis(f) { return !!f && (f.charId === 'stasis' || f.archetype === 'STASIS'); }
 
   reset() {
@@ -63,7 +63,7 @@ class StasisSystem {
     // 已有飛行中光束不重複發射
     if (this.beams.has(f)) return { kind: 'stasisBusy' };
 
-    const C = this.cfg();
+    const C = this.cfg(f);
     const dx = (dirX || dirY) ? dirX : (f.facing || 1);
     const dy = (dirX || dirY) ? dirY : 0;
     const L = Math.hypot(dx, dy) || 1;
@@ -71,6 +71,7 @@ class StasisSystem {
     const ox = f.x + (f.facing || 1) * 18, oy = f.y - 48;
     const beam = {
       owner: f,
+      cfg: C,
       x: ox, y: oy, prevX: ox, prevY: oy,
       ux, uy, dist: 0,
       maxRange: C.stasisMaxRange || 440,
@@ -82,10 +83,10 @@ class StasisSystem {
 
   // 地面 下 + 術：佈置時停陷阱圈（最多 1 個，踩到敵人／小鬼自動觸發定身）
   placeTrap(f) {
-    const g = this.g;
+    const g = this.g, C = this.cfg(f);
     const tx = clamp(f.x + (f.facing || 1) * 56, 64, g.world.W - 64);
     const ty = f.y - 8;
-    const trap = { owner: f, x: tx, y: ty, r: 76, life: 4.5, max: 4.5, rot: 0 };
+    const trap = { owner: f, cfg: C, x: tx, y: ty, r: 76, life: 4.5, max: 4.5, rot: 0 };
     this.traps.set(f, trap);
     g.fx.ring(tx, ty, 8, trap.r, 0.20, '#eab308', 3, { squash: 0.35 });
     this.sfxBeam();
@@ -116,9 +117,10 @@ class StasisSystem {
       target.flash = 0.08;
       if (target.markCombat) target.markCombat(true);
       if (att && att.markCombat) att.markCombat(false);
-      const R = g.tune.combat.regen;
+      const tCfg = getFighterConfig(target, g);
+      const R = tCfg.combat.regen;
       if (R && dmg > 0) {
-        target.recoverableHp = Math.min(g.tune.combat.hp - target.hp, (target.recoverableHp || 0) + dmg * R.greyHealthRatio);
+        target.recoverableHp = Math.min(tCfg.combat.hp - target.hp, (target.recoverableHp || 0) + dmg * R.greyHealthRatio);
       }
       if (g.registerComboHit) g.registerComboHit(att || lk.owner, target, { dmg, speed: Math.hypot(lk.vx, lk.vy) });
     }
@@ -134,7 +136,7 @@ class StasisSystem {
     if (!lk) return null;
     this.locks.delete(f);
 
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f || lk);
     const tgt = lk.target;
     const cx = lk.x, cy = lk.kind === 'fighter' ? lk.y - 44 : lk.y;
     const maxSpd = C.stasisMaxLaunchSpeed || 2650;
@@ -167,7 +169,7 @@ class StasisSystem {
       tgt.x = lk.x; tgt.y = lk.y;
       tgt.vx = ux * finalSp;
       tgt.vy = uy * finalSp;
-      tgt.launched = finalSp >= g.tune.combat.launchThreshold;
+      tgt.launched = finalSp >= getFighterConfig(tgt, g).combat.launchThreshold;
       tgt.onGround = false;
       tgt.hitstun = Math.max(tgt.hitstun || 0, 0.55);
       tgt.kbDestructMult = isOverdrive ? 6.0 : 2.4;
@@ -240,7 +242,7 @@ class StasisSystem {
   }
 
   _sweepBeam(b) {
-    const g = this.g, f = b.owner, C = this.cfg();
+    const g = this.g, f = b.owner, C = this.cfg(f || b);
     const steps = Math.max(2, Math.ceil(Math.hypot(b.x - b.prevX, b.y - b.prevY) / 12));
 
     // 0. 敵方鏡界力場鏡：直接震碎並短暫收招
@@ -269,7 +271,7 @@ class StasisSystem {
           this.beams.delete(f);
           // 敵人精準格擋彈開凝滯光束
           const blocking = o.state === 'block' || o.state === 'blockstun';
-          if (blocking && (g.time - (o.blockStart || -9)) <= (g.tune.input.parryWindowSec || 0.24)) {
+          if (blocking && (g.time - (o.blockStart || -9)) <= (getFighterConfig(o, g).input.parryWindowSec || 0.24)) {
             g.sfx.parry();
             g.fx.ring(o.x, o.y - 44, 8, 86, 0.22, '#7ff3ff', 4);
             g.fx.text(o.x, o.y - 72, '彈!!', 38, '#7ff3ff', 0.36, { priority: 2, dx: -b.ux, dy: -0.2 });
@@ -325,10 +327,10 @@ class StasisSystem {
   }
 
   _lockTarget(owner, kind, target, x, y) {
-    const C = this.cfg();
+    const C = this.cfg(owner);
     const dur = C.stasisDurationSec || 1.80;
     this.locks.set(owner, {
-      owner, kind, target, x, y,
+      owner, cfg: C, kind, target, x, y,
       life: dur, max: dur,
       vx: 0, vy: 0, hits: 0, hasHeavy: false, rot: 0,
     });
@@ -347,10 +349,11 @@ class StasisSystem {
   }
 
   update(dt) {
-    const g = this.g, C = this.cfg();
+    const g = this.g;
     // 1. 飛行中凝滯光束
     for (const [f, b] of this.beams.entries()) {
       if (!f || f.ko) { this.beams.delete(f); continue; }
+      const C = this.cfg(f || b);
       const sp = C.beamSpeed || 2600;
       b.prevX = b.x; b.prevY = b.y;
       b.x += b.ux * sp * dt;

@@ -65,3 +65,59 @@ function validateTuning(t) {
   if (t.characters && t.characters.hyakki && !t.characters.hyakki.ability.alleyOop) bad.push('缺少 hyakki.ability.alleyOop');
   return bad;
 }
+
+// Guarded fallback when a legacy test harness loads util.js without configResolver.js.
+// In index.html and modern tests, configResolver.js loads immediately after util.js and replaces these.
+if (typeof globalThis !== 'undefined' && typeof globalThis.getFighterConfig !== 'function') {
+  const _fbClone = o => (o === null || typeof o !== 'object' ? o : Array.isArray(o) ? o.map(_fbClone) : Object.fromEntries(Object.keys(o).map(k => [k, _fbClone(o[k])])));
+  const _fbAttach = (cfg, charId) => {
+    if (!cfg || typeof cfg !== 'object') return cfg;
+    const ch = cfg.characters || {}, cb = cfg.combat || {};
+    const sc = {
+      prism: ch.prism && ch.prism.ability, anchor: ch.anchor && ch.anchor.ability,
+      nitro: ch.nitro && ch.nitro.ability, wormhole: ch.wormhole && ch.wormhole.ability,
+      polarity: ch.polarity && ch.polarity.ability, colossus: ch.colossus && ch.colossus.ability,
+      stasis: ch.stasis && ch.stasis.ability, earth: ch.earthking && ch.earthking.ability,
+      earthking: ch.earthking && ch.earthking.ability,
+      earthRocks: ch.earthking && ch.earthking.ability && ch.earthking.ability.earthRocks,
+      hyakki: ch.hyakki && ch.hyakki.ability, breaker: ch.breaker && ch.breaker.ability,
+      allKeyCharge: ch.breaker && ch.breaker.allKeyCharge,
+      chakra: cb.chakra, regen: cb.regen, combo: cb.combo,
+      stoneHoming: cb.stoneHoming, impStoneSynergy: cb.impStoneSynergy, projectileRole: cb.projectileRole,
+      char: (charId && ch[charId]) || ch.breaker || null,
+    };
+    for (const k of Object.keys(sc)) if (sc[k] !== undefined) Object.defineProperty(cfg, k, { value: sc[k], writable: true, enumerable: false, configurable: true });
+    if (cb) Object.defineProperty(cfg, 'maxHp', { enumerable: false, configurable: true, get() { return cb.hp; }, set(v) { cb.hp = v; } });
+    return cfg;
+  };
+  globalThis.initDefaultLv5Config = tune => { globalThis.DEFAULT_LV5_CONFIG = _fbClone(tune); return globalThis.DEFAULT_LV5_CONFIG; };
+  globalThis.syncDefaultLv5FromTune = tune => globalThis.initDefaultLv5Config(tune);
+  globalThis.recomputeResolvedConfig = (f, lv5) => {
+    if (!f) return null;
+    const src = lv5 || globalThis.DEFAULT_LV5_CONFIG || (f.g && f.g.tune);
+    if (!Array.isArray(f.activeModifiers)) f.activeModifiers = [];
+    const charId = f.charId || (f.ch && f.ch.id) || 'breaker';
+    f.baseConfig = _fbClone(src || {});
+    f.resolvedConfig = _fbAttach(_fbClone(f.baseConfig), charId);
+    if (f.resolvedConfig.characters) f.ch = f.resolvedConfig.characters[charId] || f.resolvedConfig.characters.breaker || f.ch;
+    return f.resolvedConfig;
+  };
+  globalThis.getFighterConfig = (f, g) => (f && f.resolvedConfig) || (f && f.g && f.g.tune ? globalThis.recomputeResolvedConfig(f) : ((g && g.tune) || globalThis.DEFAULT_LV5_CONFIG));
+  globalThis.getAbilityConfig = (ent, k, g) => {
+    if (ent && ent.resolvedConfig) return ent.resolvedConfig[k] || (ent.resolvedConfig.characters && ent.resolvedConfig.characters[k] && ent.resolvedConfig.characters[k].ability) || {};
+    if (ent && ent.cfg && typeof ent.cfg === 'object') return ent.cfg;
+    if (ent && ent.owner && ent.owner.resolvedConfig) return ent.owner.resolvedConfig[k] || (ent.owner.resolvedConfig.characters && ent.owner.resolvedConfig.characters[k] && ent.owner.resolvedConfig.characters[k].ability) || {};
+    const src = (g && g.tune) || (ent && ent.g && ent.g.tune) || globalThis.DEFAULT_LV5_CONFIG;
+    const key = k === 'earth' ? 'earthking' : k;
+    return (src && src.characters && src.characters[key] && src.characters[key].ability) || {};
+  };
+  globalThis.getLiveConfigFlag = (f, g, dotPath, fallback) => {
+    const game = g || (f && f.g);
+    const read = obj => dotPath.split('.').reduce((a, p) => (a && typeof a === 'object' ? a[p] : undefined), obj);
+    const v = game && game.tune ? read(game.tune) : undefined;
+    if (v !== undefined) return v;
+    const rv = read(globalThis.getFighterConfig(f, g));
+    return rv !== undefined ? rv : fallback;
+  };
+}
+
