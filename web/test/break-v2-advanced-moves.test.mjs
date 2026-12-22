@@ -153,7 +153,7 @@ describe("⛓️ 鎖魂：抓人摔樓", () => {
     expect(g.anchor.chains.has(a)).toBe(false);
   });
 
-  it("連環拍擊：撞牆 0.5s 內反向＋術 → 扯去另一棟（扣 8 查克拉），第 3 摔必肢解", () => {
+  it("連環拍擊：撞牆 0.5s 內反向＋術 → 扯去另一棟（扣 5 查克拉），第 3 摔必肢解", () => {
     const B = match("ANCHOR");
     const { g, a, b } = B;
     arena(B, [[1300, 1500, 500], [2150, 2350, 500]]);
@@ -169,7 +169,7 @@ describe("⛓️ 鎖魂：抓人摔樓", () => {
     const r2 = a.releaseSkill(0, -1, 0);
     expect(r2.kind).toBe("anchorPingPongSlam");
     expect(r2.n).toBe(2);
-    expect(a.chakra).toBeCloseTo(ck - 8, 5);
+    expect(a.chakra).toBeCloseTo(ck - 5, 5);
     expect(B.UP.getArchetypeVisualState(a).skillVariant).toBe("anchor_pingpong_slam");
     S = waitWall();
     expect(S).toBeTruthy();

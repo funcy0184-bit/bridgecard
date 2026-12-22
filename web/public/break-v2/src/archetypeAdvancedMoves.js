@@ -23,7 +23,7 @@
       swingSec: 0.10,           // 凌空甩舉弧線時間
       embedFrames: 5,           // 撞牆卡肉幀
       pingWindowSec: 0.5,       // 撞牆後反向＋術的黃金時機（製作人要求從 0.35 放寬）
-      pingCost: 8,              // 連環拍擊額外查克拉（覺醒免費；製作人要求從 15 降到 8）
+      pingCost: 5,              // 連環拍擊額外查克拉（覺醒免費；製作人要求 15 → 8 → 5）
       pingMax: 3,               // 最多連摔 3 棟
       slamTimeoutSec: 1.2,      // 一直沒撞到牆就放鏈
       grindSpeed: 1500,         // 刷牆下刮速度
