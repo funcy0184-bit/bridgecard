@@ -1662,11 +1662,20 @@ class Game {
     const renderF1 = () => {
       if (!f1) return;
       const p1 = g.fighters && g.fighters[0];
+      const p2 = g.fighters && g.fighters[1];
       const cid = p1 ? p1.charId : 'breaker';
       const titleEl = document.querySelector('#f1CharTitle');
       const bodyEl = document.querySelector('#f1CharMoves');
-      if (titleEl && p1) titleEl.textContent = `${p1.ch.name} 出招表 (F1 關閉)`;
-      if (bodyEl) bodyEl.innerHTML = (MOVE_GUIDE[cid] || MOVE_GUIDE.breaker).map(s => `<div>• ${s}</div>`).join('');
+      if (titleEl && p1) titleEl.textContent = g.playMode === 'vs_2p' && p2 ? `1P ${p1.ch.name} / 2P ${p2.ch.name} (F1)` : `${p1.ch.name} 出招表 (F1 關閉)`;
+      if (bodyEl) {
+        let html = (MOVE_GUIDE[cid] || MOVE_GUIDE.breaker).map(s => `<div>• ${s}</div>`).join('');
+        if (g.playMode === 'vs_2p' && p2) {
+          const c2 = p2.charId || 'hyakki';
+          html += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed rgba(255,255,255,.2);color:#7ff3ff;font-weight:900">2P ${p2.ch.name}</div>`
+            + (MOVE_GUIDE[c2] || MOVE_GUIDE.hyakki).map(s => `<div>• ${s}</div>`).join('');
+        }
+        bodyEl.innerHTML = html;
+      }
     };
     const toggleF1 = () => { if (!f1) return; f1.hidden = !f1.hidden; if (!f1.hidden) renderF1(); };
     document.querySelector('#btnQuickMoves')?.addEventListener('click', toggleF1);
@@ -1677,7 +1686,7 @@ class Game {
       if (e.code === 'F1' && f1) { e.preventDefault(); toggleF1(); return false; }
       if (e.code === 'F2' && f2) { e.preventDefault(); f2.hidden = !f2.hidden; return false; }
       if (e.code === 'F3' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(0); if (f1 && !f1.hidden) renderF1(); return false; }
-      if (e.code === 'F4' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(1); return false; }
+      if (e.code === 'F4' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(1); if (f1 && !f1.hidden) renderF1(); return false; }
       if (e.code === 'BracketLeft' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(-1); return false; }
       if (e.code === 'BracketRight' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(1); return false; }
       if ((e.code === 'Digit0' || e.code === 'Backslash') && g.mode !== 'title') { e.preventDefault(); g.setBattleTimeScale(0.85); return false; }
