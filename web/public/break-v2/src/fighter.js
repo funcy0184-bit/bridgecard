@@ -131,6 +131,11 @@ class Fighter {
     this.coyote = 0; this.airJumps = 1; this.jumpCutArmed = false;
     this.flash = 0; this.squashX = 1; this.squashY = 1; this.squashT = 0;
     this.earthPose = null;
+    // 斷肢布娃娃跌倒物理狀態（tripCd 防連跌卡死；_ragJoint / _ragJointV 模擬四肢軟癱擺盪）
+    this.ragdoll = null;
+    this.tripCd = 0;
+    this._ragJoint = new Float32Array(12);
+    this._ragJointV = new Float32Array(12);
     // 脫戰自動回血與白血（可回復血量）系統
     this.outOfCombatTimer = 0;
     this.recoverableHp = 0;
@@ -213,23 +218,64 @@ class Fighter {
     }
   }
 
-  // 斷肢移動與蓄力影響（缺腿顯著降移速／跳高／衝刺，缺臂略降蓄力速度；完好時全為 1）
+  // 斷肢移動、蓄力與布娃娃失衡限制（缺單腿跛行易絆倒、缺雙腿匍匐無法跳躍、缺雙臂無法抓摔）
   getLimbPenalty() {
-    if (!this.limbs) return { run: 1, jump: 1, dash: 1, charge: 1, missingLegs: 0, missingArms: 0 };
+    if (!this.limbs) {
+      return { run: 1, jump: 1, dash: 1, charge: 1, blockPush: 1, missingLegs: 0, missingArms: 0, crawl: false, noGrab: false };
+    }
     const mLegs = (this.limbs.leftLeg === false || this.limbs.leftLeg === 0 ? 1 : 0)
       + (this.limbs.rightLeg === false || this.limbs.rightLeg === 0 ? 1 : 0);
     const mArms = (this.limbs.leftArm === false || this.limbs.leftArm === 0 ? 1 : 0)
       + (this.limbs.rightArm === false || this.limbs.rightArm === 0 ? 1 : 0);
-    const legRun = mLegs >= 2 ? 0.50 : mLegs === 1 ? 0.72 : 1.0;
-    const armRun = mArms >= 2 ? 0.90 : mArms === 1 ? 0.96 : 1.0;
+    const legRun = mLegs >= 2 ? 0.30 : mLegs === 1 ? 0.68 : 1.0;
+    const armRun = mArms >= 2 ? 0.88 : mArms === 1 ? 0.95 : 1.0;
     return {
       run: legRun * armRun,
-      jump: mLegs >= 2 ? 0.62 : mLegs === 1 ? 0.80 : 1.0,
-      dash: mLegs >= 2 ? 0.68 : mLegs === 1 ? 0.82 : 1.0,
-      charge: mArms >= 2 ? 0.72 : mArms === 1 ? 0.85 : 1.0,
+      jump: mLegs >= 2 ? 0.0 : mLegs === 1 ? 0.74 : 1.0,
+      dash: mLegs >= 2 ? 0.38 : mLegs === 1 ? 0.76 : 1.0,
+      charge: mArms >= 2 ? 0.65 : mArms === 1 ? 0.82 : 1.0,
+      blockPush: mArms >= 2 ? 1.85 : mArms === 1 ? 1.45 : 1.0,
       missingLegs: mLegs,
       missingArms: mArms,
+      crawl: mLegs >= 2,
+      noGrab: mArms >= 2,
     };
+  }
+
+  // 觸發真實跌倒「布娃娃模式」：角色失衡撲摔滾翻、四肢關節軟癱甩動
+  triggerRagdoll(dir = this.facing, dur = 0.58, spinImpulse = 9.2, slideSpeed = null) {
+    if (this.ko) return;
+    const g = this.g;
+    const d = sgn(dir || this.facing || 1);
+    this.chargeKind = null; this.chargeT = 0; this.chargeU = 0;
+    this.meteorActive = false; this.move = null;
+    this.setState('ragdoll');
+    this.ragdoll = {
+      t: 0,
+      maxT: dur,
+      ang: this.rot || 0,
+      angV: d * spinImpulse,
+      flopDir: d,
+      bounced: false,
+    };
+    if (slideSpeed !== null) {
+      this.vx = d * slideSpeed;
+    } else if (Math.abs(this.vx) < 220) {
+      this.vx = d * 280;
+    }
+    if (this.onGround) {
+      this.vy = -145;
+      this.onGround = false;
+    }
+    this.tripCd = Math.max(this.tripCd || 0, 1.9);
+    // 給 12 關節一記隨機方向軟癱甩動角速度
+    if (this._ragJoint && this._ragJointV) {
+      for (let i = 0; i < 12; i++) {
+        this._ragJoint[i] = 0;
+        this._ragJointV[i] = ((i % 2 ? 1 : -1) * (140 + (i * 23) % 120)) * d;
+      }
+    }
+    if (g && g.dustBurst) g.dustBurst(this.x, this.y, 7, 0.6, -d);
   }
 
   // 2 分鐘漸進加速「按住防禦聚氣」查克拉速率（開局嚴控：0~30s: 7/s → 30~60s: 14/s → 60~90s: 28/s → 90~120s: 60/s）
@@ -542,6 +588,11 @@ class Fighter {
           if (inp.eTap) { this.meteorActive = false; this.g.abilities.throwInteract(this, 0, dirX, dirY); this.setState(this.onGround ? 'idle' : 'air'); break; }
         }
         if (this.dodgeT <= 0) {
+          const pen = this.getLimbPenalty();
+          if (this.onGround && pen.missingLegs >= 1 && this.tripCd <= 0 && Math.abs(this.vx) > 360) {
+            this.triggerRagdoll(sgn(this.vx) || this.facing, 0.50, 8.5, Math.abs(this.vx) * 0.65);
+            break;
+          }
           this.vx *= 0.55; this.vy *= 0.35;
           this.setState(this.onGround ? 'idle' : 'air');
         }
@@ -583,6 +634,32 @@ class Fighter {
         }
         break;
       }
+      case 'ragdoll': {
+        const rd = this.ragdoll || (this.ragdoll = { t: 0, maxT: 0.55, ang: this.rot || 0, angV: this.facing * 7, flopDir: this.facing || 1, bounced: false });
+        rd.t += dt;
+        // 掙扎起身：按跳躍或閃避可加速爬起
+        if (rd.t >= 0.24 && (inp.lTap || c.pressed('jump', false))) rd.t += dt * 1.6;
+        if (this.onGround) {
+          this.vx = approach(this.vx, 0, 1180 * dt);
+          if (Math.abs(this.vx) > 90) {
+            rd.angV = lerp(rd.angV, this.vx * 0.015, Math.min(1, dt * 10));
+            if (Math.random() < dt * 12) g.dustBurst(this.x, this.y, 1, 0.35, -sgn(this.vx));
+          } else {
+            // 滾停後自然攤平在地面上
+            const flatAng = (Math.PI * 0.5) * rd.flopDir;
+            const diff = normAng(flatAng - rd.ang);
+            rd.angV = lerp(rd.angV, diff * 11, Math.min(1, dt * 12));
+          }
+        }
+        rd.ang += rd.angV * dt;
+        if (rd.t >= rd.maxT && !this.ko && this.onGround) {
+          this.ragdoll = null;
+          this.invuln = 0.22;
+          this.comboHitCount = 0;
+          this.setState('idle');
+        }
+        break;
+      }
       case 'knockdown':
         if (this.stT >= 0.30 && !this.ko) {
           this.invuln = 0.25;
@@ -597,6 +674,11 @@ class Fighter {
 
   _doNormalJump(dirX) {
     const g = this.g, M = g.tune.movement, pen = this.getLimbPenalty();
+    // 斷雙腿無法正常起跳：按跳只會往前掙扎一撲並跌成布娃娃
+    if (pen.crawl) {
+      this.triggerRagdoll(dirX || this.facing, 0.52, 7.5, 240);
+      return;
+    }
     this.vy = -M.jumpSpeed * pen.jump;
     this.onGround = false; this.coyote = 0; this.jumpCutArmed = true;
     this.squashX = 0.78; this.squashY = 1.28; this.squashT = 0.14;
@@ -611,9 +693,10 @@ class Fighter {
     if (!deferGroundJump && this.c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) {
         this._doNormalJump(dirX);
+        if (this.state === 'ragdoll') return;
       } else if (g.abilities && g.abilities.tryStoneVault && g.abilities.tryStoneVault(this, dirX)) {
         this.jumpCutArmed = true;
-      } else if (this.airJumps > 0) {
+      } else if (this.airJumps > 0 && !pen.crawl) {
         this.airJumps--;
         this.vy = -M.airJumpSpeed * pen.jump;
         if (dirX && Math.sign(this.vx) !== dirX) this.vx = dirX * Math.max(Math.abs(this.vx), M.walkSpeed * pen.run);
@@ -632,6 +715,11 @@ class Fighter {
       if (dirX) {
         const wasIdle = Math.abs(this.vx) < 80;
         const reversing = this.vx !== 0 && Math.sign(this.vx) !== dirX;
+        // 斷單腿急停折返時容易重心不穩真的絆倒滑摔！
+        if (pen.missingLegs === 1 && reversing && Math.abs(this.vx) > 260 && this.tripCd <= 0) {
+          this.triggerRagdoll(sgn(this.vx), 0.50, 8.8, Math.abs(this.vx) * 0.78);
+          return;
+        }
         this.vx = approach(this.vx, dirX * maxSp, M.groundAccel * (reversing ? 2.4 : 1.15) * dt);
         this.facing = dirX;
         this.setState('run');
@@ -1348,8 +1436,23 @@ class Fighter {
   }
 
   land(sp) {
-    const g = this.g, D = g.tune.destruction;
+    const g = this.g, D = g.tune.destruction, pen = this.getLimbPenalty();
     this.superJumpActive = false;
+    if (this.state === 'ragdoll' && this.ragdoll) {
+      if (!this.ragdoll.bounced && sp > 200) {
+        this.ragdoll.bounced = true;
+        this.vy = -sp * 0.34;
+        this.vx *= 0.78;
+        this.ragdoll.angV += sgn(this.vx || this.ragdoll.flopDir) * 5.2;
+        this.onGround = false;
+        if (this._ragJointV) for (let i = 0; i < 12; i++) this._ragJointV[i] += (i % 2 ? 1 : -1) * 160;
+        g.dustBurst(this.x, this.y, 7, 0.55);
+        return;
+      }
+      this.vy = 0; this.onGround = true;
+      g.dustBurst(this.x, this.y, 5, 0.42);
+      return;
+    }
     if (this.launched) {
       if (sp > D.craterVy) g.groundSmashFX(this, sp);
       if (sp > 480 && this.bounces < D.maxBounces) {
@@ -1361,14 +1464,33 @@ class Fighter {
         return;
       }
       this.vy = 0; this.vx *= 0.5; this.onGround = true; this.launched = false; this.spin = 0;
-      this.setState(this.ko ? 'ko' : 'knockdown');
+      if (!this.ko && (pen.missingLegs >= 1 || pen.missingArms >= 2)) {
+        this.triggerRagdoll(sgn(this.vx) || this.facing, pen.crawl ? 0.72 : 0.56, 9.5, Math.max(180, Math.abs(this.vx)));
+      } else {
+        this.setState(this.ko ? 'ko' : 'knockdown');
+      }
       g.dustBurst(this.x, this.y, 8, 0.65);
       return;
     }
-    this.vy = 0; this.onGround = true; this.airJumps = 1; this.jumpCutArmed = false;
+    this.vy = 0; this.onGround = true; this.airJumps = pen.crawl ? 0 : 1; this.jumpCutArmed = false;
     if (!this.wasGround && sp > 260) {
       this.squashX = 1.24; this.squashY = 0.78; this.squashT = 0.11;
       g.dustBurst(this.x, this.y, sp > 820 ? 8 : 4, sp > 820 ? 0.65 : 0.4);
+    }
+    // 斷肢落地失衡：缺雙腿硬落地直接癱倒；缺單腿高處落地絆倒；缺雙臂無手撐地重摔撲倒
+    if (!this.ko && !this.wasGround && this.tripCd <= 0) {
+      if (pen.crawl && sp > 240) {
+        this.triggerRagdoll(sgn(this.vx) || this.facing, 0.62, 8.8, Math.max(190, Math.abs(this.vx) * 0.85));
+        return;
+      }
+      if (pen.missingLegs === 1 && sp > 480) {
+        this.triggerRagdoll(sgn(this.vx) || this.facing, 0.52, 8.2, Math.max(210, Math.abs(this.vx) * 0.82));
+        return;
+      }
+      if (pen.missingArms >= 2 && sp > 620) {
+        this.triggerRagdoll(sgn(this.vx) || this.facing, 0.48, 7.6, Math.max(200, Math.abs(this.vx) * 0.75));
+        return;
+      }
     }
     if (this.state === 'air') this.setState('idle');
   }
@@ -1394,9 +1516,17 @@ class Fighter {
 
   // ---------------- 程序化動漫骨架動畫 ----------------
   targetPose() {
-    const st = this.state, P = POSES;
+    const st = this.state, P = POSES, pen = this.getLimbPenalty();
     const isEarth = this.charId === 'earthking' || this.archetype === 'EARTH';
     const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+    if (st === 'ragdoll') {
+      const base = (this.onGround ? P.down : P.tumble).slice();
+      base[1] += this.onGround ? 26 : 6; // 跌倒貼近地面不懸空
+      if (this._ragJoint) {
+        for (let i = 2; i < 12; i++) base[i] += this._ragJoint[i];
+      }
+      return base;
+    }
     if (isEarth && this.earthPose && (st === 'idle' || st === 'run' || st === 'air' || (st === 'attack' && this.earthPose.kind === 'punchRock'))) {
       const ep = this.earthPose, k = clamp(ep.t / ep.max, 0, 1);
       if (ep.kind === 'stompPull') {
@@ -1422,14 +1552,36 @@ class Fighter {
     if (st === 'idle') {
       const p = P.idle.slice(), b = Math.sin(this.g.time * 3.6 + this.idx * 2);
       p[1] += b * 1.6 + (this.preSquat > 0 ? 6 : 0); p[2] += b * 2.2; p[4] += b * 3; p[6] -= b * 3;
+      if (pen.crawl) {
+        // 斷雙腿貼地支撐姿態
+        p[1] += 28; p[2] = 62 + b * 4; p[3] = -28;
+        p[4] = 32; p[5] = 12; p[6] = 24; p[7] = 8;
+      } else if (pen.missingLegs === 1) {
+        // 斷單腿微微失衡前傾
+        p[1] += 6; p[2] += 10 + Math.sin(this.g.time * 5.2) * 5;
+      }
       return p;
     }
     if (st === 'run') {
       const p = P.run.slice(), ph = this.walkPh, s = Math.sin(ph), s2 = Math.sin(ph + Math.PI);
       if (this.preSquat > 0) p[1] += 5;
+      if (pen.crawl) {
+        // 斷雙腿匍匐拖行：骨盆貼地，用健在手臂往前扒地拖動
+        p[1] += 29 + Math.abs(s) * 4;
+        p[2] = 70 + s * 6; p[3] = -32;
+        p[6] = 48 + s * 44; p[7] = p[6] - 18;
+        p[4] = 48 + s2 * 44; p[5] = p[4] - 18;
+        return p;
+      }
       p[10] = 10 + 48 * s; p[11] = p[10] - 14 - 46 * Math.max(0, Math.sin(ph + 1.8));
       p[8] = 10 + 48 * s2; p[9] = p[8] - 14 - 46 * Math.max(0, Math.sin(ph + 1.8 + Math.PI));
       p[6] = 28 - 54 * s; p[7] = p[6] + 84; p[4] = 28 + 54 * s; p[5] = p[4] + 84;
+      if (pen.missingLegs === 1) {
+        // 斷單腿明顯跛行上下起伏＋重心歪斜
+        const limp = Math.max(0, s);
+        p[1] += 12 * limp;
+        p[2] += 14 + 10 * limp;
+      }
       return p;
     }
     if (this.charging()) {
@@ -1458,17 +1610,32 @@ class Fighter {
   }
 
   animate(dt) {
+    if (this.tripCd > 0) this.tripCd = Math.max(0, this.tripCd - dt);
     if (this.earthPose) {
       this.earthPose.t += dt;
       if (this.earthPose.t >= this.earthPose.max) this.earthPose = null;
     }
+    // 布娃娃關節彈簧阻尼求解：四肢與頭部隨角速度／滑行慣性軟癱甩動
+    if (this.state === 'ragdoll' && this.ragdoll && this._ragJoint && this._ragJointV) {
+      const angV = this.ragdoll.angV || 0;
+      const damp = Math.exp(-5.2 * dt);
+      for (let i = 2; i < 12; i++) {
+        const spring = -this._ragJoint[i] * 26;
+        const whip = angV * ((i % 2 ? 1 : -1) * 34) - this.vx * 0.045;
+        this._ragJointV[i] = (this._ragJointV[i] + (spring + whip) * dt) * damp;
+        this._ragJoint[i] = clamp(this._ragJoint[i] + this._ragJointV[i] * dt, -75, 75);
+      }
+    }
     if (this.state === 'run') this.walkPh += dt * Math.abs(this.vx) / 62 * sgn(this.vx * this.facing);
     const tp = this.targetPose();
-    const rate = this.earthPose ? 58 : this.state === 'attack' ? 68 : this.charging() ? 28 : 18;
+    const rate = this.state === 'ragdoll' ? 24 : this.earthPose ? 58 : this.state === 'attack' ? 68 : this.charging() ? 28 : 18;
     const k = 1 - Math.exp(-dt * rate);
     for (let i = 0; i < 12; i++) this.pose[i] += (tp[i] - this.pose[i]) * k;
-    if (this.launched || (this.state === 'ko' && !this.onGround)) this.rot = this.spin;
-    else {
+    if (this.state === 'ragdoll' && this.ragdoll) {
+      this.rot = this.ragdoll.ang;
+    } else if (this.launched || (this.state === 'ko' && !this.onGround)) {
+      this.rot = this.spin;
+    } else {
       const tr = (this.state === 'knockdown' || this.state === 'ko') && this.onGround ? -Math.PI / 2 * this.facing : 0;
       this.rot = normAng(this.rot);
       this.rot += normAng(tr - this.rot) * (1 - Math.exp(-dt * 14));

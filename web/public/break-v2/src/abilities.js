@@ -751,6 +751,11 @@ class AbilitySystem {
     }
     const fc = dirX ? sgn(dirX) : (f.facing || 1);
     f.facing = fc;
+    // 斷雙臂無法使用 E 貼身抓摔：直接踉蹌空揮
+    if (f.getLimbPenalty && f.getLimbPenalty().noGrab) {
+      f.hitstun = Math.max(f.hitstun || 0, 0.18);
+      return { kind: 'grabWhiff', reason: 'noArms' };
+    }
     // 僅在貼身距離 <= 95px 有效：依各角色流派觸發專屬貼身抓摔連段起手
     if (o && !o.ko && Math.hypot(o.x - f.x, (o.y - 44) - (f.y - 44)) <= 95) {
       const arch = f.archetype || (f.ch && f.ch.archetype) || '';

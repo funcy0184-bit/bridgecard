@@ -135,52 +135,46 @@
 .${P}-who{font:italic 900 18px/1 system-ui,sans-serif;background:var(--side);color:#000;padding:5px 12px 4px;transform:skewX(-14deg);border:2px solid #000;box-shadow:2px 2px 0 #000;white-space:nowrap}
 .${P}-side[data-side="L"] .${P}-who{color:#fff}
 .${P}-cnt{font:italic 900 11px/1 system-ui,sans-serif;color:#bdb6cc;letter-spacing:.08em}
-.${P}-picks{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
-.${P}-pick{--c:#fff;--odss-acc:#fff;position:relative;flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 8px 10px;border:2px solid #000;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 30%,#16131f) 0%,#14111c 62%,#0c0a12 100%);transition:border-color .1s}
+.${P}-picks{display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
+.${P}-two .${P}-picks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.${P}-pick{--c:#fff;--odss-acc:#fff;position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;border:2px solid #000;background:linear-gradient(150deg,color-mix(in srgb,var(--c) 28%,#16131f) 0%,#120f1a 70%,#0b0910 100%);cursor:pointer;transition:border-color .1s}
 .${P}-pick.${P}-on{border-color:var(--side);box-shadow:0 0 0 2px var(--side)}
-.${P}-ptop{display:flex;align-items:center;gap:8px;font:italic 900 12px/1 system-ui,sans-serif;color:var(--side)}
-.${P}-ptop i{font-style:normal;color:#cfc9dd;font-weight:700}
-.${P}-lk{font:italic 900 10px/1 system-ui,sans-serif;background:#ffd400;color:#000;padding:3px 6px;border:1.5px solid #000}
-.${P}-dice{margin-left:auto;transform:skewX(-12deg);border:2px solid #000;background:#221e2c;color:#fff;padding:3px 9px;font:900 11px/1 system-ui,sans-serif;box-shadow:2px 2px 0 #000}
-.${P}-dice:hover{background:#2f2a3b}
-.${P}-prow{flex:1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px}
-.${P}-arrow{width:clamp(34px,3.4vw,48px);height:clamp(54px,9vh,96px);display:flex;align-items:center;justify-content:center;background:#000;color:#fff;font:900 clamp(26px,3vw,40px)/1 system-ui,sans-serif;clip-path:polygon(30% 0,100% 0,70% 100%,0 100%);transition:transform .06s,background .1s}
-.${P}-arrow:hover{background:var(--side);color:#000}
-.${P}-arrow:active{transform:scale(.92)}
-.${P}-pick.${P}-on .${P}-arrow{background:var(--side);color:#000}
-.${P}-pbody{min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;cursor:pointer}
-.${P}-badge{width:clamp(64px,16vh,150px);height:clamp(64px,16vh,150px);color:var(--c);filter:drop-shadow(4px 4px 0 #000)}
-.${P}-two .${P}-badge{width:clamp(44px,8vh,84px);height:clamp(44px,8vh,84px)}
+.${P}-badge{width:52px;height:52px;flex:0 0 auto;color:var(--c);filter:drop-shadow(3px 3px 0 #000)}
+.${P}-two .${P}-badge{width:38px;height:38px}
 .${P}-badge svg{width:100%;height:100%;display:block}
-.${P}-en{font:italic 900 clamp(20px,2.4vw,34px)/1 system-ui,sans-serif;letter-spacing:.03em;color:#fff;text-shadow:3px 3px 0 #000;-webkit-text-stroke:1px #000}
-.${P}-two .${P}-en{font-size:clamp(16px,1.7vw,24px)}
-.${P}-zh{display:inline-block;background:var(--c);color:#000;font-weight:900;font-size:13px;padding:2px 10px;transform:skewX(-14deg);border:2px solid #000}
-.${P}-line{font-weight:900;font-size:13.5px;line-height:1.3;color:#fff}
-.${P}-tags{display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
-.${P}-tag{font-size:11px;font-weight:900;padding:2px 7px;background:rgba(0,0,0,.55);border:1.5px solid var(--c);color:#fff;transform:skewX(-12deg)}
+.${P}-pinfo{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px;text-align:left}
+.${P}-ptop{display:flex;align-items:center;gap:6px;font:italic 900 11px/1 system-ui,sans-serif;color:var(--side)}
+.${P}-ptop i{font-style:normal;color:#cfc9dd;font-weight:700}
+.${P}-name{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.${P}-zh{font-weight:900;font-size:18px;color:#fff;line-height:1.1}
+.${P}-two .${P}-zh{font-size:15px}
+.${P}-en{font:italic 900 11px/1 system-ui,sans-serif;color:var(--c);letter-spacing:.04em}
+.${P}-line{font-weight:700;font-size:12px;line-height:1.3;color:#d8d2e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .${P}-two .${P}-line{display:none}
-.${P}-dots{display:flex;justify-content:center;gap:6px}
-.${P}-dot{width:10px;height:10px;transform:skewX(-14deg);background:rgba(255,255,255,.22);border:1.5px solid #000}
-.${P}-dot.${P}-on{background:var(--c);width:20px}
-.${P}-dot.${P}-mate{background:rgba(255,255,255,.55)}
-.${P}-pick.${P}-on.${P}-focus .${P}-pbody{animation:${P}-blink 1s steps(2) infinite}
-@keyframes ${P}-blink{50%{opacity:.78}}
+.${P}-dice{margin-left:auto;transform:skewX(-12deg);border:2px solid #000;background:#221e2c;color:#fff;padding:3px 8px;font:900 11px/1 system-ui,sans-serif;box-shadow:2px 2px 0 #000}
+.${P}-dice:hover{background:#342e44}
+.${P}-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;flex:1;align-content:start;min-height:0;overflow-y:auto;padding-top:2px}
+.${P}-cell{--c:#fff;--odss-acc:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:7px 4px;border:2px solid #000;background:#181522;color:#e8e3f2;cursor:pointer;transition:transform .07s,border-color .08s,background .08s}
+.${P}-cell:hover{background:#252035;border-color:rgba(255,255,255,.55);transform:translateY(-1px)}
+.${P}-cell.${P}-on{background:color-mix(in srgb,var(--c) 32%,#181522);border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset;color:#fff}
+.${P}-cell.${P}-mate{border-color:rgba(255,255,255,.45)}
+.${P}-cico{width:28px;height:28px;color:var(--c);filter:drop-shadow(2px 2px 0 #000)}
+.${P}-cico svg{width:100%;height:100%;display:block}
+.${P}-clbl{font-weight:900;font-size:11.5px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .${P}-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0;text-align:center}
-.${P}-vs{font:italic 900 clamp(54px,7vw,96px)/.9 system-ui,sans-serif;color:#ffd400;-webkit-text-stroke:3px #000;text-shadow:5px 5px 0 #000,9px 9px 0 #ff4d2e;transform:skewX(-14deg) rotate(-6deg)}
-.${P}-vs::after{content:"";display:block;height:6px;margin:6px -16px 0;background:linear-gradient(90deg,#ff2e4d,#2ee6ff);transform:skewX(-30deg)}
+.${P}-vs{font:italic 900 clamp(48px,6.2vw,84px)/.9 system-ui,sans-serif;color:#ffd400;-webkit-text-stroke:3px #000;text-shadow:5px 5px 0 #000,8px 8px 0 #ff4d2e;transform:skewX(-14deg) rotate(-6deg)}
+.${P}-vs::after{content:"";display:block;height:5px;margin:6px -14px 0;background:linear-gradient(90deg,#ff2e4d,#2ee6ff);transform:skewX(-30deg)}
 .${P}-fight{position:relative;transform:skewX(-14deg);background:#000;padding:4px}
-.${P}-fight>span{display:block;background:#ffd400;color:#000;font:italic 900 clamp(24px,2.6vw,34px)/1 system-ui,sans-serif;padding:11px 22px 9px;letter-spacing:.04em;box-shadow:inset 0 -6px 0 #ff4d2e}
-.${P}-fight.${P}-ready>span{animation:${P}-pulse .7s ease-in-out infinite}
-.${P}-fight.${P}-wait>span{background:#4a4556;color:#cfc9dd;box-shadow:none}
-.${P}-fight small{display:block;font:900 10px/1.2 system-ui,sans-serif;letter-spacing:.06em;margin-top:5px;opacity:.78}
-@keyframes ${P}-pulse{50%{filter:brightness(1.18);transform:scale(1.04)}}
+.${P}-fight>span{display:block;background:#ffd400;color:#000;font:italic 900 clamp(22px,2.4vw,32px)/1 system-ui,sans-serif;padding:11px 22px 9px;letter-spacing:.04em;box-shadow:inset 0 -5px 0 #ff4d2e}
+.${P}-fight:hover>span{filter:brightness(1.1);transform:scale(1.03)}
+.${P}-fight small{display:block;font:900 10px/1.2 system-ui,sans-serif;letter-spacing:.06em;margin-top:4px;opacity:.78}
 .${P}-ctl{display:flex;flex-direction:column;gap:6px;width:100%}
 .${P}-ctl b{font:italic 900 11px/1 system-ui,sans-serif;color:#2ee6ff;letter-spacing:.08em}
 .${P}-chip{transform:skewX(-14deg);border:2px solid #000;background:#221e2c;padding:5px 8px;font-weight:900;font-size:12px;box-shadow:2px 2px 0 #000;color:#fff;white-space:nowrap}
 .${P}-chip small{display:block;font:italic 900 9px/1 system-ui,sans-serif;opacity:.65;margin-top:2px}
 .${P}-chip.${P}-on{background:#2ee6ff;color:#000}
-.${P}-hint{font-size:11.5px;color:#d6d0e4;line-height:1.75}
-.${P}-keys{position:relative;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding:6px 12px 9px;background:linear-gradient(transparent,rgba(0,0,0,.75));font-size:11px;color:#bdb6cc;pointer-events:none;margin:0 -18px}
+.${P}-hint{font-size:11px;color:#cfc9dd;line-height:1.6}
+.${P}-keys{position:relative;display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding:6px 12px 9px;background:linear-gradient(transparent,rgba(0,0,0,.78));font-size:11px;color:#cfc9dd;pointer-events:none;margin:0 -18px}
 .${P}-keys span{white-space:nowrap}
 .${P}-trans{position:absolute;inset:0;pointer-events:none;overflow:hidden;display:none}
 .${P}-trans.${P}-go{display:block}
@@ -193,9 +187,8 @@
 .${P}-flash{position:absolute;inset:0;background:#fff;opacity:0}
 .${P}-go .${P}-flash{animation:${P}-fl .35s linear forwards}
 @keyframes ${P}-fl{0%{opacity:.0}10%{opacity:.55}30%{opacity:0}100%{opacity:0}}
-@media (max-width:860px){.${P}-panel{overflow-y:auto;grid-template-rows:auto auto auto}.${P}-main{grid-template-columns:1fr}.${P}-mid{flex-direction:row;flex-wrap:wrap}.${P}-vs{font-size:44px}.${P}-pick{min-height:200px}.${P}-ctl{flex-direction:row;flex-wrap:wrap;justify-content:center}}
-@media (max-height:620px){.${P}-line{display:none}}
-@media (prefers-reduced-motion:reduce){.${P}-fight.${P}-ready>span,.${P}-pick .${P}-pbody{animation:none!important}}
+@media (max-width:860px){.${P}-panel{overflow-y:auto;grid-template-rows:auto auto auto}.${P}-main{grid-template-columns:1fr}.${P}-mid{flex-direction:row;flex-wrap:wrap}.${P}-vs{font-size:44px}.${P}-ctl{flex-direction:row;flex-wrap:wrap;justify-content:center}}
+@media (prefers-reduced-motion:reduce){.${P}-fight>span{animation:none!important}}
 `;
 
   // ───────────────────────────── 狀態 ─────────────────────────────
@@ -341,7 +334,7 @@
   function buildSide(side) {
     const sec = el('section', `${P}-side`);
     sec.dataset.side = side;
-    sec.innerHTML = `<div class="${P}-shead"><div class="${P}-who"></div><div class="${P}-cnt"></div></div><div class="${P}-picks"></div>`;
+    sec.innerHTML = `<div class="${P}-shead"><div class="${P}-who"></div><div class="${P}-cnt"></div></div><div class="${P}-picks"></div><div class="${P}-grid"></div>`;
     return sec;
   }
 
@@ -371,7 +364,7 @@
     const sideL = buildSide('L'), sideR = buildSide('R');
     const mid = el('div', `${P}-mid`);
     mid.innerHTML = `<div class="${P}-vs">VS</div>`;
-    const fight = el('button', `${P}-btn ${P}-fight`, `<span>FIGHT!<small></small></span>`);
+    const fight = el('button', `${P}-btn ${P}-fight`, `<span>FIGHT!<small>ENTER / SPACE</small></span>`);
     fight.type = 'button'; fight.tabIndex = -1;
     const ctl = el('div', `${P}-ctl`);
     const hint = el('div', `${P}-hint`);
@@ -380,13 +373,14 @@
     panel.appendChild(main);
 
     panel.appendChild(el('div', `${P}-keys`, [
-      `${kbd('W')}${kbd('A')}${kbd('S')}${kbd('D')} 移動`,
-      `${kbd('J')} 三段輕攻`,
-      `${kbd('K')} 蓄力重擊`,
-      `${kbd('術')} 流派技`,
-      `${kbd('L')}/${kbd('Shift')} 防禦閃避`,
-      `${kbd('E')} 抓投廢墟`,
-      `對戰中 ${kbd('Esc')} 回大廳`,
+      `${kbd('WASD')} 移動`,
+      `${kbd('J')} 三段攻`,
+      `${kbd('K')} 術／蓄力`,
+      `${kbd('L')} 按住防禦集氣`,
+      `${kbd('Shift')} 衝刺`,
+      `${kbd('E')} 貼身抓摔`,
+      `${kbd('[')}${kbd(']')} 慢動作`,
+      `${kbd('Esc')} 選角`,
     ].map(s => `<span>${s}</span>`).join('')));
 
     const trans = el('div', `${P}-trans`, `<div class="${P}-flash"></div><div class="${P}-band ${P}-b1">READY</div><div class="${P}-band ${P}-b2">FIGHT!</div>`);
@@ -427,66 +421,65 @@
     sec.classList.toggle(`${P}-act`, S.focus[0] === side);
     sec.classList.toggle(`${P}-two`, n === 2);
     sec.querySelector(`.${P}-who`).textContent = sideLabel(side);
-    sec.querySelector(`.${P}-cnt`).textContent = `${ARCH.length} 位角色`;
+    sec.querySelector(`.${P}-cnt`).textContent = n === 2 ? '點上方槽位再選角' : '點頭像即選';
     let html = '';
     for (let i = 0; i < n; i++) {
       const slot = `${side}${i}`, idx = S.sel[side][i], a = ARCH[idx];
-      const on = i === act, locked = S.lock[side][i];
-      const mate = n === 2 ? S.sel[side][1 - i] : -1;
+      const on = i === act;
       const label = slotName(side, i), ctl = slotCtl(side, i);
-      html += `<div class="${P}-pick${on ? ` ${P}-on` : ''}${S.focus === slot && !locked ? ` ${P}-focus` : ''}" data-pick="${slot}" style="--c:${a ? a.color : '#e8e8ef'};--odss-acc:${a ? a.accent : '#fff'}">
-        <div class="${P}-ptop">${label}${ctl !== label ? ` <i>${ctl}</i>` : ''}${locked ? ` <em class="${P}-lk">LOCK</em>` : ''}
-          <button type="button" tabindex="-1" class="${P}-btn ${P}-dice" data-dice="${slot}">🎲 隨機</button></div>
-        <div class="${P}-prow">
-          <button type="button" tabindex="-1" class="${P}-btn ${P}-arrow" data-arrow="${slot}" data-d="-1" aria-label="上一位">‹</button>
-          <div class="${P}-pbody" data-body="${slot}">${a
-            ? `<div class="${P}-badge">${a.svg}</div><div class="${P}-en">${a.id}</div><span class="${P}-zh">${a.zh}</span>
-               <div class="${P}-line">${a.line}</div><div class="${P}-tags">${a.tags.map(t => `<span class="${P}-tag">${t}</span>`).join('')}</div>`
-            : `<div class="${P}-badge">${RANDOM_SVG}</div><div class="${P}-en">RANDOM</div><span class="${P}-zh">隨機</span>`}</div>
-          <button type="button" tabindex="-1" class="${P}-btn ${P}-arrow" data-arrow="${slot}" data-d="1" aria-label="下一位">›</button>
+      html += `<div class="${P}-pick${on ? ` ${P}-on` : ''}" data-pick="${slot}" style="--c:${a ? a.color : '#e8e8ef'};--odss-acc:${a ? a.accent : '#fff'}">
+        <div class="${P}-badge">${a ? a.svg : RANDOM_SVG}</div>
+        <div class="${P}-pinfo">
+          <div class="${P}-ptop">${label}${ctl !== label ? ` <i>${ctl}</i>` : ''}
+            <button type="button" tabindex="-1" class="${P}-btn ${P}-dice" data-dice="${slot}">🎲 隨機</button>
+          </div>
+          <div class="${P}-name"><span class="${P}-zh">${a ? a.zh : '隨機'}</span><span class="${P}-en">${a ? a.id : 'RANDOM'}</span></div>
+          ${a ? `<div class="${P}-line">${a.line}</div>` : ''}
         </div>
-        <div class="${P}-dots">${ARCH.map((x, j) => `<i class="${P}-dot${j === idx ? ` ${P}-on` : j === mate ? ` ${P}-mate` : ''}"></i>`).join('')}</div>
       </div>`;
     }
     sec.querySelector(`.${P}-picks`).innerHTML = html;
+
+    // 5×2 一鍵頭像選擇格（點一下直接選中目前槽位，2v2 點選後自動跳下一槽）
+    const curIdx = S.sel[side][act];
+    const mateIdx = n === 2 ? S.sel[side][1 - act] : -1;
+    let ghtml = '';
+    for (let j = 0; j < ARCH.length; j++) {
+      const a = ARCH[j];
+      const isCur = j === curIdx, isMate = j === mateIdx && !isCur;
+      ghtml += `<button type="button" tabindex="-1" class="${P}-btn ${P}-cell${isCur ? ` ${P}-on` : ''}${isMate ? ` ${P}-mate` : ''}" data-pick-char="${side}:${j}" style="--c:${a.color};--odss-acc:${a.accent}">
+        <span class="${P}-cico">${a.svg}</span>
+        <span class="${P}-clbl">${a.zh}</span>
+      </button>`;
+    }
+    sec.querySelector(`.${P}-grid`).innerHTML = ghtml;
   }
 
   function render() {
     const { modes, sub, ctl, hint, fight } = S.els;
-    const mode = S.cfg.mode, two = mode === 'vs_2p', team = isTeam();
+    const mode = S.cfg.mode, team = isTeam();
     for (const b of modes.children) b.classList.toggle(`${P}-on`, b.dataset.mode === mode);
 
     if (mode === 'vs_ai' || mode === 'watch' || team) {
-      const lbl = mode === 'watch' ? '雙方 AI 難度' : team ? 'AI 難度（隊友與敵隊）' : 'AI 難度';
-      sub.innerHTML = `<span style="font-weight:900;margin-right:4px">${lbl}</span>` +
-        DIFFS.map(d => `<button type="button" tabindex="-1" class="${P}-btn ${P}-pill${S.cfg.aiDifficulty === d.id ? ` ${P}-on` : ''}" data-diff="${d.id}">${d.zh} ${d.en}</button>`).join('') +
-        `<span style="margin-left:8px">${kbd('Z')}${kbd('C')} 切難度${mode === 'watch' ? `　觀戰中 ${kbd('Esc')} 回大廳` : ''}</span>`;
+      sub.innerHTML = `<span style="font-weight:900;margin-right:4px">AI 難度</span>` +
+        DIFFS.map(d => `<button type="button" tabindex="-1" class="${P}-btn ${P}-pill${S.cfg.aiDifficulty === d.id ? ` ${P}-on` : ''}" data-diff="${d.id}">${d.zh}</button>`).join('');
     } else if (mode === 'training') {
       sub.innerHTML = `訓練熱鍵：${kbd('R')} 重置　${kbd('T')} 生牆　${kbd('Tab')} 假人　${kbd('F2')} 調參`;
     } else {
-      sub.innerHTML = `1P ${kbd('W')}${kbd('A')}${kbd('S')}${kbd('D')} 選角 ${kbd('J')} 鎖定 ${kbd('K')} 取消　｜　2P ${kbd('↑')}${kbd('←')}${kbd('↓')}${kbd('→')} 選角 ${kbd('Enter')} 鎖定 ${kbd('Del')} 取消`;
+      sub.innerHTML = `1P ${kbd('A')}${kbd('D')} 換角　｜　2P ${kbd('←')}${kbd('→')} 換角　｜　按 ${kbd('Enter')} / ${kbd('Space')} 直接開打`;
     }
 
     renderSide('L');
     renderSide('R');
 
     ctl.innerHTML = team
-      ? `<b>2v2 操控方式 ${kbd('V')}</b>` + CONTROLS.map(c => `<button type="button" tabindex="-1" class="${P}-btn ${P}-chip${S.cfg.team2v2Control === c.id ? ` ${P}-on` : ''}" data-ctl="${c.id}">${c.zh}<small>${c.en}</small></button>`).join('')
+      ? `<b>2v2 操控</b>` + CONTROLS.map(c => `<button type="button" tabindex="-1" class="${P}-btn ${P}-chip${S.cfg.team2v2Control === c.id ? ` ${P}-on` : ''}" data-ctl="${c.id}">${c.zh}</button>`).join('')
       : '';
 
-    if (two) {
-      hint.innerHTML = `${kbd('1')}~${kbd('5')} 或 ${kbd('Q')}${kbd('E')} 切模式<br>雙方都 LOCK 後自動開打`;
-    } else {
-      const f = S.focus;
-      const step = f === 'ready' ? '準備開打' : `選 ${slotName(f[0], +f[1])}`;
-      hint.innerHTML = `${kbd('1')}~${kbd('5')}/${kbd('Q')}${kbd('E')} 切模式<br>${kbd('W')}${kbd('A')}${kbd('S')}${kbd('D')} 選角 ${kbd('J')} 確定 ${kbd('K')} 返回 ${kbd('R')} 隨機<br><b style="color:#ffd400">▶ ${step}</b>`;
-    }
-    const ready = two ? (S.lock.L[0] && S.lock.R[0]) : S.focus === 'ready';
-    fight.classList.toggle(`${P}-ready`, ready);
-    fight.classList.toggle(`${P}-wait`, two && !ready);
-    fight.querySelector('small').textContent = two
-      ? (ready ? '雙方鎖定！' : `等待鎖定 ${S.lock.L[0] ? '1P✔' : '1P…'} ${S.lock.R[0] ? '2P✔' : '2P…'}`)
-      : (ready ? 'J / SPACE / ENTER' : team ? '連按 J 四下直接開打' : '連按 J 兩下直接開打');
+    hint.innerHTML = `點兩側頭像選角<br>按 <b>FIGHT!</b> 或 ${kbd('Enter')} 立刻開打`;
+    fight.classList.add(`${P}-ready`);
+    fight.classList.remove(`${P}-wait`);
+    fight.querySelector('small').textContent = 'ENTER / SPACE';
   }
 
   // ───────────────────────────── 內部：操作 ─────────────────────────────
@@ -535,63 +528,36 @@
   }
   function move(slot, d) {
     const { side, i } = parseSlot(slot);
-    S.lock[side][i] = false;             // 換角色＝自動解除鎖定
-    clearTimeout(S.autoT);
     S.active[side] = i;
     const cur = S.sel[side][i] >= RANDOM_IDX ? (d > 0 ? -1 : 0) : S.sel[side][i];
     S.sel[side][i] = (cur + d + ARCH.length) % ARCH.length;
-    if (S.cfg.mode !== 'vs_2p') S.focus = nextFocus() === 'ready' ? slot : nextFocus();
+    commitSel();
     sfxTick();
     render();
   }
-  // 骰子：直接抽一位顯示出來（不鎖定，可以再換）
+  function selectChar(side, idx) {
+    const n = slotsOf(), i = Math.min(S.active[side], n - 1);
+    S.sel[side][i] = idx;
+    commitSel();
+    if (n === 2) S.active[side] = 1 - i; // 2v2 點完第一位自動切到第二位
+    sfxLock(side === 'L' ? 1 : 1.18);
+    render();
+  }
+  // 骰子：直接抽一位顯示出來
   function roll(slot) {
     const { side, i } = parseSlot(slot);
-    S.lock[side][i] = false;
     S.active[side] = i;
     let r = randIdx();
     if (ARCH.length > 1) while (r === S.sel[side][i]) r = randIdx();
     S.sel[side][i] = r;
-    sfxTick(1.3);
-    render();
-  }
-  function lockSlot(slot) {
-    const { side, i } = parseSlot(slot);
-    if (S.lock[side][i]) return;
-    // RANDOM 在鎖定那一刻就抽好，畫面上直接揭曉
-    if (S.sel[side][i] >= RANDOM_IDX) S.sel[side][i] = randIdx();
-    S.lock[side][i] = true;
     commitSel();
-    sfxLock(side === 'L' ? 1 : 1.25);
-    afterLock(side);
-  }
-  function unlockSlot(slot) {
-    const { side, i } = parseSlot(slot);
-    if (!S.lock[side][i]) return;
-    S.lock[side][i] = false;
-    S.active[side] = i;
-    clearTimeout(S.autoT);
-    sfxTick(0.7);
-    render();
-  }
-  function afterLock(side) {
-    if (S.cfg.mode === 'vs_2p') {
-      clearTimeout(S.autoT);
-      if (S.lock.L[0] && S.lock.R[0]) S.autoT = setTimeout(() => { if (S.lock.L[0] && S.lock.R[0]) fight(); }, 450);
-    } else {
-      S.focus = nextFocus();
-      if (S.focus !== 'ready') S.active[S.focus[0]] = +S.focus[1];
-    }
-    // 同一側還有沒鎖的槽位 → 滑鼠下一次點頭像就填那一格
-    const free = S.lock[side].slice(0, slotsOf()).findIndex(x => !x);
-    if (free >= 0) S.active[side] = free;
+    sfxTick(1.3);
     render();
   }
   function pickSlot(slot) {
     const { side, i } = parseSlot(slot);
     S.active[side] = i;
-    if (S.lock[side][i]) { S.lock[side][i] = false; clearTimeout(S.autoT); }
-    if (S.cfg.mode !== 'vs_2p') S.focus = slot;
+    S.focus = slot;
     sfxTick();
     render();
   }
@@ -603,11 +569,13 @@
     const mb = t.closest(`[data-mode]`); if (mb) { setMode(mb.dataset.mode); return; }
     const db = t.closest(`[data-diff]`); if (db) { setDiff(db.dataset.diff); return; }
     const cb = t.closest(`[data-ctl]`); if (cb) { setCtl(cb.dataset.ctl); return; }
-    const ab = t.closest(`[data-arrow]`); if (ab) { move(ab.dataset.arrow, +ab.dataset.d); return; }
     const dz = t.closest(`[data-dice]`); if (dz) { roll(dz.dataset.dice); return; }
-    // 點角色卡本體：鎖定／再點一次取消
-    const bd = t.closest(`[data-body]`);
-    if (bd) { const sl = bd.dataset.body, { side, i } = parseSlot(sl); if (S.lock[side][i]) pickSlot(sl); else lockSlot(sl); return; }
+    const pc = t.closest(`[data-pick-char]`);
+    if (pc) {
+      const [side, idxStr] = pc.dataset.pickChar.split(':');
+      selectChar(side, +idxStr);
+      return;
+    }
     const pk = t.closest(`[data-pick]`); if (pk) { pickSlot(pk.dataset.pick); return; }
     if (t.closest(`.${P}-fight`)) fight();
   }
@@ -617,12 +585,10 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.code;
     if (!SWALLOW.test(k)) return;            // Esc、F 鍵等放行給主程式
-    // 一律攔下，主遊戲在大廳開著時收不到任何遊戲按鍵
     e.preventDefault();
     e.stopImmediatePropagation();
     unlockAudio();
     if (e.repeat && !/^(KeyA|KeyD|KeyW|KeyS|ArrowLeft|ArrowRight|ArrowUp|ArrowDown)$/.test(k)) return;
-    const two = S.cfg.mode === 'vs_2p';
 
     if (k === 'Digit1' || k === 'Numpad7') return setMode('training');
     if (k === 'Digit2' || k === 'Numpad8') return setMode('vs_ai');
@@ -636,38 +602,13 @@
     if (hasDiff && k === 'KeyC') return cycleDiff(1);
     if (isTeam() && k === 'KeyV') return cycleCtl(1);
 
-    if (two) {
-      if (k === 'KeyA') return move('L0', -1);
-      if (k === 'KeyD') return move('L0', 1);
-      if (k === 'KeyJ' || k === 'Space') return lockSlot('L0');
-      if (k === 'KeyK' || k === 'Backspace') return unlockSlot('L0');
-      if (k === 'ArrowLeft') return move('R0', -1);
-      if (k === 'ArrowRight') return move('R0', 1);
-      if (k === 'Enter' || k === 'NumpadEnter' || k === 'Numpad1') return lockSlot('R0');
-      if (k === 'Delete' || k === 'Numpad2' || k === 'Numpad0') return unlockSlot('R0');
-      return;
-    }
-    // 單鍵盤（訓練／打 AI／觀戰／2v2）：J 依序鎖定每個槽位，全鎖後再按一次開打
-    const dx = (k === 'KeyA' || k === 'ArrowLeft') ? -1 : (k === 'KeyD' || k === 'ArrowRight') ? 1 : 0;
-    if (dx) {
-      if (S.focus === 'ready') { const last = order().slice(-1)[0]; S.focus = last; unlockSlot(last); }
-      return move(S.focus, dx);
-    }
-    if (k === 'KeyR' && S.focus !== 'ready') {
-      const { side, i } = parseSlot(S.focus);
-      S.sel[side][i] = RANDOM_IDX;
-      return lockSlot(S.focus);
-    }
-    if (k === 'KeyJ' || k === 'Space' || k === 'Enter' || k === 'NumpadEnter') {
-      if (S.focus === 'ready') return fight();
-      return lockSlot(S.focus);
-    }
-    if (k === 'KeyK' || k === 'Backspace') {
-      const ord = order();
-      const pos = S.focus === 'ready' ? ord.length : ord.indexOf(S.focus);
-      if (pos > 0) { const prev = ord[pos - 1]; unlockSlot(prev); S.focus = prev; }
-      render();
-    }
+    // 左側 A/D 換角、右側 ←/→ 換角；Enter / Space 一鍵直接開打
+    if (k === 'KeyA') return move(`L${S.active.L}`, -1);
+    if (k === 'KeyD') return move(`L${S.active.L}`, 1);
+    if (k === 'ArrowLeft') return move(`R${S.active.R}`, -1);
+    if (k === 'ArrowRight') return move(`R${S.active.R}`, 1);
+    if (k === 'KeyR') { roll(`L${S.active.L}`); roll(`R${S.active.R}`); return; }
+    if (k === 'Enter' || k === 'NumpadEnter' || k === 'Space') return fight();
   }
 
   function attachKeys() {
