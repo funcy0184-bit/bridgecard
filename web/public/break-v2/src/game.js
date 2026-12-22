@@ -1632,7 +1632,7 @@ class Game {
       if (e.code === 'F4' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(1); return false; }
       if (e.code === 'BracketLeft' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(-1); return false; }
       if (e.code === 'BracketRight' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(1); return false; }
-      if ((e.code === 'Digit0' || e.code === 'Backslash') && g.mode !== 'title') { e.preventDefault(); g.setBattleTimeScale(1.0); return false; }
+      if ((e.code === 'Digit0' || e.code === 'Backslash') && g.mode !== 'title') { e.preventDefault(); g.setBattleTimeScale(0.85); return false; }
       if (e.code === 'KeyP' && g.mode !== 'title') { e.preventDefault(); g.toggleTimePause(); return false; }
       if (e.code === 'KeyN' && g.mode !== 'title' && g.battleTimeScale === 0) { e.preventDefault(); g.stepSingleFrame(); return false; }
       if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }

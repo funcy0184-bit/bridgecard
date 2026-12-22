@@ -2641,8 +2641,8 @@ class Renderer {
       ctx.fillStyle = '#ffd166';
       ctx.fillText('OVERDRIVE FLOW', cx, top + boxH + 3 * s);
     }
-    const ts = g.battleTimeScale ?? 1;
-    if (Math.abs(ts - 1) > 0.01) {
+    const ts = g.battleTimeScale ?? 0.85;
+    if (Math.abs(ts - 0.85) > 0.01) {
       const sy = top + boxH + (isFinal30 ? 16 * s : 4 * s);
       const label = ts <= 0 ? '⏸ PAUSED (P 繼續 · N 單幀 · 0 還原)' : `⏱ ${ts.toFixed(2)}x ([ / ] 調速 · 0 還原)`;
       ctx.font = `800 ${10.5 * s}px ${FONT}`;
@@ -2678,6 +2678,21 @@ class Renderer {
         ctx.fillStyle = '#ffffff';
         const label = `${f.ch.name}  ${tagOf(f)}${f.ko ? ' · OUT' : ''}`;
         ctx.fillText(label, left ? x : x + barW, rowY + 11 * s);
+        if (!f.ko) {
+          const pen = f.getLimbPenalty ? f.getLimbPenalty() : null;
+          let stTxt = '', stCol = '#ffd84d';
+          if (f.puppetTarget) { stTxt = '操控式神'; stCol = '#ffd84d'; }
+          else if (pen && pen.crawl) { stTxt = '匍匐'; stCol = '#ff4d4d'; }
+          else if (pen && pen.missingLegs === 1) { stTxt = '易跌'; stCol = '#ff9234'; }
+          else if (pen && pen.noGrab) { stTxt = '禁抓'; stCol = '#ff6b4a'; }
+          else if (f.state === 'block' && (f.chakra ?? 100) < 99.5) { stTxt = '集氣'; stCol = '#6ddfe4'; }
+          if (stTxt) {
+            ctx.font = `900 ${10 * s}px ${FONT}`;
+            ctx.textAlign = left ? 'right' : 'left';
+            ctx.fillStyle = stCol;
+            ctx.fillText(stTxt, left ? x + barW : x, rowY + 11 * s);
+          }
+        }
         const by = rowY + 15 * s;
         ctx.fillStyle = 'rgba(8,8,14,.76)';
         ctx.fillRect(x - 2, by - 2, barW + 4, barH + 4);
