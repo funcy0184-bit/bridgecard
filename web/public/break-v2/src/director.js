@@ -56,6 +56,7 @@ const CombatDirector = {
 
   // 意圖優先：玩家拉反方向，或面前近距離就有可打的環境而對手更遠 → 這下是「打環境」，不要自作主張衝去打人
   intent(f, o, dirX, tune) {
+    tune = tune || getFighterConfig(f, f && f.g);
     const R = (tune && tune.director && tune.director.envIntentRangePx) || 120;
     if (!o || o.ko) return { env: false, dir: 0 };
     const toOpp = sgn(o.x - f.x) || f.facing;
@@ -70,6 +71,7 @@ const CombatDirector = {
   shouldAutoChase(f, o, tune, dirX = 0) {
     if (!o || o.ko || f.chaseCd > 0) return false;
     if (dirX && dirX !== (sgn(o.x - f.x) || f.facing)) return false;   // 拉反方向 = 不追
+    tune = tune || getFighterConfig(f, f && f.g);
     const D = tune.director;
     const dist = Math.hypot(o.x - f.x, (o.y - 44) - (f.y - 44));
     if (dist < D.chaseReachPx + 24 || dist > D.chaseMaxDist) return false;
@@ -98,6 +100,7 @@ const CombatDirector = {
 
   // 依據三段普攻節奏（J1 → J2 → J3）、角色權重、歷史多樣性與環境互動評分選出最佳招式
   scoreCandidates(f, o, world, dirX, dirY, tune) {
+    tune = tune || getFighterConfig(f, f && f.g);
     const D = tune.director;
     const W = (f.ch && f.ch.directorWeights) || { wallDrive: 1, upper: 1, diveSmash: 1, synergy: 1 };
     const dx = o.x - f.x, dy = o.y - f.y, dist = Math.hypot(dx, dy);
@@ -162,7 +165,7 @@ const CombatDirector = {
   },
 
   pickLightMove(f, o, world, dirX, dirY, tune) {
-    return this.scoreCandidates(f, o, world, dirX, dirY, tune)[0].move;
+    return this.scoreCandidates(f, o, world, dirX, dirY, tune || getFighterConfig(f, f && f.g))[0].move;
   },
 
   // 長按 J 蓄力釋放：依方向與空中狀態選重擊姿勢

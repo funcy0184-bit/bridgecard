@@ -71,8 +71,9 @@ class AIController {
     const dx = o.x - f.x, dy = o.y - f.y, dist = Math.hypot(dx, dy);
     const toward = dx >= 0 ? 1 : -1;
 
+    const fRC = getFighterConfig(f, this.g);
     // 被打飛一段時間後：自然受身並視距反擊
-    if (f.state === 'launched' && f.launchT >= this.g.tune.input.autoTechDelaySec + 0.08 && this.thinkT <= 0) {
+    if (f.state === 'launched' && f.launchT >= fRC.input.autoTechDelaySec + 0.08 && this.thinkT <= 0) {
       this._tap('defend');
       this.thinkT = 0.25;
       return;
@@ -120,7 +121,7 @@ class AIController {
     const diffAggro = diff === 'hard' ? 1.28 : diff === 'easy' ? 0.72 : 1.0;
     const diffThink = diff === 'hard' ? 0.68 : diff === 'easy' ? 1.55 : 1.0;
     const diffFeint = diff === 'hard' ? 0.03 : diff === 'easy' ? 0.22 : 0.08;
-    const dur = Math.max(30, (this.g.tune && this.g.tune.combat && this.g.tune.combat.matchDurationSec) || 120);
+    const dur = Math.max(30, (fRC.combat && fRC.combat.matchDurationSec) || 120);
     const isFlow = (this.g.matchElapsed || 0) >= dur - 30;
     const aggroMul = (this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0) * diffAggro * (isFlow ? 1.32 : 1.0);
     this.thinkT = rnd(0.22, 0.42) * diffThink * (isFlow ? 0.78 : 1.0);
@@ -152,9 +153,10 @@ class AIController {
     }
 
     // 查克拉檢查與斷肢狀態感知（氣力不足時不空按術，斷肢時提高格擋再生意願）
-    const CK = this.g.tune && this.g.tune.combat && this.g.tune.combat.chakra;
+    const CK = fRC.combat && fRC.combat.chakra;
+    const infCk = getLiveConfigFlag(f, this.g, 'combat.chakra.trainingInfiniteChakra', CK && CK.trainingInfiniteChakra);
     const hasSkillChakra = !CK
-      || (this.g.playMode === 'practice' && CK.trainingInfiniteChakra)
+      || (this.g.playMode === 'practice' && infCk)
       || (f.chakra ?? 100) >= (CK.skillCost || 35)
       || (this.g.stasis && this.g.stasis.locks && this.g.stasis.locks.has(f))
       || (this.g.anchor && this.g.anchor.hasActive && this.g.anchor.hasActive(f));

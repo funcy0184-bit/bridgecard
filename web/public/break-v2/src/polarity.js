@@ -14,7 +14,7 @@ class PolaritySystem {
     this.waves = [];           // 視覺磁場波紋
   }
 
-  cfg() { return this.g.tune.characters.polarity.ability; }
+  cfg(f) { return getAbilityConfig(f, 'polarity', this.g); }
   static isPolarity(f) { return !!f && (f.charId === 'polarity' || f.archetype === 'POLARITY'); }
 
   reset() {
@@ -31,7 +31,7 @@ class PolaritySystem {
   }
 
   cast(f, u, dirX = 0, dirY = 0) {
-    const C = this.cfg();
+    const C = this.cfg(f);
     const hold = f.skillHoldT || 0;
     const o = f.opp;
     const hasMark = !!(o && !o.ko && this.marks.has(o) && this.marks.get(o).owner === f);
@@ -53,13 +53,14 @@ class PolaritySystem {
   }
 
   firePulse(f, dirX = 0, dirY = 0) {
-    const g = this.g, C = this.cfg(), fc = f.facing || 1;
+    const g = this.g, C = this.cfg(f), fc = f.facing || 1;
     let dx = dirX || fc, dy = dirY || 0;
     const dn = Math.hypot(dx, dy) || 1;
     dx /= dn; dy /= dn;
     const sp = C.polarityPulseSpeed || 1550;
     const p = {
       owner: f,
+      cfg: C,
       x: f.x + dx * 34,
       y: f.y - 46 + dy * 24,
       vx: dx * sp,
@@ -74,15 +75,15 @@ class PolaritySystem {
   }
 
   applyMark(owner, target) {
-    const C = this.cfg();
+    const C = this.cfg(owner);
     const dur = C.polarityMarkSec || 5.0;
-    this.marks.set(target, { owner, life: dur, max: dur, pulse: 0 });
+    this.marks.set(target, { owner, cfg: C, life: dur, max: dur, pulse: 0 });
     this.g.impactVfx?.onElement('pole', target.x, target.y-44, owner.facing || 1, 0, .5);
     this.waves.push({ x: target.x, y: target.y - 44, r: 14, maxR: 84, t: 0, max: 0.22, col: '#ef4444' });
   }
 
   polarityRepel(f, o) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     const dx = (o.x - f.x) || f.facing;
     const dy = (o.y - f.y) - 36;
     const dn = Math.hypot(dx, dy) || 1;
@@ -130,7 +131,7 @@ class PolaritySystem {
   }
 
   magneticStorm(f, o) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     const tx = o.x, ty = o.y - 44;
     const sp = Math.min(C.polarityMaxSpeed || 2600, C.polarityStormSpeed || 1450);
     let pulled = 0;

@@ -19,7 +19,7 @@ class NitroSystem {
     this.embers = [];              // 瓦斯大樓冒出的少量高溫氣壓蒸氣／火星
   }
 
-  cfg() { return this.g.tune.characters.nitro.ability; }
+  cfg(f) { return getAbilityConfig(f, 'nitro', this.g); }
   static isNitro(f) { return !!f && (f.charId === 'nitro' || f.archetype === 'NITRO'); }
 
   reset() {
@@ -66,7 +66,7 @@ class NitroSystem {
 
   // 邊衝刺邊蓄能引爆（半徑 185px 超大型高壓瓦斯大爆炸＋瀟灑後空翻滯空！）
   triggerDashOverblast(f) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     const rec = this.dashCharge.get(f);
     const ch = rec ? rec.val : 0;
     if (ch < 0.55) return null;
@@ -117,8 +117,8 @@ class NitroSystem {
     return { kind: 'dashOverblast', radius: R, charge: ch };
   }
 
-  _canHit(ent) {
-    const C = this.cfg();
+  _canHit(ent, owner) {
+    const C = this.cfg(owner);
     const last = this.hitCd.get(ent);
     if (last !== undefined && (this.g.time - last) < (C.perEntityCdSec || 0.16)) return false;
     this.hitCd.set(ent, this.g.time);
@@ -127,7 +127,7 @@ class NitroSystem {
 
   // ---------- 統一術式入口（由 abilities.js cast() 呼叫） ----------
   cast(f, u, dirX = 0, dirY = 0) {
-    const C = this.cfg();
+    const C = this.cfg(f);
     const hold = f.skillHoldT || 0;
     const o = f.opp;
     const nearOpp = !!(o && !o.ko && Math.hypot(o.x - f.x, (o.y - 44) - (f.y - 44)) <= 280);
@@ -147,7 +147,7 @@ class NitroSystem {
 
   // ---------- 1. 反作用力噴射（方向＝噴射口朝向，反方向＝角色彈射方向） ----------
   recoilBoost(f, dirX = 0, dirY = 0, boosted = false) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     const usedAir = this.airBoosts.get(f) || 0;
     if (!f.onGround && usedAir >= Math.max(1, Math.round(C.nitroAirBoostMax || 2))) {
       return { kind: 'nitroAirCap' };
@@ -214,7 +214,7 @@ class NitroSystem {
 
     // 尾焰若直接掃到敵人 → 造成近距爆風擊飛
     const o = f.opp;
-    if (o && !o.ko && Math.hypot(o.x - ex, (o.y - 44) - ey) <= rad + 16 && this._canHit(o)) {
+    if (o && !o.ko && Math.hypot(o.x - ex, (o.y - 44) - ey) <= rad + 16 && this._canHit(o, f)) {
       const hx = (o.x - ex) || bx, hy = ((o.y - 44) - ey) || (by - 0.25);
       const hn = Math.hypot(hx, hy) || 1;
       const kb = Math.min(C.nitroBoostCap || 2600, C.nitroBlastKb * (boosted ? 1.15 : 1.0));
@@ -274,7 +274,7 @@ class NitroSystem {
   }
 
   infuseNearestBuilding(f) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(f);
     const b = this.findNearestBuilding(f, C.nitroGasRangePx || 130);
     if (!b) return null;
 
@@ -288,7 +288,7 @@ class NitroSystem {
       }
     }
     const dur = C.nitroGasDurationSec || 14.0;
-    const entry = { bid: b.id, owner: f, b, life: dur, max: dur, pulse: 0, triggered: false };
+    const entry = { bid: b.id, owner: f, cfg: C, b, life: dur, max: dur, pulse: 0, triggered: false };
     this.gasBuildings.set(b.id, entry);
 
     const box = this._buildingBox(b);
@@ -322,8 +322,7 @@ class NitroSystem {
     info.triggered = true;
     this.gasBuildings.delete(bid);
 
-    const g = this.g, C = this.cfg();
-    const owner = info.owner;
+    const g = this.g, owner = info.owner, C = this.cfg(owner || info);
     const box = this._buildingBox(info.b);
     const cx = hitX !== null ? clamp(hitX, box.x0, box.x1) : (box.x0 + box.x1) * 0.5;
     const cy = hitY !== null ? clamp(hitY, box.y0, box.y1) : (box.y0 + box.y1) * 0.5;
@@ -385,7 +384,7 @@ class NitroSystem {
 
   // ---------- 每 tick 更新 ----------
   update(dt) {
-    const g = this.g, C = this.cfg();
+    const g = this.g;
 
     // 落地重置空中噴射次數 ＋ 邊衝刺邊蓄能（Kinetic Dash-Charge）與 0.6s 靜止冷卻
     for (const f of g.fighters) {
@@ -402,7 +401,7 @@ class NitroSystem {
         rec.idleT = 0;
         // 高階爆破能量（>= 0.55）直接高速撞上敵人 → 立刻引爆 185px 超大型高壓瓦斯大爆炸！
         const o = f.opp;
-        if (rec.val >= 0.55 && o && !o.ko && overlap(f.body(), o.hurtbox()) && this._canHit(o)) {
+        if (rec.val >= 0.55 && o && !o.ko && overlap(f.body(), o.hurtbox()) && this._canHit(o, f)) {
           this.triggerDashOverblast(f);
           continue;
         }
@@ -434,12 +433,13 @@ class NitroSystem {
         });
       }
       const o = f.opp;
-      if (!rk.hit && o && !o.ko && overlap(f.body(), o.hurtbox()) && this._canHit(o)) {
+      if (!rk.hit && o && !o.ko && overlap(f.body(), o.hurtbox()) && this._canHit(o, f)) {
         rk.hit = true;
         if (this.getDashCharge(f) >= 0.55) {
           this.triggerDashOverblast(f);
           continue;
         }
+        const C = this.cfg(f);
         const sp = Math.hypot(f.vx, f.vy) || 1;
         const kb = Math.min(C.nitroBoostCap || 2600, C.nitroBodyKb || 760);
         g.applyHit(f, o, {

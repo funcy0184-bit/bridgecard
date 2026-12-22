@@ -54,11 +54,17 @@ class Fighter {
     this.J = {};
     this.after = [];
     this.tails = [];
+    this.activeModifiers = [];
+    this.baseConfig = null;
+    this.resolvedConfig = null;
     this.setChar(charId);
+  }
+  cfg() {
+    return this.resolvedConfig || recomputeResolvedConfig(this);
   }
   setChar(id) {
     this.charId = id;
-    this.ch = this.g.tune.characters[id] || this.g.tune.characters.breaker;
+    recomputeResolvedConfig(this);
   }
   // 對手：1v1 維持原本 fighters[1 - idx]；2v2 鎖定「最近的存活敵人」（全滅時取最近的敵人）
   get opp() {
@@ -78,16 +84,18 @@ class Fighter {
 
   reset(x, facing) {
     const g = this.g, w = g.world;
+    const RC = recomputeResolvedConfig(this);
     this.x = x;
     this.y = w.surfaceY(x, w.groundY - 200);
     this.vx = 0; this.vy = 0;
     this.w = 28; this.h = 88;
     this.facing = facing;
     this.onGround = true; this.wasGround = true;
-    this.hp = g.tune.combat.hp;
+    this.hp = RC.combat.hp;
     this.hpGhost = this.hp;
-    const CK = g.tune.combat.chakra;
-    this.chakra = CK ? (g.playMode === 'practice' && CK.trainingInfiniteChakra ? CK.max : CK.start) : 100;
+    const CK = RC.combat.chakra;
+    const infCk = getLiveConfigFlag(this, g, 'combat.chakra.trainingInfiniteChakra', !!(CK && CK.trainingInfiniteChakra));
+    this.chakra = CK ? (g.playMode === 'practice' && infCk ? CK.max : CK.start) : 100;
     this.chakraFlashT = 0;
     this.ko = false;
     this.state = 'idle';
@@ -176,15 +184,16 @@ class Fighter {
   }
 
   stepOutOfCombatRegen(dt) {
-    const g = this.g, R = g.tune.combat.regen;
+    const g = this.g, RC = this.cfg(), R = RC.combat.regen;
     if (this.regenInterruptFlash > 0) this.regenInterruptFlash = Math.max(0, this.regenInterruptFlash - dt);
     if (!R || this.ko || g.mode === 'ko') { this.isRegenerating = false; return; }
     // 訓練模式木樁維持原本自動回滿邏輯，不與脫戰回血衝突
     this.stepChakra(dt);
     if (g.playMode === 'practice' && this.idx === 1) return;
-    const maxHp = g.tune.combat.hp;
+    const maxHp = RC.combat.hp;
     this.outOfCombatTimer += dt;
-    const capHp = R.regenGreyHealthOnly ? Math.min(maxHp, this.hp + this.recoverableHp) : maxHp;
+    const greyOnly = getLiveConfigFlag(this, g, 'combat.regen.regenGreyHealthOnly', R.regenGreyHealthOnly);
+    const capHp = greyOnly ? Math.min(maxHp, this.hp + this.recoverableHp) : maxHp;
     // 喘口氣：離對手夠遠、或躲到牆／建築後面看不到 → 更快開始回、回得更快（逼對手追進來，形成拉扯）
     const o = this.opp;
     const safe = !!(R.safeDistPx && o && !o.ko && (Math.abs(o.x - this.x) + Math.abs(o.y - this.y) * 0.5 >= R.safeDistPx || this.hiddenFromOpp()));
@@ -281,11 +290,13 @@ class Fighter {
 
   // 2 分鐘漸進加速「按住防禦聚氣」查克拉速率（開局嚴控：0~30s: 7/s → 30~60s: 14/s → 60~90s: 28/s → 90~120s: 60/s）
   getChakraRegenRate() {
-    const g = this.g, CK = g.tune.combat.chakra;
+    const g = this.g, RC = this.cfg(), CK = RC.combat.chakra;
     if (!CK) return 100;
-    if (g.playMode === 'practice' && CK.trainingInfiniteChakra) return 999;
-    const dur = Math.max(30, g.tune.combat.matchDurationSec || 120);
-    const rawElapsed = (CK.debugElapsedOverride >= 0) ? CK.debugElapsedOverride : (g.matchElapsed || 0);
+    const infCk = getLiveConfigFlag(this, g, 'combat.chakra.trainingInfiniteChakra', !!CK.trainingInfiniteChakra);
+    if (g.playMode === 'practice' && infCk) return 999;
+    const dur = Math.max(30, RC.combat.matchDurationSec || 120);
+    const dbgElapsed = getLiveConfigFlag(this, g, 'combat.chakra.debugElapsedOverride', CK.debugElapsedOverride);
+    const rawElapsed = (dbgElapsed >= 0) ? dbgElapsed : (g.matchElapsed || 0);
     const t = clamp(rawElapsed / dur, 0, 1); // 0 ~ 1 對應 0:00 ~ 2:00
     if (t < 0.25) return 7;
     if (t < 0.50) return lerp(7, 14, (t - 0.25) / 0.25);
@@ -294,11 +305,12 @@ class Fighter {
   }
 
   stepChakra(dt) {
-    const g = this.g, CK = g.tune.combat.chakra;
+    const g = this.g, RC = this.cfg(), CK = RC.combat.chakra;
     if (!CK) return;
     if (this.chakraFlashT > 0) this.chakraFlashT = Math.max(0, this.chakraFlashT - dt);
     if (this.ko) return;
-    const inf = g.playMode === 'practice' && CK.trainingInfiniteChakra;
+    const infCk = getLiveConfigFlag(this, g, 'combat.chakra.trainingInfiniteChakra', !!CK.trainingInfiniteChakra);
+    const inf = g.playMode === 'practice' && infCk;
     const guardOnly = CK.guardOnlyRegen !== false;
     // 防禦按住（state === 'block'）才可以聚氣恢復查克拉！
     if (inf || !guardOnly || this.state === 'block') {
@@ -312,15 +324,16 @@ class Fighter {
   }
 
   gainChakra(amt) {
-    const CK = this.g.tune.combat.chakra;
+    const CK = this.cfg().combat.chakra;
     if (!CK || !(amt > 0)) return;
     this.chakra = Math.min(CK.max, (this.chakra ?? CK.start) + amt);
   }
 
   spendChakra(cost) {
-    const g = this.g, CK = g.tune.combat.chakra;
+    const g = this.g, CK = this.cfg().combat.chakra;
     if (!CK || !(cost > 0)) return true;
-    if (g.playMode === 'practice' && CK.trainingInfiniteChakra) return true;
+    const infCk = getLiveConfigFlag(this, g, 'combat.chakra.trainingInfiniteChakra', !!CK.trainingInfiniteChakra);
+    if (g.playMode === 'practice' && infCk) return true;
     if ((this.chakra ?? 0) + 1e-6 < cost) {
       this.chakraFlashT = 0.28;
       if (g.sfx && g.sfx.noChakra) g.sfx.noChakra();
@@ -339,12 +352,12 @@ class Fighter {
   isPrism() { return this.charId === 'prism' || (this.ch && this.ch.archetype === 'PRISM'); }
   triggerThermalMomentum() {
     if (!this.isOvercharge()) return;
-    const BK = this.g.tune.characters.breaker.allKeyCharge;
+    const BK = this.cfg().allKeyCharge;
     this.thermalT = Math.max(this.thermalT || 0, BK.thermalMomentumSec || 2.8);
   }
   hasLightArmor() {
     if (!this.isOvercharge() || !this.charging()) return false;
-    const BK = this.g.tune.characters.breaker.allKeyCharge;
+    const BK = this.cfg().allKeyCharge;
     const delay = (this.thermalT || 0) > 0 ? (BK.thermalArmorDelaySec ?? 0.05) : (BK.lightArmorDelaySec ?? 0.25);
     return (this.chargeT || 0) >= delay;
   }
@@ -395,7 +408,8 @@ class Fighter {
   clashBox() {
     const m = this.move;
     if (!m || this.state !== 'attack' || m.clashed) return null;
-    const win = (this.g.tune && this.g.tune.combat && this.g.tune.combat.clashWindowSec) || 0.16;
+    const RC = this.cfg();
+    const win = (RC && RC.combat && RC.combat.clashWindowSec) || 0.16;
     if (m.t < Math.max(0, m.d.st - win) || m.t > m.d.st + m.d.ac + win * 0.6) return null;
     const sc = 1 + (m.chargeU || 0) * 0.42;
     const w = m.d.reach * sc + 30, h = m.d.h * sc + 26;
@@ -417,8 +431,9 @@ class Fighter {
 
   // ---------------- 主更新 ----------------
   update(dt) {
-    const g = this.g, M = g.tune.movement, INP = g.tune.input;
-    const BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, RC = this.cfg(), M = RC.movement, INP = RC.input;
+    const BK = RC.allKeyCharge;
+    const jumpReqDown = getLiveConfigFlag(this, g, 'characters.breaker.allKeyCharge.jumpChargeRequiresDown', BK.jumpChargeRequiresDown);
     const tapSec = (BK.tapThresholdMs || 110) / 1000;
     const holdSec = this.isOvercharge() ? tapSec : INP.holdThresholdSec;
     this.stT += dt;
@@ -472,7 +487,7 @@ class Fighter {
     // 視覺先行分流（0ms 壓低預備姿勢消除遲鈍錯覺）
     const preJ = this.isOvercharge() && jH && !this.jConsumed && this.jHoldT < tapSec;
     const preD = this.isOvercharge() && dH && !this.dConsumed && this.dHoldT < tapSec;
-    const preW = this.isOvercharge() && !BK.jumpChargeRequiresDown && this.onGround && wH && !this.wConsumed && this.wHoldT < tapSec;
+    const preW = this.isOvercharge() && !jumpReqDown && this.onGround && wH && !this.wConsumed && this.wHoldT < tapSec;
     this.preSquat = (this.canAct() && (preJ || preD || preW)) ? 1 : 0;
 
     this.think(dt, { jH, kH, lH, dH, eH, wH, jTap, kTap, lTap, dTap, eTap, wTap, lJust, tapSec, holdSec });
@@ -485,8 +500,9 @@ class Fighter {
   }
 
   think(dt, inp) {
-    const g = this.g, c = this.c, INP = g.tune.input, M = g.tune.movement;
-    const BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, c = this.c, RC = this.cfg(), INP = RC.input, M = RC.movement;
+    const BK = RC.allKeyCharge;
+    const jumpReqDown = getLiveConfigFlag(this, g, 'characters.breaker.allKeyCharge.jumpChargeRequiresDown', BK.jumpChargeRequiresDown);
     const isOC = this.isOvercharge();
     const dirX = c.dirX(), dirY = c.dirY();
 
@@ -533,7 +549,7 @@ class Fighter {
             this.enterCharge('jump');
             break;
           }
-          if (!BK.jumpChargeRequiresDown) {
+          if (!jumpReqDown) {
             if (inp.wH && !this.wConsumed && this.wHoldT >= inp.tapSec) {
               c.pressed('jump'); this.wConsumed = true;
               this.enterCharge('jump');
@@ -597,7 +613,7 @@ class Fighter {
           this.releaseSkill(0, dirX, dirY);
           break;
         }
-        this.locomotion(dt, dirX, dirY, isOC && !BK.jumpChargeRequiresDown && this.onGround);
+        this.locomotion(dt, dirX, dirY, isOC && !jumpReqDown && this.onGround);
         break;
       }
       case 'chase':
@@ -671,7 +687,7 @@ class Fighter {
         this.launchT += dt;
         this.spin += this.spinV * dt;
         this.spawnAfter(0.03);
-        const C = g.tune.combat.combo;
+        const C = RC.combat.combo;
         const techSpeed = 520 + (this.comboScalingLevel || 0) * (C ? C.techSpeedAddPerHit : 42);
         if (!this.ko && this.launchT >= INP.autoTechDelaySec && (inp.lTap || c.pressed('jump', false) || (this.hitstun <= 0 && Math.hypot(this.vx, this.vy) < techSpeed))) {
           this.autoRecover();
@@ -731,7 +747,7 @@ class Fighter {
   }
 
   _doNormalJump(dirX) {
-    const g = this.g, M = g.tune.movement, pen = this.getLimbPenalty();
+    const g = this.g, M = this.cfg().movement, pen = this.getLimbPenalty();
     // 斷雙腿無法正常起跳：按跳只會往前掙扎一撲並跌成布娃娃
     if (pen.crawl) {
       this.triggerRagdoll(dirX || this.facing, 0.52, 7.5, 240);
@@ -746,7 +762,7 @@ class Fighter {
   }
 
   locomotion(dt, dirX, dirY, deferGroundJump = false) {
-    const g = this.g, M = g.tune.movement, pen = this.getLimbPenalty();
+    const g = this.g, M = this.cfg().movement, pen = this.getLimbPenalty();
     const spMul = (this.ch.speedMult || 1) * (this.slowT > 0 ? 0.62 : 1) * pen.run;
     if (!deferGroundJump && this.c.pressed('jump')) {
       if (this.onGround || this.coyote > 0) {
@@ -805,7 +821,7 @@ class Fighter {
   }
 
   doDodge(dirX, dirY) {
-    const g = this.g, M = g.tune.movement, pen = this.getLimbPenalty();
+    const g = this.g, M = this.cfg().movement, pen = this.getLimbPenalty();
     const isNitro = this.charId === 'nitro' || this.archetype === 'NITRO';
     const dx = dirX || this.facing, dy = (this.onGround && !isNitro) ? 0 : dirY;
     const n = Math.hypot(dx, dy) || 1;
@@ -835,14 +851,14 @@ class Fighter {
   }
 
   triggerLightOrChase(dirX, dirY) {
-    const g = this.g, o = this.opp;
+    const g = this.g, RC = this.cfg(), o = this.opp;
     // 意圖優先：拉反方向、或面前就有牆／石頭／岩柱而對手比較遠 → 原地打那個東西，不自動衝去打人
-    const it = CombatDirector.intent(this, o, dirX, g.tune);
-    if (!it.env && CombatDirector.shouldAutoChase(this, o, g.tune, dirX)) {
+    const it = CombatDirector.intent(this, o, dirX, RC);
+    if (!it.env && CombatDirector.shouldAutoChase(this, o, RC, dirX)) {
       this.startChase();
       return;
     }
-    const move = CombatDirector.pickLightMove(this, o, g.world, dirX, dirY, g.tune);
+    const move = CombatDirector.pickLightMove(this, o, g.world, dirX, dirY, RC);
     this.startMove(move, 0, dirX, dirY, false, it.env ? it.dir : 0);
   }
 
@@ -858,7 +874,7 @@ class Fighter {
   }
 
   updateChase(dt, dirX, dirY, inp) {
-    const g = this.g, D = g.tune.director, o = this.opp;
+    const g = this.g, RC = this.cfg(), D = RC.director, o = this.opp;
     this.chaseT += dt;
     this.spawnAfter(0.02);
     const pred = CombatDirector.predictPos(o, D.chaseLeadSec);
@@ -876,7 +892,7 @@ class Fighter {
       this.vx *= 0.35; this.vy *= 0.35;
       if (dist <= D.chaseReachPx + 24 && o && !o.ko) {
         this.comboStep = Math.min(2, this.comboStep + 1);
-        const m = CombatDirector.pickLightMove(this, o, g.world, dirX, dirY, g.tune);
+        const m = CombatDirector.pickLightMove(this, o, g.world, dirX, dirY, RC);
         this.startMove(m, 0, dirX, dirY);
       } else {
         this.setState(this.onGround ? 'idle' : 'air');
@@ -890,18 +906,18 @@ class Fighter {
   }
 
   enterCharge(kind) {
-    const BK = this.g.tune.characters.breaker.allKeyCharge;
+    const RC = this.cfg(), BK = RC.allKeyCharge;
     const isOC = this.isOvercharge();
     const maxSec = kind === 'jump' ? BK.superJumpMaxSec
       : kind === 'dash' ? BK.meteorDashMaxSec
       : kind === 'throw' ? BK.throwMaxSec
       : (isOC && kind === 'attack') ? BK.jMaxSec
       : (isOC && kind === 'skill') ? BK.kMaxSec
-      : this.g.tune.charge.maxTimeSec;
+      : RC.charge.maxTimeSec;
     this.move = null;
     this.chargeKind = kind;
     this.airHoverT = 0;
-    let startT = kind === 'jump' ? 0.04 : (isOC ? (BK.tapThresholdMs || 110) / 1000 : this.g.tune.input.holdThresholdSec);
+    let startT = kind === 'jump' ? 0.04 : (isOC ? (BK.tapThresholdMs || 110) / 1000 : RC.input.holdThresholdSec);
     // OVERCHARGE 熱機慣性（Thermal Momentum）：熱機期間任意蓄力直接從 50% (u = 0.5) 起跳！
     if (isOC && (this.thermalT || 0) > 0) {
       const startU = clamp(BK.thermalStartCharge ?? 0.5, 0, 0.9);
@@ -916,7 +932,7 @@ class Fighter {
   }
 
   updateCharge(dt, holding, kind, dirX, dirY) {
-    const g = this.g, CH = g.tune.charge, BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, RC = this.cfg(), CH = RC.charge, BK = RC.allKeyCharge;
     const isOC = this.isOvercharge();
     const maxSec = kind === 'jump' ? BK.superJumpMaxSec
       : kind === 'dash' ? BK.meteorDashMaxSec
@@ -953,7 +969,7 @@ class Fighter {
 
     if (!holding) {
       const u = this.chargeU;
-      const CK = g.tune.combat && g.tune.combat.chakra;
+      const CK = RC.combat && RC.combat.chakra;
       if (kind === 'skill') this.releaseSkill(u, dirX, dirY);
       else if (kind === 'jump') {
         const effU = (CK && u >= 0.4 && !this.spendChakra(15)) ? 0.25 : u;
@@ -965,7 +981,6 @@ class Fighter {
         this.setState(this.onGround ? 'idle' : 'air');
         g.abilities.throwInteract(this, u, dirX, dirY);
       } else {
-        const CK = g.tune.combat.chakra;
         let effU = u;
         if (CK && effU >= (CK.heavyChargeThreshold || 0.70)) {
           if (!this.spendChakra(CK.heavyChargeCost || 25)) {
@@ -981,7 +996,7 @@ class Fighter {
 
   // OVERCHARGE：蓄力砲彈超級跳（最高 1.85x 跳高＋140px 無傷向下衝擊波震開敵人與小鬼＋壓裂地板）
   releaseSuperJump(u, dirX) {
-    const g = this.g, M = g.tune.movement, BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, RC = this.cfg(), M = RC.movement, BK = RC.allKeyCharge;
     const mult = lerp(1.15, BK.superJumpSpeedMult, u);
     this.vy = -M.jumpSpeed * mult;
     this.vx = (dirX || 0) * M.runSpeed * 0.85;
@@ -1015,17 +1030,17 @@ class Fighter {
 
   // OVERCHARGE：蓄力人形流星衝撞（滿蓄撞碎已受損龜裂建築＋無雙碾壓小鬼加速 +15% 上限 2400，途中可隨時 J/K/E 取消）
   releaseMeteorDash(u, dirX, dirY) {
-    const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, RC = this.cfg(), BK = RC.allKeyCharge;
     const dx = dirX || this.facing, dy = this.onGround ? 0 : (dirY || 0);
     const n = Math.hypot(dx, dy) || 1;
-    const sp = lerp(g.tune.movement.dodgeSpeed * 1.25, BK.meteorDashSpeed, u);
+    const sp = lerp(RC.movement.dodgeSpeed * 1.25, BK.meteorDashSpeed, u);
     this.facing = dx > 0 ? 1 : -1;
     this.vx = (dx / n) * sp;
     this.vy = (dy / n) * sp * 0.7;
     if (dy < 0) this.onGround = false;
     this.dodgeT = BK.meteorDashSec * (0.85 + u * 0.35);
     this.invuln = this.dodgeT * 0.75;
-    this.dodgeCd = g.tune.movement.dodgeCooldownSec;
+    this.dodgeCd = RC.movement.dodgeCooldownSec;
     this.meteorActive = true; this.meteorU = u; this.meteorHit = false;
     this.setState('dodge');
     g.fx.ring(this.x, this.y - 44, 10, 96 + u * 70, 0.24, this.ch.color, 4.5, { fan: 0.7, ang: this.facing > 0 ? 0 : Math.PI });
@@ -1035,7 +1050,7 @@ class Fighter {
 
   stepMeteorDash() {
     const g = this.g, w = g.world, o = this.opp, u = this.meteorU;
-    const BK = g.tune.characters.breaker.allKeyCharge;
+    const BK = this.cfg().allKeyCharge;
     // 流星撞「無雙碾壓」：進度 >= 0.25 撞到敵方小鬼不中斷、無長 Hitstop，直接撞碎並使衝刺速度 +15%（上限 2400）
     if (u >= 0.25 && g.abilities) {
       for (const s of g.abilities.shikigami) {
@@ -1083,7 +1098,7 @@ class Fighter {
 
   // OVERCHARGE：L 蓄力鐵壁反震氣浪（190~280px 極低傷害高擊飛、敵方小鬼化為 1650 px/s 反震保齡球倒射召喚師）
   releaseIronWave(u) {
-    const g = this.g, BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, BK = this.cfg().allKeyCharge;
     const rad = lerp(BK.ironWaveMinRadius || 190, BK.ironWaveMaxRadius || 280, u);
     g.sfx.clash(0.8);
     g.cam.shakeTier(u >= 0.75 ? 2 : 1, 0, 0);
@@ -1123,10 +1138,10 @@ class Fighter {
   }
 
   releaseSkill(u, dirX, dirY) {
-    const g = this.g;
+    const g = this.g, RC = this.cfg();
     if (dirX) this.facing = dirX; else this.faceOpp();
     this.skillHoldT = this.chargeKind === 'skill' ? this.chargeT : 0;   // setState 會清 chargeT，先記住按了多久
-    const CK = g.tune.combat && g.tune.combat.chakra;
+    const CK = RC.combat && RC.combat.chakra;
     if (CK) {
       const freeFollowUp = (g.stasis && g.stasis.locks && g.stasis.locks.has(this))
         || (g.anchor && g.anchor.hasActive && g.anchor.hasActive(this));
@@ -1141,7 +1156,7 @@ class Fighter {
     }
     this.skillCd = this.ch.ability.cooldownSec;
     // 雙軌取消（術 → 跳躍／衝刺）：開啟 0.15s 機動取消窗並重置閃避冷卻以便搶先起跳追擊
-    this.skillCancelT = g.tune.combat.skillMoveCancelSec || 0.15;
+    this.skillCancelT = RC.combat.skillMoveCancelSec || 0.15;
     this.dodgeCd = 0;
     this.move = null;
     this.setState(this.onGround ? 'idle' : 'air');
@@ -1166,8 +1181,8 @@ class Fighter {
   updateAttack(dt, inp, dirX, dirY) {
     const m = this.move;
     if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }
-    const g = this.g, d = m.d, C = g.tune.combat.combo;
-    const jWin = (C && C.jComboWindowSec) || g.tune.combat.comboWindowSec;
+    const g = this.g, RC = this.cfg(), d = m.d, C = RC.combat.combo;
+    const jWin = (C && C.jComboWindowSec) || RC.combat.comboWindowSec;
     m.t += dt;
     if (!m.activeOn && m.t >= d.st) {
       m.activeOn = true;
@@ -1198,7 +1213,7 @@ class Fighter {
           this.releaseSkill(0, dirX, dirY);
           return;
         }
-        if (inp.kH && !this.kConsumed && this.kHoldT >= g.tune.input.holdThresholdSec * 0.7) {
+        if (inp.kH && !this.kConsumed && this.kHoldT >= RC.input.holdThresholdSec * 0.7) {
           this.kConsumed = true;
           this.enterCharge('skill');
           return;
@@ -1223,13 +1238,13 @@ class Fighter {
   }
 
   onMoveActive(m) {
-    const g = this.g, d = m.d, u = m.chargeU || 0, o = this.opp;
+    const g = this.g, RC = this.cfg(), d = m.d, u = m.chargeU || 0, o = this.opp;
     const dist = o ? Math.abs(o.x - this.x) : 999;
     let lunge = d.lunge * (1 + u * 0.65);
     if (m.envIntent) lunge *= 0.3;                  // 打牆／石頭：只踏半步，不滑走
-    else if (o && dist < g.tune.director.autoLungeMaxDist && this.facing * (o.x - this.x) > 0
+    else if (o && dist < RC.director.autoLungeMaxDist && this.facing * (o.x - this.x) > 0
       && CombatDirector.envAhead(this, this.facing, dist) >= dist) {
-      lunge = Math.max(lunge, Math.min(g.tune.director.autoLungeSpeed, dist * 5.2));
+      lunge = Math.max(lunge, Math.min(RC.director.autoLungeSpeed, dist * 5.2));
     }
     this.vx = this.facing * lunge;
     if (d.rise && this.onGround) { this.vy = -d.rise * (0.88 + u * 0.22); this.onGround = false; }
@@ -1265,7 +1280,7 @@ class Fighter {
       }
     }
     // EARTH 蓄力 K 打牆「推土機巨型岩板（Bulldozer Slab）」：u >= 0.35 且前方有建築牆面 → 撕下巨型鋼筋水泥岩板平推！
-    if ((this.charId === 'earthking' || this.archetype === 'EARTH') && u >= (g.tune.characters.earthking.ability.bulldozerMinU || 0.35)) {
+    if ((this.charId === 'earthking' || this.archetype === 'EARTH') && u >= (RC.earth.bulldozerMinU || 0.35)) {
       const hasWallAhead = g.world.solidAt(this.x + this.facing * 44, this.y - 44) || g.world.solidAt(this.x + this.facing * 72, this.y - 44);
       if (hasWallAhead && g.abilities && g.abilities.spawnBulldozerSlab) {
         g.abilities.spawnBulldozerSlab(this, u);
@@ -1303,8 +1318,8 @@ class Fighter {
 
   // ---------------- 掃掠物理碰撞 ----------------
   physics(dt) {
-    const g = this.g, P = g.tune.physics, C = g.tune.combat.combo, w = g.world;
-    const BK = g.tune.characters.breaker.allKeyCharge;
+    const g = this.g, RC = this.cfg(), P = RC.physics, C = RC.combat.combo, w = g.world;
+    const BK = RC.allKeyCharge;
     const airHover = this.state === 'chargeDash' && !this.onGround && this.airHoverT < (BK.meteorAirHoverMaxSec || 0.50);
     const noGrav = this.state === 'chase' || (this.state === 'dodge' && !this.onGround);
     if (!noGrav) {
@@ -1317,7 +1332,7 @@ class Fighter {
         }
       }
       else if (airHover) { gs = 0.08; this.vy *= Math.exp(-8 * dt); }
-      else if (this.charging() && !this.onGround) gs = g.tune.charge.airGravityScale;
+      else if (this.charging() && !this.onGround) gs = RC.charge.airGravityScale;
       else if (!this.onGround) {
         gs = this.vy > 0 ? P.fallGravityMul : P.riseGravityMul;
         if (Math.abs(this.vy) < P.apexVyThreshold) gs *= P.apexGravityMul;
@@ -1416,7 +1431,7 @@ class Fighter {
   }
 
   hitWallX(cells, ox) {
-    const g = this.g, D = g.tune.destruction, R = g.tune.combat.regen, w = g.world;
+    const g = this.g, RC = this.cfg(), D = RC.destruction, R = RC.combat.regen, w = g.world;
     const sp = Math.abs(this.vx), dir = sgn(this.vx);
     // 自動跨階（Auto Step-Up）：非擊飛時遇到 1~2 格矮碎塊直接平順跨上，不死卡牆角
     if (!this.launched && this.wasGround) {
@@ -1464,7 +1479,7 @@ class Fighter {
   }
 
   hitWallY(cells, oy) {
-    const g = this.g, D = g.tune.destruction, R = g.tune.combat.regen, w = g.world;
+    const g = this.g, RC = this.cfg(), D = RC.destruction, R = RC.combat.regen, w = g.world;
     const sp = Math.abs(this.vy), dir = sgn(this.vy);
     // 頭頂削角滑過（Corner Correction）：往上跳擦到屋簷／牆角時自動往旁滑過 6~18px，絕不卡頭掉下來！
     if (dir < 0 && !this.launched) {
@@ -1503,7 +1518,7 @@ class Fighter {
   }
 
   land(sp) {
-    const g = this.g, D = g.tune.destruction, pen = this.getLimbPenalty();
+    const g = this.g, D = this.cfg().destruction, pen = this.getLimbPenalty();
     this.superJumpActive = false;
     if (this.state === 'ragdoll' && this.ragdoll) {
       if (!this.ragdoll.bounced && sp > 200) {
@@ -1724,7 +1739,7 @@ class Fighter {
   }
 
   spawnAfter(interval, force = false) {
-    this.afterT -= this.g.tune.physics.dt;
+    this.afterT -= this.cfg().physics.dt;
     if (!force && this.afterT > 0) return;
     this.afterT = interval;
     const J = this.J, arr = new Float32Array(24);

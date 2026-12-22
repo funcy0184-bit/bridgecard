@@ -232,7 +232,8 @@
       const hit = clamp01(1 - (now - a.hurt) / 0.2) ** 2;
       const land = clamp01(1 - (now - a.land) / 0.21);
       const brake = clamp01(1 - (now - a.brake) / 0.2);
-      const low = f.hp < this.g.tune.combat.hp * 0.24 && f.state === 'idle';
+      const fMaxHp = (typeof getFighterConfig === 'function' ? getFighterConfig(f, this.g) : this.g.tune).combat.hp;
+      const low = f.hp < fMaxHp * 0.24 && f.state === 'idle';
       const breath = low ? 3 + 2 * Math.sin(now * 10) : 0;
       const x = (a.sign || 0) * brake * brake * 9;
       vis.centrifugalWhip += x * f.facing * 1.3;
