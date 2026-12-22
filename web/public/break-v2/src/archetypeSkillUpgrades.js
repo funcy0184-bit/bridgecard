@@ -935,6 +935,8 @@
         isOverdriveFlow: flow,
         orbitCount: orbit,
         accentIntensity: cl(Math.max(act, charge * 0.6) * (flow ? 1 : 0.75) + (flow ? 0.25 : 0), 0, 1),
+        // V5：跨流派物理化學反應標籤（physicsSynergyEngine.js 提供；沒有反應時為 'none'）
+        synergyTag: (g.synergyEngine && g.synergyEngine.getTag && g.synergyEngine.getTag(f)) || 'none',
       };
     }
   }
@@ -997,11 +999,940 @@
       const g = player && player.g;
       const U = ensure(g);
       if (!U) {
-        return { archetype: archOf(player), skillPhase: 'idle', skillVariant: 'none', skillProgress: 0, chargeRatio: 0, isOverdriveFlow: false, orbitCount: 0, accentIntensity: 0 };
+        return { archetype: archOf(player), skillPhase: 'idle', skillVariant: 'none', skillProgress: 0, chargeRatio: 0, isOverdriveFlow: false, orbitCount: 0, accentIntensity: 0, synergyTag: 'none' };
       }
       return U.getArchetypeVisualState(player);
     },
   };
   root.OverdriveSkillUpgrades = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+// =====================================================================
+// V5.0 OVERDRIVE IMPACT — 全流派高上限神操（同檔第二段，獨立 IIFE、獨立開關）
+//
+// ‧ 不加新按鍵、不畫新 UI 條：全部用既有 方向／J／K(術)／L・Shift／E／Space。
+// ‧ 不重寫主迴圈：只在執行期包 Fighter.update／Game.applyHit／Game.stepSharedAfterFighters
+//   等既有方法，原方法照跑。
+// ‧ 已經存在的招式不重做（乒乓摔、裂隙四招、崩壞者熱機滑步、凝滯齊射…），這裡只補缺的那幾招。
+// ‧ 最後 30 秒 OVERDRIVE FLOW：本段所有查克拉消耗歸零，並各自進化（見各招註解）。
+// ‧ 關閉：OverdriveV5Moves.config.enabled = false，或網址加 ?v5=0
+// =====================================================================
+(function (root) {
+  if (root.OverdriveV5Moves) return;
+  const S = root.OverdriveSkillUpgrades;
+
+  const config = {
+    enabled: true,
+    speedCap: 2600,
+    nitro: {
+      blastCancelWindowSec: 0.15,  // 爆炸命中後幾秒內 後＋Space 可取消
+      blastCancelSpeedMult: 1.4,   // 取消衝刺速度（以推進自己的衝刺為 1）
+      blastCancelKeep: 0.7,        // 保留爆炸前 70% 熱能
+      ringMinPts: 7,               // 尾跡至少幾個點才算繞一圈
+      ringCloseDist: 72,           // 頭尾相距多近算閉合
+      ringMinRadius: 75,           // 太小的圈不算（避免亂衝時誤觸）
+      ringPullSec: 0.15,           // 內爆吸入時間
+      ringPullSpeed: 950,
+      ringDmg: 48, ringKb: 1450, ringCdSec: 4.0, flowRingMult: 1.35,   // 平衡：AI 推進亂衝也會繞出圈，傷害壓到 48
+      breachCost: 15, breachHoldSec: 0.25, breachSpeed: 1700, breachMaxSec: 0.55,
+      breachRange: 140, breachGrabRange: 110, breachDmg: 70,
+    },
+    earth: {
+      stepJumpMult: 0.95, stepRockSpeed: 1900,
+      clampMinRocks: 3, clampRange: 300, clampDmg: 52, clampCdSec: 1.2,
+      gauntletMinRocks: 3, gauntletHoldSec: 0.5, gauntletRange: 240, gauntletDmgPerRock: 22, gauntletMaxDmg: 130,
+    },
+    prism: {
+      feintWindowSec: 0.15, feintCost: 15, decoySec: 1.4, decoyDmg: 22, decoyRadius: 58,
+      corridorMaxDist: 320, corridorBounces: 3, corridorSpeed: 1800, flowCorridorSpeed: 2200,
+      corridorExitSpeed: 2600, corridorMaxSec: 1.2, corridorCdSec: 3.0, corridorBounceDmg: 14, corridorExitDmg: 40,
+      snipeHoldSec: 0.4, snipeDmg: 34, snipeCrossBonus: 26, snipeReach: 420, snipeWidth: 36,
+    },
+    summoner: { dunkWindowSec: 0.6, dunkDmg: 58, dunkKb: 1500, flowPounceDmg: 18 },
+    overcharge: { dashCancelCost: 10 },
+    stasis: { clusterMinRocks: 2, clusterRadius: 96, clusterDelaySec: 0.18, clusterDmg: 40 },
+    limb: { parryBonusSec: 0.015, counterSec: 0.35, counterDmgMult: 1.25 },
+  };
+  try {
+    if (typeof location !== 'undefined' && /[?&]v5=0\b/.test(location.search || '')) config.enabled = false;
+  } catch (_) { /* 非瀏覽器環境 */ }
+
+  const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const sg = v => (v < 0 ? -1 : 1);
+  const same = (a, b) => !!a && !!b && (a === b || (a.team !== undefined && a.team === b.team));
+  const archOf = f => (f && (f.archetype || (f.ch && f.ch.archetype))) || '';
+  const isA = (f, A) => config.enabled && !!f && !f.ko && archOf(f) === A;
+  const foes = (g, f) => (g.fighters || []).filter(o => o && o !== f && !o.ko && !same(o, f));
+  const nearestFoe = (g, f, maxD = 1e9) => {
+    let best = null, bd = maxD;
+    for (const o of foes(g, f)) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < bd) { bd = d; best = o; } }
+    return best;
+  };
+  const segDist = (px, py, ax, ay, bx, by) => {
+    const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1;
+    const t = cl(((px - ax) * vx + (py - ay) * vy) / L2, 0, 1);
+    return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
+  };
+  const capSpeed = (e, cap = config.speedCap) => {
+    const sp = Math.hypot(e.vx || 0, e.vy || 0);
+    if (sp > cap) { e.vx *= cap / sp; e.vy *= cap / sp; }
+  };
+
+  // ---------- 掛點小工具（自己的旗標，跟其他模組的包裝互不干擾）----------
+  function wrap(obj, name, pre, post) {
+    const orig = obj && obj[name];
+    if (typeof orig !== 'function' || orig.__v5) return false;
+    const w = function (...args) {
+      let c;
+      if (pre) {
+        const r = pre.call(this, args, orig);
+        if (r && r.__replace) return r.value;
+        if (r && r.__ctx !== undefined) c = r.__ctx;
+      }
+      const res = orig.apply(this, args);
+      if (post) post.call(this, res, args, c);
+      return res;
+    };
+    // 原函式身上其他模組的掛載旗標（例如 __skillUpgraded）一起帶上來：鏈裡確實還有它們
+    for (const k of Object.keys(orig)) if (k.startsWith('__') && !(k in w)) w[k] = orig[k];
+    w.__v5 = true;
+    w.__v5Original = orig;
+    obj[name] = w;
+    return true;
+  }
+  const replace = value => ({ __replace: true, value });
+  const withCtx = c => ({ __ctx: c });
+
+  // ---------- 原生 Web Audio：全部走既有 sfx 的 tone／noise（吃主音量、有節流，不另開音源）----------
+  function v5Sfx(g, kind, p = 1) {
+    const s = g && g.sfx;
+    if (!s || typeof s.ok !== 'function' || !s.ok('v5_' + kind, 0.07)) return false;
+    try {
+      switch (kind) {
+        case 'blastCancel':
+          s.noise({ dur: 0.14, type: 'highpass', f0: 1800, f1: 5200, gain: 0.10 });
+          s.tone({ f0: 320, f1: 880, dur: 0.12, type: 'triangle', gain: 0.07 });
+          break;
+        case 'ringImplode': s.tone({ f0: 900, f1: 140, dur: 0.15, type: 'sawtooth', gain: 0.06 }); break;
+        case 'ringBlast':
+          s.noise({ dur: 0.38, type: 'lowpass', f0: 1400, f1: 90, gain: 0.16 });
+          s.tone({ f0: 110, f1: 42, dur: 0.32, type: 'sine', gain: 0.14 });
+          break;
+        case 'breach': s.noise({ dur: 0.22, type: 'bandpass', f0: 600, f1: 2400, q: 3, gain: 0.10 }); break;
+        case 'stoneStep': s.tone({ f0: 150, f1: 70, dur: 0.12, type: 'square', gain: 0.07 }); break;
+        case 'clamp':
+          s.tone({ f0: 420, f1: 300, dur: 0.05, type: 'square', gain: 0.07 });
+          s.tone({ f0: 420, f1: 300, dur: 0.05, type: 'square', gain: 0.07, delay: 0.06 });
+          break;
+        case 'gauntlet':
+          s.tone({ f0: 95, f1: 38, dur: 0.34, type: 'sine', gain: 0.16 });
+          s.noise({ dur: 0.3, type: 'lowpass', f0: 900, f1: 120, gain: 0.12 });
+          break;
+        case 'feint': s.tone({ f0: 1320, f1: 1760, dur: 0.16, type: 'sine', gain: 0.06 }); break;
+        case 'corridor': s.tone({ f0: 900 * p, f1: 1300 * p, dur: 0.07, type: 'triangle', gain: 0.07 }); break;
+        case 'snipe':
+          s.tone({ f0: 2400, f1: 380, dur: 0.22, type: 'sawtooth', gain: 0.06 });
+          s.noise({ dur: 0.16, type: 'highpass', f0: 3000, f1: 1200, gain: 0.06 });
+          break;
+        case 'dunk': s.tone({ f0: 260, f1: 60, dur: 0.24, type: 'square', gain: 0.09 }); break;
+        case 'cluster': s.noise({ dur: 0.26, type: 'bandpass', f0: 1600, f1: 300, q: 2, gain: 0.12 }); break;
+        case 'counter': s.tone({ f0: 660, f1: 1320, dur: 0.1, type: 'triangle', gain: 0.08 }); break;
+        case 'dashCancel': s.noise({ dur: 0.1, type: 'highpass', f0: 1200, f1: 3600, gain: 0.08 }); break;
+        default: return false;
+      }
+    } catch (_) { return false; }
+    return true;
+  }
+
+  // =====================================================================
+  class V5Moves {
+    constructor(g) {
+      this.g = g;
+      void this.up;              // 先讓 V4.4 升級模組掛好，V5 包在最外層（V5 變招優先判定）
+      this.reset();
+      this.installInstanceHooks();
+    }
+
+    reset() {
+      this.prev = new Map();      // fighter → 上一幀按鍵（自己判斷「剛按下」）
+      this.consume = new Map();   // fighter → 這一幀要在 update 後補上的 consumed 旗標
+      this.breaches = new Map();  // NITRO 抓牆鑽樓
+      this.implodes = [];         // NITRO 閉環內爆
+      this.ringCd = new Map();
+      this.decoys = [];           // PRISM 假身
+      this.corridors = new Map(); // 被鎖進鏡廊的人 → 狀態
+      this.beams = [];            // PRISM 交叉切割光束（純視覺）
+      this.clampCd = new Map();
+      this.jobs = [];
+      this.stats = { nitro_blast_cancel: 0, nitro_ring_detonate: 0, nitro_wall_breach: 0, earth_stone_step: 0, earth_orbit_clamp: 0, earth_rubble_gauntlet: 0, prism_feint_warp: 0, prism_corridor_lock: 0, prism_shatter_snipe: 0, summoner_alley_oop: 0, overcharge_dash_cancel: 0, stasis_cluster_detonate: 0, limb_parry_counter: 0 };
+      for (const f of (this.g && this.g.fighters) || []) {
+        if (!f) continue;
+        f._v5BlastT = -9; f._v5PreBlast = 0; f._v5MirrorExit = null; f._v5Alley = null;
+        f._v5CounterUntil = 0; f._v5CorridorCd = 0; f._v5KHold = 0;
+      }
+    }
+
+    get up() { return this.g.skillUpgrades || (S && S.install ? S.install(this.g) : null); }
+    isFlow() { const U = this.up; return !!(U && U.isFlow()); }
+    cost(c) { return this.isFlow() ? 0 : c; }
+    pay(f, c) {
+      const need = this.cost(c);
+      if (!(need > 0)) return true;
+      return f.spendChakra ? f.spendChakra(need) : true;
+    }
+    mark(f, variant, dur = 0.3) {
+      const U = this.up;
+      if (U) U.mark(f, variant, dur, this.isFlow());
+      if (this.stats[variant] !== undefined) this.stats[variant]++;
+    }
+    later(sec, fn) { this.jobs.push({ t: sec, fn }); }
+    hit(att, def, o) {
+      if (!def || def.ko) return null;
+      return this.g.applyHit(att, def, Object.assign({ grade: 2, px: def.x, py: def.y - 44, chargeU: 0.5, isSkill: true }, o));
+    }
+    boom(x, y, r, pow, dirX = 0, dirY = 0) {
+      const w = this.g.world;
+      return w && w.damageCircle ? w.damageCircle(x, y, r, pow, { dirX, dirY }) : 0;
+    }
+    ring(x, y, r, col, life = 0.22, wdt = 4) { const fx = this.g.fx; if (fx && fx.ring) fx.ring(x, y, 8, r, life, col, wdt); }
+    text(x, y, s, col, size = 40) { const fx = this.g.fx; if (fx && fx.text) fx.text(x, y, s, size, col, 0.4, { priority: 2, dy: -0.3 }); }
+    shake(tier, dx = 0, dy = 0) { const c = this.g.cam; if (c && c.shakeTier) c.shakeTier(tier, dx, dy); }
+
+    // =================================================================
+    // 實例掛點（系統物件在 Game 建構子裡才生成）
+    // =================================================================
+    installInstanceHooks() {
+      const g = this.g, V = this, A = g.abilities;
+      if (A) {
+        // 術式總入口：地葬鉗擊／岩拳、鏡界交叉切割、百鬼灌籃
+        wrap(A, 'cast', function ([f, u, dirX, dirY]) {
+          if (!config.enabled) return null;
+          try { const r = V.castVariant(f, u || 0, dirX || 0, dirY || 0); if (r) return replace(r); } catch (_) { /* 不影響原術式 */ }
+          return null;
+        });
+        // 小鬼把敵人頂上天：記下 0.6s 灌籃窗口
+        wrap(A, 'triggerAlleyOop', null, function (ok, [s, o]) {
+          if (ok && s && s.owner && o) s.owner._v5Alley = { o, s, t: g.time || 0 };
+        });
+      }
+      // NITRO：記下爆炸前的熱能，給爆炸取消保留 70%
+      if (g.nitro) {
+        wrap(g.nitro, 'triggerDashOverblast', function ([f]) {
+          const rec = g.nitro.dashCharge && g.nitro.dashCharge.get(f);
+          if (f) f._v5PreBlast = rec ? rec.val || 0 : 0;
+          return null;
+        });
+      }
+      // PRISM：記下「剛穿過自己的鏡子」的入口位置，給假身瞬返用
+      if (g.prism) {
+        wrap(g.prism, 'tryBounce', function ([e, m, kind]) {
+          if (kind === 'fighter' && m && e === m.owner) return withCtx({ x: e.x, y: e.y });
+          return null;
+        }, function (ok, [e, m, kind], c) {
+          if (ok && c && kind === 'fighter' && e === m.owner) e._v5MirrorExit = { t: g.time || 0, x: c.x, y: c.y };
+        });
+      }
+      // STASIS：齊射打出 2 顆以上凍石 → 群爆
+      const U = this.up;
+      if (U && typeof U.stasisVolley === 'function') {
+        wrap(U, 'stasisVolley', null, function (n, [f, lk]) {
+          try { if (n >= config.stasis.clusterMinRocks) V.clusterDetonate(f, lk, n); } catch (_) { /* 不影響原招 */ }
+        });
+      }
+    }
+
+    // =================================================================
+    // 術式變招
+    // =================================================================
+    castVariant(f, u, dirX, dirY) {
+      const g = this.g, A = g.abilities;
+      const hold = f.skillHoldT || f.chargeT || 0;
+      // ---- EARTH ----
+      if (isA(f, 'EARTH') && A && A.getOrbitRocks) {
+        const C = config.earth, rocks = A.getOrbitRocks(f), o = nearestFoe(g, f, 900);
+        const dy = dirY || f.kPressDirY || 0;
+        if (o && rocks.length >= C.gauntletMinRocks && hold >= C.gauntletHoldSec && Math.hypot(o.x - f.x, o.y - f.y) <= C.gauntletRange) {
+          return this.rubbleGauntlet(f, o, rocks);
+        }
+        const back = o && dirX && sg(dirX) === -sg(o.x - f.x || f.facing);
+        const ER = g.tune.characters.earthking && g.tune.characters.earthking.ability.earthRocks;
+        if (o && back && !dy && rocks.length >= C.clampMinRocks && hold < ((ER && ER.barrageChargeSec) || 0.3)
+          && Math.hypot(o.x - f.x, o.y - f.y) <= C.clampRange && !((this.clampCd.get(f) || 0) > 0)) {
+          return this.orbitClamp(f, o, rocks);
+        }
+      }
+      // ---- PRISM：長按術＋方向放開＝雙鏡交叉切割（沒按方向就維持原本的碎鏡爆裂）----
+      if (isA(f, 'PRISM') && g.prism && (dirX || dirY) && hold >= config.prism.snipeHoldSec) {
+        const mine = g.prism.mirrors.filter(m => m.owner === f);
+        if (mine.length >= 2) return this.shatterSnipe(f, mine.slice(-2), dirX, dirY);
+      }
+      // ---- SUMMONER：小鬼把人頂上天的 0.6s 內 下＋術＝灌籃 ----
+      if (isA(f, 'SUMMONER') && (dirY > 0 || f.kPressDirY > 0)) {
+        const al = f._v5Alley;
+        if (al && (g.time || 0) - al.t <= config.summoner.dunkWindowSec) return this.alleyDunk(f, al);
+      }
+      return null;
+    }
+
+    // =================================================================
+    // 每幀輸入（在 Fighter.update 之前跑：直接讀手把，判斷「剛按下」）
+    // =================================================================
+    preUpdate(f) {
+      const g = this.g;
+      const c = g.inputLock ? null : f.ctrl;
+      if (!config.enabled || !c || !c.held || f.ko) return;
+      const now = {
+        jump: c.held('jump'), down: c.held('down'), dash: c.held('dash'), def: c.held('defend'),
+        e: c.held('interact'), k: c.held('skill'),
+      };
+      const p = this.prev.get(f) || {};
+      this.prev.set(f, now);
+      if (now.k && !p.k) f._v5KDownAt = g.time || 0;
+      f._v5KHold = now.k ? (g.time || 0) - (f._v5KDownAt ?? (g.time || 0)) : 0;
+      const dirX = c.dirX ? c.dirX() : 0;
+      const jumpEdge = now.jump && !p.jump, dashEdge = (now.dash && !p.dash) || (now.def && !p.def), eEdge = now.e && !p.e;
+      const busy = f.state === 'hitstun' || f.state === 'knockdown' || f.state === 'blockstun' || this.breaches.has(f) || this.corridors.has(f);
+      if (busy) return;
+
+      // NITRO 爆炸取消：爆炸命中 0.15s 內 後＋Space
+      if (jumpEdge && isA(f, 'NITRO') && dirX && sg(dirX) === -(f.facing || 1) && (g.time || 0) - (f._v5BlastT ?? -9) <= config.nitro.blastCancelWindowSec) {
+        if (c.pressed) c.pressed('jump');
+        this.blastCancel(f, dirX);
+        this.consume.set(f, Object.assign(this.consume.get(f) || {}, { w: true }));
+        return;
+      }
+      // NITRO 抓牆鑽樓：長按術中按 E、貼著對手、前方有樓
+      if (eEdge && now.k && f._v5KHold >= config.nitro.breachHoldSec && isA(f, 'NITRO')) {
+        if (this.tryWallBreach(f)) { this.consume.set(f, Object.assign(this.consume.get(f) || {}, { e: true, k: true })); return; }
+      }
+      // EARTH 踏石二段跳：空中＋衛星石 下＋Space
+      if (jumpEdge && now.down && !f.onGround && isA(f, 'EARTH')) {
+        if (this.stoneStep(f)) {
+          if (c.pressed) c.pressed('jump');
+          this.consume.set(f, Object.assign(this.consume.get(f) || {}, { w: true }));
+          return;
+        }
+      }
+      // PRISM 假身瞬返：出鏡 0.15s 內 L／Shift
+      if (dashEdge && isA(f, 'PRISM') && f._v5MirrorExit && (g.time || 0) - f._v5MirrorExit.t <= config.prism.feintWindowSec) {
+        const B3 = g.advancedMovesB3;
+        if (!(B3 && B3.prismFlick && B3.prismFlick.has(f)) && this.feintWarp(f)) {
+          this.consume.set(f, Object.assign(this.consume.get(f) || {}, { d: true }));
+          return;
+        }
+      }
+      // OVERCHARGE 蓄力衝刺取消：非熱機狀態也能方向＋L／Shift 保留蓄力（熱機／覺醒時原本的滑步照舊）
+      if (dashEdge && isA(f, 'OVERCHARGE') && (f.state === 'chargeAttack' || f.state === 'chargeSkill')
+        && !((f.thermalT || 0) > 0) && !this.isFlow() && !(f._upSlideCd > 0)) {
+        if (this.pay(f, config.overcharge.dashCancelCost)) {
+          const UC = S && S.config && S.config.overcharge;
+          f._upSlideT = (UC && UC.slideSec) || 0.16;
+          f._upSlideDir = sg(dirX || f.facing || 1);
+          f._upSlideCd = (UC && UC.slideCdSec) || 0.3;
+          this.ring(f.x, f.y - 44, 64, '#ff7a1a', 0.16, 3);
+          v5Sfx(g, 'dashCancel');
+          this.mark(f, 'overcharge_dash_cancel', f._upSlideT);
+          this.consume.set(f, Object.assign(this.consume.get(f) || {}, { d: true }));
+        }
+      }
+    }
+    postUpdate(f) {
+      const c = this.consume.get(f);
+      if (!c) return;
+      this.consume.delete(f);
+      if (c.w) f.wConsumed = true;
+      if (c.d) { f.dConsumed = true; f.lConsumed = true; }
+      if (c.e) f.eConsumed = true;
+      if (c.k) f.kConsumed = true;
+    }
+
+    // =================================================================
+    // NITRO
+    // =================================================================
+    blastCancel(f, dirX) {
+      const g = this.g, C = config.nitro;
+      const keep = (f._v5PreBlast || 0) * C.blastCancelKeep;
+      f.dodgeCd = 0; f.move = null;
+      f.doDodge(sg(dirX), -0.25);
+      f.vx *= C.blastCancelSpeedMult; f.vy *= C.blastCancelSpeedMult;
+      capSpeed(f);
+      const rec = g.nitro && g.nitro.dashCharge && g.nitro.dashCharge.get(f);
+      if (rec) { rec.val = Math.max(rec.val || 0, keep); rec.idleT = 0; }
+      f._v5BlastT = -9;
+      this.ring(f.x, f.y - 44, 90, '#fbbf24', 0.18, 4);
+      this.text(f.x, f.y - 100, '爆退!!', '#fbbf24', 34);
+      v5Sfx(g, 'blastCancel');
+      this.mark(f, 'nitro_blast_cancel', 0.25);
+    }
+
+    // 尾跡繞成一圈：先內爆吸入 0.15s，再垂直沖天爆
+    stepNitroRing(f) {
+      const g = this.g, C = config.nitro, U = this.up;
+      if (!U || !isA(f, 'NITRO') || (this.ringCd.get(f) || 0) > 0) return;
+      const tr = U.trails && U.trails.get(f);
+      if (!tr || tr.length < C.ringMinPts) return;
+      const head = tr[tr.length - 1];
+      for (let i = 0; i <= tr.length - C.ringMinPts; i++) {
+        if (Math.hypot(tr[i].x - head.x, tr[i].y - head.y) > C.ringCloseDist) continue;
+        const loop = tr.slice(i);
+        let cx = 0, cy = 0;
+        for (const p of loop) { cx += p.x; cy += p.y; }
+        cx /= loop.length; cy /= loop.length;
+        let r = 0;
+        for (const p of loop) r += Math.hypot(p.x - cx, p.y - cy);
+        r /= loop.length;
+        if (r < C.ringMinRadius) return;
+        tr.splice(i);   // 這一圈尾跡用掉
+        const flow = this.isFlow();
+        const R = r * (flow ? C.flowRingMult : 1);
+        this.implodes.push({ owner: f, x: cx, y: cy, r: R, t: 0, fired: false, flow });
+        this.ringCd.set(f, C.ringCdSec);
+        this.ring(cx, cy, R, '#fb923c', C.ringPullSec, 5);
+        v5Sfx(g, 'ringImplode');
+        this.mark(f, 'nitro_ring_detonate', C.ringPullSec + 0.25);
+        return;
+      }
+    }
+    stepImplodes(dt) {
+      const g = this.g, C = config.nitro;
+      for (const I of this.implodes) {
+        I.t += dt;
+        if (!I.fired) {
+          for (const o of foes(g, I.owner)) {
+            const dx = I.x - o.x, dy = I.y - (o.y - 44), d = Math.hypot(dx, dy);
+            if (d > I.r * 1.3 || d < 4) continue;
+            o.vx = (dx / d) * C.ringPullSpeed; o.vy = (dy / d) * C.ringPullSpeed;
+            o.onGround = false;
+          }
+          if (I.t >= C.ringPullSec) {
+            I.fired = true;
+            if (I.owner.ko) continue;
+            for (let k = 0; k < 5; k++) this.boom(I.x, I.y - k * 64, 56, 620, 0, -1);
+            for (const o of foes(g, I.owner)) {
+              if (Math.hypot(o.x - I.x, (o.y - 44) - I.y) > I.r + 40) continue;
+              this.hit(I.owner, o, { dmg: C.ringDmg * (I.flow ? 1.25 : 1), kb: C.ringKb, dirX: 0.12 * sg(o.x - I.x || 1), dirY: -1, grade: 3, chargeU: 0.85, comboTag: 'RING DETONATE!' });
+            }
+            this.ring(I.x, I.y, I.r * 1.6, '#ffffff', 0.3, 6);
+            this.text(I.x, I.y - 60, '環爆!!', '#fb923c', 46);
+            this.shake(3, 0, -1);
+            v5Sfx(g, 'ringBlast');
+          }
+        }
+      }
+      this.implodes = this.implodes.filter(I => I.t < C.ringPullSec + 0.4);
+    }
+
+    // 抓牆鑽樓：連人帶敵貫穿整棟大樓
+    tryWallBreach(f) {
+      const g = this.g, C = config.nitro, w = g.world;
+      const o = nearestFoe(g, f, C.breachGrabRange);
+      if (!o || o.launched) return false;
+      const dir = sg(o.x - f.x || f.facing);
+      const AM = root.OverdriveAdvancedMoves;
+      const B = AM && AM.findNearestBuildingInDir ? AM.findNearestBuildingInDir(g, o.x, o.y, dir, C.breachRange) : null;
+      if (!B) return false;
+      if (!this.pay(f, C.breachCost)) return false;
+      const bid = w.bid ? w.bid[B.idx] : 0, b = bid && w.buildings ? w.buildings[bid - 1] : null;
+      const cs = w.cell;
+      const endX = b ? (dir > 0 ? (b.c1 + 1) * cs + 36 : b.c0 * cs - 36) : B.x + dir * 360;
+      f.facing = dir;
+      f.move = null;
+      f.setState('dodge');
+      f.dodgeT = C.breachMaxSec;
+      f.invuln = Math.max(f.invuln || 0, C.breachMaxSec);
+      o.hitstun = Math.max(o.hitstun || 0, C.breachMaxSec + 0.2);
+      if (o.setState) o.setState('hitstun');
+      this.breaches.set(f, { o, dir, endX, t: 0, y: f.y, lastFreeF: f.x, lastFreeO: o.x });
+      this.text(f.x, f.y - 110, '鑽!!', '#f59e0b', 40);
+      v5Sfx(g, 'breach');
+      this.mark(f, 'nitro_wall_breach', C.breachMaxSec);
+      return true;
+    }
+    stepBreaches(dt) {
+      const g = this.g, C = config.nitro, w = g.world;
+      for (const [f, B] of [...this.breaches]) {
+        const o = B.o;
+        B.t += dt;
+        const end = () => {
+          this.breaches.delete(f);
+          // 防卡牆：停在實心格裡就退回最後一個空位
+          if (w.solidAt(f.x, f.y - 30)) f.x = B.lastFreeF;
+          if (o && !o.ko && w.solidAt(o.x, o.y - 30)) o.x = B.lastFreeO;
+          f.dodgeT = 0; f.vx = B.dir * 300;
+          if (f.setState && !f.ko) f.setState(f.onGround ? 'idle' : 'air');
+          if (o && !o.ko) this.hit(f, o, { dmg: C.breachDmg * (this.isFlow() ? 1.2 : 1), kb: 1400, dirX: B.dir, dirY: -0.3, grade: 3, chargeU: 0.8, comboTag: 'WALL BREACH!' });
+          this.shake(2, B.dir, 0);
+        };
+        if (f.ko || !o || o.ko || B.t >= C.breachMaxSec) { end(); continue; }
+        // 1500+ 速度：分段推進（每段 ≤ 24px），每段先把前面的牆鑽掉
+        let remain = C.breachSpeed * dt, blocked = false;
+        while (remain > 0) {
+          const step = Math.min(24, remain);
+          remain -= step;
+          const ox = o.x + B.dir * step;
+          this.boom(ox + B.dir * 22, B.y - 40, 40, 1100, B.dir, 0);
+          this.boom(ox + B.dir * 22, B.y - 92, 34, 900, B.dir, 0);
+          if (w.solidAt(ox + B.dir * 14, B.y - 40)) { blocked = true; break; }   // 鋼骨／岩盤鑽不動
+          f.x = cl(f.x + B.dir * step, 40, w.W - 40);
+          o.x = cl(f.x + B.dir * 46, 40, w.W - 40);
+          if (!w.solidAt(f.x, f.y - 30)) B.lastFreeF = f.x;
+          if (!w.solidAt(o.x, o.y - 30)) B.lastFreeO = o.x;
+        }
+        f.y = B.y; o.y = B.y; f.vy = 0; o.vy = 0; f.vx = B.dir * C.breachSpeed; o.vx = f.vx;
+        if (blocked || (B.dir > 0 ? f.x >= B.endX : f.x <= B.endX) || f.x <= 41 || f.x >= w.W - 41) end();
+      }
+    }
+
+    // =================================================================
+    // EARTH
+    // =================================================================
+    stoneStep(f) {
+      const g = this.g, A = g.abilities, C = config.earth;
+      const rocks = A && A.getOrbitRocks ? A.getOrbitRocks(f) : [];
+      if (!rocks.length) return false;
+      const flow = this.isFlow();
+      const rock = rocks[0];
+      // 覺醒：踩的是殘影，不消耗衛星石（另外生一顆從腳下砸下去）
+      const r = flow ? Object.assign({}, rock, { trailHistory: [] }) : rock;
+      if (flow) A.projectiles.push(r);
+      r.stoneMode = 'DIRECT';
+      r.x = f.x; r.y = f.y + 10;
+      r.vx = 0; r.vy = C.stepRockSpeed;
+      r.dmg = 40; r.kb = 900; r.life = 1.0; r.pierce = 2; r.isOverloaded = false;
+      if (!flow && A._redistributeOrbitAngles) A._redistributeOrbitAngles(f);
+      const M = g.tune.movement;
+      f.vy = -M.jumpSpeed * C.stepJumpMult;
+      f.onGround = false;
+      if (f.setState) f.setState('air');
+      this.ring(f.x, f.y, 54, '#f4b938', 0.16, 3);
+      if (g.dustBurst) g.dustBurst(f.x, f.y + 8, 5, 0.5);
+      v5Sfx(g, 'stoneStep');
+      this.mark(f, 'earth_stone_step', 0.22);
+      return true;
+    }
+    removeRocks(list) {
+      const A = this.g.abilities;
+      for (const r of list) { const i = A.projectiles.indexOf(r); if (i >= 0) A.projectiles.splice(i, 1); }
+    }
+    orbitClamp(f, o, rocks) {
+      const g = this.g, A = g.abilities, C = config.earth, w = g.world;
+      const two = rocks.slice(0, 2);
+      for (const r of two) this.ring(r.x, r.y, 40, '#f4b938', 0.14, 3);
+      if (!this.isFlow()) this.removeRocks(two);
+      if (A._redistributeOrbitAngles) A._redistributeOrbitAngles(f);
+      const side = sg(o.x - f.x || f.facing);
+      f.facing = side;
+      this.ring(o.x - 40, o.y - 44, 46, '#f4b938', 0.14, 4);
+      this.ring(o.x + 40, o.y - 44, 46, '#f4b938', 0.14, 4);
+      this.hit(f, o, { dmg: C.clampDmg, kb: 260, dirX: -side, dirY: -0.2, grade: 2, comboTag: 'ORBIT CLAMP!' });
+      if (!o.ko) {
+        // 雙石鉗住拍回自己正前方，硬直 0.5s
+        const nx = cl(f.x + side * 74, 40, w.W - 40);
+        if (!w.solidAt(nx, o.y - 30)) o.x = nx;
+        o.vx = 0; o.vy = Math.min(o.vy, 0);
+        o.hitstun = Math.max(o.hitstun || 0, 0.5);
+        if (o.setState) o.setState('hitstun');
+      }
+      this.clampCd.set(f, C.clampCdSec);
+      v5Sfx(g, 'clamp');
+      this.mark(f, 'earth_orbit_clamp', 0.3);
+      return { kind: 'earthOrbitClamp' };
+    }
+    rubbleGauntlet(f, o, rocks) {
+      const g = this.g, A = g.abilities, C = config.earth;
+      const n = rocks.length, flow = this.isFlow();
+      this.removeRocks(rocks);
+      const side = sg(o.x - f.x || f.facing);
+      f.facing = side;
+      const fx = f.x + side * 80, fy = f.y - 50;
+      this.boom(fx, fy, 74, 900, side, -0.2);
+      this.boom(fx + side * 70, fy, 60, 700, side, -0.2);
+      const dmg = Math.min(C.gauntletMaxDmg, C.gauntletDmgPerRock * n) * (flow ? 1.2 : 1);
+      this.hit(f, o, { dmg, kb: 1500 + n * 100, dirX: side, dirY: -0.35, grade: n >= 5 ? 4 : 3, chargeU: n >= 5 ? 1 : 0.85, isHeavy: true, comboTag: 'RUBBLE GAUNTLET!' });
+      this.ring(fx, fy, 120, '#f4b938', 0.26, 6);
+      this.text(fx, fy - 70, '岩拳!!', '#f4b938', 48);
+      this.shake(3, side, 0);
+      if (g.dustBurst) g.dustBurst(fx, f.y, 10, 0.9, side);
+      v5Sfx(g, 'gauntlet');
+      this.mark(f, 'earth_rubble_gauntlet', 0.36);
+      return { kind: 'earthRubbleGauntlet', rocks: n };
+    }
+
+    // =================================================================
+    // PRISM
+    // =================================================================
+    feintWarp(f) {
+      const g = this.g, C = config.prism, ex = f._v5MirrorExit;
+      if (!ex || !this.pay(f, C.feintCost)) return false;
+      f._v5MirrorExit = null;
+      this.decoys.push({ owner: f, x: f.x, y: f.y, t: C.decoySec, max: C.decoySec, col: (f.ch && f.ch.color) || '#2dd4bf', facing: f.facing || 1 });
+      f.x = cl(ex.x, 40, g.world.W - 40); f.y = ex.y;
+      f.vx = -(f.vx || 0) * 0.25; f.vy = Math.min(0, f.vy || 0) * 0.25;
+      f.invuln = Math.max(f.invuln || 0, 0.12);
+      if (g.prism && g.prism.prev) g.prism.prev.set(f, { x: f.x, y: f.y - 44 });
+      this.ring(f.x, f.y - 44, 70, '#2dd4bf', 0.18, 4);
+      v5Sfx(g, 'feint');
+      this.mark(f, 'prism_feint_warp', 0.25);
+      return true;
+    }
+    stepDecoys(dt) {
+      const g = this.g, C = config.prism;
+      for (const d of this.decoys) {
+        d.t -= dt;
+        if (d.t <= 0 || d.owner.ko) continue;
+        for (const o of foes(g, d.owner)) {
+          if (Math.hypot(o.x - d.x, o.y - d.y) > C.decoyRadius) continue;
+          d.t = 0;   // 被碰到：假身炸成稜光
+          this.hit(d.owner, o, { dmg: C.decoyDmg, kb: 700, dirX: sg(o.x - d.x || 1), dirY: -0.4, grade: 2, comboTag: 'FEINT BURST!' });
+          this.ring(d.x, d.y - 44, 80, '#ff5ce6', 0.2, 4);
+          break;
+        }
+      }
+      this.decoys = this.decoys.filter(d => d.t > 0);
+    }
+
+    // 兩面鏡子 ≤ 320px：被擊飛的人經過鏡廊 → 來回彈 3 次 → 2600px/s 貫穿大樓
+    stepCorridors(dt) {
+      const g = this.g, P = g.prism, C = config.prism;
+      if (!P) return;
+      // 1. 偵測新進鏡廊的人
+      for (const f of g.fighters || []) {
+        if (!isA(f, 'PRISM')) continue;
+        const mine = P.mirrors.filter(m => m.owner === f);
+        if (mine.length < 2) continue;
+        for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) {
+          const a = mine[i], b = mine[j], L = Math.hypot(b.cx - a.cx, b.cy - a.cy);
+          if (L > C.corridorMaxDist || L < 80) continue;
+          for (const o of foes(g, f)) {
+            if (!o.launched || this.corridors.has(o) || (o._v5CorridorCd || 0) > 0) continue;
+            const px = o.x - a.cx, py = (o.y - 44) - a.cy, ux = (b.cx - a.cx) / L, uy = (b.cy - a.cy) / L;
+            const t = (px * ux + py * uy) / L, perp = Math.abs(px * uy - py * ux);
+            if (t < 0.08 || t > 0.92 || perp > 60) continue;
+            const toward = (o.vx * ux + o.vy * uy) >= 0 ? b : a;
+            this.corridors.set(o, { owner: f, a, b, target: toward, n: 0, t: 0 });
+            this.mark(f, 'prism_corridor_lock', 0.9);
+            this.text(o.x, o.y - 100, '鏡廊!!', '#2dd4bf', 40);
+          }
+        }
+      }
+      // 2. 推進鎖住的人（每一項都有出口：鏡子消失／對手倒地／逾時 → 安全解鎖）
+      for (const [o, K] of [...this.corridors]) {
+        K.t += dt;
+        const alive = P.mirrors.includes(K.a) && P.mirrors.includes(K.b);
+        if (!alive || o.ko || K.owner.ko || K.t > C.corridorMaxSec) { this.releaseCorridor(o, K, false); continue; }
+        const tg = K.target, from = tg === K.a ? K.b : K.a;
+        const dx = tg.cx - o.x, dy = tg.cy - (o.y - 44), d = Math.hypot(dx, dy) || 1;
+        const sp = this.isFlow() ? C.flowCorridorSpeed : C.corridorSpeed;
+        const mv = Math.min(d, sp * dt);
+        o.x += (dx / d) * mv; o.y += (dy / d) * mv;
+        o.vx = (dx / d) * sp; o.vy = (dy / d) * sp;
+        o.launched = true; o.onGround = false;
+        o.hitstun = Math.max(o.hitstun || 0, 0.25);
+        K.a.lastBounce.set(o, g.time); K.b.lastBounce.set(o, g.time);
+        if (P.prev) P.prev.set(o, { x: o.x, y: o.y - 44 });
+        if (d - mv <= 30) {
+          K.n++;
+          tg.pulse = 0.3;
+          this.ring(tg.cx, tg.cy, 60, '#2dd4bf', 0.14, 3);
+          v5Sfx(g, 'corridor', 1 + K.n * 0.18);
+          if (K.n >= C.corridorBounces) { this.releaseCorridor(o, K, true, (tg.cx - from.cx), (tg.cy - from.cy)); continue; }
+          this.hit(K.owner, o, { dmg: C.corridorBounceDmg, kb: 0, dirX: 0, dirY: 0, grade: 1, chargeU: 0.2, comboTag: 'MIRROR CORRIDOR' });
+          K.target = from;
+        }
+      }
+    }
+    releaseCorridor(o, K, expel, dx = 0, dy = 0) {
+      const g = this.g, C = config.prism;
+      this.corridors.delete(o);
+      o._v5CorridorCd = C.corridorCdSec;
+      if (!expel || o.ko) {
+        o.vx *= 0.3; o.vy = Math.min(o.vy * 0.3, -120);   // 安全解鎖：卸力往上飄，不會卡在原地
+        return;
+      }
+      const L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+      this.hit(K.owner, o, { dmg: C.corridorExitDmg, kb: C.corridorExitSpeed, dirX: ux, dirY: uy, grade: 4, chargeU: 1, buildingPierce: true, comboTag: 'PRISM CORRIDOR!' });
+      if (o.ko) return;
+      o.x = cl(K.target.cx + ux * 40, 40, g.world.W - 40);
+      o.y = K.target.cy + uy * 40 + 44;
+      o.vx = ux * C.corridorExitSpeed; o.vy = uy * C.corridorExitSpeed;
+      capSpeed(o);
+      o.launched = true; o.onGround = false;
+      o.kbDestructMult = Math.max(o.kbDestructMult || 1, 6);
+      o.prismPierceT = Math.max(o.prismPierceT || 0, 1.0);
+      K.a.lastBounce.set(o, g.time); K.b.lastBounce.set(o, g.time);
+      if (g.prism.prev) g.prism.prev.set(o, { x: o.x, y: o.y - 44 });
+      this.text(o.x, o.y - 100, '貫!!', '#ff5ce6', 48);
+      this.shake(3, ux, uy);
+    }
+
+    // 長按術＋方向：兩面鏡各射一道光，在目標點交叉
+    shatterSnipe(f, two, dirX, dirY) {
+      const g = this.g, P = g.prism, C = config.prism;
+      const dn = Math.hypot(dirX, dirY) || 1, ux = dirX / dn, uy = dirY / dn;
+      const ox = f.x, oy = f.y - 44;
+      let tx = ox + ux * C.snipeReach, ty = oy + uy * C.snipeReach;
+      // 方向附近有敵人就鎖他（射線 260px 內）
+      let lock = null, ld = 260;
+      for (const o of foes(g, f)) {
+        const d = segDist(o.x, o.y - 44, ox, oy, ox + ux * 900, oy + uy * 900);
+        if (d < ld) { ld = d; lock = o; }
+      }
+      if (lock) { tx = lock.x; ty = lock.y - 44; }
+      const hits = new Map();
+      for (const m of two) {
+        const bx = tx - m.cx, by = ty - m.cy, bl = Math.hypot(bx, by) || 1;
+        const ex = tx + (bx / bl) * 200, ey = ty + (by / bl) * 200;
+        this.beams.push({ x0: m.cx, y0: m.cy, x1: ex, y1: ey, t: 0.22, max: 0.22 });
+        const steps = Math.ceil(Math.hypot(ex - m.cx, ey - m.cy) / 60);
+        for (let i = 1; i <= steps; i++) this.boom(m.cx + (ex - m.cx) * i / steps, m.cy + (ey - m.cy) * i / steps, 28, 460, bx / bl, by / bl);
+        for (const o of foes(g, f)) {
+          if (segDist(o.x, o.y - 44, m.cx, m.cy, ex, ey) <= C.snipeWidth) hits.set(o, (hits.get(o) || 0) + 1);
+        }
+      }
+      let cross = 0;
+      for (const [o, n] of hits) {
+        const both = n >= 2;
+        if (both) cross++;
+        this.hit(f, o, {
+          dmg: C.snipeDmg * n + (both ? C.snipeCrossBonus : 0), kb: both ? 1700 : 900, dirX: ux, dirY: uy - 0.2,
+          grade: both ? 4 : 3, chargeU: both ? 1 : 0.7, evaporateGrey: both, comboTag: both ? 'PRISM CROSS-CUT!' : 'PRISM SNIPE',
+        });
+      }
+      for (const m of two) if (P.breakMirror) P.breakMirror(m, true);
+      this.ring(tx, ty, cross ? 130 : 80, '#ff5ce6', 0.24, 5);
+      if (cross) { this.text(tx, ty - 70, 'PRISM CROSS-CUT!', '#ff5ce6', 40); this.shake(3, ux, uy); }
+      v5Sfx(g, 'snipe');
+      this.mark(f, 'prism_shatter_snipe', 0.3);
+      return { kind: 'prismShatterSnipe', hits: hits.size, cross };
+    }
+
+    // =================================================================
+    // SUMMONER：小鬼頂上天 → 本體灌籃；覺醒時兩隻小鬼左右夾撲
+    // =================================================================
+    alleyDunk(f, al) {
+      const g = this.g, C = config.summoner, o = al.o, w = g.world;
+      f._v5Alley = null;
+      if (!o || o.ko) return null;
+      if (al.s && (al.s.hp <= 0 || !g.abilities.shikigami.includes(al.s))) {
+        // 頂人的小鬼已經消失：窗口安全作廢，不硬接
+        return null;
+      }
+      const side = sg(o.x - f.x || f.facing);
+      f.facing = side;
+      const nx = cl(o.x - side * 20, 40, w.W - 40), ny = o.y - 70;
+      if (!w.solidAt(nx, ny - 30)) { f.x = nx; f.y = ny; }
+      f.onGround = false; f.vx = 0; f.vy = -160;
+      this.hit(f, o, { dmg: C.dunkDmg, kb: C.dunkKb, dirX: 0.15 * side, dirY: 1, grade: 3, chargeU: 0.85, isHeavy: true, comboTag: 'ALLEY-OOP DUNK!' });
+      if (this.isFlow()) {
+        const imps = g.abilities.shikigami.filter(s => s.owner === f && s.hp > 0 && !s.isGiant).slice(0, 2);
+        imps.forEach((s, i) => {
+          const sd = i === 0 ? -1 : 1;
+          s.x = cl(o.x + sd * 70, 40, w.W - 40); s.y = o.y - 40; s.vx = -sd * 400; s.vy = 0;
+          this.ring(s.x, s.y, 50, s.col2 || '#a855f7', 0.16, 3);
+          this.later(0.06 * (i + 1), () => this.hit(f, o, { dmg: C.flowPounceDmg, kb: 500, dirX: -sd, dirY: 0.4, grade: 2, comboTag: 'TWIN POUNCE!' }));
+        });
+      }
+      this.ring(o.x, o.y - 44, 100, '#a855f7', 0.22, 5);
+      this.text(o.x, o.y - 110, '灌籃!!', '#a855f7', 46);
+      v5Sfx(g, 'dunk');
+      this.mark(f, 'summoner_alley_oop', 0.32);
+      return { kind: 'summonerAlleyDunk' };
+    }
+
+    // =================================================================
+    // STASIS：凍石齊射 ≥ 2 顆 → 0.18s 後在主目標身上群爆
+    // =================================================================
+    clusterDetonate(f, lk, n) {
+      const g = this.g, C = config.stasis;
+      const tgt = lk && lk.tgt;
+      this.mark(f, 'stasis_cluster_detonate', C.clusterDelaySec + 0.2);
+      this.later(C.clusterDelaySec, () => {
+        if (f.ko) return;
+        const x = tgt && !tgt.ko && tgt.x !== undefined ? tgt.x : lk.x;
+        const y = tgt && !tgt.ko && tgt.y !== undefined ? tgt.y - (lk.kind === 'fighter' ? 44 : 0) : lk.y;
+        this.boom(x, y, C.clusterRadius * 0.6, 520, 0, 0);
+        for (const o of foes(g, f)) {
+          if (Math.hypot(o.x - x, (o.y - 44) - y) > C.clusterRadius) continue;
+          this.hit(f, o, { dmg: C.clusterDmg + n * 4, kb: 1100, dirX: sg(o.x - x || f.facing), dirY: -0.5, grade: 3, comboTag: 'CLUSTER DETONATE!' });
+        }
+        this.ring(x, y, C.clusterRadius * 1.3, '#eab308', 0.24, 5);
+        v5Sfx(g, 'cluster');
+      });
+    }
+
+    // =================================================================
+    // 斷肢絕境：彈反窗口 +15ms；彈反／拼贏再生後 0.35s 反擊窗口（傷害 ×1.25）
+    // =================================================================
+    preHit(att, def, h, args) {
+      const g = this.g, C = config.limb;
+      let ctxOut = null;
+      if (def && (def.state === 'block' || def.state === 'blockstun') && !h.isSkill && !h.guardBreak) {
+        const st = g.limbState && g.limbState[def.idx];
+        if (st && st.lost > 0) {
+          const CB = g.tune.combat;
+          const win = Math.max(g.tune.input.parryWindowSec || 0.14, (CB.parryRegenWindowMs || 110) / 1000);
+          const since = g.time - def.blockStart;
+          if (since > win && since <= win + C.parryBonusSec) {
+            ctxOut = { def, shift: since - win + 1e-4, blockStart: def.blockStart };
+            def.blockStart += ctxOut.shift;   // 只在這一次判定往後挪，判定完就還原
+          }
+        }
+      }
+      if (att && (att._v5CounterUntil || 0) > (g.time || 0) && h && !h._v5Counter && def && !same(att, def)) {
+        att._v5CounterUntil = 0;
+        args[2] = Object.assign({}, h, {
+          _v5Counter: true,
+          dmg: (h.dmg || 0) * C.counterDmgMult,
+          grade: Math.max(h.grade || 0, 3),
+          comboTag: h.comboTag || 'COUNTER!',
+        });
+        v5Sfx(g, 'counter');
+        this.mark(att, 'limb_parry_counter', 0.25);
+      }
+      return ctxOut;
+    }
+    postHit(res, att, def, h, c) {
+      const g = this.g;
+      if (c && c.def && c.def.blockStart === c.blockStart + c.shift) c.def.blockStart = c.blockStart;
+      // NITRO 的術命中（爆炸類）→ 開 0.15s 爆炸取消窗口
+      if (att && isA(att, 'NITRO') && h && h.isSkill && res !== 'evade' && res !== 'parry') att._v5BlastT = g.time || 0;
+    }
+    onParryRegen(f, ok) {
+      if (ok && f && !f.ko) f._v5CounterUntil = (this.g.time || 0) + config.limb.counterSec;
+    }
+
+    // =================================================================
+    update(dt) {
+      if (!config.enabled || !(dt > 0)) return;
+      if (this.jobs.length) {
+        const due = [];
+        for (const j of this.jobs) { j.t -= dt; if (j.t <= 0) due.push(j); }
+        if (due.length) {
+          this.jobs = this.jobs.filter(j => j.t > 0);
+          for (const j of due) { try { j.fn(); } catch (_) { /* 單一事件失敗不拖垮戰鬥 */ } }
+        }
+      }
+      for (const m of [this.ringCd, this.clampCd]) for (const [k, v] of [...m]) { if (v - dt <= 0) m.delete(k); else m.set(k, v - dt); }
+      for (const f of this.g.fighters || []) {
+        if (f._v5CorridorCd > 0) f._v5CorridorCd = Math.max(0, f._v5CorridorCd - dt);
+        if (f._v5Alley && ((this.g.time || 0) - f._v5Alley.t > config.summoner.dunkWindowSec || !f._v5Alley.o || f._v5Alley.o.ko)) f._v5Alley = null;
+        this.stepNitroRing(f);
+      }
+      this.stepImplodes(dt);
+      this.stepBreaches(dt);
+      this.stepDecoys(dt);
+      this.stepCorridors(dt);
+      for (const b of this.beams) b.t -= dt;
+      this.beams = this.beams.filter(b => b.t > 0);
+    }
+
+    // 純視覺：假身、鏡廊連線、交叉光束、內爆圈
+    draw(ctx) {
+      if (!ctx) return;
+      const g = this.g;
+      ctx.save();
+      for (const d of this.decoys) {
+        const a = cl(d.t / d.max, 0, 1);
+        ctx.globalAlpha = 0.25 + 0.35 * a;
+        ctx.fillStyle = d.col;
+        ctx.fillRect(d.x - 14, d.y - 88, 28, 88);
+        ctx.globalAlpha = 0.6 * a;
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.strokeRect(d.x - 14, d.y - 88, 28, 88);
+      }
+      ctx.globalAlpha = 0.75;
+      for (const K of this.corridors.values()) {
+        ctx.strokeStyle = '#2dd4bf'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(K.a.cx, K.a.cy); ctx.lineTo(K.b.cx, K.b.cy); ctx.stroke();
+      }
+      for (const b of this.beams) {
+        ctx.globalAlpha = cl(b.t / b.max, 0, 1);
+        ctx.strokeStyle = '#ff5ce6'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+      }
+      for (const I of this.implodes) {
+        if (I.fired) continue;
+        const k = 1 - cl(I.t / config.nitro.ringPullSec, 0, 1);
+        ctx.globalAlpha = 0.8;
+        ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(I.x, I.y, Math.max(6, I.r * k), 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+      return g;
+    }
+  }
+
+  // =====================================================================
+  function ensure(g) {
+    if (!g || !config.enabled) return g ? g.v5Moves || null : null;
+    if (!g.v5Moves) { try { g.v5Moves = new V5Moves(g); } catch (_) { return null; } }
+    return g.v5Moves;
+  }
+
+  function installPrototypes() {
+    const G = typeof Game === 'function' ? Game : root.Game;
+    const F = typeof Fighter === 'function' ? Fighter : root.Fighter;
+    const RD = typeof Renderer === 'function' ? Renderer : root.Renderer;
+    if (G && G.prototype) {
+      wrap(G.prototype, 'newMatch', null, function () { if (this.v5Moves) this.v5Moves.reset(); });
+      wrap(G.prototype, 'startMatch', null, function () { if (this.v5Moves) this.v5Moves.reset(); });
+      wrap(G.prototype, 'stepSharedAfterFighters', null, function (res, [dt]) {
+        const V = ensure(this);
+        if (V) { try { V.update(dt); } catch (_) { /* 不影響戰鬥 */ } }
+      });
+      wrap(G.prototype, 'applyHit', function (args) {
+        const V = config.enabled && ensure(this);
+        if (!V) return null;
+        try { const c = V.preHit(args[0], args[1], args[2] || {}, args); return c ? withCtx(c) : null; } catch (_) { return null; }
+      }, function (res, args, c) {
+        const V = config.enabled && this.v5Moves;
+        if (V) { try { V.postHit(res, args[0], args[1], args[2] || {}, c); } catch (_) { /* 不影響戰鬥 */ } }
+      });
+      wrap(G.prototype, 'triggerParryRegen', null, function (ok, [f]) {
+        const V = config.enabled && this.v5Moves;
+        if (V) V.onParryRegen(f, ok);
+      });
+    }
+    if (F && F.prototype) {
+      wrap(F.prototype, 'update', function () {
+        const V = config.enabled && this.g && ensure(this.g);
+        if (V) { try { V.preUpdate(this); } catch (_) { /* 不影響戰鬥 */ } }
+        return null;
+      }, function () {
+        const V = config.enabled && this.g && this.g.v5Moves;
+        if (V) V.postUpdate(this);
+      });
+    }
+    if (RD && RD.prototype) {
+      wrap(RD.prototype, 'drawWorld', null, function (res, [ctx]) {
+        const V = config.enabled && this.g && this.g.v5Moves;
+        if (V) { try { V.draw(ctx); } catch (_) { /* 純視覺 */ } }
+      });
+    }
+    return !!(G && F);
+  }
+  const installed = installPrototypes();
+
+  const VARIANTS = [
+    'nitro_blast_cancel', 'nitro_ring_detonate', 'nitro_wall_breach',
+    'earth_stone_step', 'earth_orbit_clamp', 'earth_rubble_gauntlet',
+    'prism_feint_warp', 'prism_corridor_lock', 'prism_shatter_snipe',
+    'summoner_alley_oop', 'overcharge_dash_cancel', 'stasis_cluster_detonate',
+    'limb_parry_counter',
+  ];
+
+  const api = {
+    version: '5.0.0',
+    config, installed, VARIANTS,
+    V5Moves,
+    install: g => ensure(g),
+    playSound: v5Sfx,
+    capSpeed,
+  };
+  root.OverdriveV5Moves = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports.V5 = api;
 })(typeof window !== 'undefined' ? window : globalThis);

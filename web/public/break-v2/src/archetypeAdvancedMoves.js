@@ -707,7 +707,7 @@
     getArchetypeVisualState(player) {
       const S = root.OverdriveSkillUpgrades;
       const base = S && S.getArchetypeVisualState ? S.getArchetypeVisualState(player)
-        : { archetype: archOf(player), skillPhase: 'idle', skillVariant: 'none', skillProgress: 0, chargeRatio: 0, isOverdriveFlow: false, orbitCount: 0, accentIntensity: 0 };
+        : { archetype: archOf(player), skillPhase: 'idle', skillVariant: 'none', skillProgress: 0, chargeRatio: 0, isOverdriveFlow: false, orbitCount: 0, accentIntensity: 0, synergyTag: 'none' };
       if (S && S.getArchetypeVisualState && S.getArchetypeVisualState.__advMoves) return base;
       const U = player && player.g && player.g.advancedMoves, o = U && U.visualOverride(player);
       return o ? Object.assign({}, base, o) : base;

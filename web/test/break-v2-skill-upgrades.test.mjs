@@ -90,7 +90,7 @@ describe("OVERDRIVE FLOW 判定與視覺狀態契約", () => {
     for (const arch of ARCHES) {
       const { api, a } = match(arch, "COLOSSUS", { flow: true });
       const s = api.getArchetypeVisualState(a);
-      expect(Object.keys(s).sort()).toEqual(["accentIntensity", "archetype", "chargeRatio", "isOverdriveFlow", "orbitCount", "skillPhase", "skillProgress", "skillVariant"]);
+      expect(Object.keys(s).sort()).toEqual(["accentIntensity", "archetype", "chargeRatio", "isOverdriveFlow", "orbitCount", "skillPhase", "skillProgress", "skillVariant", "synergyTag"]);
       expect(s.archetype).toBe(arch);
       expect(["idle", "startup", "active", "recovery", "overdrive_burst"]).toContain(s.skillPhase);
       for (const k of ["skillProgress", "chargeRatio", "accentIntensity"]) { expect(s[k]).toBeGreaterThanOrEqual(0); expect(s[k]).toBeLessThanOrEqual(1); }

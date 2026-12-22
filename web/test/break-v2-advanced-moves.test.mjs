@@ -78,7 +78,7 @@ describe("進階動作包：載入、開關、契約", () => {
     for (const v of ["anchor_wall_slam", "anchor_pingpong_slam", "anchor_wall_grind", "wormhole_90deg_redirect", "wormhole_portal_punch", "wormhole_wall_snap", "wormhole_guillotine"]) expect(api.VARIANTS).toContain(v);
     g.startMatch({ mode: "practice", p1Archetype: "ANCHOR", p2Archetype: "WORMHOLE" });
     const keys = Object.keys(UP.getArchetypeVisualState(g.fighters[0])).sort();
-    expect(keys).toEqual(["accentIntensity", "archetype", "chargeRatio", "isOverdriveFlow", "orbitCount", "skillPhase", "skillProgress", "skillVariant"]);
+    expect(keys).toEqual(["accentIntensity", "archetype", "chargeRatio", "isOverdriveFlow", "orbitCount", "skillPhase", "skillProgress", "skillVariant", "synergyTag"]);
     expect(UP.getArchetypeVisualState.__advMoves).toBe(true);
   });
 
