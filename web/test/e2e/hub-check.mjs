@@ -1,4 +1,4 @@
-// 蟲洞遊樂場（首頁）驗收：每扇門都通、圖片都在、舊網址會轉到 /bridge/、跳進門與上一頁、減少動態、不會橫向捲動
+// 蟲洞遊樂場（首頁）驗收：每扇門都通、島都有畫出來、舊網址會轉到 /bridge/、跳進門與上一頁、減少動態、不會橫向捲動
 //   用法：先 npx wrangler dev，再 node test/e2e/hub-check.mjs [http://127.0.0.1:8787]
 import { createRequire } from "node:module";
 import { GAMES } from "../../public/hub/games.js";
@@ -15,8 +15,8 @@ await Promise.all([
     for (const [w, h] of [[320, 640], [390, 844], [768, 1024], [1280, 860]]) {
       const p = await open({ viewport: { width: w, height: h } });
       await p.goto(base + "/", { waitUntil: "load" });
-      const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, imgs: [...document.images].filter(i => !i.naturalWidth).length, gates: document.querySelectorAll("#gates li").length }));
-      ok(r.over <= 0 && !r.imgs && r.gates === GAMES.length && !p.errs.length, `${w}×${h}：${r.gates} 扇門、圖片都有載到、不橫向捲動、沒有錯誤 ${p.errs}`);
+      const r = await p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, imgs: [...document.querySelectorAll("#gates canvas")].filter(c => !c.getContext("2d").getImageData(60, 52, 1, 1).data[3]).length, gates: document.querySelectorAll("#gates li").length }));
+      ok(r.over <= 0 && !r.imgs && r.gates === GAMES.length && !p.errs.length, `${w}×${h}：${r.gates} 扇門、每座島都有畫出來、不橫向捲動、沒有錯誤 ${p.errs}`);
       await p.context().close();
     }
   })(),
@@ -26,7 +26,7 @@ await Promise.all([
     await p.waitForURL(base + g.href);
     ok((await p.title()) !== "蟲洞遊樂場", `「${g.name}」跳得進去 → ${at(p)}（${await p.title()}）`);
     await p.goBack(); await p.waitForSelector("#gates li");
-    ok(at(p) === "/" && !(await p.evaluate(() => document.getElementById("warp").classList.contains("go"))), `「${g.name}」按上一頁回得來，轉場有收掉`);
+    ok(at(p) === "/" && !(await p.evaluate(() => !document.getElementById("warp").hidden)), `「${g.name}」按上一頁回得來，轉場有收掉`);
     // 梭了啦先回橋牌封面，其他遊戲一進去就要看得到、點得到回大廳的連結
     await p.goto(base + g.href);
     if (g.id === "shuo") await p.click("#shuoBack");

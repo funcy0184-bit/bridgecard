@@ -4,13 +4,13 @@
 
 | 網址 | 內容 |
 |---|---|
-| `/` | 大廳：`public/index.html`＋`public/hub/`（`games.js` 遊戲清單、`hub.js` 門框與轉場、`hub.css`、`art/` 門裡的景色） |
+| `/` | 大廳：`public/index.html`＋`public/hub/`（`games.js` 遊戲清單、`worlds.js` 每座島和門裡的世界、`pixel.js` 像素畫工具、`hub.js` 背景／標題／門框／轉場、`hub.css`） |
 | `/bridge/` | 來打橋牌、梭了啦！這局賭什麼？（`/bridge/?play=shuo`） |
 | `/story/` | 阿元的教學故事 |
 | `/fist/` | 拳刃交鋒 |
 | `/break-v2/`、`/break/` | 斷界之拳 V2、初代 |
 
-**多開一扇門**：遊戲放進 `public/<名字>/`，截一張直式 3:4 的實際畫面放 `public/hub/art/`，在 `public/hub/games.js` 加一筆。遊戲裡記得放一個 `<a href="/">← 回蟲洞遊樂場</a>`。改完跑 `node test/e2e/hub-check.mjs`。
+**多開一扇門**：遊戲放進 `public/<名字>/`，在 `public/hub/games.js` 加一筆；想要專屬的島就在 `public/hub/worlds.js` 畫一座（不畫會用通用的星空島）。遊戲裡記得放一個 `<a href="/">← 回蟲洞遊樂場</a>`。改完跑 `node test/e2e/hub-check.mjs`。
 
 ---
 
