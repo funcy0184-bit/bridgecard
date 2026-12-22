@@ -922,8 +922,23 @@ class AbilitySystem {
     }
   }
 
-  castHyakki(f, u, dirX) {
+  castHyakki(f, u, dirX, dirY = 0) {
     const g = this.g, cfg = g.tune.characters.hyakki.ability, o = f.opp;
+    // 場上已有式神時，短按「上/下/後 + K」直接下達全體式神戰術號令（俯衝包夾／回防護主／繞背夾擊）
+    const owned = this.shikigami.filter(s => s.owner === f && s.hp > 0 && s.life > 0 && s.aiState !== 'missile');
+    if (u < 0.35 && owned.length > 0 && (dirY < 0 || dirY > 0 || (dirX && dirX === -f.facing))) {
+      const order = dirY < 0 ? 'dive' : dirY > 0 ? 'guard' : 'flank';
+      for (const s of owned) {
+        s.order = order;
+        s.orderT = 2.2;
+        s.coordTimer = 2.2;
+        s.attackCd = Math.min(s.attackCd || 0, 0.12);
+        g.fx.ring(s.x, s.y, 6, 46 * s.scale, 0.22, s.col2, 2.5);
+      }
+      g.sfx.summon(0.35);
+      g.fx.ring(f.x, f.y - 44, 10, 74, 0.22, f.ch.color2, 3);
+      return { kind: 'shikigamiOrder', order, count: owned.length };
+    }
     const isGiant = u >= 0.95;
     // 連續蓄力決定編隊與體型：0% 依戰況喚 1 隻影獸或冥鴉；50% 喚互補組合；100% 喚巨骸＋聯合總攻
     const specs = [];
@@ -943,7 +958,7 @@ class AbilitySystem {
     g.cam.shakeTier(isGiant ? 3 : u >= 0.5 ? 2 : 1, f.facing, 0);
     if (isGiant) {
       g.cam.zoomPulse(g.tune.camera.fullChargeZoomOut, g.tune.camera.fullChargeZoomSec);
-      g.fx.impactFrame(f.x, f.y - 60, g.tune.fx.impactFrameMs / 1000);
+      g.fx.impactFrame(f.x, f.y - 60, g.tune.fx.impactFrameMs / 1000, { ang: f.facing > 0 ? 0 : Math.PI, col: f.ch.color, kind: 'peak' });
       g.fx.speed(f.x, f.y - 60, 0.42, 3);
       g.fx.text(f.x, f.y - 140, '轟!!', 48, f.ch.color2, 0.44, { priority: 2, dx: f.facing, dy: -0.4 });
       g.sfx.vacuum(0.10, 0.03, 0.14);
@@ -975,12 +990,105 @@ class AbilitySystem {
         maxLife: species === 'golem' ? cfg.giantLifeSec : cfg.lifeSec,
         attackCd: species === 'golem' ? 0.22 : 0.18 + i * 0.10,
         hitCd: 0, alleyCd: 0, kickCd: 0, kickWindupT: 0, kickTarget: null, coordTimer: isGiant ? 1.8 : 0,
+        order: null, orderT: 0, controlledT: 0,
         strikesLeft: species === 'golem' ? 4 : 99,
         strikeAnim: 0, squashT: 0, bounces: 0, missilePower: 0, evictPending: false,
         col: f.ch.color, col2: f.ch.color2,
       });
     }
     return { kind: 'shikigami', count: specs.length, isGiant, species: specs, u };
+  }
+
+  // 百鬼之王：一鍵切換「直接操控式神（附身遙控）」
+  togglePuppetControl(f) {
+    const g = this.g;
+    const owned = this.shikigami.filter(s => s.owner === f && s.hp > 0 && s.life > 0 && s.aiState !== 'missile');
+    if (owned.length === 0) {
+      f.puppetTarget = null;
+      return false;
+    }
+    if (f.puppetTarget) {
+      f.puppetTarget.controlledT = 0;
+      f.puppetTarget = null;
+      g.fx.ring(f.x, f.y - 44, 8, 52, 0.18, f.ch.color2, 2.5);
+      return true;
+    }
+    // 優先選巨骸，其次最新召喚的式神
+    const pick = owned.find(s => s.isGiant) || owned[owned.length - 1];
+    f.puppetTarget = pick;
+    pick.aiState = pick.isGiant ? 'guard' : 'pursue';
+    pick.emergeT = 0;
+    pick.controlledT = 0.12;
+    g.sfx.summon(0.25);
+    g.fx.ring(pick.x, pick.y, 8, 58 * pick.scale, 0.22, pick.col2, 3);
+    return true;
+  }
+
+  // 百鬼之王：直接以 WASD + J + K 遙控式神移動、跳躍／飛行、撲咬與自爆飛彈
+  controlShikigami(f, s, dt, dirX, dirY, inp) {
+    const g = this.g, w = g.world, o = f.opp;
+    const hCfg = g.tune.characters.hyakki.ability;
+    s.controlledT = 0.10;
+    s.emergeT = 0;
+    if (dirX) s.facing = sgn(dirX);
+    const fly = s.species === 'crow' || s.species === 'golem';
+    if (fly) {
+      const spd = s.isGiant ? 540 : 650;
+      const n = Math.hypot(dirX, dirY) || 1;
+      const tx = dirX ? (dirX / n) * spd : 0;
+      const ty = dirY ? (dirY / n) * spd : 0;
+      s.vx = lerp(s.vx, tx, Math.min(1, dt * 14));
+      s.vy = lerp(s.vy, ty, Math.min(1, dt * 14));
+      s.x = clamp(s.x + s.vx * dt, 52, w.W - 52);
+      s.y = clamp(s.y + s.vy * dt, g.tune.physics.ceilY + 48, w.groundY - 24);
+    } else {
+      // 影獸：地面疾奔 + W/Space 跳躍
+      const spd = 680;
+      s.vx = lerp(s.vx, dirX * spd, Math.min(1, dt * 16));
+      const surf = w.surfaceY(s.x, s.y - 28);
+      const onFloor = s.y >= surf - 22 && s.vy >= 0;
+      if ((inp.wTap || f.c.pressed('jump', false) || dirY < 0) && onFloor) {
+        s.vy = -760;
+        g.dustBurst(s.x, surf, 4, 0.45);
+      }
+      s.vy = Math.min(1250, s.vy + 1950 * dt);
+      const nx = clamp(s.x + s.vx * dt, 52, w.W - 52);
+      if (!w.solidAt(nx + sgn(s.vx) * 16, s.y - 10)) s.x = nx;
+      s.y = Math.min(surf - 18, s.y + s.vy * dt);
+      if (s.y >= surf - 18 && s.vy > 0) s.vy = 0;
+    }
+
+    // J：操控式神立即發動前撲咬擊／巨骸重砸
+    if ((inp.jTap || f.c.pressed('attack', false)) && s.attackCd <= 0) {
+      const fc = dirX ? sgn(dirX) : (s.facing || 1);
+      s.facing = fc;
+      s.attackCd = s.isGiant ? 0.50 : 0.34;
+      s.strikeAnim = 0.20;
+      s.vx = fc * (s.isGiant ? 520 : 820);
+      if (!fly) s.vy = Math.min(s.vy, -180);
+      g.fx.smear(s.x + fc * 24, s.y, fc > 0 ? 0 : Math.PI, 44 * s.scale, 1.25, s.col2, 0.12);
+      g.sfx.whoosh(0.8);
+      const reach = s.isGiant ? 148 : 112;
+      if (o && !o.ko && Math.hypot(o.x - s.x, (o.y - 44) - s.y) <= reach) {
+        const dmg = s.isGiant ? hCfg.giantDmg * 0.9 : 54;
+        const kb = s.isGiant ? hCfg.giantKb * 0.9 : 660;
+        g.applyHit(f, o, {
+          dmg, kb, dirX: fc, dirY: -0.35,
+          grade: s.isGiant ? 3 : 2, px: o.x, py: o.y - 44, chargeU: s.isGiant ? 0.85 : 0.35, isSkill: true,
+          comboTag: 'PUPPET STRIKE',
+        });
+        g.fx.ring(o.x, o.y - 44, 8, 62 * s.scale, 0.22, s.col2, 3.2);
+      }
+    }
+
+    // K：把正在操控的式神直接當導引靈彈高速轟出，並自動切回本體！
+    if (inp.kTap || f.c.pressed('skill', false)) {
+      const dxm = dirX || (o ? sgn(o.x - s.x || s.facing) : s.facing);
+      const dym = dirY || -0.15;
+      s.controlledT = 0;
+      f.puppetTarget = null;
+      this.launchShikigamiAsMissile(f, s, dxm, dym, 0.85);
+    }
   }
 
   // ---------- 3. 地葬之王：4 情境自動構築（防禦壁／地柱／反彈牆／高台）＋安全防卡死＋依序升起 ----------
@@ -1554,14 +1662,20 @@ class AbilitySystem {
       if (s.coordTimer > 0) s.coordTimer = Math.max(0, s.coordTimer - dt);
       if (s.strikeAnim > 0) s.strikeAnim = Math.max(0, s.strikeAnim - dt);
       if (s.squashT > 0) s.squashT = Math.max(0, s.squashT - dt);
+      if (s.controlledT > 0) s.controlledT = Math.max(0, s.controlledT - dt);
+      if (s.orderT > 0) { s.orderT = Math.max(0, s.orderT - dt); if (s.orderT <= 0) s.order = null; }
 
       const busy = s.aiState === 'missile' || s.strikeAnim > 0;
       if (s.hp <= 0 || (s.evictPending && !busy) || s.life <= 0 || (s.isGiant && s.strikesLeft <= 0 && s.strikeAnim <= 0)) {
+        if (s.owner && s.owner.puppetTarget === s) s.owner.puppetTarget = null;
         g.fx.ring(s.x, s.y, 8, 44 * s.scale, 0.22, s.col, 2.5);
         g.dustBurst(s.x, s.y, 6, 0.55);
         this.shikigami.splice(i, 1);
         continue;
       }
+
+      // 玩家正在直接操控這隻式神：跳過自動 AI，由 controlShikigami 全權驅動
+      if (s.controlledT > 0) continue;
 
       if (s.aiState === 'emerge') {
         s.emergeT -= dt;
@@ -1571,6 +1685,41 @@ class AbilitySystem {
 
       const o = s.owner.opp;
       if (!o || o.ko) continue;
+
+      // 戰術號令（上+K 俯衝包夾／下+K 回防護主／後+K 繞背夾擊）
+      if (s.order && s.orderT > 0 && s.aiState !== 'missile') {
+        let tx = o.x, ty = o.y - 44, spd = s.isGiant ? 560 : 720;
+        if (s.order === 'guard') {
+          tx = s.owner.x + sgn(o.x - s.owner.x || s.owner.facing) * 62;
+          ty = s.owner.y - (s.species === 'crow' ? 92 : 44);
+        } else if (s.order === 'flank') {
+          tx = o.x - sgn(o.facing || 1) * 68;
+          ty = o.y - (s.species === 'crow' ? 86 : 36);
+        } else if (s.order === 'dive') {
+          tx = o.x;
+          ty = o.y - (s.orderT > 1.7 ? 155 : 40);
+          spd = 820;
+        }
+        const ddx = tx - s.x, ddy = ty - s.y, dd = Math.hypot(ddx, ddy) || 1;
+        s.vx = lerp(s.vx, (ddx / dd) * Math.min(spd, dd * 10), Math.min(1, dt * 13));
+        s.vy = lerp(s.vy, (ddy / dd) * Math.min(spd, dd * 10), Math.min(1, dt * 13));
+        s.x = clamp(s.x + s.vx * dt, 52, w.W - 52);
+        s.y = clamp(s.y + s.vy * dt, g.tune.physics.ceilY + 48, w.groundY - 20);
+        s.facing = sgn(o.x - s.x || s.facing);
+        if (s.attackCd <= 0 && Math.hypot(o.x - s.x, (o.y - 44) - s.y) < (s.isGiant ? 130 : 88)) {
+          s.attackCd = 0.55; s.strikeAnim = 0.18;
+          const kx = s.order === 'guard' ? sgn(o.x - s.owner.x || s.facing) : sgn(s.owner.x - o.x || s.facing);
+          const ky = s.order === 'dive' ? 0.85 : -0.32;
+          g.applyHit(s.owner, o, {
+            dmg: s.isGiant ? hCfg.giantDmg * 0.85 : 44,
+            kb: s.isGiant ? hCfg.giantKb * 0.85 : 580,
+            dirX: kx, dirY: ky, grade: s.isGiant ? 3 : 2, px: o.x, py: o.y - 44, chargeU: 0.4, isSkill: true,
+            comboTag: s.order === 'flank' ? 'FLANK AMBUSH' : s.order === 'dive' ? 'SPIRIT DIVE' : 'GUARD INTERCEPT',
+          });
+          g.fx.ring(o.x, o.y - 44, 8, 56 * s.scale, 0.2, s.col2, 3);
+        }
+        continue;
+      }
 
       if (s.aiState === 'missile') {
         if (s.homingT > 0) {

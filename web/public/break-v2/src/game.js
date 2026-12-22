@@ -81,8 +81,8 @@ class Game {
     this.showHud = false;
     this.inputLock = false;
     this.paused = false;
-    this.battleTimeScale = 1.0;
-    this._savedTimeScale = 1.0;
+    this.battleTimeScale = 0.85;
+    this._savedTimeScale = 0.85;
     this.time = 0; this.step = 0; this.acc = 0;
     this.hitstopT = 0; this.hitstopTarget = -1;
     this.postSlow = null; this.slowT = 0; this.slowScale = 1;

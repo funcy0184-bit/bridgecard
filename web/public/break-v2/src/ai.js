@@ -123,7 +123,7 @@ class AIController {
     const dur = Math.max(30, (this.g.tune && this.g.tune.combat && this.g.tune.combat.matchDurationSec) || 120);
     const isFlow = (this.g.matchElapsed || 0) >= dur - 30;
     const aggroMul = (this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0) * diffAggro * (isFlow ? 1.32 : 1.0);
-    this.thinkT = rnd(0.15, 0.32) * diffThink * (isFlow ? 0.72 : 1.0);
+    this.thinkT = rnd(0.22, 0.42) * diffThink * (isFlow ? 0.78 : 1.0);
 
     // 偶發合理失誤／停頓（保持對戰像真人對決）
     if (Math.random() < diffFeint) {

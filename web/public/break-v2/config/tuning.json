@@ -19,21 +19,21 @@
     "edgeMargin": 48
   },
   "movement": {
-    "walkSpeed": 430,
-    "runSpeed": 820,
-    "groundAccel": 7400,
+    "walkSpeed": 400,
+    "runSpeed": 720,
+    "groundAccel": 6800,
     "groundFriction": 4800,
-    "airAccel": 6800,
-    "airBrake": 11000,
+    "airAccel": 6200,
+    "airBrake": 10200,
     "airDrag": 480,
-    "jumpSpeed": 960,
-    "airJumpSpeed": 920,
+    "jumpSpeed": 940,
+    "airJumpSpeed": 900,
     "jumpCutScale": 0.48,
     "coyoteSec": 0.12,
-    "dodgeSpeed": 1220,
+    "dodgeSpeed": 1050,
     "dodgeSec": 0.17,
     "dodgeInvulnSec": 0.12,
-    "dodgeCooldownSec": 0.24
+    "dodgeCooldownSec": 0.26
   },
   "input": {
     "bufferMs": 160,
@@ -162,20 +162,20 @@
     "autoLungeMaxDist": 220,
     "autoLungeSpeed": 980,
     "chaseMaxDist": 920,
-    "chaseSpeed": 2850,
-    "chaseMaxSec": 0.42,
+    "chaseSpeed": 2050,
+    "chaseMaxSec": 0.46,
     "chaseReachPx": 68,
     "chaseLeadSec": 0.075,
     "wallSeekDist": 520,
     "smashHeightThreshold": 120
   },
   "hitstopMs": {
-    "light": 40,
-    "medium": 68,
-    "heavy": 105,
-    "full": 165,
-    "wallMin": 28,
-    "wallMax": 75
+    "light": 48,
+    "medium": 78,
+    "heavy": 120,
+    "full": 185,
+    "wallMin": 34,
+    "wallMax": 85
   },
   "slowmo": {
     "heavyPostScale": 0.48,

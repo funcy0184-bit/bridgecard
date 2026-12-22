@@ -823,6 +823,35 @@ class Renderer {
     for (const s of this.g.abilities.shikigami) {
       const a = Math.min(1, s.life * 2.5);
       const r = 24 * s.scale;
+      const isControlled = !!(s.owner && s.owner.puppetTarget === s);
+      // 傀儡靈線：遙控式神時，在百鬼之王掌心與該式神之間畫出紫金靈線＋「操控中」鎖定光環
+      if (isControlled) {
+        const ox = s.owner.x + s.owner.facing * 14, oy = s.owner.y - 46;
+        const mx = (ox + s.x) * 0.5, my = Math.min(oy, s.y) - 36 + Math.sin(T * 10) * 6;
+        ctx.save();
+        ctx.strokeStyle = '#ffd84d';
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([8, 5]);
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.quadraticCurveTo(mx, my, s.x, s.y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#c66bff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.quadraticCurveTo(mx, my + 8, s.x, s.y); ctx.stroke();
+        // 式神頭頂操控菱形光環與標籤
+        ctx.strokeStyle = '#ffd84d';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y - r - 18); ctx.lineTo(s.x + 12, s.y - r - 8);
+        ctx.lineTo(s.x, s.y - r + 2); ctx.lineTo(s.x - 12, s.y - r - 8);
+        ctx.closePath(); ctx.stroke();
+        ctx.font = `900 11px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#09090d';
+        ctx.fillText('操控中', s.x + 1, s.y - r - 23);
+        ctx.fillStyle = '#ffd84d';
+        ctx.fillText('操控中', s.x, s.y - r - 24);
+        ctx.restore();
+      }
       // 陰影爬出演出：從地面墨水影池升起
       const emergeK = s.aiState === 'emerge' ? 1 - clamp(s.emergeT / (s.emergeMax || 0.22), 0, 1) : 1;
       if (emergeK < 1) {

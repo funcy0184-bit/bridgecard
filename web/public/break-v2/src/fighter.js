@@ -394,6 +394,10 @@ class Fighter {
     if (s !== 'block') this.blockHoldT = 0;
     if (s !== 'dodge') { this.meteorActive = false; this.meteorHit = false; }
     if (s !== 'air') this.superJumpActive = false;
+    if (this.puppetTarget && (s === 'hitstun' || s === 'launched' || s === 'ragdoll' || s === 'knockdown' || s === 'ko')) {
+      this.puppetTarget.controlledT = 0;
+      this.puppetTarget = null;
+    }
   }
   faceOpp() { const o = this.opp; if (o && Math.abs(o.x - this.x) > 8) this.facing = sgn(o.x - this.x); }
 
@@ -474,6 +478,24 @@ class Fighter {
 
     switch (this.state) {
       case 'idle': case 'run': case 'air': {
+        // 百鬼之王「式神附身遙控」：操控期間 WASD 直接開鬼、J 撲咬、K 射飛彈回本體，S+E 或 L 立刻切回本體
+        if (this.puppetTarget) {
+          const ps = this.puppetTarget;
+          const alive = g.abilities && g.abilities.shikigami && g.abilities.shikigami.includes(ps) && ps.hp > 0 && ps.life > 0 && ps.aiState !== 'missile';
+          if (!alive) {
+            this.puppetTarget = null;
+          } else if ((dirY > 0 && inp.eTap) || inp.lTap || inp.lJust) {
+            this.puppetTarget = null;
+            ps.controlledT = 0;
+            g.fx.ring(this.x, this.y - 44, 8, 52, 0.18, this.ch.color2, 2.5);
+            break;
+          } else {
+            this.vx = approach(this.vx, 0, M.groundFriction * 1.4 * dt);
+            this.facing = sgn(ps.x - this.x || this.facing);
+            g.abilities.controlShikigami(this, ps, dt, dirX, dirY, inp);
+            break;
+          }
+        }
         // 1. 即時反應型 L（OVERCHARGE）：方向鍵+L → 0ms 立即閃避；原地 L → 0ms 立即防禦（按住 > 110ms 開始蓄力鐵壁反震）
         if (isOC && inp.lJust) {
           if (dirX !== 0 && this.dodgeCd <= 0) {
@@ -515,8 +537,14 @@ class Fighter {
           this.enterCharge('dash');
           break;
         }
-        // 4. E 互動：點按＝快速抓投；長按＝蓄力超音速粉碎投擲（最大 1.2s）
-        if (inp.eTap) { this.g.abilities.throwInteract(this, 0, dirX, dirY); break; }
+        // 4. E 互動：百鬼之王按 S+E 直接附身遙控場上式神；一般 E＝貼身抓摔／射小鬼飛彈
+        if (inp.eTap) {
+          if (dirY > 0 && (this.charId === 'hyakki' || this.archetype === 'SUMMONER') && g.abilities.togglePuppetControl(this)) {
+            break;
+          }
+          this.g.abilities.throwInteract(this, 0, dirX, dirY);
+          break;
+        }
         if (inp.eH && !this.eConsumed && this.eHoldT >= inp.tapSec) {
           this.eConsumed = true;
           this.enterCharge('throw');
