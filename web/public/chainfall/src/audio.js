@@ -17,7 +17,7 @@ export class AudioSystem {
     } catch { this.c = null; }
   }
   vol() { if (this.c) this.m.gain.setTargetAtTime(T.mute || G.paused ? 0 : T.volume, this.c.currentTime, .03); }
-  ok(k, gap) { if (!this.c || T.mute || this.c.state !== "running") return false; const t = this.c.currentTime; if (t - (this.last[k] ?? -9) < gap) return false; this.last[k] = t; return true; }
+  ok(k, gap) { if (!this.c || T.mute || this.c.state !== "running") return false; const t = this.c.currentTime; if (t - (this.win ?? -1) > .05) { this.win = t; this.cnt = 0; } if (++this.cnt > 7) return false; /* 50ms 內最多 7 個聲音 */ if (t - (this.last[k] ?? -9) < gap) return false; this.last[k] = t; return true; }
   out(g, x) { if (x !== undefined && this.c.createStereoPanner) { const p = this.c.createStereoPanner(); p.pan.value = clamp((x - G.cam.x) / 800, -.8, .8); g.connect(p).connect(this.m); } else g.connect(this.m); }
   noise(dur, type, f0, f1, v, q = .8, x, at = 0) {
     const c = this.c, t = c.currentTime + at, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.playbackRate.value = rnd(.85, 1.15);
@@ -38,7 +38,9 @@ export class AudioSystem {
   sizzle(x) { if (this.ok("siz", .1)) this.noise(.7, "highpass", 3600, 1400, .28, .6, x); }
   kill(x) { if (this.ok("kill", .06)) { this.tone(.22, "square", 340, 70, .13, x); this.noise(.14, "bandpass", 1300, 300, .25, 1, x); } }
   whoosh(k) { if (this.ok("wh", .06)) this.noise(.16 + k * .16, "bandpass", 500 + k * 900, 260, .22 + k * .32, 1.4); }
-  swing(k, x) { if (this.ok("sw", .05)) this.noise(.2, "bandpass", 240 + k * 760, 170 + k * 240, .1 + k * .4, 1.7, x); }
+  swing(k, x, m = 1) { if (!this.ok("sw", .05)) return; const f = 1 / Math.pow(Math.max(1, m), .35); this.noise(.2, "bandpass", (240 + k * 760) * f, (170 + k * 240) * f, .12 + k * .42, 1.7, x); if (m > 2) this.tone(.16, "sine", 90 * f + 20, 40, .2 * k, x); }
+  charge(n) { if (this.ok("cg", .05)) { this.tone(.22, "triangle", 260 * (1 + n * .32), 420 * (1 + n * .32), .16); this.tone(.3, "sine", 65 * n, 110 * n, .2); } }
+  whip() { if (this.ok("wp", .1)) { this.noise(.06, "highpass", 3800, 1600, .5, .8); this.noise(.2, "bandpass", 1400, 260, .5, 1.2); this.tone(.12, "sine", 170, 50, .5); } }
   chainShot() { if (!this.ok("cs", .04)) return; this.noise(.14, "bandpass", 2600, 900, .28, 1.6); for (let i = 0; i < 5; i++) this.tone(.035, "square", rnd(1500, 2500), 1100, .05, undefined, i * .022); }
   chainHit() { if (!this.ok("ch", .04)) return; this.metal(.8); this.tone(.12, "sine", 190, 60, .55); }
   jump(n) { if (this.ok("j", .04)) { this.tone(.13, "sine", n > 1 ? 330 : 220, n > 1 ? 620 : 430, .13); this.noise(.08, "bandpass", 900, 500, .1, 1); } }

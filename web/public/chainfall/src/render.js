@@ -5,6 +5,7 @@ import { T, Q } from "./tuning.js";
 import { canvas, crackTex, lightTex, PAL } from "./art.js";
 import { Background, foreground, terrain } from "./bg.js";
 import * as L from "./level.js";
+import { at } from "./interp.js";
 
 const VS = "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
 const FS = `precision highp float;varying vec2 v;uniform sampler2D uS,uG,uB,uL;uniform vec2 uBuf,uView,uOff;uniform vec4 uW[4];uniform float uScale,uBloom,uCA,uWhite,uShade,uTaps;
@@ -92,36 +93,48 @@ export class Renderer {
   strand(g, r, w0, w1) { for (let i = 1; i < r.n; i++) { const k = i / r.n; this.limb(g, r.p[i * 2 - 2], r.p[i * 2 - 1], r.p[i * 2], r.p[i * 2 + 1], w0 + (w1 - w0) * k, w0 + (w1 - w0) * k); } }
   drawPlayer(p) {
     const g = this.g, E = this.e, P = p.pts, rh = clamp(G.game.rhythm / 8, 0, 1), hit = p.hitF > 0;
-    for (const o of p.ghosts) { E.globalAlpha = Math.max(0, o.a) * .38; this.figure(o.p, 1, { fill: "#1f8f8a" }, { flat: true, g: E }); E.fillStyle = "#49FFE1"; this.limb(E, o.spear.x0, o.spear.y0, o.spear.x1, o.spear.y1, 1, 2); } E.globalAlpha = 1;
+    for (const o of p.ghosts) { E.globalAlpha = Math.max(0, o.a) * .15; this.figure(o.p, 1, { fill: "#1f8f8a" }, { flat: true, g: E }); E.fillStyle = "#49FFE1"; this.limb(E, o.spear.x0, o.spear.y0, o.spear.x1, o.spear.y1, 1, 2); } E.globalAlpha = 1;
     // 圍巾、披風
     g.fillStyle = "#0a2a33"; for (const s of p.scarf) this.strand(g, s, 5, 2); g.fillStyle = "#2fb3ab"; for (const s of p.scarf) this.strand(g, s, 3, 1);
     g.fillStyle = "#2b8b8e"; for (const c of p.cape) this.strand(g, c, 8, 4); this.ribbon(g, p.cape[0], p.cape[2], 8, 5);
     g.fillStyle = "#10283a"; for (const c of p.cape) this.strand(g, c, 6, 2); this.ribbon(g, p.cape[0], p.cape[2], 6, 3); g.fillStyle = "#1c4a58"; this.strand(g, p.cape[1], 2, 1);
     this.figure(P, 1, hit ? { fill: "#EF3154", rim: "#fff" } : { fill: "#06070d", rim: "#3fd9c6" }, { f: p.f });
-    // 兜帽尖角、面甲、胸口核心
-    g.fillStyle = "#3fd9c6"; this.limb(g, P[4] - p.f * 5, P[5] - 9, P[4] - p.f * 17, P[5] - 16, 5, 2); g.fillStyle = "#06070d"; this.limb(g, P[4] - p.f * 4, P[5] - 7, P[4] - p.f * 14, P[5] - 14, 4, 1);
-    const hx = this.X(P[4] + p.f * 4), hy = this.Y(P[5]); E.fillStyle = "#c9fff6"; E.fillRect(hx - 2, hy, 5, 1); E.fillStyle = "#49FFE1"; E.fillRect(hx - 2, hy + 1, 4, 1);
+    // 兜帽尖角、面甲、胸口核心（頭跟著上半身轉）
+    const uf = p.uf; g.fillStyle = "#3fd9c6"; this.limb(g, P[4] - uf * 5, P[5] - 9, P[4] - uf * 17, P[5] - 16, 5, 2); g.fillStyle = "#06070d"; this.limb(g, P[4] - uf * 4, P[5] - 7, P[4] - uf * 14, P[5] - 14, 4, 1);
+    const hx = this.X(P[4] + uf * 4), hy = this.Y(P[5]); E.fillStyle = "#c9fff6"; E.fillRect(hx - 2, hy, 5, 1); E.fillStyle = "#49FFE1"; E.fillRect(hx - 2, hy + 1, 4, 1);
     const cx = lerp(P[0], P[2], .36), cy = lerp(P[1], P[3], .36), pu = .75 + Math.sin(this.t * 5) * .15 + rh * .3; E.fillStyle = "#49FFE1"; this.dot(E, cx, cy, 2.2); E.fillStyle = "#fff"; E.fillRect(this.X(cx) - 1, this.Y(cy) - 1, 2, 2); this.glow(cx, cy, 26, "#49FFE1", .5 * pu); this.light(p.x, p.y, 300 + rh * 120, "#49FFE1", .34 * pu);
     // 長矛
     const s = G.spear.line(), S = G.spear, ch = S.charging ? clamp(S.chargeT / T.chargeTime, 0, 1) : S.lunge ? 1 : 0, ux = Math.cos(s.a), uy = Math.sin(s.a);
     g.fillStyle = "#3fd9c6"; this.limb(g, s.x0, s.y0, s.x1, s.y1, 4, 4); g.fillStyle = "#0b1420"; this.limb(g, s.x0, s.y0, s.x1, s.y1, 2, 2);
     g.fillStyle = "#0b1420"; const bx = s.x1 - ux * 6, by = s.y1 - uy * 6; this.limb(g, bx - uy * 9, by + ux * 9, bx + uy * 9, by - ux * 9, 3, 3);
     E.fillStyle = S.flash > 0 || S.full ? "#fff1c5" : "#49FFE1"; this.limb(E, bx, by, s.x1 + ux * 20, s.y1 + uy * 20, 5, 1); E.fillStyle = "#e9fffb"; this.limb(E, bx + ux * 4, by + uy * 4, s.x1 + ux * 16, s.y1 + uy * 16, 2, 1);
-    if (ch || rh > .2) this.glow(s.x1 + ux * 8, s.y1 + uy * 8, 24 + ch * 40, S.full ? "#FFF1C5" : "#49FFE1", .3 + ch * .6); this.light(s.x1, s.y1, 120 + ch * 240, "#49FFE1", .2 + ch * .5);
-    if (S.jabT > 0 || S.lunge) { const k = S.lunge ? 1 : clamp(S.jabT / S.jabDur * 1.6 - .5, 0, 1), len = S.lunge ? 210 : 120; E.globalAlpha = .55 * k; E.fillStyle = "#49FFE1"; this.limb(E, s.x1 - ux * len, s.y1 - uy * len, s.x1 + ux * 26, s.y1 + uy * 26, 1, S.n === 2 || S.lunge ? 11 : 7); E.globalAlpha = .9 * k; E.fillStyle = "#fff1c5"; this.limb(E, s.x1 - ux * len * .5, s.y1 - uy * len * .5, s.x1 + ux * 28, s.y1 + uy * 28, 1, 3); E.globalAlpha = 1; }
+    if (ch || rh > .2) this.glow(s.x1 + ux * 8, s.y1 + uy * 8, 22 + ch * 20, S.full ? "#FFF1C5" : "#49FFE1", .25 + ch * .3); this.light(s.x1, s.y1, 120 + ch * 140, "#49FFE1", .2 + ch * .25);
+    if (S.jabT > 0 || S.lunge) { const k = S.lunge ? 1 : clamp(S.jabT / S.jabDur * 1.6 - .5, 0, 1), len = S.lunge ? 210 : 120; E.globalAlpha = .16 * k; E.fillStyle = "#49FFE1"; this.limb(E, s.x1 - ux * len, s.y1 - uy * len, s.x1 + ux * 26, s.y1 + uy * 26, 1, S.n === 2 || S.lunge ? 11 : 7); E.globalAlpha = .4 * k; E.fillStyle = "#fff1c5"; this.limb(E, s.x1 - ux * len * .5, s.y1 - uy * len * .5, s.x1 + ux * 28, s.y1 + uy * 28, 1, 3); E.globalAlpha = 1; }
   }
   drawChain() {
-    const K = G.chain, N = K.nodes, g = this.g, E = this.e; if (K.state === "idle" || N.length < 2) return;
-    if (K.held && K.trail.length > 6) { // 掃過的弧光
-      const R = K.trail, h = G.player.hand; for (let i = 3; i < R.length; i += 3) { const k = i / R.length, v = clamp((R[i + 2] - 500) / 1700, 0, 1); if (!v) continue; E.fillStyle = v > .7 ? "#FFF1C5" : "#49FFE1"; E.globalAlpha = .5 * k * v * Math.min(1, T.trail); this.limb(E, R[i - 3], R[i - 2], R[i], R[i + 1], 14 * k, 16 * k); if (v > .3) { E.globalAlpha = .07 * k * v; E.fillStyle = "#49FFE1"; E.beginPath(); E.moveTo(this.X(h.x), this.Y(h.y)); E.lineTo(this.X(R[i - 3]), this.Y(R[i - 2])); E.lineTo(this.X(R[i]), this.Y(R[i + 1])); E.fill(); } } E.globalAlpha = 1;
+    const K = G.chain, g = this.g, E = this.e; if (K.state === "idle" || K.nodes.length < 2) return;
+    const N = K.nodes.map(q => ({ x: lerp(q.x0 ?? q.x, q.x, G.alpha), y: lerp(q.y0 ?? q.y, q.y, G.alpha) })), ch = K.held ? K.charge : 0, hot = ch > .66 ? "#FF702E" : ch > .3 ? "#FFF1C5" : "#49FFE1", cleave = K.att?.specialEffect === "cleave", wide = K.att?.gear ? 1.7 : 1;
+    this.drawPath(K);
+    if (K.held && K.trail.length > 8 && T.trail > 0) { // 掃過的弧光：動能越滿越長越熱
+      const R = K.trail, h = G.player.hand, n = R.length; for (let i = 4; i < n; i += 4) {
+        const k = i / n, v = clamp((R[i + 2] - 600) / 2200, 0, 1); if (!v) continue;
+        E.fillStyle = cleave ? (v > .6 ? "#ffd0d6" : "#EF3154") : v > .75 && !ch ? "#FFF1C5" : hot; E.globalAlpha = (.13 + ch * .1) * k * v * Math.min(1, T.trail); const w = (10 + ch * 5) * k * wide; this.limb(E, R[i - 4], R[i - 3], R[i], R[i + 1], w, w + 1);
+        if (cleave) { E.globalAlpha = .5 * k * v; E.fillStyle = "#fff1f2"; const o = 34, a = R[i - 1], b = R[i + 3]; this.limb(E, R[i - 4] + Math.cos(a) * o, R[i - 3] + Math.sin(a) * o, R[i] + Math.cos(b) * o, R[i + 1] + Math.sin(b) * o, 2 * k + 1, 3 * k + 1); }
+        if (v > .3) { E.globalAlpha = (.05 + ch * .05) * k * v; E.fillStyle = cleave ? "#EF3154" : hot; E.beginPath(); E.moveTo(this.X(h.x), this.Y(h.y)); E.lineTo(this.X(R[i - 4]), this.Y(R[i - 3])); E.lineTo(this.X(R[i]), this.Y(R[i + 1])); E.fill(); }
+      } E.globalAlpha = 1;
     }
-    const tn = K.state === "grapple" ? .8 : K.tension, flow = this.t * 34; let acc = 0, idx = 0;
+    const tn = K.state === "grapple" ? .8 : K.tension, flow = this.t * (34 + ch * 60); let acc = 0, idx = 0;
     for (let i = 1; i < N.length; i++) {
       const a = N[i - 1], b = N[i], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || .01; let d = 9 - acc;
-      while (d <= l) { const x = this.X(a.x + dx * d / l), y = this.Y(a.y + dy * d / l), odd = idx++ & 1; g.fillStyle = "#08101c"; g.fillRect(x - 3, y - 3, 6, 6); g.fillStyle = odd ? "#7fb6c4" : "#3d6b82"; g.fillRect(x - 2, y - 2, 4, 4); if (odd) { g.fillStyle = "#08101c"; g.fillRect(x - 1, y - 1, 2, 2); } const q = (idx * 9 - flow * 9) % 90; E.globalAlpha = .18 + tn * .55 + (q > -14 && q < 0 || q > 76 ? .5 : 0); E.fillStyle = "#49FFE1"; E.fillRect(x - 1, y - 1, 2, 2); d += 9; }
+      while (d <= l) { const x = this.X(a.x + dx * d / l), y = this.Y(a.y + dy * d / l), odd = idx++ & 1; g.fillStyle = "#08101c"; g.fillRect(x - 3, y - 3, 6, 6); g.fillStyle = odd ? "#7fb6c4" : "#3d6b82"; g.fillRect(x - 2, y - 2, 4, 4); if (odd) { g.fillStyle = "#08101c"; g.fillRect(x - 1, y - 1, 2, 2); } const q = (idx * 9 - flow * 9) % 90; E.globalAlpha = Math.min(1, .18 + tn * .5 + ch * .3 + (q > -14 && q < 0 || q > 76 ? .5 : 0)); E.fillStyle = hot; E.fillRect(x - 1, y - 1, 2, 2); d += 9; }
       acc = l - (d - 9);
     }
-    E.globalAlpha = 1; const t = N[N.length - 1], u = N[N.length - 2], a = Math.atan2(t.y - u.y, t.x - u.x); g.fillStyle = "#c9f3ee"; for (const s of [-.7, .7]) this.limb(g, t.x, t.y, t.x - Math.cos(a + s) * -13, t.y + Math.sin(a + s) * 13, 3, 2); this.glow(t.x, t.y, 22, "#49FFE1", .4 + tn * .5); this.light(t.x, t.y, 220, "#49FFE1", .25 + tn * .35);
+    E.globalAlpha = 1; const t = N[N.length - 1], u = N[N.length - 2], a = Math.atan2(t.y - u.y, t.x - u.x); g.fillStyle = "#c9f3ee"; for (const s of [-.7, .7]) this.limb(g, t.x, t.y, t.x - Math.cos(a + s) * -13, t.y + Math.sin(a + s) * 13, 3, 2); this.glow(t.x, t.y, 20 + ch * 16, hot, .28 + tn * .2 + ch * .12); this.light(t.x, t.y, 220 + ch * 160, hot, .25 + tn * .35);
+  }
+  drawPath(K) { // 投擲軌跡：半透明虛線
+    const P = K.predict(); if (P.length < 4) return; const E = this.e; let acc = -this.t * 90 % 26; if (acc < 0) acc += 26; E.fillStyle = "#c9fff6"; let run = 0;
+    for (let i = 2; i < P.length; i += 2) { const dx = P[i] - P[i - 2], dy = P[i + 1] - P[i - 1], l = Math.hypot(dx, dy) || 1; for (let d = acc; d < l; d += 26) { const f = clamp(1 - (run + d) / 780, 0, 1); E.globalAlpha = .62 * f; const x = P[i - 2] + dx * d / l, y = P[i - 1] + dy * d / l; this.limb(E, x, y, x + dx / l * 11, y + dy / l * 11, 2, 2); } acc = ((acc - l) % 26 + 26) % 26; run += l; }
+    E.globalAlpha = 1;
   }
   drawWorld() {
     const g = this.g, E = this.e, t = this.t, D = G.destr, pre = (p, w, h) => this.vis(p.x, p.y, Math.max(w, h) + 40);
@@ -134,16 +147,21 @@ export class Renderer {
     for (const [x, y] of L.RINGS) if (this.vis(x, y)) { const near = G.chain.state === "grapple" && Math.hypot(G.chain.hx - x, G.chain.hy - y) < 30, X = this.X(x), Y = this.Y(y); g.fillStyle = "#0a1220"; this.dot(g, x, y, 7); g.fillStyle = "#4d8f9c"; this.dot(g, x, y, 6); g.fillStyle = "#0a1220"; this.dot(g, x, y, 3); E.fillStyle = "#49FFE1"; E.globalAlpha = near ? 1 : .45 + Math.sin(t * 3 + x) * .15; E.fillRect(X - 1, Y - 1, 2, 2); E.fillRect(X - 5, Y, 1, 1); E.fillRect(X + 4, Y, 1, 1); E.globalAlpha = 1; this.light(x, y, 130, "#49FFE1", .3); }
     for (const m of G.fx.marks) if (this.vis(m.x, m.y)) { g.globalAlpha = clamp(4 - m.t * .3, 0, 1) * .85; const c = crackTex(110, 110, 3, m.seed); g.drawImage(c, 0, 0, c.width, c.height, this.X(m.x) - 27, this.Y(m.y) - 27, 55, 55); g.globalAlpha = 1; }
     for (const p of D.pieces) {
-      if (p.dead) continue; const c = p.body.getPosition(), a = p.body.getAngle(); if (!pre(c, p.w, p.h)) continue;
+      if (p.dead) continue; const c = at(p), a = c.a; if (!pre(c, p.w, p.h)) continue;
       const k = p.shake * 4, sx = k ? (Math.random() - .5) * k : 0, st = p.stage; this.box(p.tex, c.x + sx, c.y, a, p.tex.width, p.tex.height); if (st) this.box(crackTex(p.w, p.h, st, p.id), c.x + sx, c.y, a, p.tex.width, p.tex.height);
     }
     for (const p of D.props) {
-      if (p.dead) continue; const c = p.body.getPosition(); if (p.rope) { g.fillStyle = "#3d5570"; for (let y = p.top.y; y < c.y - 26; y += 12) { const k = (y - p.top.y) / (c.y - p.top.y), X = this.X(lerp(p.top.x, c.x, k)), Y = this.Y(y), o = (y - p.top.y) / 12 & 1; g.fillRect(X - (o ? 2 : 1), Y, o ? 4 : 2, 6); if (o) { g.fillStyle = "#0a0f1c"; g.fillRect(X - 1, Y + 1, 2, 4); g.fillStyle = "#3d5570"; } } }
-      if (!pre(c, 90, 90)) continue; this.box(p.tex, c.x, c.y, p.body.getAngle(), p.tex.width, p.tex.height);
+      if (p.dead) continue; const c = at(p); if (p.rope) { g.fillStyle = "#3d5570"; for (let y = p.top.y; y < c.y - 26; y += 12) { const k = (y - p.top.y) / (c.y - p.top.y), X = this.X(lerp(p.top.x, c.x, k)), Y = this.Y(y), o = (y - p.top.y) / 12 & 1; g.fillRect(X - (o ? 2 : 1), Y, o ? 4 : 2, 6); if (o) { g.fillStyle = "#0a0f1c"; g.fillRect(X - 1, Y + 1, 2, 4); g.fillStyle = "#3d5570"; } } }
+      if (!pre(c, 90, 90)) continue; this.box(p.tex, c.x, c.y, c.a, p.tex.width, p.tex.height); if (p.gear) this.gearGlow(p, c);
       if (p.type === "barrel") { this.glow(c.x, c.y, 20 + (p.fuse ? 20 : 0), "#ff702e", .28 + Math.sin(t * 6 + c.x) * .1 + (p.fuse ? .5 : 0)); this.light(c.x, c.y, 130, "#ff702e", .3); }
-      if (p.flash > 0) { E.globalAlpha = .6; E.fillStyle = "#fff1c5"; this.dot(E, c.x, c.y, p.w / 4); E.globalAlpha = 1; }
+      if (p.flash > 0 && !p.gear) { E.globalAlpha = .6; E.fillStyle = "#fff1c5"; this.dot(E, c.x, c.y, p.w / 4); E.globalAlpha = 1; }
     }
-    for (const d of D.debris) { const c = d.body.getPosition(); if (!pre(c, d.w, d.h)) continue; if (d.life < 1) g.globalAlpha = clamp(d.life, 0, 1); this.box(d.tex, c.x, c.y, d.body.getAngle(), Math.max(2, Math.round(d.w / 2)), Math.max(2, Math.round(d.h / 2)), Math.max(0, d.sx | 0), Math.max(0, d.sy | 0)); g.globalAlpha = 1; }
+    for (const d of D.debris) { const c = at(d); if (!pre(c, d.w, d.h)) continue; if (d.life < 1) g.globalAlpha = clamp(d.life, 0, 1); this.box(d.tex, c.x, c.y, c.a, Math.max(2, Math.round(d.w / 2)), Math.max(2, Math.round(d.h / 2)), Math.max(0, d.sx | 0), Math.max(0, d.sy | 0)); g.globalAlpha = 1; }
+  }
+  gearGlow(p, c) { // 武器放在地上也看得到、認得出來
+    const E = this.e, held = G.chain.tgt === p, u = Math.sin(c.a), v = -Math.cos(c.a), k = held ? .55 + G.chain.charge * .45 : .3 + Math.sin(this.t * 3 + p.home[0]) * .1, col = { hammer: "#ff702e", axe: "#ef3154", shield: "#49FFE1" }[p.type], o = p.type === "shield" ? 0 : 36;
+    this.glow(c.x + u * o, c.y + v * o, p.type === "shield" ? 34 : 46, col, k); this.light(c.x + u * o, c.y + v * o, 170, col, k * .7);
+    if (p.flash > 0) { E.globalAlpha = .5; E.fillStyle = "#fff1c5"; this.dot(E, c.x + u * o, c.y + v * o, 16); E.globalAlpha = 1; }
   }
   drawFx() {
     const g = this.g, E = this.e, F = G.fx;
@@ -158,7 +176,7 @@ export class Renderer {
     for (const r of F.rings) { const k = r.t / r.life, R = r.r / 2 * (1 - Math.pow(1 - k, 3)), X = this.X(r.x), Y = this.Y(r.y), w = Math.max(1, (1 - k) * 4) | 0; E.globalAlpha = (1 - k) * .85; E.fillStyle = r.col; const n = Math.max(12, R * 2.2) | 0; for (let i = 0; i < n; i++) { const a = i / n * 6.283; E.fillRect(X + Math.cos(a) * R | 0, Y + Math.sin(a) * R * .92 | 0, w, w); } }
     for (const s of F.slashes) { const k = s.t / s.life; E.globalAlpha = 1 - k; E.fillStyle = s.col; if (s.arc) { for (let i = 0; i < 14; i++) { const a = -1.5 + i / 13 * 2.4, R = 52 * s.s; const x = s.x - s.arc * 18 + Math.cos(a) * R * s.arc, y = s.y + Math.sin(a) * R; this.limb(E, x, y, x, y, 1 + 4 * Math.sin(i / 13 * 3.1) * (1 - k), 1); } } else { const c = Math.cos(s.a + .9), q = Math.sin(s.a + .9), l = s.len * (.5 + k); this.limb(E, s.x - c * l, s.y - q * l, s.x, s.y, 1, 4 * (1 - k) + 1); this.limb(E, s.x, s.y, s.x + c * l, s.y + q * l, 4 * (1 - k) + 1, 1); } }
     E.globalAlpha = 1;
-    for (const f of F.flashes) { const k = 1 - f.t / f.life; this.light(f.x, f.y, f.r * (1.3 - k * .3), f.col, k); this.glow(f.x, f.y, f.r * .5, f.col, k * (T.reduced ? .25 : .7)); }
+    for (const f of F.flashes) { const k = 1 - f.t / f.life; this.light(f.x, f.y, f.r * (1.3 - k * .3), f.col, k * .4); this.glow(f.x, f.y, f.r * .28, f.col, k * (T.reduced ? .1 : .26)); } // 只亮一下，不蓋住人和鎖鏈
     if (F.lines > 0 && !T.reduced) { E.globalAlpha = clamp(F.lines * 4, 0, .55); E.fillStyle = "#fff1c5"; const c = Math.cos(F.lineA), s = Math.sin(F.lineA); for (let i = 0; i < 26; i++) { const o = (i / 26 - .5) * 1.5 * this.h, d = (Math.random() - .5) * this.w, x = this.w / 2 + c * d - s * o, y = this.h / 2 + s * d + c * o; if (Math.abs(o) < 46) continue; const l = 40 + Math.random() * 80; const X = (x + this.ix) * 2, Y = (y + this.iy) * 2; this.limb(E, X, Y, X + c * l * 2, Y + s * l * 2, 1, 1); } E.globalAlpha = 1; }
   }
   drawPhys() { // 物理框：除錯用
@@ -185,7 +203,7 @@ export class Renderer {
   post(fx, fy, vw, vh) {
     const gl = this.gl, u = this.u; gl.viewport(0, 0, this.cv.width, this.cv.height);
     [this.S, this.Gl, this.B, this.L].forEach((c, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, this.tex[i]); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, c); });
-    gl.uniform2f(u.uBuf, this.bw, this.bh); gl.uniform2f(u.uView, vw, vh); gl.uniform2f(u.uOff, fx, fy); gl.uniform1f(u.uScale, Math.max(1, this.cv.width / vw)); gl.uniform1f(u.uBloom, T.bloom * 1.5); gl.uniform1f(u.uShade, T.shadow); gl.uniform1f(u.uTaps, Q().fx); gl.uniform1f(u.uWhite, T.reduced ? 0 : G.fx.white); gl.uniform1f(u.uCA, T.reduced || !Q().fx ? 0 : G.game.ca * 5);
+    gl.uniform2f(u.uBuf, this.bw, this.bh); gl.uniform2f(u.uView, vw, vh); gl.uniform2f(u.uOff, fx, fy); gl.uniform1f(u.uScale, Math.max(1, this.cv.width / vw)); gl.uniform1f(u.uBloom, T.bloom * 1.5); gl.uniform1f(u.uShade, T.shadow); gl.uniform1f(u.uTaps, Q().fx); gl.uniform1f(u.uWhite, T.reduced ? 0 : G.fx.white); gl.uniform1f(u.uCA, T.reduced || !Q().fx ? 0 : G.fb.ca * 4);
     const W = new Float32Array(16); if (Q().fx) G.fx.waves.forEach((w, i) => { const k = w.t / w.life; W.set([w.x / 2 - this.ix, w.y / 2 - this.iy, w.r / 2 * (1 - Math.pow(1 - k, 2)), 7 * (1 - k) * T.distort], i * 4); }); gl.uniform4fv(u.uW, W);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }

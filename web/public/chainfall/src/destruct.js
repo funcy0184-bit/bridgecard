@@ -5,6 +5,8 @@ import { T, Q } from "./tuning.js";
 import { Box, Circle, RopeJoint, C, MASK, setVel, addVel } from "./physics.js";
 import * as L from "./level.js";
 import { pieceTex } from "./art.js";
+import { SPECS, TYPE, attachable } from "./attach.js";
+import { snapBody } from "./interp.js";
 
 let uid = 1;
 class Piece {
@@ -18,11 +20,17 @@ class Piece {
 }
 class Prop {
   constructor(type, x, y) {
-    const s = { crate: [46, 46, 40, .004], barrel: [36, 50, 40, .006], hanger: [84, 56, 60, .03] }[type];
-    Object.assign(this, { kind: "prop", type, w: s[0], h: s[1], hp: s[2], dead: false, massF: type === "hanger" ? 6 : 1.1, hot: 0, flash: 0, fuse: 0 });
-    this.tex = pieceTex(type, s[0], s[1], type === "hanger" ? 7 : (x | 0) % 4);
+    const s = { crate: [46, 46, 40, .004], barrel: [36, 50, 40, .006], hanger: [84, 56, 60, .03], hammer: [84, 124, 1, .012], axe: [92, 124, 1, .008], shield: [60, 60, 1, .01] }[type], gear = SPECS[type]?.type === TYPE.WEAPON;
+    Object.assign(this, { kind: "prop", type, w: s[0], h: s[1], hp: s[2], dead: false, massF: SPECS[type]?.mass || 1.1, gear, home: [x, y], hot: 0, boost: 1, flash: 0, fuse: 0 });
+    this.tex = pieceTex(type, s[0], s[1], gear ? 0 : type === "hanger" ? 7 : (x | 0) % 4);
     this.body = G.phys.body({ type: "dynamic", position: { x, y }, userData: this, linearDamping: .05, angularDamping: .4 });
-    this.body.createFixture({ shape: new Box(s[0] / 2, s[1] / 2), density: s[3], friction: .6, restitution: .12, filterCategoryBits: C.PROP, filterMaskBits: MASK.SOLID });
+    const fx = { density: s[3], friction: .6, restitution: .12, filterCategoryBits: C.PROP, filterMaskBits: MASK.SOLID };
+    if (gear) { // 武器：重的一端在上，握把在下；不擋玩家走路
+      fx.filterMaskBits &= ~C.PLAYER; fx.restitution = type === "shield" ? .55 : .2;
+      const parts = { hammer: [[42, 24, 0, -38], [5, 38, 0, 24]], axe: [[44, 26, 0, -32], [4, 36, 0, 26]], shield: null }[type];
+      if (parts) for (const [w, hh, cx, cy] of parts) this.body.createFixture({ ...fx, shape: new Box(w, hh, { x: cx, y: cy }, 0), density: w < 10 ? s[3] * .3 : s[3] }); else this.body.createFixture({ ...fx, shape: new Circle({ x: 0, y: 0 }, 29) });
+    } else this.body.createFixture({ ...fx, shape: new Box(s[0] / 2, s[1] / 2) });
+    attachable(this);
   }
   // 炸掉之後還可能被問位置，回最後一次的
   get x() { if (this.body) this.lx = this.body.getPosition().x; return this.lx ?? 0; }
@@ -61,12 +69,15 @@ export class DestructionSystem {
     this.props = [];
     for (const [x, y] of L.CRATES) this.addProp("crate", x, y);
     for (const [x, y] of L.BARRELS) this.addProp("barrel", x, y);
+    for (const [t, x, y] of L.GEAR) this.addProp(t, x, y);
     for (const [x, y, len] of L.HANGERS) {
       const p = this.addProp("hanger", x, y);
       p.top = { x, y: y - len };
       p.rope = G.phys.w.createJoint(new RopeJoint({ maxLength: len - 28, localAnchorA: { x: x - G.ceil.getPosition().x, y: y - len - G.ceil.getPosition().y }, localAnchorB: { x: 0, y: -28 } }, G.ceil, p.body));
     }
   }
+  later(t, f) { this.queue.push({ t, f }); }
+  snap() { for (const L of [this.props, this.debris]) for (const o of L) if (o.body) snapBody(o); for (const p of this.pieces) if (p.dyn && p.body) snapBody(p); }
   addProp(type, x, y) { const p = new Prop(type, x, y); this.props.push(p); return p; }
   clearDebris() { for (const d of this.debris) G.phys.destroy(d.body); this.debris = []; }
 
@@ -93,10 +104,10 @@ export class DestructionSystem {
         v.x + vx * rnd(.12, .4) + rnd(-90, 90), v.y * .4 + vy * rnd(.1, .3) - rnd(20, 160));
     }
     G.phys.destroy(p.body); p.body = null;
-    G.fx.dust(pos.x, pos.y, 16, Math.max(p.w, p.h) * .8);
-    G.fx.crumbs(pos.x, pos.y, 14, vx * .3, vy * .3);
+    G.fx.dust(pos.x, pos.y, 12, Math.max(p.w, p.h) * .8);
+    G.fx.crumbs(pos.x, pos.y, 10, vx * .3, vy * .3);
     G.audio.crack(1, pos.x);
-    G.cam.shake(5, vx, vy);
+    G.fb.hit("rubble", pos.x, pos.y, vx, vy, 1, { second: true });
     this.dirty = true;
   }
   addDebris(x, y, a, w, h, tex, sx, sy, vx, vy) {
@@ -147,8 +158,9 @@ export class DestructionSystem {
   cutHanger(p) { if (p.rope) { G.phys.w.destroyJoint(p.rope); p.rope = null; p.body.setAwake(true); G.audio.metal(1, p.x); G.fx.sparks(p.x, p.y - 28, 14, 0, -1, 500, "#FFF1C5"); } }
   hitProp(p, amt, vx, vy) {
     if (p.dead) return;
-    p.hp -= amt; p.flash = .08;
+    if (!p.gear) p.hp -= amt; p.flash = .08;
     addVel(p.body, vx / p.massF, vy / p.massF); p.body.setAwake(true);
+    if (p.gear) { p.hot = Math.max(p.hot, .8); G.audio.metal(.7, p.x); return; }
     if (p.type === "hanger") { G.audio.metal(.6, p.x); if (p.hp <= 0) this.cutHanger(p); return; }
     if (p.type === "barrel" && amt > 12) { this.explode(p); return; }
     if (p.hp <= 0) this.breakProp(p, vx, vy);
@@ -172,7 +184,7 @@ export class DestructionSystem {
   blast(x, y, r, k) {
     const pw = k * T.explosion;
     G.fx.explosion(x, y, r); G.audio.boom(1, x);
-    G.game.impact(x, y, 0, -1, 1.25 * k, { quiet: true });
+    G.fb.hit("blast", x, y, 0, -1, k);
     for (const e of [...G.enemies.list]) {
       const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
       if (d < r + 20) { const f = 1 - d / (r + 60); G.combat.hurt(e, 110 * f * pw, dx / d * 1700 * f * pw, (dy / d * 1300 - 700) * f * pw, { force: true, env: true, src: "explode" }); }
@@ -190,7 +202,9 @@ export class DestructionSystem {
     if (l < r) { const f = 1 - l / r; pl.push(dx / l * 800 * f * pw, -520 * f * pw); pl.hurt(22 * f, dx); }
   }
   update(h) {
-    for (let i = this.queue.length; i--;) { const q = this.queue[i]; if ((q.t -= h) <= 0) { this.queue.splice(i, 1); q.f(); } }
+    let left = T.breakBudget; // 每一步只處理幾件，整棟垮的時候分散到好幾格做，才不會卡一下
+    for (const q of this.queue) q.t -= h;
+    for (let i = 0; i < this.queue.length && left > 0;) { const q = this.queue[i]; if (q.t <= 0) { this.queue.splice(i, 1); q.f(); left--; } else i++; }
     if (this.dirty) this.solve();
     if (this.collapsing > 0) this.collapsing -= h;
     for (const p of this.pieces) {
@@ -202,9 +216,11 @@ export class DestructionSystem {
     for (const p of this.props) {
       if (p.dead) continue;
       if (p.flash > 0) p.flash -= h;
-      if (p.hot > 0) p.hot -= h;
+      const o = p.body.getWorldCenter(); p.px = p.cx ?? o.x; p.py = p.cy ?? o.y; p.cx = o.x; p.cy = o.y;
+      if (p.hot > 0) p.hot -= h; else if (G.chain.tgt !== p) p.boost = 1;
       if (p.fuse > 0 && (p.fuse -= h) <= 0) { this.explode(p); continue; }
-      if (inLava(p.x, p.y)) { if (p.type === "barrel") this.explode(p); else { G.fx.lavaPop(p.x); if (p.type === "crate") this.breakProp(p); else { p.dead = true; G.phys.destroy(p.body); p.body = null; } } }
+      if (inLava(p.x, p.y) && p.gear) { if (G.chain.tgt !== p) { G.fx.lavaPop(p.x); p.body.setTransform({ x: p.home[0], y: p.home[1] - 80 }, 0); setVel(p.body, 0, 0); p.cx = undefined; G.fx.ring(p.home[0], p.home[1] - 80, 70, "#49FFE1"); } }
+      else if (inLava(p.x, p.y)) { if (p.type === "barrel") this.explode(p); else { G.fx.lavaPop(p.x); if (p.type === "crate") this.breakProp(p); else { p.dead = true; G.phys.destroy(p.body); p.body = null; } } }
     }
     for (const d of this.debris) {
       const held = G.chain.tgt === d;

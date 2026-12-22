@@ -72,6 +72,22 @@ export function pieceTex(type, W, H, seed = 0) {
     if (y > 9 && y < h - 9) { const dx = Math.abs(x - w / 2 + .5), dy = y - 10; return dx < dy * .55 ? 5 : v; }
     return v;
   });
+  else if (type === "hammer") c = paint(w, h, ["#0b0e1a", "#2a3350", "#465576", "#6d83a5", "#b6cfda", "#6b4630", "#ff702e", "#ffc66b"], (x, y) => {
+    const cx = w / 2, dx = Math.abs(x + .5 - cx), hy = 25;
+    if (y < hy) { if (dx > cx - 1 || y === 0 || y === hy - 1) return dx > cx - 2 && (y < 2 || y > hy - 3) ? -1 : 0; if (dx > cx - 6) return y < 3 ? 4 : dx > cx - 3 ? 2 : 3; if (Math.abs(dx - (cx - 7)) < 1) return 0; const rune = Math.abs(dx - Math.abs(y - 12) * .8) < 1.2 && Math.abs(y - 12) < 8; return rune ? (Math.abs(y - 12) < 4 ? 7 : 6) : y < 3 ? 3 : (x * 7 + y * 13) % 17 === 0 ? 1 : y > hy - 5 ? 1 : 2; }
+    if (dx > 3.5) return -1; if (dx > 2.4) return 0; return y > h - 5 ? 4 : (y + x) % 7 < 2 ? 1 : 5;
+  });
+  else if (type === "axe") c = paint(w, h, ["#0b0e1a", "#3a2230", "#5c6d90", "#93abc4", "#eaf6f5", "#6b4630", "#ef3154", "#ff9aa8"], (x, y) => {
+    const cx = w / 2, dx = Math.abs(x + .5 - cx), cy = 15, dy = Math.abs(y - cy), half = 5 + dx * .47, arc = Math.sqrt(Math.max(0, 23 * 23 - dy * dy * 1.15)); // 雙刃：越外側越寬
+    if (dx > 3 && dx < arc && dy < half && y >= 0) { if (dx > arc - 1.5) return 4; if (dy > half - 1.2) return 0; if (dx > arc - 4) return 3; return dx < 8 ? 1 : Math.abs(dx - 11) < 1 ? 6 : (x + y) % 9 === 0 ? 3 : 2; }
+    if (dx <= 3 && y < 32 && y > 1) return dx > 2.2 ? 0 : Math.abs(y - cy) < 3 ? 7 : 2;
+    if (dx > 3.5 || y < 2) return -1; if (dx > 2.4) return 0; return y > h - 5 ? 3 : y % 6 < 2 ? 1 : 5;
+  });
+  else if (type === "shield") c = paint(w, h, ["#0b0e1a", "#1d3f4d", "#2f6f78", "#5fb3ae", "#c9f3ee", "#49ffe1", "#26304f"], (x, y) => {
+    const dx = x + .5 - w / 2, dy = y + .5 - h / 2, d = Math.hypot(dx, dy), R = w / 2; if (d > R) return -1; if (d > R - 1.2) return 0;
+    if (d > R - 4) return dx + dy < 0 ? 4 : 3; if (d > R - 5.2) return 0; if (d < 3) return 5; if (d < 5) return dx + dy < 0 ? 4 : 2; if (d < 6) return 0;
+    if (Math.abs(dx) < 1 || Math.abs(dy) < 1) return 3; return dx + dy < -4 ? 2 : (x + y) % 8 === 0 ? 6 : 1;
+  });
   else c = paint(w, h, STEEL, (x, y) => edge(x, y) ? 0 : x < 3 || y < 3 ? 4 : x > w - 4 || y > h - 4 ? 1 : (x % 9 === 4 && (y === 5 || y === h - 6)) ? 5 : Math.abs(x - w / 2) < 7 && Math.abs(y - h / 2) < 7 ? (Math.abs(x - w / 2) + Math.abs(y - h / 2) < 6 ? 5 : 1) : r() < .1 ? 2 : 3);
   cache.set(key, c); return c;
 }

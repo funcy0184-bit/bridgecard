@@ -4,6 +4,8 @@ import { T, Q } from "./tuning.js";
 import { Circle, Box, RevoluteJoint, C, MASK, setVel, addVel } from "./physics.js";
 import { pose, Limbs, NJ } from "./figure.js";
 import { inLava } from "./destruct.js";
+import { track, untrack } from "./interp.js";
+import { EnemyAttachable } from "./attach.js";
 import * as L from "./level.js";
 
 let uid = 1;
@@ -12,7 +14,7 @@ export class Enemy {
     Object.assign(this, { kind: "enemy", id: uid++, heavy, s: heavy ? 1.5 : rnd(.94, 1.04), massF: heavy ? 4.5 : 1, f: x > G.player.x ? -1 : 1, ph: rnd(6), state: "walk", dead: false, gone: false, flash: 0, t: 0, atk: 0, cd: rnd(1), hot: 0, cool: 0, chainN: 0, dropT: 0, pin: 0, fade: 1, seed: rnd(100), speed: heavy ? 95 : rnd(125, 185), src: "", imp: 0, still: 0, lean: 0, x, y, px: x, py: y, pvx: 0, pvy: 0, ground: false });
     this.max = this.hp = T.enemyHp * (heavy ? 3.4 : 1);
     this.half = 46 * this.s; this.ignore = new Set();
-    this.pts = new Float32Array(NJ * 2); this.from = new Float32Array(NJ * 2); this.limbs = new Limbs(); this.trail = [];
+    this.pts = track(new Float32Array(NJ * 2)); this.from = new Float32Array(NJ * 2); this.limbs = new Limbs(); this.trail = [];
     const s = this.s, r = 14 * s, base = { friction: 0, restitution: 0, filterCategoryBits: C.ENEMY, filterMaskBits: MASK.ENEMY, density: .004 };
     this.stand = G.phys.body({ type: "dynamic", position: { x, y }, fixedRotation: true, userData: this });
     this.stand.createFixture({ ...base, shape: new Circle({ x: 0, y: this.half - r }, r) });
@@ -24,7 +26,7 @@ export class Enemy {
     this.hips.createFixture({ ...rag, shape: new Circle({ x: 0, y: 1 * s }, 9 * s) });
     this.joint = G.phys.w.createJoint(new RevoluteJoint({ lowerAngle: -.9, upperAngle: .9, enableLimit: true, enableMotor: true, motorSpeed: 0, maxMotorTorque: 0, collideConnected: false }, this.chest, this.hips, { x, y: y - 4 * s }));
     this.chest.setActive(false); this.hips.setActive(false);
-    this.body = this.stand; this.draw(0);
+    this.body = this.stand; this.boost = 1; this.att = new EnemyAttachable(this); this.draw(0);
   }
   walker() { return this.body === this.stand; }
   footY() { return this.stand.getPosition().y + this.half; }
@@ -57,7 +59,7 @@ export class Enemy {
   }
   grab() { this.fall(); this.state = "grab"; this.t = 0; this.chainN = 0; this.src = "swing"; this.dropPin(); }
   released() { this.setGrav(1); this.state = "rag"; this.t = 0; this.still = 0; }
-  launch(vx, vy, src) { this.dropPin(); this.fall(); this.state = "rag"; this.t = 0; this.still = 0; const m = 1 / Math.pow(this.massF * T.enemyMass, .25); this.setVel(vx * m, vy * m); this.chest.setAngularVelocity(clamp(vx / 130, -16, 16)); this.src = src; this.hot = 1.6; this.chainN = 0; }
+  launch(vx, vy, src, raw) { this.dropPin(); this.fall(); this.state = "rag"; this.t = 0; this.still = 0; const m = raw ? 1 : 1 / Math.pow(this.massF * T.enemyMass, .25); this.setVel(vx * m, vy * m); this.chest.setAngularVelocity(clamp(vx / 130, -16, 16)); this.src = src; this.hot = 1.6; this.chainN = 0; }
   impale() { this.fall(); this.state = "impale"; this.setGrav(0); }
   unimpale() { this.setGrav(1); this.state = "rag"; this.t = 0; }
   follow(x, y, vx, vy, h) { const c = this.chest.getPosition(); this.setVel(vx + (x - c.x) * 26, vy + (y - c.y) * 26); }
@@ -66,7 +68,7 @@ export class Enemy {
 
   update(h) {
     this.t += h; for (const k of ["flash", "cool", "cd", "hot", "dropT", "imp", "pin"]) if (this[k] > 0) this[k] -= h;
-    this.px = this.x; this.py = this.y;
+    this.px = this.x; this.py = this.y; if (this.hot <= 0 && this.state !== "grab") this.boost = 1;
     const c = this.body.getPosition(), v = this.body.getLinearVelocity();
     this.x = c.x; this.y = this.rag ? c.y : c.y - 8; this.pvx = v.x; this.pvy = v.y; this.sp = Math.hypot(v.x, v.y);
     if (inLava(this.x, this.y + 20) && this.state !== "grab" && this.state !== "impale") { G.fx.lavaPop(this.x); G.audio.sizzle(this.x); if (!this.dead) G.game.score("丟進熔爐", 80); this.kill(); this.remove(); return; }
@@ -116,7 +118,7 @@ export class Enemy {
     if (!silent) { G.fx.burst(this.x, this.y, "#EF3154", 18); G.audio.kill(this.x); }
   }
   remove() {
-    if (this.gone) return; this.gone = true; if (G.chain.tgt === this) G.chain.retract();
+    if (this.gone) return; this.gone = true; untrack(this.pts); if (G.chain.tgt === this) G.chain.retract();
     G.phys.w.destroyJoint(this.joint); for (const b of [this.stand, this.chest, this.hips]) G.phys.destroy(b); this.body = null;
   }
   draw(h) { // 算這一格要畫的關節位置

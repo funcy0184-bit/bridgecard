@@ -15,37 +15,39 @@ function ik(o, joint, end, ax, ay, bx, by, l, bend) {
   put(o, end, ax + dx, ay + dy);
 }
 /* p: x, y(腳底), s 體型, f 面向, ph 跑步相位, run 0..1, md 移動方向, air, vy, lean 前傾弧度, crouch 0..1,
-      armL / armR: null 或 {a 角度, e 伸長 0..1} */
+      armL / armR: null 或 {a 角度, e 伸長 0..1}
+      玩家另外給 lw 世界座標的前傾、uf 上半身朝向 -1..1、stride 步幅、skid 煞車 0..1 */
 export function pose(o, p) {
-  const { x, y, s, f, ph, run, md = f, air, vy = 0, lean = 0, crouch = 0, t = 0 } = p;
+  const { x, y, s, f, ph, run, md = f, air, vy = 0, lean = 0, crouch = 0, t = 0, uf = f, stride = 23, skid = 0 } = p, L = p.lw ?? lean * f;
   const breathe = Math.sin(t * 2.4) * (1 - run) * 1.1;
   const bob = air ? 0 : Math.abs(Math.sin(ph)) * 4 * run;
-  const hx = x - Math.sin(lean) * f * 9 * s, hy = y - (LEN.hip - crouch * 17 - run * 2 + bob) * s;
-  const nx = hx + Math.sin(lean) * f * LEN.torso * s, ny = hy - Math.cos(lean) * (LEN.torso - crouch * 4 + breathe) * s;
+  const hx = x - Math.sin(L) * 9 * s, hy = y - (LEN.hip - crouch * 17 - run * 2 + bob) * s;
+  const nx = hx + Math.sin(L) * LEN.torso * s, ny = hy - Math.cos(L) * (LEN.torso - crouch * 4 + breathe) * s;
   put(o, 1, hx, hy); put(o, 0, nx, ny);
-  put(o, 2, nx + Math.sin(lean * 1.2 + .12) * f * LEN.head * s, ny - Math.cos(lean * 1.2) * LEN.head * s);
+  put(o, 2, nx + Math.sin(L * 1.2 + .12 * uf) * LEN.head * s, ny - Math.cos(L * 1.2) * LEN.head * s);
   const leg = LEN.leg * s;
   if (air) {
     const up = clamp(-vy / 700, -1, 1);
-    ik(o, 7, 8, hx, hy, hx + f * (13 + up * 3) * s, hy + (24 - up * 6) * s, leg, f);
-    ik(o, 9, 10, hx, hy, hx - f * (11 + up * 5) * s, hy + (33 + up * 2) * s, leg, f);
+    const rise = Math.max(0, up), drop = Math.max(0, -up); // 上升收腿，下墜伸腿準備落地
+    ik(o, 7, 8, hx, hy, hx + f * (14 + rise * 3 - drop * 5) * s, hy + (25 - rise * 9 + drop * 12) * s, leg, f);
+    ik(o, 9, 10, hx, hy, hx - f * (11 + rise * 2 + drop * 3) * s, hy + (31 - rise * 4 + drop * 7) * s, leg, f);
   } else for (let i = 0; i < 2; i++) {
     const a = ph + i * Math.PI, st = 1 - run;
-    const fx = hx + Math.cos(a) * 23 * run * md * s + (i ? -9 : 9) * f * st * s * (1 + crouch * .8) + Math.sin(lean) * f * 9 * s * st;
+    const fx = hx + Math.cos(a) * stride * run * md * s + ((i ? -9 : 9) * f * (1 + crouch * .8) + (i ? -4 : 20) * md * skid) * st * s + Math.sin(L) * 9 * s * st;
     const fy = y - Math.max(0, -Math.sin(a)) * 16 * run * s;
     ik(o, i ? 9 : 7, i ? 10 : 8, hx, hy, fx, fy, leg, f);
   }
   const al = LEN.arm * s;
   for (let i = 0; i < 2; i++) {
     const arm = i ? p.armR : p.armL;
-    let tx, ty;
-    if (arm) { tx = nx + Math.cos(arm.a) * al * 2 * arm.e; ty = ny + 3 * s + Math.sin(arm.a) * al * 2 * arm.e; }
+    const sx = nx + (i ? -3.5 : 3.5) * uf * s; let tx, ty; // 肩膀跟著上半身轉
+    if (arm) { tx = sx + Math.cos(arm.a) * al * 2 * arm.e; ty = ny + 3 * s + Math.sin(arm.a) * al * 2 * arm.e; }
     else {
       const sw = Math.cos(ph + (i ? 0 : Math.PI)) * 17 * run;
-      tx = nx + (f * (i ? -3 : 7) + sw * md) * s; ty = ny + (air ? 8 - vy * .008 : 23 - Math.abs(sw) * .35 + breathe) * s;
+      tx = sx + (f * (i ? -3 : 7) + sw * md) * s; ty = ny + (air ? 8 - vy * .008 : 23 - Math.abs(sw) * .35 + breathe) * s;
       if (air) tx += (i ? -1 : 1) * 12 * f * s;
     }
-    ik(o, i ? 5 : 3, i ? 6 : 4, nx, ny + 3 * s, tx, ty, al, -f);
+    ik(o, i ? 5 : 3, i ? 6 : 4, sx, ny + 3 * s, tx, ty, al, uf < 0 ? 1 : -1);
   }
   return o;
 }
