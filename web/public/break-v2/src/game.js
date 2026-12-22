@@ -980,7 +980,7 @@ class Game {
     this.stage?.emit('clash', x, y, breaks ? 1.3 : 1, a.ch.color);
     this.impactVfx?.onElement('bolt', x, y, b.x-a.x, b.y-a.y);
     this.fx.burst('clash', x, y, b.x - a.x, b.y - a.y, a.ch.color, breaks ? 155 : 112, 0.22, b.ch.color);
-    if (breaks) this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000);
+    if (breaks) this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000, { ang: Math.atan2(b.y - a.y, b.x - a.x), col: a.ch.color, kind: 'clash' });
     this.fx.text(x, y - 68, breaks ? '破!!' : '彈!!', 46, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1 });
     this.world.damageCircle(x, y, 85, 220, { power: 360 });
     for (let k = 0; k < 28; k++) {
@@ -1234,7 +1234,7 @@ class Game {
       this.cam.dramaticTarget = def;
       this.slowmo(0.15, 1.55);
       this.odKO(def, finDir, -0.36);
-      this.fx.impactFrame(h.px, h.py, 0.18);
+      this.fx.impactFrame(h.px, h.py, 0.22, { ang: Math.atan2(-0.36, finDir), col: att ? att.ch.color : '#ff2442', kind: 'ko' });
       this.fx.showBanner('DRAMATIC FINISH', `${att.ch.name} 擊倒 ${def.ch.name}`, att.ch.color, 2.4);
     }
 
@@ -1260,11 +1260,15 @@ class Game {
         ? { scale: this.tune.slowmo.fullPostScale, sec: this.tune.slowmo.fullPostSec }
         : { scale: this.tune.slowmo.heavyPostScale, sec: this.tune.slowmo.heavyPostSec };
     }
+    const hitAng = Math.atan2(dy || 0, dx || (att ? att.facing : 1));
+    const hitCol = att ? att.ch.color : '#ff2442';
     if (isPeak) {
-      this.fx.impactFrame(h.px, h.py, this.tune.fx.impactFrameMs / 1000);
+      this.fx.impactFrame(h.px, h.py, this.tune.fx.impactFrameMs / 1000, { ang: hitAng, col: hitCol, kind: def.ko ? 'ko' : 'peak' });
       this.sfx.vacuum(this.tune.fx.audioVacuumSec, this.tune.fx.audioDuckGain, hsMs / 1000);
       this.fx.speed(h.px, h.py, 0.36, 3);
       this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
+    } else if (isHigh) {
+      this.fx.impactFrame(h.px, h.py, 0.045, { ang: hitAng, col: hitCol, kind: 'heavy' });
     }
     this.sfx.hit(h.grade, comboCnt);
     const shakeTier = isLight ? 0 : isPeak ? 3 : isHigh ? 2 : 1;

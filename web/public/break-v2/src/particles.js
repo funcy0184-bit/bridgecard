@@ -171,8 +171,16 @@ class FX {
   speed(x, y, life, power = 2) {
     if (!this.lines || this.lines.life < life) this.lines = { x, y, life, max: life, power };
   }
-  impactFrame(x, y, dur) {
-    if (!this.impact || this.impact.t < dur) this.impact = { x, y, t: dur, max: dur };
+  impactFrame(x, y, dur, opts = null) {
+    if (!this.impact || this.impact.t < dur) {
+      this.impact = {
+        x, y, t: dur, max: dur,
+        ang: (opts && Number.isFinite(opts.ang)) ? opts.ang : 0,
+        col: (opts && opts.col) ? opts.col : '#ff2442',
+        kind: (opts && opts.kind) ? opts.kind : 'peak',
+        seed: ((Math.abs(x * 13 + y * 29) | 0) + (((this.clock || 0) * 97) | 0)) & 0x7fff,
+      };
+    }
   }
   flashScreen(a, col = '#fff') {
     if (a > this.flash) { this.flash = a; this.flashCol = col; }

@@ -854,62 +854,107 @@
     }
     _drawStrike(ctx, s) {
       const k = Math.min(1, s.t / s.life);
-      const pop = k < 0.2 ? (0.45 + 0.7 * (k / 0.2)) : Math.max(0, 1.15 - (k - 0.2) * 1.43);
+      const pop = k < 0.18 ? (0.42 + 0.76 * (k / 0.18)) : Math.max(0, 1.18 - (k - 0.18) * 1.44);
       if (pop <= 0.04) return;
       const R = s.radius * pop;
+      const tilt = (((s.seed % 11) - 5) * 0.032);
       ctx.save();
       ctx.translate(s.x, s.y);
       ctx.rotate(s.ang);
 
-      // 1. 高壓錐形破風衝擊環（grade >= 3：雙層傾斜音爆環往擊飛方向推出）
+      // 1. 日系墨弧衝擊袋（Sumi-Ink Crescent Arc：命中點後側收縮的硬邊黑墨＋白鋒半弧）
+      if (k < 0.72) {
+        const ak = 1 - k / 0.72;
+        const arcR = s.radius * (0.42 + k * 0.48);
+        const arcW = Math.max(1.5, (s.grade >= 4 ? 9.5 : s.grade >= 3 ? 7 : 4.5) * ak);
+        ctx.strokeStyle = '#07070c';
+        ctx.lineWidth = arcW + 4;
+        ctx.beginPath(); ctx.arc(-s.radius * 0.14, 0, arcR, -PI * 0.44, PI * 0.44); ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = arcW * 0.62;
+        ctx.beginPath(); ctx.arc(-s.radius * 0.14, 0, arcR, -PI * 0.39, PI * 0.39); ctx.stroke();
+      }
+
+      // 2. 高壓錐形破風音爆環（grade >= 3：雙層斷裂傾斜音爆環往擊飛方向推出）
       if (s.grade >= 3) {
-        const push = s.radius * (0.18 + k * 0.72);
-        const rx = s.radius * (0.14 + k * 0.16);
-        const ry = s.radius * (0.38 + k * 0.52);
-        const w = Math.max(1.2, (s.grade >= 4 ? 6.5 : 4.5) * (1 - k));
-        ctx.strokeStyle = '#09090d';
-        ctx.lineWidth = w + 3;
-        ctx.beginPath(); ctx.ellipse(push, 0, rx, ry, 0, 0, TAU); ctx.stroke();
+        const push = s.radius * (0.16 + k * 0.76);
+        const rx = s.radius * (0.14 + k * 0.17);
+        const ry = s.radius * (0.40 + k * 0.56);
+        const w = Math.max(1.2, (s.grade >= 4 ? 7 : 4.8) * (1 - k));
+        ctx.strokeStyle = '#07070c';
+        ctx.lineWidth = w + 3.4;
+        ctx.beginPath(); ctx.ellipse(push, 0, rx, ry, 0, -PI * 0.85, PI * 0.78); ctx.stroke();
         ctx.strokeStyle = s.col;
         ctx.lineWidth = w;
-        ctx.beginPath(); ctx.ellipse(push, 0, rx, ry, 0, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(push, 0, rx, ry, 0, -PI * 0.85, PI * 0.78); ctx.stroke();
         if (s.grade >= 4) {
           ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = Math.max(1, w * 0.65);
-          ctx.beginPath(); ctx.ellipse(push * 1.38, 0, rx * 0.72, ry * 0.74, 0, 0, TAU); ctx.stroke();
+          ctx.lineWidth = Math.max(1, w * 0.68);
+          ctx.beginPath(); ctx.ellipse(push * 1.42, 0, rx * 0.70, ry * 0.74, 0, -PI * 0.72, PI * 0.86); ctx.stroke();
         }
       }
 
-      // 2. 銳利四芒斜切衝擊星芒（外黑墨框＋流派亮色＋純白內核）
+      // 3. 日系手繪傾角「作画十字閃光」（外黑墨框＋流派亮色＋純白針尖核心）
+      ctx.save();
+      ctx.rotate(tilt);
       const drawStar = (lenX, lenY, thick, fill, stroke) => {
         ctx.beginPath();
-        ctx.moveTo(lenX, 0); ctx.lineTo(thick, thick);
-        ctx.lineTo(0, lenY); ctx.lineTo(-thick, thick);
-        ctx.lineTo(-lenX * 0.68, 0); ctx.lineTo(-thick, -thick);
-        ctx.lineTo(0, -lenY); ctx.lineTo(thick, -thick);
+        ctx.moveTo(lenX * 1.28, 0); ctx.lineTo(thick, thick * 0.88);
+        ctx.lineTo(0, lenY); ctx.lineTo(-thick, thick * 0.88);
+        ctx.lineTo(-lenX * 0.72, 0); ctx.lineTo(-thick, -thick * 0.88);
+        ctx.lineTo(0, -lenY); ctx.lineTo(thick, -thick * 0.88);
         ctx.closePath();
-        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 3.2; ctx.stroke(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 3.6; ctx.stroke(); }
         ctx.fillStyle = fill;
         ctx.fill();
       };
-      drawStar(R * 1.15, R * 0.72, Math.max(3, R * 0.14), s.col, '#09090d');
-      drawStar(R * 0.78, R * 0.44, Math.max(2, R * 0.08), '#ffffff', null);
+      drawStar(R * 1.18, R * 0.76, Math.max(3, R * 0.13), s.col, '#07070c');
+      drawStar(R * 0.80, R * 0.46, Math.max(2, R * 0.075), '#ffffff', null);
+      ctx.restore();
 
-      // 3. 極限重擊空間撕裂線（grade >= 4：3 道黑白高反差空間裂縫斬線）
-      if (s.grade >= 4 && k < 0.85) {
-        const shrink = 1 - k / 0.85;
-        for (let i = 0; i < 3; i++) {
-          const a = (i - 1) * 0.58 + ((s.seed + i * 17) % 11 - 5) * 0.03;
-          const L = s.radius * (1.25 + (i % 2) * 0.3) * shrink;
+      // 4. 黒閃スパーク（Black-Flash Jagged Ink Bolts：grade >= 3 黑墨核心＋亮色電緣鋸齒閃電）
+      if (s.grade >= 3 && k < 0.82) {
+        const shrink = 1 - k / 0.82;
+        const bolts = s.grade >= 4 ? 5 : 3;
+        for (let i = 0; i < bolts; i++) {
+          const a = (i - (bolts - 1) * 0.5) * 0.56 + (((s.seed + i * 23) % 11) - 5) * 0.035;
+          const L = s.radius * (1.15 + (i % 2) * 0.36) * (0.45 + 0.65 * Math.min(1, k * 3.5)) * shrink;
           const ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
-          const midX = ca * L * 0.48 + nx * (i === 1 ? -10 : 9);
-          const midY = sa * L * 0.48 + ny * (i === 1 ? -10 : 9);
-          ctx.strokeStyle = '#09090d';
-          ctx.lineWidth = 6 * shrink;
-          ctx.beginPath(); ctx.moveTo(-ca * L * 0.3, -sa * L * 0.3); ctx.lineTo(midX, midY); ctx.lineTo(ca * L, sa * L); ctx.stroke();
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2.6 * shrink;
-          ctx.beginPath(); ctx.moveTo(-ca * L * 0.25, -sa * L * 0.25); ctx.lineTo(midX, midY); ctx.lineTo(ca * L * 0.94, sa * L * 0.94); ctx.stroke();
+          const sgn1 = (i % 2 ? 1 : -1), sgn2 = -sgn1;
+          const m1x = ca * L * 0.34 + nx * (11 * sgn1);
+          const m1y = sa * L * 0.34 + ny * (11 * sgn1);
+          const m2x = ca * L * 0.68 + nx * (9 * sgn2);
+          const m2y = sa * L * 0.68 + ny * (9 * sgn2);
+          // 亮色外緣
+          ctx.strokeStyle = s.grade >= 4 ? s.col : '#ffffff';
+          ctx.lineWidth = (s.grade >= 4 ? 7.5 : 5.5) * shrink;
+          ctx.beginPath(); ctx.moveTo(-ca * L * 0.18, -sa * L * 0.18); ctx.lineTo(m1x, m1y); ctx.lineTo(m2x, m2y); ctx.lineTo(ca * L, sa * L); ctx.stroke();
+          // 漆黑內芯（咒術黑閃招牌反差）
+          ctx.strokeStyle = '#07070c';
+          ctx.lineWidth = (s.grade >= 4 ? 3.8 : 2.6) * shrink;
+          ctx.beginPath(); ctx.moveTo(-ca * L * 0.15, -sa * L * 0.15); ctx.lineTo(m1x, m1y); ctx.lineTo(m2x, m2y); ctx.lineTo(ca * L * 0.94, sa * L * 0.94); ctx.stroke();
+        }
+      }
+
+      // 5. 墨飛沫菱形碎片（沿擊飛方向飛出的銳利黑墨／白光小菱片）
+      if (k < 0.78) {
+        const sk = 1 - k / 0.78;
+        const n = s.grade >= 4 ? 7 : s.grade >= 3 ? 5 : 3;
+        for (let i = 0; i < n; i++) {
+          const h = ((s.seed * 31 + i * 73) % 100) / 100;
+          const sa = (h - 0.5) * 1.45;
+          const dist = s.radius * (0.28 + h * 0.62) * (0.4 + k * 1.25);
+          const len = (s.grade >= 4 ? 18 : 12) * (0.6 + (i % 3) * 0.25) * sk;
+          const wid = len * 0.26;
+          ctx.save();
+          ctx.translate(Math.cos(sa) * dist, Math.sin(sa) * dist);
+          ctx.rotate(sa);
+          ctx.fillStyle = i % 2 === 0 ? '#07070c' : '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(len, 0); ctx.lineTo(0, wid); ctx.lineTo(-len * 0.55, 0); ctx.lineTo(0, -wid);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
         }
       }
       ctx.restore();

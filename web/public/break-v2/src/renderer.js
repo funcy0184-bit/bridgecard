@@ -2206,20 +2206,167 @@ class Renderer {
   }
 
   drawImpactFrame(ctx, v, W, H, wt) {
-    const g = this.g, imp = g.fx.impact, k = 1 - imp.t / imp.max;
-    const inv = k < 0.48;
-    const bg = inv ? '#050508' : '#f4f0e8', fg = inv ? '#f4f0e8' : '#050508';
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    const cx = (imp.x - v.x0) * v.scale, cy = (imp.y - v.y0) * v.scale, R = Math.hypot(W, H);
-    ctx.fillStyle = fg; ctx.beginPath();
-    for (let i = 0; i < 64; i++) {
-      const a = (i / 64) * Math.PI * 2 + hash(i * 5) * 0.1, w = 0.004 + hash(i * 11) * 0.009;
-      const r1 = Math.min(W, H) * (0.16 + hash(i * 19) * 0.24);
+    const g = this.g, imp = g.fx.impact, k = clamp(1 - imp.t / Math.max(0.001, imp.max), 0, 1);
+    const kind = imp.kind || 'peak';
+    const ang = Number.isFinite(imp.ang) ? imp.ang : 0;
+    const accent = imp.col || '#ff2442';
+    const seed = imp.seed || 17;
+    const cx = (imp.x - v.x0) * v.scale, cy = (imp.y - v.y0) * v.scale;
+    const R = Math.hypot(W, H) * 1.15;
+    const minD = Math.min(W, H);
+
+    // 日系作畫三拍衝擊幀：
+    //   heavy（0.045s 輕量衝擊）：單拍「黒ベタ反転」俐落快閃
+    //   peak / clash / ko：Beat 1 白抜きベタ → Beat 2 黒ベタ反転＋赤/流派一閃 → Beat 3 雙色余韻
+    let beat = 1;
+    if (kind === 'heavy') beat = 1;
+    else if (k < 0.28) beat = 0;
+    else if (k < 0.72) beat = 1;
+    else beat = 2;
+
+    const bg = beat === 0 ? '#f7f3ea' : beat === 1 ? '#05050a' : '#120309';
+    const fg = beat === 0 ? '#06060b' : beat === 1 ? '#ffffff' : accent;
+    const subFg = beat === 0 ? accent : beat === 1 ? accent : '#ffffff';
+
+    ctx.save();
+    // 1. 高反差底色
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 日系漫畫「ベタフラッシュ」非對稱放射墨楔（粗墨塊與細針線交錯，避免呆板均分）
+    const wedgeCount = kind === 'heavy' ? 44 : 72;
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    for (let i = 0; i < wedgeCount; i++) {
+      const h1 = hash(i * 13 + seed + beat * 31);
+      const h2 = hash(i * 29 + seed + beat * 17);
+      const h3 = hash(i * 47 + seed);
+      const a = (i / wedgeCount) * Math.PI * 2 + (h1 - 0.5) * 0.14;
+      const isThick = (i % 7 === 0) || h2 > 0.82;
+      const w = isThick ? (0.018 + h2 * 0.026) : (0.003 + h2 * 0.008);
+      const r1 = minD * (isThick ? (0.14 + h3 * 0.16) : (0.19 + h3 * 0.25));
       ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
       ctx.lineTo(cx + Math.cos(a - w) * R, cy + Math.sin(a - w) * R);
       ctx.lineTo(cx + Math.cos(a + w) * R, cy + Math.sin(a + w) * R);
     }
     ctx.fill();
+
+    // 3. 強調色副放射針線（在黑底或雙色拍增加作畫層次）
+    if (beat >= 1) {
+      ctx.fillStyle = subFg;
+      ctx.beginPath();
+      const subN = kind === 'heavy' ? 12 : 20;
+      for (let i = 0; i < subN; i++) {
+        const a = ang + ((i / subN) * Math.PI * 2) + hash(i * 19 + seed) * 0.22;
+        const w = 0.004 + hash(i * 37 + seed) * 0.009;
+        const r1 = minD * (0.11 + hash(i * 23 + seed) * 0.18);
+        ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.lineTo(cx + Math.cos(a - w) * R, cy + Math.sin(a - w) * R);
+        ctx.lineTo(cx + Math.cos(a + w) * R, cy + Math.sin(a + w) * R);
+      }
+      ctx.fill();
+    }
+
+    // 4. 沿著打擊向量的全畫面「一閃斬裂帶」與鋸齒雷電（Sakuga Slash + Lightning）
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    const slashHalfW = minD * (beat === 1 ? 0.055 : 0.036) * (kind === 'ko' ? 1.45 : kind === 'heavy' ? 0.72 : 1.0);
+    // 外層黑/白鋸齒裂縫底
+    ctx.fillStyle = beat === 0 ? '#06060b' : '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.85, 0);
+    ctx.lineTo(-minD * 0.12, -slashHalfW * 1.35);
+    ctx.lineTo(minD * 0.06, -slashHalfW * 0.78);
+    ctx.lineTo(R * 0.95, -slashHalfW * 0.18);
+    ctx.lineTo(R, 0);
+    ctx.lineTo(R * 0.95, slashHalfW * 0.18);
+    ctx.lineTo(minD * 0.06, slashHalfW * 0.78);
+    ctx.lineTo(-minD * 0.12, slashHalfW * 1.35);
+    ctx.closePath();
+    ctx.fill();
+    // 內層流派強調色一閃
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.72, 0);
+    ctx.lineTo(-minD * 0.06, -slashHalfW * 0.62);
+    ctx.lineTo(R * 0.9, 0);
+    ctx.lineTo(-minD * 0.06, slashHalfW * 0.62);
+    ctx.closePath();
+    ctx.fill();
+
+    // 5. 日系作畫「不對稱十字星芒」與斷裂雙層衝擊波環
+    const starR = minD * (kind === 'ko' ? 0.34 : kind === 'heavy' ? 0.18 : 0.25);
+    const starT = starR * 0.13;
+    ctx.fillStyle = beat === 0 ? '#06060b' : '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(starR * 1.45, 0); ctx.lineTo(starT, starT * 0.9);
+    ctx.lineTo(0, starR * 0.82); ctx.lineTo(-starT, starT * 0.9);
+    ctx.lineTo(-starR * 0.95, 0); ctx.lineTo(-starT, -starT * 0.9);
+    ctx.lineTo(0, -starR * 0.82); ctx.lineTo(starT, -starT * 0.9);
+    ctx.closePath();
+    ctx.fill();
+
+    // 傾斜斷裂衝擊波楕圓環（像一拳超人／咒術迴戰的壓縮空氣圈）
+    const ringPush = minD * (0.06 + k * 0.09);
+    const rx = minD * (0.045 + k * 0.03);
+    const ry = minD * (0.16 + k * 0.10);
+    ctx.strokeStyle = beat === 0 ? '#06060b' : '#ffffff';
+    ctx.lineWidth = kind === 'heavy' ? 3.5 : 6;
+    ctx.beginPath();
+    ctx.ellipse(ringPush, 0, rx, ry, 0, -Math.PI * 0.82, Math.PI * 0.74);
+    ctx.stroke();
+    if (kind !== 'heavy') {
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(ringPush * 1.55, 0, rx * 0.72, ry * 0.74, 0, -Math.PI * 0.68, Math.PI * 0.88);
+      ctx.stroke();
+    }
+
+    // 6. 墨飛沫菱形碎片（Ink Splatter Diamonds，確定性雜湊不閃爍）
+    const splatN = kind === 'heavy' ? 6 : 12;
+    ctx.fillStyle = beat === 0 ? '#06060b' : '#ffffff';
+    for (let i = 0; i < splatN; i++) {
+      const sa = (hash(i * 41 + seed) - 0.5) * 1.55;
+      const dist = minD * (0.10 + hash(i * 53 + seed) * 0.26) * (0.8 + k * 0.4);
+      const len = minD * (0.018 + hash(i * 61 + seed) * 0.032);
+      const wid = len * 0.26;
+      const sx = Math.cos(sa) * dist, sy = Math.sin(sa) * dist;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(sa);
+      ctx.beginPath();
+      ctx.moveTo(len, 0); ctx.lineTo(0, wid); ctx.lineTo(-len * 0.6, 0); ctx.lineTo(0, -wid);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 7. 鋸齒黑閃電（Beat 1/2 專屬，四道從撞擊中心裂出的折線閃電）
+    if (beat >= 1 && kind !== 'heavy') {
+      const bolts = kind === 'ko' ? 6 : 4;
+      for (let i = 0; i < bolts; i++) {
+        const ba = ang + (i - (bolts - 1) * 0.5) * 0.72 + (hash(i * 71 + seed) - 0.5) * 0.35;
+        const bLen = minD * (0.28 + hash(i * 83 + seed) * 0.26);
+        const ca = Math.cos(ba), sa = Math.sin(ba), nx = -sa, ny = ca;
+        const p1x = cx + ca * bLen * 0.32 + nx * ((i % 2 ? 1 : -1) * 24);
+        const p1y = cy + sa * bLen * 0.32 + ny * ((i % 2 ? 1 : -1) * 24);
+        const p2x = cx + ca * bLen * 0.66 + nx * ((i % 2 ? -1 : 1) * 20);
+        const p2y = cy + sa * bLen * 0.66 + ny * ((i % 2 ? -1 : 1) * 20);
+        const p3x = cx + ca * bLen, p3y = cy + sa * bLen;
+        ctx.strokeStyle = beat === 1 ? accent : '#ffffff';
+        ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.lineTo(p3x, p3y); ctx.stroke();
+        ctx.strokeStyle = beat === 1 ? '#ffffff' : '#06060b';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.lineTo(p3x, p3y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // 8. 還原至世界座標：繪製衝擊幾何與高反差雙色錯位角色剪影
     wt();
     g.impactVfx?.drawWorld(ctx, v);
     const peak = g.fx.bursts.find(b => b.kind === 'peak' && b.x === imp.x && b.y === imp.y);
@@ -2227,13 +2374,23 @@ class Renderer {
       ctx.save(); ctx.translate(peak.x, peak.y); ctx.rotate(peak.ang);
       this.drawFracture(ctx, peak, k); ctx.restore();
     }
+    const rimCol = beat === 0 ? accent : beat === 1 ? accent : '#ffffff';
+    const bodyCol = beat === 0 ? '#06060b' : beat === 1 ? '#ffffff' : '#06060b';
+    const rimOff = beat === 1 ? 4 : 3;
     for (const f of g.fighters) {
       if (f.blastedToSky) continue;
       const vis = this.framePoses[f.idx];
-      ctx.save(); ctx.translate(f.x, f.y);
-      ctx.scale(f.squashX * (vis?.squashX ?? 1), f.squashY * (vis?.squashY ?? 1));
+      const sc = f.colossusScale || 1;
+      // 錯位殘影輪廓（日系作畫色差張力）
+      ctx.save(); ctx.translate(f.x + Math.cos(ang) * rimOff, f.y + Math.sin(ang) * rimOff);
+      ctx.scale(sc * f.squashX * (vis?.squashX ?? 1), sc * f.squashY * (vis?.squashY ?? 1));
       ctx.translate(-f.x, -f.y);
-      this.drawSkeleton(ctx, f, fg, vis); ctx.restore();
+      this.drawSkeleton(ctx, f, rimCol, vis); ctx.restore();
+      // 主體剪影
+      ctx.save(); ctx.translate(f.x, f.y);
+      ctx.scale(sc * f.squashX * (vis?.squashX ?? 1), sc * f.squashY * (vis?.squashY ?? 1));
+      ctx.translate(-f.x, -f.y);
+      this.drawSkeleton(ctx, f, bodyCol, vis); ctx.restore();
     }
   }
 
