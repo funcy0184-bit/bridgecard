@@ -487,6 +487,10 @@ class Game {
       limbType: isArm ? 'arm' : 'leg', color: def.ch.color, facing: dir,
     });
     this.limbAudio()?.playDismember();
+    // 地面斷腿瞬間直接失衡撲摔進入布娃娃模式！
+    if (!isArm && def.onGround && !def.launched && !def.ko && def.triggerRagdoll) {
+      def.triggerRagdoll(dir, 0.56, 8.8);
+    }
   }
   regrowLimbs(f) {
     const st = this.limbState[f.idx];

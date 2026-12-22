@@ -376,7 +376,9 @@ class Fighter {
   }
   hurtbox() {
     const sc = this.colossusScale || 1;
-    if (this.state === 'knockdown' || this.state === 'ko') return { x: this.x - 40 * sc, y: this.y - 26 * sc, w: 80 * sc, h: 26 * sc };
+    if (this.state === 'knockdown' || this.state === 'ko' || (this.state === 'ragdoll' && this.onGround)) {
+      return { x: this.x - 40 * sc, y: this.y - 26 * sc, w: 80 * sc, h: 26 * sc };
+    }
     const w = (this.w + 8) * sc, h = this.h * sc;
     return { x: this.x - w / 2, y: this.y - h, w, h };
   }

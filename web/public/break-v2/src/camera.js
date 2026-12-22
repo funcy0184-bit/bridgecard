@@ -32,10 +32,17 @@ class Camera {
         z,
       };
     }
-    const x0 = Math.min(...live.map(f => f.x)), x1 = Math.max(...live.map(f => f.x));
-    const y0 = Math.min(...live.map(f => f.y - f.h)), y1 = Math.max(...live.map(f => f.y));
+    const pts = live.map(f => ({ x: f.x, y0: f.y - f.h, y1: f.y }));
+    for (const f of live) {
+      if (f.puppetTarget && f.puppetTarget.hp > 0 && f.puppetTarget.life > 0) {
+        const ps = f.puppetTarget;
+        pts.push({ x: ps.x, y0: ps.y - 36 * (ps.scale || 1), y1: ps.y + 24 * (ps.scale || 1) });
+      }
+    }
+    const x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x));
+    const y0 = Math.min(...pts.map(p => p.y0)), y1 = Math.max(...pts.map(p => p.y1));
     // 高空戰自動增加垂直視野
-    const highAir = Math.min(...live.map(f => f.y)) < g.world.groundY - 220;
+    const highAir = Math.min(...pts.map(p => p.y1)) < g.world.groundY - 220;
     const padY = C.padY + (highAir ? 120 : 0);
     let z = Math.min(asp * C.viewH / (x1 - x0 + C.padX * 2), C.viewH / (y1 - y0 + padY * 2));
     z = clamp(z, C.zMin, C.zMax);

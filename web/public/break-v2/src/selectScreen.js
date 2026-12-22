@@ -14,7 +14,7 @@
   const ARCH = [
     {
       id: 'SUMMONER', zh: '召喚系', color: '#A855F7', accent: '#E9D5FF',
-      line: '小鬼群體包夾 × 排球舉球回傳（小鬼可被打爆）', tags: ['雙鬼夾擊', '舉球追擊', '可擊破式神'],
+      line: 'S+E 附身遙控式神 × 上/下/後+K 戰術號令', tags: ['附身開鬼', '戰術號令', '舉球追擊'],
       // 兩隻小鬼（角）夾著一顆球
       svg: '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 46 L14 22 L20 32 L26 20 L30 46 Z" fill="currentColor"/><path d="M58 46 L50 22 L44 32 L38 20 L34 46 Z" fill="currentColor"/><circle cx="32" cy="14" r="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M4 54 H60" stroke="currentColor" stroke-width="4"/></svg>',
     },
