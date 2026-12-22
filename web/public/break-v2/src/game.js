@@ -1431,6 +1431,7 @@ class Game {
     this.sfx.rumble(1, 2.0);
     this.cam.shakeTier(3, 0, 1);
     this.cam.zoomPulse(this.tune.camera.fullChargeZoomOut, this.tune.camera.fullChargeZoomSec);
+    this.fx.impactFrame(x, y, 0.045, { ang: Math.PI * 0.5, col: '#ff9234', kind: 'heavy' });
     this.fx.text(x, y, '崩!!', 52, '#ffffff', 0.45, { priority: 2, dx: 0, dy: 1, vy: -8 });
     this.dustBurst(x, this.world.groundY, 24, 1.4);
   }

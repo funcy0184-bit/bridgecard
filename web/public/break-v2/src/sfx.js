@@ -179,4 +179,10 @@ class Sfx {
     this.tone({ f0: 175, f1: 92, dur: 0.075, type: 'triangle', gain: 0.09, a: 0.004 });
     this.noise({ dur: 0.055, type: 'lowpass', f0: 420, f1: 160, gain: 0.06 });
   }
+  ragdollThud(p = 0.7) {
+    if (!this.ok('rag', 0.14)) return;
+    const k = clamp(p, 0.35, 1.2);
+    this.tone({ f0: 105 * k, f1: 36, dur: 0.14, type: 'sine', gain: 0.22 * k, a: 0.003 });
+    this.noise({ dur: 0.11, type: 'lowpass', f0: 520, f1: 160, gain: 0.13 * k });
+  }
 }

@@ -2429,6 +2429,26 @@ class Renderer {
     vg.addColorStop(0, 'rgba(0,0,0,0)');
     vg.addColorStop(1, fo > 0.05 ? `rgba(${Math.round(lerp(0, 62, fo))},4,8,${lerp(0.48, 0.68, fo).toFixed(2)})` : 'rgba(0,0,0,.48)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    // FINAL OVERDRIVE（血量 < 25% 終局死鬥）：畫面最外緣 12% 輕量日系漫畫墨線集中線（絕不遮擋場中戰鬥）
+    if (fo > 0.15 && !g.fx.impact) {
+      const cx = W * 0.5, cy = H * 0.5, R = Math.hypot(W, H) * 0.62;
+      const tick = ((g.time * 12) | 0);
+      ctx.save();
+      ctx.fillStyle = '#06030a';
+      ctx.globalAlpha = clamp((fo - 0.15) * 0.42, 0, 0.36);
+      ctx.beginPath();
+      const n = 36;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + hash(i * 17 + tick) * 0.08;
+        const w = 0.005 + hash(i * 23 + tick) * 0.011;
+        const rIn = R * (0.76 + hash(i * 31 + tick) * 0.14);
+        ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+        ctx.lineTo(cx + Math.cos(a - w) * R * 1.25, cy + Math.sin(a - w) * R * 1.25);
+        ctx.lineTo(cx + Math.cos(a + w) * R * 1.25, cy + Math.sin(a + w) * R * 1.25);
+      }
+      ctx.fill();
+      ctx.restore();
+    }
     // Dramatic Finish 天際閃光星點（敗者轟飛出天際化為十字星芒）
     if (g.dramaticStar && g.dramaticStar.t < g.dramaticStar.max && !g.od) {   // 有演出導演時星芒交給它，只留一顆
       const st = g.dramaticStar, k = st.t / st.max;

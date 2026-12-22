@@ -276,6 +276,7 @@ class Fighter {
       }
     }
     if (g && g.dustBurst) g.dustBurst(this.x, this.y, 7, 0.6, -d);
+    if (g && g.sfx && g.sfx.ragdollThud) g.sfx.ragdollThud(0.8);
   }
 
   // 2 分鐘漸進加速「按住防禦聚氣」查克拉速率（開局嚴控：0~30s: 7/s → 30~60s: 14/s → 60~90s: 28/s → 90~120s: 60/s）
