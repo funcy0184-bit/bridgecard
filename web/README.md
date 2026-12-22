@@ -9,6 +9,7 @@
 | `/story/` | 阿元的教學故事 |
 | `/fist/` | 拳刃交鋒 |
 | `/break-v2/`、`/break/` | 斷界之拳 V2、初代 |
+| `/chainfall/` | 《CHAINFALL》物理沙盒（開發中，還沒接上首頁；進度見 `docs/chainfall/STATUS.md`） |
 
 **多開一扇門**：遊戲放進 `public/<名字>/`，在 `public/hub/games.js` 加一筆；想要專屬的島就在 `public/hub/worlds.js` 畫一座（不畫會用通用的星空島）。遊戲裡記得放一個 `<a href="/">← 回蟲洞遊樂場</a>`。改完跑 `node test/e2e/hub-check.mjs`。
 
