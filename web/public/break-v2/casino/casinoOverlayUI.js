@@ -275,7 +275,12 @@ export class CasinoOverlayUI {
     const live = document.createElement('div');
     live.className = `${P}-live`;
     live.style.display = 'none';
-    live.addEventListener('click', e => this._onClick(e));
+    // 這排按鈕每 0.1 秒重建一次；按著的時候先不重建，不然按下跟放開不是同一顆按鈕，點擊會被瀏覽器丟掉
+    live.addEventListener('pointerdown', () => { this._liveHeldAt = Date.now(); });
+    live.addEventListener('click', e => { this._liveHeldAt = 0; this._onClick(e); });
+    if (typeof window !== 'undefined') {
+      for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, () => { setTimeout(() => { this._liveHeldAt = 0; }, 60); });
+    }
 
     const splash = document.createElement('div');
     splash.className = `${P}-splash`;
@@ -378,6 +383,7 @@ export class CasinoOverlayUI {
 
   renderLiveHUD(snap, ctx = {}) {
     if (!this.liveEl || !snap) return;
+    if (this._liveHeldAt && Date.now() - this._liveHeldAt < 2000) return; // 2 秒保險，避免漏接放開事件
     const mode = snap.takeoverState ? snap.takeoverState.mode : 'AI';
     const isHuman = mode === 'HUMAN';
     const matchElapsed = Number(ctx.matchElapsed) || 0;
@@ -441,7 +447,7 @@ export class CasinoOverlayUI {
       const c = this._cardMap.get(id);
       if (!c) return `<span class="${P}-tagpill">${esc(id)}</span>`;
       const st = CARD_STYLE[c.category] || { cls: '' };
-      return `<span class="${P}-tagpill ${st.cls}" title="${esc(c.description || '')}">${esc(c.name)}</span>`;
+      return `<span class="${P}-tagpill ${st.cls}" title="${esc(c.desc || '')}">${esc(c.name)}</span>`;
     }).join('');
   }
 
@@ -714,7 +720,7 @@ export class CasinoOverlayUI {
       const st = CARD_STYLE[c.category] || { cls: 'white', tag: '詞條' };
       const diffs = Array.isArray(c.diffSummary) && c.diffSummary.length
         ? c.diffSummary.map(d => `• ${esc(d)}`).join('<br>')
-        : '• 強化實戰參數與專屬機制';
+        : c.toLevel ? `Lv.${c.fromLevel} → Lv.${c.toLevel}　${esc(c.nextLevelTitle || '')}` : '';
       return `<button type="button" class="${P}-dcard ${st.cls}" data-draft="${esc(c.id)}">
         <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
           <span class="${P}-dtag">${st.tag}</span>
@@ -722,8 +728,8 @@ export class CasinoOverlayUI {
         </div>
         <div class="${P}-dname">${esc(c.name)}</div>
         ${c.subtitle ? `<div style="font-size:12px;color:#ffd400;font-weight:800">${esc(c.subtitle)}</div>` : ''}
-        <div class="${P}-ddesc">${esc(c.description || '')}</div>
-        <div class="${P}-ddiff">${diffs}</div>
+        <div class="${P}-ddesc">${esc(c.nextLevelSummary || c.desc || '')}</div>
+        ${diffs ? `<div class="${P}-ddiff">${diffs}</div>` : ''}
       </button>`;
     }).join('');
 

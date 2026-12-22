@@ -142,6 +142,7 @@ class CasinoBridge {
       g.casinoHumanP1 = false;
       g.paused = false;
       g.setBattleTimeScale(0.85);
+      this._clearFighterBuilds(g); // 要在 toTitle 前清：它會用乾淨的清單重算角色數值
       g.toTitle();
     }
   }
@@ -217,6 +218,15 @@ class CasinoBridge {
         fastT: 0,
         guardHeavyCount: 0,
       };
+    }
+  }
+
+  // 賭場的等級弱化、詞條與借款懲罰只屬於賭場，離場時拿掉，不能帶進其他模式
+  _clearFighterBuilds(g) {
+    for (const f of (g.fighterPool || g.fighters || [])) {
+      f.activeModifiers = [];
+      f.resolvedConfig = null;
+      f.aiCapabilities = null;
     }
   }
 

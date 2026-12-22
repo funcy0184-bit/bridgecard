@@ -31,7 +31,7 @@ const MODIFIER_PATH_ALIASES = {
 
 let _cachedDefaultLv5 = null;
 
-function setDefaultLv5Config(lv5Config) {
+export function setDefaultLv5Config(lv5Config) {
   _cachedDefaultLv5 = lv5Config ? deepClone(lv5Config) : null;
   return _cachedDefaultLv5;
 }
