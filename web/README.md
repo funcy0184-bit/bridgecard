@@ -4,7 +4,7 @@
 
 | 網址 | 內容 |
 |---|---|
-| `/` | 大廳：`public/index.html`＋`public/hub/`（`games.js` 遊戲清單、`worlds.js` 每座島和門裡的世界、`pixel.js` 像素畫工具、`hub.js` 背景／標題／門框／轉場、`hub.css`） |
+| `/` | 大廳：`public/index.html`＋`public/hub/`（`games.js` 遊戲清單、`worlds.js` 每座島和門裡的世界、`pixel.js` 像素畫工具、`hub.js` 滑動手感／背景／標題／門框／轉場、`hub.css`） |
 | `/bridge/` | 來打橋牌、梭了啦！這局賭什麼？（`/bridge/?play=shuo`） |
 | `/story/` | 阿元的教學故事 |
 | `/fist/` | 拳刃交鋒 |

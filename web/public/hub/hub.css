@@ -1,38 +1,68 @@
-/* 蟲洞遊樂場（首頁）：像素宇宙。畫面都在 hub.js／worlds.js，這裡只管排版和文字 */
-:root { color-scheme: dark; --ink: #fff6df; --soft: #c3bfe6; }
+/* 蟲洞遊樂場（首頁）：一整個畫面的宇宙舞台。畫面在 hub.js／worlds.js，這裡管排版、文字和按鈕手感 */
+:root { color-scheme: dark; --ink: #fff6df; --soft: #d3cff0; --dark: #a3243b; --main: #ff7a2f; --light: #ffe08a; --size: 300px; --spring: cubic-bezier(.2, 1.7, .4, 1); }
 * { box-sizing: border-box; min-width: 0; }
-html { background: #0b0824; }
-body { margin: 0; min-height: 100vh; min-height: 100dvh; isolation: isolate; color: var(--ink); overflow-x: clip; font: 16px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: #0b0824; overscroll-behavior: none; }
+body { color: var(--ink); font: 16px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 canvas { image-rendering: pixelated; }
-#sky { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
-header { padding: calc(clamp(24px, 5vh, 52px) + env(safe-area-inset-top)) 16px 0; text-align: center; }
-h1 { margin: 0; font-size: clamp(40px, 9vw, 88px); line-height: 1.2; }
-.logo-ready h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#logo { display: none; width: min(100%, 720px); margin: 0 auto; }
-.logo-ready #logo { display: block; }
+#scene { position: fixed; inset: 0; will-change: transform; }
+.neb, #stars, #fx, #veil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.neb { opacity: 0; visibility: hidden; transition: opacity .7s ease, visibility 0s .7s; }
+.neb.on { opacity: 1; visibility: visible; transition: opacity .7s ease; }
+#fx { position: fixed; z-index: 5; }
+#veil { position: fixed; z-index: 6; background: #120a30; opacity: 0; }
 
-#gates { list-style: none; margin: 0 auto; max-width: 1180px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 10px;
-  padding: 20px max(12px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
-#gates li:nth-child(3n + 2) { translate: 0 44px; }
-.gate { display: block; text-align: center; color: inherit; text-decoration: none; outline-offset: 4px; -webkit-tap-highlight-color: transparent; }
-.gate:focus-visible { outline: 3px solid #ffe08a; }
-.gate canvas { display: block; width: min(100%, 360px); aspect-ratio: 120 / 140; margin: 0 auto; transition: transform .2s steps(4); }
-.gate b { display: block; margin-top: 6px; font-size: clamp(17px, 2.2vw, 25px); font-weight: 900; line-height: 1.25; text-wrap: balance; text-shadow: 0 2px 0 #120a30, 0 0 10px #0b0824; }
-.gate em { display: inline-block; vertical-align: .18em; padding: 0 7px; font-size: 13px; font-style: normal; line-height: 1.5; color: #120a30; background: #ffd35c; text-shadow: none; }
-.meta { display: block; margin-top: 3px; font-size: clamp(13px, 1.4vw, 15px); color: var(--soft); text-wrap: balance; text-shadow: 0 0 8px #0b0824, 0 1px 0 #0b0824; }
-.shut b { color: var(--soft); }
-@media (hover: hover) and (pointer: fine) { a.gate:hover canvas { transform: translateY(-9px); } a.gate:hover b { color: #ffe08a; } }
-a.gate:active canvas { transform: translateY(3px); }
-#warp { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 9; pointer-events: none; }
-#warp[hidden] { display: none; }
-.nojs { text-align: center; line-height: 2.4; }
+main { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: center;
+  padding: calc(18px + env(safe-area-inset-top)) env(safe-area-inset-right) calc(14px + env(safe-area-inset-bottom)) env(safe-area-inset-left); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#logo, #name { display: flex; justify-content: center; }
+#logo canvas { flex: none; transition: translate .5s var(--spring); }
+@media (hover: hover) { #logo canvas:hover { translate: 0 -9px; transition-duration: .12s; } }
+
+#stage { position: relative; isolation: isolate; width: 100%; touch-action: pan-y; cursor: grab; }
+#stage.grab { cursor: grabbing; }
+.gate { position: absolute; left: 50%; top: 50%; width: var(--size); aspect-ratio: 120 / 140; margin: calc(var(--size) * -7 / 12) 0 0 calc(var(--size) / -2); transform-origin: 50% 70%; will-change: transform; }
+.gate > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hole { position: absolute; left: 25.4%; top: 8.2%; width: 49.2%; height: 58%; border-radius: 50%; overflow: hidden; }
+.hole canvas { display: block; width: 100%; height: 100%; }
+
+#panel { position: relative; z-index: 2; width: min(100%, 760px); padding: 0 16px; text-align: center; }
+#name { align-items: center; }
+#meta-line { margin: 0; color: var(--soft); font-size: 15px; }
+#badge { margin-right: 8px; padding: 1px 8px; font-size: 13px; font-weight: 700; color: #120a30; background: var(--light); }
+.row { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 12px; }
+.row button, #enter { position: relative; height: 52px; border: 0; color: #120a30; font: 900 20px/52px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; text-decoration: none; cursor: pointer; touch-action: manipulation;
+  background: var(--light); box-shadow: 0 -4px 0 #120a30, 0 4px 0 var(--main), 0 8px 0 #120a30, -4px 0 0 #120a30, 4px 0 0 #120a30, -4px 4px 0 #120a30, 4px 4px 0 #120a30;
+  transition: transform .35s var(--spring), box-shadow .12s, background-color .5s; }
+#enter { min-width: 190px; letter-spacing: .08em; }
+.row button { width: 52px; color: var(--ink); background: #2b2158; box-shadow: 0 -4px 0 #120a30, 0 4px 0 #1b1440, 0 8px 0 #120a30, -4px 0 0 #120a30, 4px 0 0 #120a30, -4px 4px 0 #120a30, 4px 4px 0 #120a30; }
+.row svg { width: 20px; height: 20px; vertical-align: middle; fill: currentColor; }
+@media (hover: hover) { .row button:hover, #enter:hover { transform: translateY(-4px) scale(1.04); } }
+.row button:active, #enter:active { transform: translateY(4px) scale(.98); transition-duration: .05s; box-shadow: 0 -4px 0 #120a30, 0 4px 0 #120a30, -4px 0 0 #120a30, 4px 0 0 #120a30; }
+#enter[aria-disabled] { color: #c3cdf2; background: #38406e; cursor: default; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 6px; }
+
+#dock { position: relative; z-index: 2; display: flex; gap: 6px; max-width: 100%; margin-top: 18px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; }
+#dock::-webkit-scrollbar { display: none; }
+#dock button { flex: none; width: 58px; height: 58px; padding: 4px; border: 0; background: none; cursor: pointer; opacity: .78; transition: transform .4s var(--spring), opacity .2s; }
+#dock button canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+#dock button[aria-current] { opacity: 1; transform: translateY(-3px) scale(1.12); }
+@media (hover: hover) { #dock button:hover { opacity: 1; transform: translateY(-6px) scale(1.14); } }
+#dock button:active { transform: scale(.92); transition-duration: .06s; }
+#dock button:focus-visible { outline-offset: -3px; }
+#frame { position: absolute; left: 0; bottom: 0; width: 58px; height: 4px; background: linear-gradient(90deg, transparent 17px, var(--light) 17px 41px, transparent 41px); pointer-events: none; }
+
+/* 進門：文字和按鈕先讓開 */
+#logo, #panel, #dock { transition: opacity .2s; }
+.dive #logo, .dive #panel, .dive #dock { opacity: 0; }
+.nojs { position: relative; text-align: center; line-height: 2.4; }
 .nojs a { color: #ffe08a; }
 
-@media (max-width: 700px) {
-  #gates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 4px; padding-top: 12px; }
-  #gates li:nth-child(n) { translate: none; }
-  #gates li:nth-child(even) { translate: 0 30px; }
+/* 橫拿手機：左邊舞台、右邊文字 */
+@media (max-height: 520px) and (min-width: 560px) {
+  main { grid-template: auto minmax(0, 1fr) auto / 1.1fr 1fr; padding-top: 10px; }
+  header { grid-area: 1 / 2; } #stage { grid-area: 1 / 1 / 4 / 2; } #panel { grid-area: 2 / 2; align-self: center; } #dock { grid-area: 3 / 2; margin-top: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .gate canvas { transition: none; } }
+@media (max-width: 430px) { #dock { gap: 6px; padding: 4px 8px; } #dock button { width: 53px; } #frame { width: 53px; background: linear-gradient(90deg, transparent 14px, var(--light) 14px 39px, transparent 39px); } }
+@media (prefers-reduced-motion: reduce) { *, .neb { transition: none !important; } }
 /* 測試站小標（跟其他頁一樣，只有 staging 會出現） */
 html[data-stage="staging"] body::after { content: "測試站"; position: fixed; z-index: 10; top: env(safe-area-inset-top); left: 50%; translate: -50% 0; padding: 1px 10px; font-size: 13px; color: #120a30; background: #ffd35c; pointer-events: none; }

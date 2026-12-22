@@ -15,16 +15,27 @@
 <link rel="stylesheet" href="/hub/hub.css">
 </head>
 <body>
-<canvas id="sky" aria-hidden="true"></canvas>
-<header>
-  <h1>蟲洞遊樂場</h1>
-  <canvas id="logo" aria-hidden="true"></canvas>
-</header>
-<main>
-  <ul id="gates" aria-label="遊戲傳送門"></ul>
-  <noscript><p class="nojs"><a href="/bridge/">來打橋牌</a>　<a href="/fist/">拳刃交鋒</a>　<a href="/break-v2/">斷界之拳 V2</a>　<a href="/break/">斷界之拳</a></p></noscript>
-</main>
-<canvas id="warp" aria-hidden="true" hidden></canvas>
+<div id="scene">
+  <div id="sky" aria-hidden="true"></div>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <main>
+    <header><h1 class="sr">蟲洞遊樂場</h1><div id="logo" aria-hidden="true"></div></header>
+    <!-- 舞台：左右滑、滾輪、方向鍵換遊戲；按鈕版在下面，讀螢幕軟體和鍵盤用那邊 -->
+    <div id="stage" aria-hidden="true"></div>
+    <section id="panel" aria-label="目前這扇門">
+      <div aria-live="polite"><h2 id="title" class="sr"></h2><div id="name" aria-hidden="true"></div><p id="meta-line"><span id="badge" hidden></span><span id="meta"></span></p></div>
+      <div class="row">
+        <button id="prev" type="button" aria-label="上一扇門"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M6 0h2v2H6v2H4v2h2v2h2v2H6V8H4V6H2V4h2V2h2z"/></svg></button>
+        <a id="enter">跳進去</a>
+        <button id="next" type="button" aria-label="下一扇門"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0H2v2h2v2h2v2H4v2H2v2h2V8h2V6h2V4H6V2H4z"/></svg></button>
+      </div>
+    </section>
+    <nav id="dock" aria-label="所有遊戲"><i id="frame" aria-hidden="true"></i></nav>
+    <noscript><p class="nojs"><a href="/bridge/">來打橋牌</a>　<a href="/fist/">拳刃交鋒</a>　<a href="/break-v2/">斷界之拳 V2</a>　<a href="/break/">斷界之拳</a></p></noscript>
+  </main>
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="veil" aria-hidden="true"></div>
 <script type="module" src="/hub/hub.js"></script>
 </body>
 </html>
