@@ -79,6 +79,7 @@
     { id: 'vs_2p', zh: '雙人同機', en: '2P VERSUS' },
     { id: 'watch', zh: 'AI 對決', en: 'AI VS AI' },
     { id: 'team_2v2', zh: '2v2 組隊大亂鬥', en: 'TEAM BATTLE' },
+    { id: 'casino', zh: '地下賭場', en: 'UNDERGROUND' },
   ];
   const DIFFS = [
     { id: 'easy', zh: '新手', en: 'EASY' },
@@ -91,7 +92,7 @@
     { id: '2p_coop', zh: '2P 同機雙打', en: 'vs 2 AI' },
     { id: 'ai_watch', zh: '4 AI 觀戰', en: 'AI WATCH' },
   ];
-  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P', watch: 'AI-2', team_2v2: 'TEAM 2' };
+  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P', watch: 'AI-2', team_2v2: 'TEAM 2', casino: '黑市對手' };
   const SELF_LABEL = { watch: 'AI-1' };
   const TEAM_SELF_LABEL = 'TEAM 1';
   const ARCH_IDS = ARCH.map(a => a.id);
@@ -119,6 +120,7 @@
 .${P}-mode.${P}-on{transform:skewX(-14deg) translateY(-2px)}
 .${P}-mode.${P}-on>span{background:#fff;color:#000;box-shadow:inset 0 -4px 0 #ff4d2e}
 .${P}-mode[data-mode="team_2v2"].${P}-on>span{box-shadow:inset 0 -4px 0 #2ee6ff}
+.${P}-mode[data-mode="casino"].${P}-on>span{box-shadow:inset 0 -4px 0 #ffd400}
 .${P}-mode:hover>span{outline:2px solid rgba(255,255,255,.5)}
 .${P}-sub{min-height:28px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;font-size:12px;color:#cfc9dd;width:100%}
 .${P}-pill{transform:skewX(-14deg);border:2px solid #000;background:#2a2535;padding:4px 11px;font-weight:900;font-size:12px;box-shadow:2px 2px 0 #000}
@@ -465,6 +467,8 @@
         DIFFS.map(d => `<button type="button" tabindex="-1" class="${P}-btn ${P}-pill${S.cfg.aiDifficulty === d.id ? ` ${P}-on` : ''}" data-diff="${d.id}">${d.zh}</button>`).join('');
     } else if (mode === 'training') {
       sub.innerHTML = `訓練熱鍵：${kbd('R')} 重置　${kbd('T')} 生牆　${kbd('Tab')} 假人　${kbd('F2')} 調參`;
+    } else if (mode === 'casino') {
+      sub.innerHTML = `<span style="color:#ffd400;font-weight:900">🎰 地下五戰巡迴</span>　Lv1→Lv5 肉鴿進化・看盤下注・盤中黑哨・按 ${kbd('Space')} 隨時掀桌接管！`;
     } else {
       sub.innerHTML = `1P ${kbd('A')}${kbd('D')} 換角　｜　2P ${kbd('←')}${kbd('→')} 換角　｜　按 ${kbd('Enter')} / ${kbd('Space')} 直接開打`;
     }
@@ -595,6 +599,7 @@
     if (k === 'Digit3' || k === 'Numpad9') return setMode('vs_2p');
     if (k === 'Digit4') return setMode('watch');
     if (k === 'Digit5') return setMode('team_2v2');
+    if (k === 'Digit6') return setMode('casino');
     if (k === 'KeyQ') return cycleMode(-1);
     if (k === 'KeyE') return cycleMode(1);
     const hasDiff = S.cfg.mode === 'vs_ai' || S.cfg.mode === 'watch' || S.cfg.mode === 'team_2v2';

@@ -209,6 +209,14 @@ class Game {
 
   // 統一開局入口（相容 selectScreen.js 與既有 #title 大廳）
   startMatch(config = {}, fromLobby = false) {
+    if (config && config.mode === 'casino' && typeof window !== 'undefined' && window.OverdriveCasinoBridge) {
+      this.currentConfig = Object.assign({}, this.currentConfig, {
+        mode: 'casino',
+        p1Archetype: config.p1Archetype || this.currentConfig.p1Archetype || 'OVERCHARGE',
+      });
+      window.OverdriveCasinoBridge.launch(config);
+      return;
+    }
     const mode = this._normalizeMode(config.mode || this.currentConfig.mode || this.playMode);
     const aiDifficulty = config.aiDifficulty || this.currentConfig.aiDifficulty || this.aiDifficulty || 'normal';
     const p1Id = ARCHETYPE_TO_CHAR[config.p1Archetype] || this.p1Char;
@@ -299,7 +307,7 @@ class Game {
   }
 
   setBattleTimeScale(v) {
-    const s = clamp(Math.round(Number(v) * 100) / 100, 0, 1.5);
+    const s = clamp(Math.round(Number(v) * 100) / 100, 0, 2.0);
     this.battleTimeScale = s;
     if (s > 0) this._savedTimeScale = s;
     if (typeof document !== 'undefined') {
@@ -449,6 +457,7 @@ class Game {
           this.input.capture = false;
           if (this.input2) this.input2.capture = false;
           this.pad.show(false);
+          if (this.casinoMode) res.hidden = true;
         }
       }
     }
@@ -761,6 +770,7 @@ class Game {
     }
     const isWatch = this.mode === 'title' || this.playMode === 'watch';
     a.ctrl = isWatch ? this.ai[0] : this.human;
+    if (this.casinoHumanP1 && this.mode === 'fight') a.ctrl = this.human;
     if (this.playMode === 'vs_2p' && this.mode !== 'title') {
       b.ctrl = this.human2;
     } else if (this.playMode === 'practice' && this.mode !== 'title') {
@@ -1345,7 +1355,8 @@ class Game {
       || h.buildingPierce
       || h.comboTag === 'STASIS OVERDRIVE!'
       || h.comboTag === 'NITRO OVERBLAST!'
-      || h.comboTag === 'CHAIN RIP SLAM!';
+      || h.comboTag === 'CHAIN RIP SLAM!'
+      || (this._casinoDismemberBoostT > 0 && (h.grade >= 2 || u >= 0.45));
     if (heavyDismember && this.limbFX) this.severLimb(def, dx, dy);
     this.stage?.hit(def, h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
     this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col, att?.ch?.archetype);
@@ -1732,15 +1743,16 @@ class Game {
       if ((e.code === 'Digit0' || e.code === 'Backslash') && g.mode !== 'title') { e.preventDefault(); g.setBattleTimeScale(0.85); return false; }
       if (e.code === 'KeyP' && g.mode !== 'title') { e.preventDefault(); g.toggleTimePause(); return false; }
       if (e.code === 'KeyN' && g.mode !== 'title' && g.battleTimeScale === 0) { e.preventDefault(); g.stepSingleFrame(); return false; }
-      if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
-      if (e.code === 'Space' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'KeyR' && g.mode !== 'title' && !g.casinoMode) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'Space' && g.mode === 'ko' && !g.casinoMode) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Escape' && g.mode !== 'title') {
         e.preventDefault();
         if (f1 && !f1.hidden) { f1.hidden = true; return false; }
+        if (g.casinoMode && typeof window !== 'undefined' && window.OverdriveCasinoBridge) { window.OverdriveCasinoBridge.exitToLobby(); return false; }
         g.toTitle();
         return false;
       }
-      if (e.code === 'Enter' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'Enter' && g.mode === 'ko' && !g.casinoMode) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Enter' && g.mode === 'title' && !g.selectScreen) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       return true;
     });

@@ -1,0 +1,1018 @@
+{
+  "version": "V5.0-CASINO-ROGUELIKE-2.0",
+  "coreArchetypes": ["SUMMONER", "OVERCHARGE", "EARTH", "PRISM"],
+  "archetypeToCharId": {
+    "SUMMONER": "hyakki",
+    "OVERCHARGE": "breaker",
+    "EARTH": "earthking",
+    "PRISM": "prism"
+  },
+  "slotLimits": {
+    "graftSlots": 1,
+    "modSlots": 3
+  },
+  "speedSafetyCaps": {
+    "maxAbilitySpeed": 2600,
+    "stasisMaxLaunchSpeed": 2650,
+    "minHp": 1
+  },
+  "evolutionCurves": {
+    "SUMMONER": {
+      "charId": "hyakki",
+      "name": "百鬼之主",
+      "en": "SUMMONER",
+      "levels": {
+        "1": {
+          "title": "Lv1・見習喚影",
+          "summary": "單隻慢速影獸干擾，專注基本拳腳破牆立回。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.85 },
+            { "path": "characters.hyakki.ability.maxActive", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.maxSlots", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.smallCount", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.midCount", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.highCount", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.speed", "op": "set", "value": 420 },
+            { "path": "characters.hyakki.ability.crowSpeed", "op": "set", "value": 580 },
+            { "path": "characters.hyakki.ability.missileSpeed", "op": "set", "value": 1400 },
+            { "path": "characters.hyakki.ability.cooldownSec", "op": "set", "value": 0.42 },
+            { "path": "characters.hyakki.ability.lifeSec", "op": "set", "value": 6.0 }
+          ],
+          "featureFlags": {
+            "canAlleyOop": false,
+            "canDeathGrudgeChakra": false,
+            "canCrossPincer": false,
+            "canAlleyDunk": false,
+            "canNightParade": false,
+            "canSummonCrow": false,
+            "canSummonGiant": false
+          }
+        },
+        "2": {
+          "title": "Lv2・排球舉球回傳",
+          "summary": "小鬼移速強化，解鎖排球舉球回傳與冥鴉干擾。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.90 },
+            { "path": "characters.hyakki.ability.maxActive", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.maxSlots", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.smallCount", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.midCount", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.highCount", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.speed", "op": "set", "value": 520 },
+            { "path": "characters.hyakki.ability.crowSpeed", "op": "set", "value": 680 },
+            { "path": "characters.hyakki.ability.missileSpeed", "op": "set", "value": 1600 },
+            { "path": "characters.hyakki.ability.cooldownSec", "op": "set", "value": 0.34 },
+            { "path": "characters.hyakki.ability.lifeSec", "op": "set", "value": 7.2 }
+          ],
+          "featureFlags": {
+            "canAlleyOop": true,
+            "canDeathGrudgeChakra": false,
+            "canCrossPincer": false,
+            "canAlleyDunk": false,
+            "canNightParade": false,
+            "canSummonCrow": true,
+            "canSummonGiant": false
+          }
+        },
+        "3": {
+          "title": "Lv3・雙鬼怨念循環",
+          "summary": "小鬼上限擴至 2 隻，解鎖小鬼被打爆怨念回氣。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.95 },
+            { "path": "characters.hyakki.ability.maxActive", "op": "set", "value": 2 },
+            { "path": "characters.hyakki.ability.maxSlots", "op": "set", "value": 2 },
+            { "path": "characters.hyakki.ability.smallCount", "op": "set", "value": 1 },
+            { "path": "characters.hyakki.ability.midCount", "op": "set", "value": 2 },
+            { "path": "characters.hyakki.ability.highCount", "op": "set", "value": 2 },
+            { "path": "characters.hyakki.ability.speed", "op": "set", "value": 560 },
+            { "path": "characters.hyakki.ability.crowSpeed", "op": "set", "value": 740 },
+            { "path": "characters.hyakki.ability.missileSpeed", "op": "set", "value": 1720 },
+            { "path": "characters.hyakki.ability.cooldownSec", "op": "set", "value": 0.28 },
+            { "path": "characters.hyakki.ability.lifeSec", "op": "set", "value": 8.2 }
+          ],
+          "featureFlags": {
+            "canAlleyOop": true,
+            "canDeathGrudgeChakra": true,
+            "canCrossPincer": false,
+            "canAlleyDunk": false,
+            "canNightParade": false,
+            "canSummonCrow": true,
+            "canSummonGiant": false
+          }
+        },
+        "4": {
+          "title": "Lv4・雙向交叉夾擊",
+          "summary": "J3／蓄力 K 連動式神瞬閃雙向夾擊，解鎖巨骸護衛。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.98 },
+            { "path": "characters.hyakki.ability.maxActive", "op": "set", "value": 3 },
+            { "path": "characters.hyakki.ability.maxSlots", "op": "set", "value": 3 },
+            { "path": "characters.hyakki.ability.speed", "op": "set", "value": 595 },
+            { "path": "characters.hyakki.ability.crowSpeed", "op": "set", "value": 785 },
+            { "path": "characters.hyakki.ability.missileSpeed", "op": "set", "value": 1820 },
+            { "path": "characters.hyakki.ability.cooldownSec", "op": "set", "value": 0.25 },
+            { "path": "characters.hyakki.ability.lifeSec", "op": "set", "value": 9.0 }
+          ],
+          "featureFlags": {
+            "canAlleyOop": true,
+            "canDeathGrudgeChakra": true,
+            "canCrossPincer": true,
+            "canAlleyDunk": false,
+            "canNightParade": false,
+            "canSummonCrow": true,
+            "canSummonGiant": true
+          }
+        },
+        "5": {
+          "title": "Lv5・百鬼夜行完全體",
+          "summary": "100% 解放 V5.0 完全體：空中下扣（summoner_alley_oop）＋覺醒百鬼夜行齊撲。",
+          "modifiers": [],
+          "featureFlags": {
+            "canAlleyOop": true,
+            "canDeathGrudgeChakra": true,
+            "canCrossPincer": true,
+            "canAlleyDunk": true,
+            "canNightParade": true,
+            "canSummonCrow": true,
+            "canSummonGiant": true
+          }
+        }
+      }
+    },
+    "OVERCHARGE": {
+      "charId": "breaker",
+      "name": "崩壞者",
+      "en": "OVERCHARGE",
+      "levels": {
+        "1": {
+          "title": "Lv1・重拳破牆菜鳥",
+          "summary": "蓄力偏慢，無熱機慣性與保齡球反震，靠扎實拳腳拆牆。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.85 },
+            { "path": "charge.maxTimeSec", "op": "set", "value": 2.05 },
+            { "path": "characters.breaker.allKeyCharge.jMaxSec", "op": "set", "value": 0.58 },
+            { "path": "characters.breaker.allKeyCharge.kMaxSec", "op": "set", "value": 2.05 },
+            { "path": "characters.breaker.allKeyCharge.thermalMomentumSec", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.thermalStartCharge", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.lightArmorDelaySec", "op": "set", "value": 9.9 },
+            { "path": "characters.breaker.allKeyCharge.ironWaveKb", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.ironWaveMaxRadius", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.impBowlingSpeed", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.meteorImpSpeedBoost", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.meteorDashSpeed", "op": "set", "value": 1650 },
+            { "path": "characters.breaker.allKeyCharge.meteorMaxSpeed", "op": "set", "value": 1750 }
+          ],
+          "featureFlags": {
+            "canLightArmor": false,
+            "canIronWave": false,
+            "canThermalMomentum": false,
+            "canImpBowling": false,
+            "canMeteorTrample": false,
+            "canThermalCancel": false,
+            "canChainShatter": false
+          }
+        },
+        "2": {
+          "title": "Lv2・鐵壁霸體覺醒",
+          "summary": "解鎖蓄力輕型霸體與基礎鐵壁反震氣浪。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.90 },
+            { "path": "charge.maxTimeSec", "op": "set", "value": 1.85 },
+            { "path": "characters.breaker.allKeyCharge.jMaxSec", "op": "set", "value": 0.50 },
+            { "path": "characters.breaker.allKeyCharge.kMaxSec", "op": "set", "value": 1.80 },
+            { "path": "characters.breaker.allKeyCharge.thermalMomentumSec", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.thermalStartCharge", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.lightArmorDelaySec", "op": "set", "value": 0.25 },
+            { "path": "characters.breaker.allKeyCharge.ironWaveKb", "op": "set", "value": 1350 },
+            { "path": "characters.breaker.allKeyCharge.ironWaveMaxRadius", "op": "set", "value": 250 },
+            { "path": "characters.breaker.allKeyCharge.impBowlingSpeed", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.meteorImpSpeedBoost", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.meteorDashSpeed", "op": "set", "value": 1850 },
+            { "path": "characters.breaker.allKeyCharge.meteorMaxSpeed", "op": "set", "value": 2000 }
+          ],
+          "featureFlags": {
+            "canLightArmor": true,
+            "canIronWave": true,
+            "canThermalMomentum": false,
+            "canImpBowling": false,
+            "canMeteorTrample": false,
+            "canThermalCancel": false,
+            "canChainShatter": false
+          }
+        },
+        "3": {
+          "title": "Lv3・熱機慣性啟動",
+          "summary": "命中或拆樓後進入熱機慣性，下一次蓄力直接由 50% 起跳。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.95 },
+            { "path": "charge.maxTimeSec", "op": "set", "value": 1.70 },
+            { "path": "characters.breaker.allKeyCharge.jMaxSec", "op": "set", "value": 0.45 },
+            { "path": "characters.breaker.allKeyCharge.kMaxSec", "op": "set", "value": 1.62 },
+            { "path": "characters.breaker.allKeyCharge.thermalMomentumSec", "op": "set", "value": 2.4 },
+            { "path": "characters.breaker.allKeyCharge.thermalStartCharge", "op": "set", "value": 0.5 },
+            { "path": "characters.breaker.allKeyCharge.lightArmorDelaySec", "op": "set", "value": 0.22 },
+            { "path": "characters.breaker.allKeyCharge.thermalArmorDelaySec", "op": "set", "value": 0.06 },
+            { "path": "characters.breaker.allKeyCharge.impBowlingSpeed", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.meteorImpSpeedBoost", "op": "set", "value": 0 },
+            { "path": "characters.breaker.allKeyCharge.meteorDashSpeed", "op": "set", "value": 2020 },
+            { "path": "characters.breaker.allKeyCharge.meteorMaxSpeed", "op": "set", "value": 2200 }
+          ],
+          "featureFlags": {
+            "canLightArmor": true,
+            "canIronWave": true,
+            "canThermalMomentum": true,
+            "canImpBowling": false,
+            "canMeteorTrample": false,
+            "canThermalCancel": false,
+            "canChainShatter": false
+          }
+        },
+        "4": {
+          "title": "Lv4・反震保齡球碾壓",
+          "summary": "解鎖反震小鬼保齡球與流星撞無雙碾壓加速。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.98 },
+            { "path": "charge.maxTimeSec", "op": "set", "value": 1.60 },
+            { "path": "characters.breaker.allKeyCharge.jMaxSec", "op": "set", "value": 0.42 },
+            { "path": "characters.breaker.allKeyCharge.kMaxSec", "op": "set", "value": 1.52 },
+            { "path": "characters.breaker.allKeyCharge.thermalMomentumSec", "op": "set", "value": 2.6 },
+            { "path": "characters.breaker.allKeyCharge.impBowlingSpeed", "op": "set", "value": 1650 },
+            { "path": "characters.breaker.allKeyCharge.meteorImpSpeedBoost", "op": "set", "value": 0.15 },
+            { "path": "characters.breaker.allKeyCharge.meteorDashSpeed", "op": "set", "value": 2150 },
+            { "path": "characters.breaker.allKeyCharge.meteorMaxSpeed", "op": "set", "value": 2400 }
+          ],
+          "featureFlags": {
+            "canLightArmor": true,
+            "canIronWave": true,
+            "canThermalMomentum": true,
+            "canImpBowling": true,
+            "canMeteorTrample": true,
+            "canThermalCancel": false,
+            "canChainShatter": false
+          }
+        },
+        "5": {
+          "title": "Lv5・崩壞火車頭完全體",
+          "summary": "100% 解放 V5.0 完全體：蓄力滑步取消（overcharge_dash_cancel）＋連鎖震碎相鄰建築。",
+          "modifiers": [],
+          "featureFlags": {
+            "canLightArmor": true,
+            "canIronWave": true,
+            "canThermalMomentum": true,
+            "canImpBowling": true,
+            "canMeteorTrample": true,
+            "canThermalCancel": true,
+            "canChainShatter": true
+          }
+        }
+      }
+    },
+    "EARTH": {
+      "charId": "earthking",
+      "name": "地葬之王",
+      "en": "EARTH",
+      "levels": {
+        "1": {
+          "title": "Lv1・單石砸射學徒",
+          "summary": "衛星石上限 2 顆，僅限普攻單顆砸射，無推土機岩板與破土共振。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.85 },
+            { "path": "characters.earthking.ability.earthRocks.maxHoverRocks", "op": "set", "value": 2 },
+            { "path": "characters.earthking.ability.earthRocks.directPunchSpeed", "op": "set", "value": 1120 },
+            { "path": "characters.earthking.ability.earthRocks.barrageSpeed", "op": "set", "value": 1450 },
+            { "path": "characters.earthking.ability.maxPillars", "op": "set", "value": 0 },
+            { "path": "characters.earthking.ability.chainTremorRadius", "op": "set", "value": 0 },
+            { "path": "characters.earthking.ability.bulldozerSpeed", "op": "set", "value": 0 },
+            { "path": "characters.earthking.ability.cooldownSec", "op": "set", "value": 0.28 }
+          ],
+          "featureFlags": {
+            "canOrbitGuard": false,
+            "canEarthPillar": false,
+            "canBulldozerSlab": false,
+            "canWallRefillRock": false,
+            "canChainTremor": false,
+            "canStoneStep": false,
+            "canOrbitClamp": false,
+            "canRubbleGauntlet": false
+          }
+        },
+        "2": {
+          "title": "Lv2・岩盾破土初成",
+          "summary": "衛星石上限升至 3 顆，解鎖護體抵消與基本破土石柱。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.90 },
+            { "path": "characters.earthking.ability.earthRocks.maxHoverRocks", "op": "set", "value": 3 },
+            { "path": "characters.earthking.ability.earthRocks.directPunchSpeed", "op": "set", "value": 1240 },
+            { "path": "characters.earthking.ability.earthRocks.barrageSpeed", "op": "set", "value": 1650 },
+            { "path": "characters.earthking.ability.maxPillars", "op": "set", "value": 3 },
+            { "path": "characters.earthking.ability.earthPillarWarningSec", "op": "set", "value": 0.24 },
+            { "path": "characters.earthking.ability.telegraphSec", "op": "set", "value": 0.24 },
+            { "path": "characters.earthking.ability.chainTremorRadius", "op": "set", "value": 0 },
+            { "path": "characters.earthking.ability.bulldozerSpeed", "op": "set", "value": 0 },
+            { "path": "characters.earthking.ability.cooldownSec", "op": "set", "value": 0.22 }
+          ],
+          "featureFlags": {
+            "canOrbitGuard": true,
+            "canEarthPillar": true,
+            "canBulldozerSlab": false,
+            "canWallRefillRock": false,
+            "canChainTremor": false,
+            "canStoneStep": false,
+            "canOrbitClamp": false,
+            "canRubbleGauntlet": false
+          }
+        },
+        "3": {
+          "title": "Lv3・推土機岩板拆遷",
+          "summary": "衛星石上限達 4 顆，解鎖推土機巨型岩板與拆樓自動補石。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.95 },
+            { "path": "characters.earthking.ability.earthRocks.maxHoverRocks", "op": "set", "value": 4 },
+            { "path": "characters.earthking.ability.earthRocks.directPunchSpeed", "op": "set", "value": 1320 },
+            { "path": "characters.earthking.ability.earthRocks.barrageSpeed", "op": "set", "value": 1850 },
+            { "path": "characters.earthking.ability.maxPillars", "op": "set", "value": 5 },
+            { "path": "characters.earthking.ability.earthPillarWarningSec", "op": "set", "value": 0.18 },
+            { "path": "characters.earthking.ability.telegraphSec", "op": "set", "value": 0.18 },
+            { "path": "characters.earthking.ability.chainTremorRadius", "op": "set", "value": 0 },
+            { "path": "characters.earthking.ability.bulldozerSpeed", "op": "set", "value": 1200 },
+            { "path": "characters.earthking.ability.cooldownSec", "op": "set", "value": 0.18 }
+          ],
+          "featureFlags": {
+            "canOrbitGuard": true,
+            "canEarthPillar": true,
+            "canBulldozerSlab": true,
+            "canWallRefillRock": true,
+            "canChainTremor": false,
+            "canStoneStep": false,
+            "canOrbitClamp": false,
+            "canRubbleGauntlet": false
+          }
+        },
+        "4": {
+          "title": "Lv4・破土共振踏石跳",
+          "summary": "解鎖破土連鎖共振與空中踏石二段跳（earth_stone_step）。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.98 },
+            { "path": "characters.earthking.ability.earthRocks.directPunchSpeed", "op": "set", "value": 1360 },
+            { "path": "characters.earthking.ability.earthRocks.barrageSpeed", "op": "set", "value": 1980 },
+            { "path": "characters.earthking.ability.maxPillars", "op": "set", "value": 6 },
+            { "path": "characters.earthking.ability.earthPillarWarningSec", "op": "set", "value": 0.14 },
+            { "path": "characters.earthking.ability.telegraphSec", "op": "set", "value": 0.14 },
+            { "path": "characters.earthking.ability.chainTremorRadius", "op": "set", "value": 150 },
+            { "path": "characters.earthking.ability.bulldozerSpeed", "op": "set", "value": 1280 },
+            { "path": "characters.earthking.ability.cooldownSec", "op": "set", "value": 0.16 }
+          ],
+          "featureFlags": {
+            "canOrbitGuard": true,
+            "canEarthPillar": true,
+            "canBulldozerSlab": true,
+            "canWallRefillRock": true,
+            "canChainTremor": true,
+            "canStoneStep": true,
+            "canOrbitClamp": false,
+            "canRubbleGauntlet": false
+          }
+        },
+        "5": {
+          "title": "Lv5・地葬暴君完全體",
+          "summary": "100% 解放 V5.0 完全體：雙石交叉夾殺（earth_orbit_clamp）＋廢墟巨拳（earth_rubble_gauntlet）。",
+          "modifiers": [],
+          "featureFlags": {
+            "canOrbitGuard": true,
+            "canEarthPillar": true,
+            "canBulldozerSlab": true,
+            "canWallRefillRock": true,
+            "canChainTremor": true,
+            "canStoneStep": true,
+            "canOrbitClamp": true,
+            "canRubbleGauntlet": true
+          }
+        }
+      }
+    },
+    "PRISM": {
+      "charId": "prism",
+      "name": "鏡界",
+      "en": "PRISM",
+      "levels": {
+        "1": {
+          "title": "Lv1・單面折光學徒",
+          "summary": "鏡面上限 1 面、折射 1.15x，關閉智慧修正與碎鏡爆裂。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.85 },
+            { "path": "characters.prism.ability.prismMaxCount", "op": "set", "value": 1 },
+            { "path": "characters.prism.ability.prismSpeedMult", "op": "set", "value": 1.15 },
+            { "path": "characters.prism.ability.prismSmartAimWeight", "op": "set", "value": 0 },
+            { "path": "characters.prism.ability.prismShatterRadius", "op": "set", "value": 0 },
+            { "path": "characters.prism.ability.shatterDmg", "op": "set", "value": 0 },
+            { "path": "characters.prism.ability.prismDurationSec", "op": "set", "value": 6.0 },
+            { "path": "characters.prism.ability.cooldownSec", "op": "set", "value": 0.24 }
+          ],
+          "featureFlags": {
+            "canSmartAim": false,
+            "canShatterNova": false,
+            "canMirrorWarp": false,
+            "canCorridorLock": false,
+            "canFeintWarp": false,
+            "canShatterSnipe": false
+          }
+        },
+        "2": {
+          "title": "Lv2・碎鏡爆裂解禁",
+          "summary": "折射加速 1.30x，解鎖基礎碎鏡爆裂反擊。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.90 },
+            { "path": "characters.prism.ability.prismMaxCount", "op": "set", "value": 1 },
+            { "path": "characters.prism.ability.prismSpeedMult", "op": "set", "value": 1.30 },
+            { "path": "characters.prism.ability.prismSmartAimWeight", "op": "set", "value": 0 },
+            { "path": "characters.prism.ability.prismShatterRadius", "op": "set", "value": 155 },
+            { "path": "characters.prism.ability.shatterDmg", "op": "set", "value": 56 },
+            { "path": "characters.prism.ability.prismDurationSec", "op": "set", "value": 7.0 },
+            { "path": "characters.prism.ability.cooldownSec", "op": "set", "value": 0.16 }
+          ],
+          "featureFlags": {
+            "canSmartAim": false,
+            "canShatterNova": true,
+            "canMirrorWarp": false,
+            "canCorridorLock": false,
+            "canFeintWarp": false,
+            "canShatterSnipe": false
+          }
+        },
+        "3": {
+          "title": "Lv3・雙鏡智慧折射",
+          "summary": "鏡面上限擴至 2 面、折射 1.40x，解鎖 20% 智慧角度修正。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.95 },
+            { "path": "characters.prism.ability.prismMaxCount", "op": "set", "value": 2 },
+            { "path": "characters.prism.ability.prismSpeedMult", "op": "set", "value": 1.40 },
+            { "path": "characters.prism.ability.prismSmartAimWeight", "op": "set", "value": 0.20 },
+            { "path": "characters.prism.ability.prismShatterRadius", "op": "set", "value": 180 },
+            { "path": "characters.prism.ability.shatterDmg", "op": "set", "value": 68 },
+            { "path": "characters.prism.ability.prismDurationSec", "op": "set", "value": 8.0 },
+            { "path": "characters.prism.ability.cooldownSec", "op": "set", "value": 0.10 }
+          ],
+          "featureFlags": {
+            "canSmartAim": true,
+            "canShatterNova": true,
+            "canMirrorWarp": false,
+            "canCorridorLock": false,
+            "canFeintWarp": false,
+            "canShatterSnipe": false
+          }
+        },
+        "4": {
+          "title": "Lv4・死光廊道瞬移",
+          "summary": "折射達 1.50x，解鎖穿鏡瞬移借位與雙鏡死光廊道（prism_corridor_lock）。",
+          "modifiers": [
+            { "path": "combat.hp", "op": "mul", "value": 0.98 },
+            { "path": "characters.prism.ability.prismMaxCount", "op": "set", "value": 2 },
+            { "path": "characters.prism.ability.prismSpeedMult", "op": "set", "value": 1.50 },
+            { "path": "characters.prism.ability.prismSmartAimWeight", "op": "set", "value": 0.30 },
+            { "path": "characters.prism.ability.prismShatterRadius", "op": "set", "value": 190 },
+            { "path": "characters.prism.ability.shatterDmg", "op": "set", "value": 74 },
+            { "path": "characters.prism.ability.prismDurationSec", "op": "set", "value": 8.5 },
+            { "path": "characters.prism.ability.cooldownSec", "op": "set", "value": 0.06 }
+          ],
+          "featureFlags": {
+            "canSmartAim": true,
+            "canShatterNova": true,
+            "canMirrorWarp": true,
+            "canCorridorLock": true,
+            "canFeintWarp": false,
+            "canShatterSnipe": false
+          }
+        },
+        "5": {
+          "title": "Lv5・音爆彈珠台完全體",
+          "summary": "100% 解放 V5.0 完全體：殘像閃回（prism_feint_warp）＋雙鏡十字斬（prism_shatter_snipe）。",
+          "modifiers": [],
+          "featureFlags": {
+            "canSmartAim": true,
+            "canShatterNova": true,
+            "canMirrorWarp": true,
+            "canCorridorLock": true,
+            "canFeintWarp": true,
+            "canShatterSnipe": true
+          }
+        }
+      }
+    }
+  },
+  "draftPool": [
+    {
+      "id": "upg_summoner",
+      "category": "archetype_upgrade",
+      "archetype": "SUMMONER",
+      "rarity": "upgrade",
+      "cardColor": "gold",
+      "name": "鬼門升階印",
+      "desc": "百鬼進化至下一階段，逐層解鎖舉球、雙鬼、交叉夾擊與百鬼夜行。",
+      "levelDelta": 1,
+      "modifiers": [],
+      "slotOverrides": null
+    },
+    {
+      "id": "upg_overcharge",
+      "category": "archetype_upgrade",
+      "archetype": "OVERCHARGE",
+      "rarity": "upgrade",
+      "cardColor": "gold",
+      "name": "動能超頻核",
+      "desc": "全鍵蓄力進化至下一階段，解鎖霸體、熱機慣性、保齡球與連鎖震樓。",
+      "levelDelta": 1,
+      "modifiers": [],
+      "slotOverrides": null
+    },
+    {
+      "id": "upg_earth",
+      "category": "archetype_upgrade",
+      "archetype": "EARTH",
+      "rarity": "upgrade",
+      "cardColor": "gold",
+      "name": "地脈覺醒碑",
+      "desc": "地葬操岩進化至下一階段，解鎖衛星石擴容、推土機岩板、破土共振與廢墟巨拳。",
+      "levelDelta": 1,
+      "modifiers": [],
+      "slotOverrides": null
+    },
+    {
+      "id": "upg_prism",
+      "category": "archetype_upgrade",
+      "archetype": "PRISM",
+      "rarity": "upgrade",
+      "cardColor": "gold",
+      "name": "稜鏡倍增核",
+      "desc": "鏡界進化至下一階段，解鎖碎鏡爆裂、雙鏡智慧折射、死光廊道與十字斬。",
+      "levelDelta": 1,
+      "modifiers": [],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_high_voltage_chakra",
+      "category": "tactical_mod",
+      "rarity": "rare",
+      "cardColor": "white",
+      "name": "高壓查克拉",
+      "desc": "術式消耗 -20%、彈反回氣 +25%，代價為最大血量 -10%。",
+      "modifiers": [
+        { "path": "combat.chakra.skillCost", "op": "mul", "value": 0.80 },
+        { "path": "combat.chakra.parryGain", "op": "mul", "value": 1.25 },
+        { "path": "combat.hp", "op": "mul", "value": 0.90 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_heavy_demolition",
+      "category": "tactical_mod",
+      "rarity": "rare",
+      "cardColor": "white",
+      "name": "重砲拆遷",
+      "desc": "建築破壞倍率 +35%、牆面反彈空中追擊速度 +10%。",
+      "modifiers": [
+        { "path": "char.destructMult", "op": "mul", "value": 1.35 },
+        { "path": "director.chaseSpeed", "op": "mul", "value": 1.10 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_bloodlust_parry",
+      "category": "tactical_mod",
+      "rarity": "rare",
+      "cardColor": "white",
+      "name": "嗜血再生",
+      "desc": "彈反回氣 +12、格擋再生窗口 +45ms、脫戰回血速率 +35%。",
+      "modifiers": [
+        { "path": "combat.chakra.parryGain", "op": "add", "value": 12 },
+        { "path": "combat.parryRegenWindowMs", "op": "add", "value": 45 },
+        { "path": "combat.regen.regenRatePerSec", "op": "mul", "value": 1.35 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_glass_cannon",
+      "category": "tactical_mod",
+      "rarity": "epic",
+      "cardColor": "red",
+      "name": "禁藥：玻璃重砲",
+      "desc": "全攻擊傷害 +24%、擊飛倍率 +18%，但最大血量 -18%。",
+      "modifiers": [
+        { "path": "char.powerMult", "op": "mul", "value": 1.24 },
+        { "path": "char.kbMult", "op": "mul", "value": 1.18 },
+        { "path": "combat.hp", "op": "mul", "value": 0.82 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_titanium_frame",
+      "category": "tactical_mod",
+      "rarity": "common",
+      "cardColor": "white",
+      "name": "鈦骨重裝",
+      "desc": "最大血量 +22%、格擋削血減半，移速略降 6%。",
+      "modifiers": [
+        { "path": "combat.hp", "op": "mul", "value": 1.22 },
+        { "path": "combat.guardChip", "op": "mul", "value": 0.50 },
+        { "path": "movement.runSpeed", "op": "mul", "value": 0.94 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_sonic_footwork",
+      "category": "tactical_mod",
+      "rarity": "common",
+      "cardColor": "white",
+      "name": "音速步法",
+      "desc": "奔跑與閃避速度 +18%、閃避冷卻縮短 22%。",
+      "modifiers": [
+        { "path": "movement.runSpeed", "op": "mul", "value": 1.18 },
+        { "path": "movement.dodgeSpeed", "op": "mul", "value": 1.18 },
+        { "path": "movement.dodgeCooldownSec", "op": "mul", "value": 0.78 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_pinball_kinetic",
+      "category": "tactical_mod",
+      "rarity": "rare",
+      "cardColor": "white",
+      "name": "彈珠動能核心",
+      "desc": "J3 推牆擊飛 +22%、環境互動過熱獎勵 +0.08、折射倍率 +10%。",
+      "modifiers": [
+        { "path": "combat.combo.j3PushKb", "op": "mul", "value": 1.22 },
+        { "path": "combat.combo.envHeatBonus", "op": "add", "value": 0.08 },
+        { "path": "characters.prism.ability.prismSpeedMult", "op": "mul", "value": 1.10 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_rapid_overclock",
+      "category": "tactical_mod",
+      "rarity": "rare",
+      "cardColor": "white",
+      "name": "瞬發蓄氣線圈",
+      "desc": "所有蓄力上限時間縮短 20%，大幅加速高階重擊節奏。",
+      "modifiers": [
+        { "path": "charge.maxTimeSec", "op": "mul", "value": 0.80 },
+        { "path": "characters.breaker.allKeyCharge.kMaxSec", "op": "mul", "value": 0.80 },
+        { "path": "characters.breaker.allKeyCharge.jMaxSec", "op": "mul", "value": 0.80 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_clash_tyrant",
+      "category": "tactical_mod",
+      "rarity": "common",
+      "cardColor": "white",
+      "name": "拼拳霸主",
+      "desc": "拼拳碾壓門檻降低 12%、拼拳勝出額外回氣 +16、輕擊擊飛 +15%。",
+      "modifiers": [
+        { "path": "combat.clashRatioBreak", "op": "mul", "value": 0.88 },
+        { "path": "combat.chakra.clashWinGain", "op": "add", "value": 16 },
+        { "path": "combat.baseLightKb", "op": "mul", "value": 1.15 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "tac_adrenaline_ooc",
+      "category": "tactical_mod",
+      "rarity": "common",
+      "cardColor": "white",
+      "name": "戰場嗜血回氣",
+      "desc": "脫戰回血延遲縮短 28%、白血保留比例 +15%、輕拳命中回氣 +4。",
+      "modifiers": [
+        { "path": "combat.regen.regenDelaySec", "op": "mul", "value": 0.72 },
+        { "path": "combat.regen.greyHealthRatio", "op": "add", "value": 0.15 },
+        { "path": "combat.chakra.jabHitGain", "op": "add", "value": 4 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "drug_phantom_limb_pact",
+      "category": "tactical_mod",
+      "rarity": "epic",
+      "cardColor": "red",
+      "name": "禁藥：斷肢血契",
+      "desc": "開局自帶斷一腿，但每次精準格擋直接灌滿 +85 查克拉、彈反窗口 +60ms。",
+      "startLimbPenalty": "rightLeg",
+      "modifiers": [
+        { "path": "combat.chakra.parryGain", "op": "add", "value": 85 },
+        { "path": "combat.parryRegenWindowMs", "op": "add", "value": 60 },
+        { "path": "char.powerMult", "op": "mul", "value": 1.15 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "drug_overclock_adrenal",
+      "category": "tactical_mod",
+      "rarity": "epic",
+      "cardColor": "red",
+      "name": "禁藥：神經超載針",
+      "desc": "開局查克拉 +65、術式冷卻減半、傷害 +18%，但最大血量 -22%。",
+      "modifiers": [
+        { "path": "combat.chakra.start", "op": "add", "value": 65 },
+        { "path": "char.ability.cooldownSec", "op": "mul", "value": 0.50 },
+        { "path": "char.powerMult", "op": "mul", "value": 1.18 },
+        { "path": "combat.hp", "op": "mul", "value": 0.78 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "drug_berserk_demolisher",
+      "category": "tactical_mod",
+      "rarity": "epic",
+      "cardColor": "red",
+      "name": "禁藥：狂戰拆遷劑",
+      "desc": "建築破壞 +65%、擊飛 +25%，但格擋削血加倍。",
+      "modifiers": [
+        { "path": "char.destructMult", "op": "mul", "value": 1.65 },
+        { "path": "char.kbMult", "op": "mul", "value": 1.25 },
+        { "path": "combat.guardChip", "op": "mul", "value": 2.0 }
+      ],
+      "slotOverrides": null
+    },
+    {
+      "id": "graft_imp_familiar",
+      "category": "cross_slot_graft",
+      "rarity": "epic",
+      "cardColor": "neon",
+      "name": "嫁接：單體影獸使魔",
+      "desc": "副異能槽嫁接 1 隻百鬼舉球影獸，自動包夾並協助連段。",
+      "excludeArchetypes": ["SUMMONER"],
+      "minLevel": 1,
+      "modifiers": [
+        { "path": "characters.hyakki.ability.maxActive", "op": "set", "value": 1 },
+        { "path": "characters.hyakki.ability.maxSlots", "op": "set", "value": 1 },
+        { "path": "characters.hyakki.ability.speed", "op": "set", "value": 540 }
+      ],
+      "slotOverrides": {
+        "subSlot": {
+          "sourceArchetype": "SUMMONER",
+          "abilityId": "hyakki_single_imp",
+          "maxCount": 1
+        }
+      },
+      "capabilityGrants": {
+        "hasGraftedImp": true,
+        "canAlleyOop": true
+      }
+    },
+    {
+      "id": "graft_pocket_prism",
+      "category": "cross_slot_graft",
+      "rarity": "epic",
+      "cardColor": "neon",
+      "name": "嫁接：袖珍 1.25x 力場鏡",
+      "desc": "副異能槽嫁接單面 1.25x 折射鏡，替非鏡界流派創造斜角彈射。",
+      "excludeArchetypes": ["PRISM"],
+      "minLevel": 1,
+      "modifiers": [
+        { "path": "characters.prism.ability.prismMaxCount", "op": "set", "value": 1 },
+        { "path": "characters.prism.ability.prismSpeedMult", "op": "set", "value": 1.25 },
+        { "path": "characters.prism.ability.prismDurationSec", "op": "set", "value": 6.5 }
+      ],
+      "slotOverrides": {
+        "subSlot": {
+          "sourceArchetype": "PRISM",
+          "abilityId": "prism_single_mirror",
+          "maxCount": 1
+        }
+      },
+      "capabilityGrants": {
+        "hasGraftedMirror": true
+      }
+    },
+    {
+      "id": "graft_thermal_core",
+      "category": "cross_slot_graft",
+      "rarity": "epic",
+      "cardColor": "neon",
+      "name": "嫁接：熱機反應爐",
+      "desc": "副異能槽嫁接崩壞者熱機慣性，命中／拆樓後蓄力自 45% 起跳並提速 15%。",
+      "excludeArchetypes": ["OVERCHARGE"],
+      "minLevel": 1,
+      "modifiers": [
+        { "path": "characters.breaker.allKeyCharge.thermalMomentumSec", "op": "set", "value": 2.2 },
+        { "path": "characters.breaker.allKeyCharge.thermalStartCharge", "op": "set", "value": 0.45 },
+        { "path": "charge.maxTimeSec", "op": "mul", "value": 0.85 }
+      ],
+      "slotOverrides": {
+        "subSlot": {
+          "sourceArchetype": "OVERCHARGE",
+          "abilityId": "overcharge_thermal_momentum"
+        }
+      },
+      "capabilityGrants": {
+        "canThermalMomentum": true
+      }
+    },
+    {
+      "id": "graft_orbit_stones",
+      "category": "cross_slot_graft",
+      "rarity": "epic",
+      "cardColor": "neon",
+      "name": "嫁接：雙聯衛星石陣",
+      "desc": "副異能槽嫁接 2 顆地葬護身衛星石，普攻聯動砸射並抵消輕擊。",
+      "excludeArchetypes": ["EARTH"],
+      "minLevel": 1,
+      "modifiers": [
+        { "path": "characters.earthking.ability.earthRocks.maxHoverRocks", "op": "set", "value": 2 },
+        { "path": "characters.earthking.ability.earthRocks.directPunchSpeed", "op": "set", "value": 1350 }
+      ],
+      "slotOverrides": {
+        "subSlot": {
+          "sourceArchetype": "EARTH",
+          "abilityId": "earth_orbit_pair",
+          "maxCount": 2
+        }
+      },
+      "capabilityGrants": {
+        "hasGraftedOrbitRocks": true,
+        "canOrbitGuard": true
+      }
+    },
+    {
+      "id": "graft_hyper_boost_coil",
+      "category": "cross_slot_graft",
+      "rarity": "epic",
+      "cardColor": "neon",
+      "name": "嫁接：黑市超頻助推器",
+      "desc": "全系統彈射／衝刺／投射速度狂暴增幅 +45%（受 2600 px/s 物理天花板保護），血量 -15%。",
+      "excludeArchetypes": [],
+      "minLevel": 1,
+      "modifiers": [
+        { "path": "movement.dodgeSpeed", "op": "mul", "value": 1.45 },
+        { "path": "characters.prism.ability.prismMaxSpeed", "op": "mul", "value": 1.45 },
+        { "path": "characters.breaker.allKeyCharge.meteorDashSpeed", "op": "mul", "value": 1.45 },
+        { "path": "characters.breaker.allKeyCharge.meteorMaxSpeed", "op": "mul", "value": 1.45 },
+        { "path": "characters.earthking.ability.earthRocks.barrageSpeed", "op": "mul", "value": 1.45 },
+        { "path": "characters.earthking.ability.earthRocks.batteringRamSpeed", "op": "mul", "value": 1.45 },
+        { "path": "characters.hyakki.ability.missileSpeed", "op": "mul", "value": 1.45 },
+        { "path": "combat.hp", "op": "mul", "value": 0.85 }
+      ],
+      "slotOverrides": {
+        "subSlot": {
+          "sourceArchetype": "BLACK_MARKET",
+          "abilityId": "overclock_thruster"
+        }
+      }
+    },
+    {
+      "id": "graft_seismic_guard",
+      "category": "cross_slot_graft",
+      "rarity": "rare",
+      "cardColor": "neon",
+      "name": "嫁接：岩盾震波核心",
+      "desc": "副異能槽嫁接黑金岩盾減傷與 130px 震波反制，大幅壓低格擋削血與擊退。",
+      "excludeArchetypes": ["EARTH"],
+      "minLevel": 1,
+      "modifiers": [
+        { "path": "combat.guardChip", "op": "mul", "value": 0.45 },
+        { "path": "combat.guardPush", "op": "mul", "value": 0.60 },
+        { "path": "characters.earthking.ability.chainTremorRadius", "op": "set", "value": 130 }
+      ],
+      "slotOverrides": {
+        "subSlot": {
+          "sourceArchetype": "EARTH",
+          "abilityId": "earth_seismic_shield"
+        }
+      },
+      "capabilityGrants": {
+        "canChainTremor": true
+      }
+    }
+  ],
+  "casinoEconomy": {
+    "startingChips": 1000,
+    "minBet": 50,
+    "roundsPerRun": 5,
+    "manualTakeoverOddsFactor": 0.8,
+    "manualTakeoverMinOdds": 1.05,
+    "takeover": {
+      "freezeSec": 0.35,
+      "toggleCooldownSec": 2.0,
+      "earlyWindowSec": 45,
+      "earlyFactor": 0.60,
+      "midWindowSec": 90,
+      "midFactor": 0.80,
+      "clutchLastSec": 30,
+      "clutchHpRatio": 0.35,
+      "clutchFactor": 1.00,
+      "clutchWinBonus": 120,
+      "minOdds": 1.05
+    },
+    "liveTopUpWindowSec": 30,
+    "parlayEnabledFromRound": 2,
+    "parlayLegs": 2,
+    "bloodDebtLoan": {
+      "amount": 500,
+      "maxPerRun": 2,
+      "penalties": [
+        { "id": "sever_arm", "name": "開局斷一臂", "desc": "下一場開局右臂缺失，必須靠格擋再生奪回！" },
+        { "id": "hp_minus_20", "name": "血量上限 -20%", "desc": "下一場最大血量削減 20%，全憑操作活下來。" }
+      ]
+    },
+    "oddsClamp": {
+      "min": 1.15,
+      "max": 4.5,
+      "houseEdge": 0.04
+    },
+    "rarityRatingBonus": {
+      "common": 0.25,
+      "rare": 0.45,
+      "epic": 0.70,
+      "upgrade": 0.0
+    },
+    "matchupMatrix": {
+      "SUMMONER":   { "SUMMONER": 0.00, "OVERCHARGE": -0.22, "EARTH":  0.18, "PRISM": -0.25 },
+      "OVERCHARGE": { "SUMMONER": 0.22, "OVERCHARGE":  0.00, "EARTH": -0.15, "PRISM":  0.10 },
+      "EARTH":      { "SUMMONER": -0.18, "OVERCHARGE":  0.15, "EARTH":  0.00, "PRISM":  0.14 },
+      "PRISM":      { "SUMMONER": 0.25, "OVERCHARGE": -0.10, "EARTH": -0.14, "PRISM":  0.00 }
+    },
+    "roundSchedules": [
+      { "round": 1, "label": "R1・街頭熱身賽", "opponentLevelMin": 1, "opponentLevelMax": 2, "opponentCardsMin": 0, "opponentCardsMax": 0, "forceGraft": false },
+      { "round": 2, "label": "R2・拆遷混戰",   "opponentLevelMin": 2, "opponentLevelMax": 3, "opponentCardsMin": 1, "opponentCardsMax": 1, "forceGraft": false },
+      { "round": 3, "label": "R3・菁英血戰",   "opponentLevelMin": 3, "opponentLevelMax": 3, "opponentCardsMin": 1, "opponentCardsMax": 1, "forceGraft": false },
+      { "round": 4, "label": "R4・黑市縫合賽", "opponentLevelMin": 3, "opponentLevelMax": 4, "opponentCardsMin": 1, "opponentCardsMax": 2, "forceGraft": true },
+      { "round": 5, "label": "R5・地下拳王壓軸戰", "opponentLevelMin": 5, "opponentLevelMax": 5, "opponentCardsMin": 2, "opponentCardsMax": 2, "forceGraft": false }
+    ],
+    "sideBetsPerMatch": 2,
+    "sideBets": {
+      "dismember": {
+        "id": "dismember",
+        "name": "血戰斷肢盤",
+        "desc": "本場出現至少 1 次斷肢即派彩",
+        "multiplier": 2.2,
+        "minBet": 50
+      },
+      "demolition3Plus": {
+        "id": "demolition3Plus",
+        "name": "拆樓狂潮盤",
+        "desc": "本場拆毀建築達 3 棟以上即派彩",
+        "multiplier": 2.0,
+        "minBet": 50,
+        "threshold": 3
+      },
+      "parryRegen": {
+        "id": "parryRegen",
+        "name": "逆轉格擋再生盤",
+        "desc": "本場觸發至少 1 次格擋／拼拳斷肢再生即派彩",
+        "multiplier": 2.8,
+        "minBet": 50
+      },
+      "final30Finish": {
+        "id": "final30Finish",
+        "name": "最後 30 秒絕殺盤",
+        "desc": "在最後 30 秒（OVERDRIVE FLOW）分出勝負即派彩",
+        "multiplier": 2.5,
+        "minBet": 50
+      }
+    },
+    "interventionSharedCooldownSec": 12,
+    "interventionInflationMult": 2,
+    "interventions": {
+      "OVERDRIVE_FLOW": {
+        "id": "OVERDRIVE_FLOW",
+        "hotkey": "1",
+        "name": "強制點燃 OVERDRIVE FLOW",
+        "shortName": "點燃 FLOW",
+        "cost": 150,
+        "durationSec": 15,
+        "cooldownSec": 25,
+        "action": "FORCE_OVERDRIVE_FLOW"
+      },
+      "AIRDROP_BUILDINGS": {
+        "id": "AIRDROP_BUILDINGS",
+        "hotkey": "2",
+        "name": "黑市空投違建",
+        "shortName": "空投違建",
+        "cost": 120,
+        "count": 2,
+        "durationSec": 0,
+        "cooldownSec": 18,
+        "action": "SPAWN_BUILDINGS"
+      },
+      "BLOOD_DEBT": {
+        "id": "BLOOD_DEBT",
+        "hotkey": "3",
+        "name": "血債催收（雙倍斷肢率）",
+        "shortName": "雙倍斷肢",
+        "cost": 180,
+        "multiplier": 2.0,
+        "durationSec": 20,
+        "cooldownSec": 30,
+        "action": "MULTIPLY_DISMEMBER_RATE"
+      },
+      "FLAMMABLE_GAS": {
+        "id": "FLAMMABLE_GAS",
+        "hotkey": "4",
+        "name": "場地洩漏易燃瓦斯",
+        "shortName": "洩漏瓦斯",
+        "cost": 140,
+        "durationSec": 14,
+        "cooldownSec": 20,
+        "action": "SPAWN_GAS_TRAIL"
+      }
+    }
+  }
+}
