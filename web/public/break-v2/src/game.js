@@ -304,8 +304,10 @@ class Game {
     if (typeof document !== 'undefined') {
       const el = document.querySelector('#f2BattleTimeScale');
       const valEl = document.querySelector('#f2BattleTimeScaleVal');
+      const quickEl = document.querySelector('#btnQuickSpeed');
       if (el) el.value = String(s);
       if (valEl) valEl.textContent = s === 0 ? '0.00x (暫停)' : `${s.toFixed(2)}x`;
+      if (quickEl) quickEl.textContent = s === 0 ? '⏸ 暫停' : `⏱ ${s.toFixed(2)}x`;
     }
     return s;
   }
@@ -1482,6 +1484,12 @@ class Game {
     })));
     document.querySelector('#btnAgain')?.addEventListener('click', () => g.startMatch(g.currentConfig));
     document.querySelector('#btnTitle')?.addEventListener('click', () => g.toTitle());
+    document.querySelector('#btnQuickSpeed')?.addEventListener('click', () => {
+      const seq = [0.85, 0.5, 0.25, 1.0];
+      const cur = g.battleTimeScale ?? 0.85;
+      const idx = seq.findIndex(x => Math.abs(x - cur) < 0.04);
+      g.setBattleTimeScale(seq[(idx + 1) % seq.length]);
+    });
     document.querySelector('#btnQuickReset')?.addEventListener('click', () => g.startMatch(g.currentConfig));
     document.querySelector('#btnQuickTitle')?.addEventListener('click', () => g.toTitle());
 
