@@ -1,19 +1,27 @@
 /**
- * OVERDRIVE IMPACT V4.4 | Canvas 2D | world pixels, dt in seconds.
+ * OVERDRIVE IMPACT V5.0 | Canvas 2D | world pixels, dt in seconds.
  * Classic script or side-effect import. For named exports use the .mjs adapter.
  * Pass the same player object across frames. No writes to player or vfxState.
- * renderArchetypeVFX advances the clock exactly once and returns the pose.
+ * renderLayerBack advances the clock exactly once per frame, renderLayerFront never does.
+ * renderArchetypeVFX = back layer + drawBody + front layer in one call. Returns the pose.
  * Optional fifth argument drawBody(ctx,pose) runs between back and front layers.
  * J is world-space. offsets are world deltas from referenceJ (neutral rig).
  * Use J directly OR blend offsets into a visual copy of the existing skeleton.
  * false or 0 marks a missing limb. Unknown or absent limbs are treated as present.
  * skillProgress is normalized per phase. startup → active/overdrive_burst → recovery.
  * Variant strings are case insensitive. See variants below for branch names.
+ *
+ * player:   x y vx vy facing grounded limbs hitstopTimer comboStep
+ * vfxState: archetype skillPhase skillVariant skillProgress chargeRatio
+ *           isOverdriveFlow orbitCount accentIntensity synergyTag
+ * Optional, world pixels: player.vfxAnchors { target, portals[], corridor, beams[], ring, wall, decoys[] }.
+ * With it, effects sit on the real gate, mirror or enemy. Without it they use a fixed spot in front of the player.
  */
 (function (root) {
   'use strict';
   if (root.OverdriveMotionVFX) return;
   const MOTION_VFX_CONFIG = {
+    version: '5.0.0',
     scale: 1,
     ink: '#0b0916',
     white: '#fffdf4',
@@ -66,6 +74,61 @@
       POLARITY: 'repel / attract',
       COLOSSUS: 'smash / stomp',
     },
+    // V5.0 moves, reactions and awakening. Sizes in pixels (a fighter is about 88 tall).
+    v5: {
+      enabled: true,
+      celFps: 18, // jagged edges are redrawn this many times a second
+      colors: {
+        anchor: '#F97316', concrete: '#b9b2a8', concreteDark: '#5f5a5c',
+        rift: '#38BDF8', riftOut: '#FB923C', riftLight: '#a5e8ff', riftDeep: '#17308a', glass: '#c9fbff',
+        nitro: '#F59E0B', nitroRed: '#e0262c', nitroDark: '#3a0a18', smoke: '#5b5263', smokeDark: '#2b2535',
+        earth: '#F59E0B', earthCyan: '#06B6D4', stone: '#8a5a3a', stoneDark: '#4a2f28', steel: '#9aa6b8',
+        prism: '#2DD4BF', prismDeep: '#12806f', prismPink: '#ff5ce6', violet: '#8b5cf6',
+        ghost: '#A855F7', ghostLight: '#f0a6ff', ghostDark: '#241038',
+        over: '#FF4D2E', overDark: '#64182a', gold: '#EAB308', goldLight: '#fff0a0',
+      },
+      anchor: {
+        steel: '#c3ccd8', steelDark: '#6b7688', amber: '#ffcf64', linkGap: 15, linkNear: 5, linkFar: 11, maxLinks: 26,
+        smearReach: 170, smearWidth: 13, fallbackReach: 118, hitAt: 0.2, ringBase: 26, ringStep: 24, chainSeconds: 2.6,
+        grindBand: 230, grindFallback: 190, grindSparks: 11,
+      },
+      wormhole: { redirectDrop: 128, redirectReach: 150, tear: 54, fist: 46, fistReach: 92, cross: 168, glass: 16 },
+      nitro: {
+        cancelJet: 128, flashUntil: 0.22, ringRadius: 90, pullPortion: 0.375, pullLines: 14, // 0.15s of the 0.4s mark
+        pillar: 430, pillarWidth: 0.62, drill: 118, drillRadius: 46, drillSpin: 6,
+      },
+      earth: {
+        slab: 40, stepDrop: 88, clampOpen: 84, clampRadius: 44, clampWidth: 17,
+        buildPortion: 0.26, gauntlet: 40, gauntletReach: 92,
+      },
+      prism: {
+        decoySeconds: 1.4, decoyAlpha: 0.62, shatterSeconds: 0.36, shatterPieces: 16,
+        corridorSpread: 46, exitSeconds: 0.2, exitLength: 520, exitWidth: 22,
+        crossAt: 0.16, overshoot: 200, screenReach: 3200,
+      },
+      summoner: { palm: 40, claw: 150 },
+      overcharge: { ghostGap: 25 },
+      stasis: { clock: 58, crackAt: 0.47, arrows: 8, arrowReach: 128 }, // 0.18s of the 0.38s mark
+      synergy: {
+        IGNITE_CHAIN: { seconds: 0.42, colors: ['#ffb02e', '#e8401c'], count: 4, gap: 32, size: 74 },
+        CROSS_PORTAL_OR_PRISM: { seconds: 0.4, colors: ['#22e6f0', '#ff8a2b'], shift: 7 },
+        OBJECT_HIJACK: { seconds: 0.28, colors: ['#ff355e', '#ffe45c'], size: 44 },
+        SUPER_COLLISION: { seconds: 4 / 60, colors: ['#ffffff', '#0b0916'], size: 78 },
+      },
+      flow: { pieces: 12, rise: 1.7, width: 25, height: 26, size: 11, eyeStretch: 1.5 },
+      // Extra pose on top of the archetype strike: lean in degrees, hip drop in pixels, forearm scale.
+      poses: {
+        anchor_wall_slam: { lean: -14, drop: 8 },
+        anchor_pingpong_slam: { lean: -20, drop: 10 },
+        anchor_wall_grind: { lean: 12, drop: 4 },
+        nitro_blast_cancel: { lean: -34 },
+        nitro_wall_breach: { lean: -8, drop: 2 },
+        earth_stone_step: { lean: 6, drop: -6 },
+        earth_rubble_gauntlet: { lean: 20, drop: 6, arm: 0.35 },
+        summoner_alley_oop: { lean: 34, arm: 0.2 },
+        overcharge_dash_cancel: { lean: 4, drop: 3 },
+      },
+    },
   };
   const C = MOTION_VFX_CONFIG,
     memory = new WeakMap(),
@@ -83,7 +146,9 @@
   function stateFor(player) {
     let s = memory.get(player);
     if (!s) {
-      s = { time: 0, heat: 0, skid: 0, dashTime: 0, release: 0, vx: 0, trail: [], sample: 0 };
+      s = { time: 0, heat: 0, skid: 0, dashTime: 0, release: 0, vx: 0, trail: [], sample: 0,
+        real: 0, tag: 'NONE', reaction: null, cast: null, wasActive: false, decoys: [], gates: null,
+        before: null, orbit: 0, slamN: 0, slamAt: 0 };
       memory.set(player, s);
     }
     return s;
@@ -196,8 +261,11 @@
       : smooth(speed) * 0.48 + s.release ** 3 - 0.08 * Math.sin(s.release * TAU);
     const skid = id === 'NITRO' ? s.skid ** 2 : 0;
     const sway = id === 'OVERCHARGE' ? Math.sin(cycle * 0.66) * 6 : breath * 1.7;
+    const bend = (d.active && isV5(variant) && C.v5.poses[variant]) || {},
+      hold = 1 - smooth(sat((d.t - 0.6) / 0.4));
     const tilt =
       rest +
+      num(bend.lean) * hold +
       (rush - rest) * drift +
       drive * action +
       sway -
@@ -210,7 +278,7 @@
     const J = {};
     J.hip = point(
       action * 7 + skid * 9,
-      -B.hip + drop + breath + coil * 8 - lift + (id === 'EARTH' ? push * 5 : 0),
+      -B.hip + drop + num(bend.drop) * hold + breath + coil * 8 - lift + (id === 'EARTH' ? push * 5 : 0),
     );
     J.neck = bone(J.hip, B.torso, 180 - tilt);
     J.head = bone(J.neck, B.head, 180 - tilt * 0.42);
@@ -252,6 +320,7 @@
           upper += (goal - upper) * push - coil * 80;
           fore += (goal - fore) * push + coil * 54;
           armScale[side] += id === 'OVERCHARGE' ? 0.34 * charge + 0.77 * push : 0.14 * push;
+          armScale[side] += num(bend.arm) * hold;
         } else {
           upper -= push * 58;
           fore -= push * 41;
@@ -327,19 +396,9 @@
     const s = stateFor(player);
     return makePose(player, describe(player, vfxState, s), s).result;
   }
-  // Paths use local, facing-right coordinates. No changes to the camera or canvas size.
-  function paint(ctx, p, d, s, pose, front) {
-    const { J, origin: o, ribbon, hand } = pose;
-    const { id, variant, active, start, t, charge, time, flow, style, dash, valid, power } = d;
-    const [a, b, dark] = style,
-      { white: w, ink: k, outline } = C;
-    const has = (word) => variant.includes(word);
-    const zero = point(0, 0);
-    const progress = 1 - (1 - t) ** 4;
-    const size = power * (0.32 + 0.68 * progress);
-    const length = C.smearLength * size,
-      thick = C.smearWidth * power;
-    const reduced = 1 - smooth(sat((t - 0.64) / 0.36));
+  // Hard-edged drawing primitives shared by every painter.
+  function makeBrush(ctx, [a, b, dark]) {
+    const { white: w, ink: k, outline } = C;
     function path(pts, color, width = 0, border = 0) {
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
@@ -436,6 +495,27 @@
       }
       shard(to, angle, 14, 6, a);
     }
+    return { path, ring, shard, flare, blade, rock, jet, chain };
+  }
+  // Paths use local, facing-right coordinates. No changes to the camera or canvas size.
+  function paint(ctx, p, d, s, pose, front) {
+    const { J, origin: o, ribbon, hand } = pose;
+    const { id, variant, t, charge, time, flow, style, dash, valid, power } = d;
+    // Basic attacks keep their pose but never get smears, flares or speed lines.
+    const basic = /^(jab|light|basic|normal)/.test(variant),
+      active = d.active && !basic,
+      start = d.start && !basic;
+    const [a, b, dark] = style,
+      { white: w, ink: k, outline } = C;
+    const has = (word) => variant.includes(word);
+    const zero = point(0, 0);
+    const progress = 1 - (1 - t) ** 4;
+    const size = power * (0.32 + 0.68 * progress);
+    const length = C.smearLength * size,
+      thick = C.smearWidth * power;
+    const reduced = 1 - smooth(sat((t - 0.64) / 0.36));
+    const B = makeBrush(ctx, style),
+      { path, ring, shard, flare, blade, rock, jet, chain } = B;
     function energyEdge(col) {
       for (const keys of [
         ['hip', 'neck', 'head'],
@@ -450,19 +530,8 @@
         path(pts, k, keys[0] === 'hip' ? 12 : 8);
       }
     }
+    const v5 = isV5(variant);
     if (front) {
-      if (flow) {
-        const eye = add(J.head, 4, -1),
-          trail = C.eyeLength * (0.4 + sat(Math.abs(num(p.vx)) / C.runSpeed));
-        for (const side of [-1, 1]) {
-          const at = add(eye, side * 3, side * 0.35);
-          path(
-            [add(at, 2, 0), add(at, -1, -1.6), add(at, -trail, -2 + side * 3), add(at, -1, 1.6)],
-            side === 1 ? a : b,
-          );
-          path([add(at, -2, -0.5), add(at, 2, 0)], w, 1.7);
-        }
-      }
       if (start) flare(o, (5 + 11 * progress) * power, a);
       if (id === 'STASIS' && J['h' + hand]) {
         const q = J['h' + hand];
@@ -470,29 +539,11 @@
       }
       if (id === 'EARTH' && J['h' + hand] && (active || start))
         path([add(o, -1, 5), add(o, 2, -7)], b, 4, outline);
-      if (active && t < 0.24) flare(o, 16 * power * (1 - t / 0.24), w);
+      if (active && !v5 && t < 0.24) flare(o, 16 * power * (1 - t / 0.24), w);
       return;
     }
     if (flow || (id === 'NITRO' && s.heat > 0.12)) {
       energyEdge(id === 'NITRO' && s.heat > 0.67 ? w : a);
-      if (flow)
-        for (let i = 0; i < 7; i++) {
-          const u = (time * 1.9 + i * 0.37) % 1,
-            side = i % 2 ? 1 : -1;
-          const q = add(J.hip, side * (14 + 4 * Math.sin(i + time * 5)), 22 - i * 7 - u * 12);
-          path(
-            [
-              q,
-              add(q, side * 6, -9),
-              add(q, side * 4, -6),
-              add(q, side * 6, -C.auraHeight * (1 - u * 0.7)),
-              add(q, -side * 2, -8),
-            ],
-            i % 3 ? a : b,
-            0,
-            1,
-          );
-        }
     }
     if (id === 'SUMMONER' || id === 'OVERCHARGE') {
       path(ribbon, dark, 6, outline);
@@ -597,7 +648,7 @@
         shard(polar(o, r, z), z + PI, 7 + charge * 5, 2, i % 2 ? a : b);
       }
     }
-    if (!active || t >= 1) return;
+    if (!active || v5 || t >= 1) return; // V5 moves bring their own strike art
     ctx.globalAlpha *= reduced;
     const end = add(o, length, 0);
     switch (id) {
@@ -742,43 +793,943 @@
         break;
     }
   }
-  function renderArchetypeVFX(ctx, player, vfxState = {}, dt = 0, drawBody) {
-    const s = stateFor(player);
-    advance(player, s, dt, vfxState);
-    const d = describe(player, vfxState, s),
-      pose = makePose(player, d, s);
-    function layer(front) {
-      ctx.save();
-      try {
-        ctx.translate(num(player.x), num(player.y));
-        ctx.scale(C.scale * d.direction, C.scale);
-        ctx.lineJoin = 'miter';
-        ctx.miterLimit = 3;
-        ctx.lineCap = 'butt';
-        paint(ctx, player, d, s, pose, front);
-      } finally {
-        ctx.restore();
+  // ------------------------------------------------------------------
+  // V5.0 OVERDRIVE IMPACT
+  // Every painter works in local, facing-right coordinates (same as paint()).
+  // e = the running cast: origin captured once at the start, so the art stays where it was thrown.
+  // u = 0..1 progress of the active phase, fade = 1..0 during recovery.
+  // ------------------------------------------------------------------
+  const V = C.v5;
+  const hash = (n) => {
+    const v = Math.sin(n * 127.1 + 11.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const easeOut = (t) => 1 - (1 - sat(t)) ** 4;
+  const window01 = (t, from, to) => sat((t - from) / (to - from));
+  // Drawn "on twos": jagged edges change shape 12 to 24 times a second, never every frame.
+  const cel = (time) => Math.floor(time * V.celFps);
+  const variantKey = (v) => String(v.skillVariant ?? '').toLowerCase();
+  const isV5 = (name) => V.enabled !== false && Object.hasOwn(V5_PAINTERS, name);
+
+  function copyPoint(q) {
+    return q && Number.isFinite(q.x) && Number.isFinite(q.y) ? { ...q } : null;
+  }
+  function nearest(list, q, far) {
+    return (list || []).reduce((best, item) => {
+      if (!best || !q) return best || item;
+      const closer = Math.hypot(item.x - q.x, item.y - q.y) < Math.hypot(best.x - q.x, best.y - q.y);
+      return closer !== !!far ? item : best;
+    }, null);
+  }
+  function beginCast(player, s, name, orbit) {
+    const at = player.vfxAnchors || {},
+      here = point(num(player.x), num(player.y));
+    const chained = s.slamN > 0 && s.time - s.slamAt < V.anchor.chainSeconds;
+    if (name === 'anchor_wall_slam') s.slamN = 1;
+    if (name === 'anchor_pingpong_slam') s.slamN = Math.min(3, chained ? s.slamN + 1 : 2);
+    s.slamAt = s.time;
+    const gates = at.portals?.length >= 2 ? at.portals : s.gates;
+    s.cast = {
+      name,
+      n: s.slamN,
+      dir: player.facing < 0 ? -1 : 1,
+      from: here,
+      born: s.time,
+      flashed: false,
+      last: 0,
+      rocks: Math.max(3, Math.min(C.orbitLimit, orbit || s.orbit || 3)),
+      target: copyPoint(at.target),
+      gates: (gates || []).map(copyPoint).filter(Boolean),
+      beams: (at.beams || []).map((q) => ({ ...q })),
+      ring: copyPoint(at.ring),
+      wall: copyPoint(at.wall),
+      bounces: 0,
+      endedAt: null,
+    };
+    if (name === 'prism_feint_warp') {
+      const decoy = nearest(at.decoys, here, true),
+        old = decoy || s.before || here;
+      s.decoys.push({ x: old.x, y: old.y, dir: s.cast.dir, born: s.time, tracked: !!decoy, broken: null, J: null });
+      if (s.decoys.length > 3) s.decoys.shift();
+    }
+  }
+  // Follows the contract only. player.vfxAnchors is optional and only makes positions exact.
+  function track(player, s, dt, vfxState) {
+    const at = player.vfxAnchors || {},
+      name = variantKey(vfxState),
+      phase = String(vfxState.skillPhase || 'idle').toLowerCase(),
+      t = sat(vfxState.skillProgress),
+      active = phase === 'active' || phase === 'overdrive_burst';
+    if (dt > 0) s.real += Math.min(C.maximumDt, dt);
+    const tag = String(vfxState.synergyTag || 'none').toUpperCase();
+    if (tag !== s.tag) {
+      s.tag = tag;
+      s.reaction = Object.hasOwn(V.synergy, tag) ? { tag, born: s.real, dir: Math.sign(num(player.vx)) || 1 } : null;
+    }
+    if (active && isV5(name)) {
+      const e = s.cast;
+      if (!e || e.name !== name || !s.wasActive || t < e.last - 0.04)
+        beginCast(player, s, name, num(vfxState.orbitCount));
+      s.cast.last = t;
+    } else if (s.cast && s.cast.name !== name) s.cast = null;
+    s.wasActive = active;
+    const e = s.cast;
+    if (e) {
+      if (!e.target && at.target) e.target = copyPoint(at.target);
+      if (at.target && ['anchor_wall_slam', 'anchor_pingpong_slam', 'anchor_wall_grind'].includes(e.name))
+        e.live = copyPoint(at.target);
+      if (at.corridor) {
+        e.corridor = { a: copyPoint(at.corridor.a), b: copyPoint(at.corridor.b) };
+        e.bounces = Math.max(e.bounces, num(at.corridor.n));
+      } else if (e.corridor && e.endedAt === null) {
+        e.endedAt = s.time;
+        if (e.bounces >= 2) e.bounces = 3;
       }
     }
-    layer(false);
+    if (at.portals?.length >= 2) s.gates = at.portals.map(copyPoint);
+    if (num(vfxState.orbitCount) > 0) s.orbit = num(vfxState.orbitCount);
+    for (const q of s.decoys) {
+      if (q.broken !== null) continue;
+      const gone = q.tracked
+        ? !(at.decoys || []).some((r) => Math.hypot(r.x - q.x, r.y - q.y) < 4)
+        : s.time - q.born > V.prism.decoySeconds;
+      if (gone) q.broken = s.time;
+    }
+    s.decoys = s.decoys.filter((q) => q.broken === null || s.time - q.broken < V.prism.shatterSeconds);
+    s.before = point(num(player.x), num(player.y));
+  }
+
+  function toolkit(ctx, p, d, s, pose, B) {
+    const toLocal = (q) => point(((q.x - num(p.x)) * d.direction) / C.scale, (q.y - num(p.y)) / C.scale);
+    const { path, ring, shard, blade } = B,
+      { white: w, ink: k, outline } = C;
+    const K = { ...B, ctx, p, d, s, J: pose.J, o: pose.origin, toLocal, w, k, outline, frame: cel(s.time) };
+    // A closed outline whose far edge is cut into saw teeth. Used by flames, cracks and smoke.
+    K.saw = (q, inner, outer, count, seed, color, border = outline, ratio = 1) =>
+      path(
+        Array.from({ length: count * 2 }, (_, i) => {
+          const r = i % 2 ? inner : outer * (0.78 + 0.34 * hash(seed + i));
+          const angle = (i * PI) / count + seed;
+          return add(q, Math.cos(angle) * r, Math.sin(angle) * r * ratio);
+        }),
+        color,
+        0,
+        border,
+      );
+    K.triangles = (q, count, radius, size, colors, seed = 0, from = 0, to = TAU) => {
+      for (let i = 0; i < count; i++) {
+        const angle = from + ((to - from) * (i + hash(seed + i) * 0.8)) / count,
+          at = polar(q, radius * (0.45 + 0.65 * hash(seed + i * 3)), angle),
+          r = size * (0.5 + 0.7 * hash(seed + i * 5)),
+          spin = angle + hash(i + seed) * 4;
+        path([polar(at, r * 1.5, spin), polar(at, r * 0.6, spin + 2.2), polar(at, r * 0.7, spin - 1.9)], colors[i % colors.length], 0, 1.8);
+        path([at, polar(at, r * 1.3, spin)], w, 1.3);
+      }
+    };
+    K.wedge = (from, to, width, color, border = outline) => {
+      const z = Math.atan2(to.y - from.y, to.x - from.x) + PI / 2;
+      path([polar(from, width, z), to, polar(from, -width, z)], color, 0, border);
+    };
+    // Body-shaped smear. Missing limbs have no joints in J, so they can never come back here.
+    K.ghost = (J, dx, dy, color, thin = 0) => {
+      for (const keys of [
+        ['hip', 'neck', 'head'],
+        ['hip', 'kn', 'fn'],
+        ['hip', 'kf', 'ff'],
+        ['shN', 'en', 'hn'],
+        ['shF', 'ef', 'hf'],
+      ]) {
+        if (!keys.every((key) => J[key])) continue;
+        path(keys.map((key) => add(J[key], dx, dy)), color, (keys[2] === 'head' ? 15 : 9) - thin);
+      }
+    };
+    K.steel = (from, to, hot) => {
+      const length = Math.hypot(to.x - from.x, to.y - from.y),
+        angle = Math.atan2(to.y - from.y, to.x - from.x);
+      const n = Math.min(V.anchor.maxLinks, Math.max(4, Math.round(length / V.anchor.linkGap)));
+      path([from, to], K.k, 4);
+      path([from, to], hot, 1.6);
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n,
+          r = V.anchor.linkNear + (V.anchor.linkFar - V.anchor.linkNear) * u * u,
+          q = lerpPoint(from, to, u);
+        const side = angle + PI / 2,
+          flat = i % 2 ? 0.24 : 0.62;
+        const corner = (x, y) => polar(polar(q, x * r, angle), y * r * flat, side);
+        path([corner(-1.2, 0.5), corner(-0.7, 1), corner(0.7, 1), corner(1.2, 0.5), corner(1.2, -0.5), corner(0.7, -1), corner(-0.7, -1), corner(-1.2, -0.5)], i % 2 ? V.anchor.steelDark : V.anchor.steel, 0, outline + 0.6);
+        if (!(i % 2)) {
+          path([corner(-0.6, 0.35), corner(0.6, 0.35), corner(0.6, -0.35), corner(-0.6, -0.35)], K.k);
+          path([corner(-0.7, -0.8), corner(0.7, -0.8)], w, 1.5);
+        }
+      }
+    };
+    // Block-shaped fist seen almost from the front, pointing along +x.
+    K.fist = (q, r, dir, main, light, shade) => {
+      const at = (x, y) => add(q, x * r * dir, y * r);
+      path([at(-0.95, -0.5), at(-0.35, -0.85), at(0.55, -0.8), at(0.95, -0.4), at(0.95, 0.5), at(0.5, 0.82), at(-0.45, 0.8), at(-0.95, 0.45)], main, 0, outline * 2);
+      path([at(-0.95, 0.45), at(-0.3, 0.3), at(0.95, 0.5), at(0.5, 0.82), at(-0.45, 0.8)], shade);
+      for (let i = 0; i < 4; i++) {
+        const y = -0.72 + i * 0.36;
+        path([at(0.3, y), at(0.98 - Math.abs(i - 1.3) * 0.07, y + 0.03), at(1.02 - Math.abs(i - 1.3) * 0.07, y + 0.29), at(0.3, y + 0.31)], i % 2 ? main : light, 0, outline);
+      }
+      path([at(-0.3, 0.34), at(0.5, 0.26), at(0.7, 0.54), at(-0.1, 0.66)], light, 0, outline);
+      path([at(-0.5, -0.66), at(0.3, -0.66)], w, Math.max(1.5, r * 0.09));
+    };
+    K.boot = (q, r, dir, main, light, shade) => {
+      const at = (x, y) => add(q, x * r * dir, y * r);
+      path([at(-1, -0.42), at(0.1, -0.5), at(0.35, -1), at(0.85, -0.95), at(1, 0.6), at(0.55, 0.72), at(0.3, 0.42), at(-1, 0.4)], main, 0, outline * 2);
+      path([at(0.68, -0.95), at(0.85, -0.95), at(1, 0.6), at(0.78, 0.64)], light, 0, outline);
+      path([at(-1, 0.4), at(-0.9, 0.12), at(0.34, 0.14), at(0.3, 0.42)], shade);
+      path([at(-0.7, -0.26), at(0.1, -0.32)], w, Math.max(1.5, r * 0.09));
+    };
+    return K;
+  }
+
+  function slamBack(K, e, u, fade) {
+    const { J, o, d } = K,
+      n = e.n || 1,
+      color = V.colors.anchor;
+    const target = e.live || e.target;
+    const tip = target
+      ? K.toLocal(target)
+      : polar(J.neck, V.anchor.fallbackReach, -2.6 + 2.5 * easeOut(u / 0.35));
+    const angle = Math.atan2(tip.y - J.neck.y, tip.x - J.neck.x),
+      reach = Math.max(54, Math.min(V.anchor.smearReach, Math.hypot(tip.x - J.neck.x, tip.y - J.neck.y)));
+    const sweep = (1.1 + 0.35 * n) * fade * (1 - window01(u, 0.55, 1) * 0.8),
+      turn = tip.x < J.neck.x ? 1 : -1;
+    if (sweep > 0.08)
+      for (let i = 0; i < 1 + Math.min(2, n); i++)
+        K.blade(J.neck, reach * (1 - i * 0.17), angle + turn * sweep, angle, (V.anchor.smearWidth + n * 3) * (1 - i * 0.28), i ? V.anchor.amber : color);
+    if (d.valid.n || d.valid.f) K.steel(o, tip, color);
+    else K.steel(J.neck, tip, color);
+    for (const foot of [J.fn, J.ff])
+      if (foot && d.p_grounded)
+        for (let i = 0; i < 3; i++) K.wedge(add(foot, -4 - i * 5, 2), add(foot, -16 - i * 9, -5 - i * 5 * fade), 3 * fade, i ? V.colors.concrete : color, 1.4);
+    e.tip = tip;
+  }
+  function slamFront(K, e, u, fade) {
+    const n = e.n || 1,
+      hit = window01(u, V.anchor.hitAt, 1);
+    if (!e.tip || hit <= 0) return;
+    const grow = easeOut(hit),
+      q = e.tip,
+      thin = (1 - hit * 0.75) * fade;
+    for (let i = 0; i < n; i++) {
+      const r = (V.anchor.ringBase + n * V.anchor.ringStep) * grow * (1 - i * 0.24);
+      K.ring(q, r * 0.42, r, i % 2 ? K.w : V.colors.anchor, 0, (3 + n * 1.6) * thin);
+    }
+    if (hit < 0.6) for (let i = 0; i < 4 + n * 3; i++) {
+      const z = (i * TAU) / (4 + n * 3) + 0.2;
+      K.shard(polar(q, 14 + grow * 26 * n, z), z, (12 + n * 8) * (1 - hit), 3 + n, i % 2 ? K.w : V.colors.anchor);
+    }
+  }
+
+  function flowCorner(q, dir, fromY, r, width, K, color) {
+    // One hard 90 degree turn: drop straight down, leave sideways.
+    const wide = width / 2;
+    K.path([add(q, -wide * dir, fromY), add(q, wide * dir, fromY), add(q, wide * dir, -wide), add(q, r * dir, -wide), add(q, (r + width * 1.4) * dir, 0), add(q, r * dir, wide), add(q, -wide * dir, wide)], color, 0, K.outline * 1.6);
+  }
+
+  const V5_PAINTERS = {
+    anchor_wall_slam: { back: slamBack, front: slamFront },
+    anchor_pingpong_slam: { back: slamBack, front: slamFront },
+    anchor_wall_grind: {
+      back(K, e) {
+        const tip = e.live || e.target;
+        if (tip) K.steel(K.o, K.toLocal(tip), V.colors.anchor);
+      },
+      front(K, e, u, fade) {
+        const start = K.toLocal(e.target || add(e.from, e.dir * 46, -44)),
+          now = e.live ? K.toLocal(e.live) : add(start, 0, V.anchor.grindFallback * u);
+        const side = e.wall ? num(e.wall.side) * K.d.direction || 1 : e.dir * K.d.direction,
+          x = e.wall ? K.toLocal(e.wall).x : now.x + side * 14;
+        const top = Math.max(start.y, now.y - V.anchor.grindBand * fade),
+          h = Math.max(8, now.y - top);
+        const zig = (width, seed) => {
+          const pts = [point(x, top)];
+          for (let i = 1; i < 12; i++) pts.push(point(x - side * width * (0.4 + (0.6 * i) / 12) * (i % 2 ? 1 : 0.3) * (0.7 + 0.5 * hash(seed + i + K.frame)), top + (h * i) / 12));
+          return [...pts, point(x, now.y)];
+        };
+        K.path(zig(38 * fade, 3), V.colors.anchor, 0, K.outline);
+        K.path(zig(23 * fade, 9), C.hot);
+        K.path([point(x - side * 2, top), point(x - side * 2, now.y)], K.w, 4 * fade);
+        for (let i = 0; i < V.anchor.grindSparks; i++) {
+          const v = hash(i * 7 + K.frame),
+            q = point(x, now.y - v * h * 0.55),
+            z = -PI / 2 - side * (0.25 + 0.85 * hash(i * 13 + K.frame)),
+            length = (26 + 58 * hash(i * 3 + K.frame)) * fade;
+          K.wedge(q, polar(q, length, z), 2.6, i % 3 ? C.hot : K.w, 1.6);
+        }
+        for (let i = 0; i < 7; i++) {
+          const q = point(x - side * (8 + 34 * hash(i + K.frame * 0.5)), top + h * hash(i * 5));
+          K.path([q, add(q, side * 5, -13 - 9 * hash(i))], i % 2 ? V.colors.concrete : V.colors.concreteDark, 5 * fade, 2);
+        }
+      },
+    },
+
+    wormhole_90deg_redirect: {
+      back(K, e, u, fade) {
+        const gate = nearest(e.gates, e.target || e.from);
+        const q = gate ? K.toLocal(gate) : point(64, -46),
+          dir = gate?.dir ? gate.dir * K.d.direction : e.dir * K.d.direction;
+        const grow = easeOut(u / 0.4);
+        const [blue, orange] = [V.colors.rift, V.colors.riftOut];
+        K.ring(add(q, 0, -V.wormhole.redirectDrop), 40 * grow, 11 * grow, blue, 0, 5 * fade);
+        K.ring(q, 13 * grow, 44 * grow, orange, 0, 6 * fade);
+        const drop = -V.wormhole.redirectDrop;
+        flowCorner(q, dir, drop, V.wormhole.redirectReach * grow, 30 * fade, K, K.k);
+        flowCorner(q, dir, drop, V.wormhole.redirectReach * grow, 22 * fade, K, blue);
+        flowCorner(q, dir, drop * 0.7, V.wormhole.redirectReach * grow * 1.06, 8 * fade, K, K.w);
+      },
+      front(K, e, u, fade) {
+        const gate = nearest(e.gates, e.target || e.from);
+        const q = gate ? K.toLocal(gate) : point(64, -46),
+          dir = gate?.dir ? gate.dir * K.d.direction : e.dir * K.d.direction;
+        const grow = easeOut(u / 0.55);
+        // Nested square ripples: space folds at a right angle, it does not bend.
+        for (let i = 0; i < 3; i++) {
+          const r = 18 + i * 16 + grow * 34;
+          K.path([add(q, -r * 0.55 * dir, -r * 1.25), add(q, -r * 0.55 * dir, r * 0.55), add(q, r * 1.25 * dir, r * 0.55)], i % 2 ? V.colors.riftOut : V.colors.rift, (5 - i) * fade, K.outline);
+        }
+        // Sonic boom cone: point first, mouth trailing behind.
+        const nose = add(q, (70 + V.wormhole.redirectReach * grow) * dir, 0);
+        for (const side of [-1, 1]) K.wedge(nose, add(nose, -78 * dir, side * 52 * fade), 5 * fade, side > 0 ? V.colors.riftOut : V.colors.rift);
+        for (let i = 1; i < 4; i++) K.ring(add(nose, -i * 24 * dir, 0), i * 4 * fade, i * 15 * fade, i === 2 ? K.w : V.colors.rift, 0, 3 * fade);
+      },
+    },
+    wormhole_portal_punch: {
+      back(K, e, u, fade) {
+        const gate = nearest(e.gates, e.from, true);
+        const q = gate ? K.toLocal(gate) : point(118, -50);
+        const r = V.wormhole.tear * easeOut(u / 0.2) * fade;
+        K.saw(q, r * 0.5, r, 9, 1.3, K.k, K.outline * 2, 1.5);
+        K.saw(q, r * 0.4, r * 0.82, 9, 1.3, V.colors.rift, 0, 1.5);
+        K.saw(q, r * 0.27, r * 0.56, 9, 1.3, V.colors.riftDeep, 0, 1.5);
+        for (let i = 0; i < 7; i++) {
+          const z = i * 0.94 + 0.3,
+            a = polar(q, r * 0.8, z),
+            b = polar(a, r * 0.42, z + 0.6);
+          K.path([a, b, polar(b, r * 0.4, z - 0.5)], K.w, 2 * fade, 2);
+        }
+      },
+      front(K, e, u, fade) {
+        const gate = nearest(e.gates, e.from, true);
+        const q = gate ? K.toLocal(gate) : point(118, -50),
+          dir = gate?.dir ? gate.dir * K.d.direction : e.dir * K.d.direction;
+        const out = u < 0.3 ? easeOut(u / 0.3) * 1.12 : 1.12 - 0.12 * window01(u, 0.3, 0.45);
+        const r = V.wormhole.fist * (0.35 + 0.65 * out) * (0.35 + 0.65 * fade),
+          tip = add(q, V.wormhole.fistReach * out * fade * dir, 0);
+        // Forearm widens toward the viewer.
+        K.path([add(q, 0, -r * 0.22), add(tip, -r * 0.7 * dir, -r * 0.55), add(tip, -r * 0.7 * dir, r * 0.52), add(q, 0, r * 0.22)], V.colors.rift, 0, K.outline * 2);
+        K.path([add(q, 0, -r * 0.12), add(tip, -r * 0.7 * dir, -r * 0.42), add(tip, -r * 0.7 * dir, -r * 0.18)], K.w);
+        const armless = !K.d.valid.n && !K.d.valid.f;
+        K[armless ? 'boot' : 'fist'](tip, r, dir, V.colors.rift, V.colors.riftLight, V.colors.riftDeep);
+        const wave = easeOut(window01(u, 0.12, 0.7));
+        if (wave > 0) for (let i = 0; i < 2; i++) {
+          const from = dir > 0 ? -1.15 : PI - 1.15;
+          K.blade(add(tip, -r * 0.5 * dir, 0), r * (1.35 + wave * (0.7 + i * 0.5)), from, from + 2.3, 13 * (1 - wave * 0.7) * fade + 1, i ? V.colors.riftOut : V.colors.rift);
+        }
+      },
+    },
+    wormhole_guillotine: {
+      back(K, e, u, fade) {
+        const close = 1 - easeOut(u / 0.3);
+        const list = e.gates.length >= 2 ? e.gates.slice(0, 2).map(K.toLocal) : [point(30, -50), point(112, -50)];
+        list.forEach((q, i) => K.ring(q, 3 + 26 * close, (46 + 20 * (1 - close)) * fade, i ? V.colors.riftOut : V.colors.rift, 0, 6 * fade));
+      },
+      front(K, e, u, fade) {
+        const gate = nearest(e.gates, e.target || e.from);
+        const q = gate ? K.toLocal(gate) : e.target ? K.toLocal(e.target) : point(71, -50);
+        const cut = easeOut(window01(u, 0.14, 0.4));
+        if (cut <= 0) return;
+        const thin = (1 - window01(u, 0.45, 1) * 0.85) * fade;
+        for (const [z, r] of [[PI / 2, 1], [0, 0.78]]) {
+          const length = V.wormhole.cross * r * cut;
+          for (const [width, color, border] of [[15, V.colors.rift, K.outline * 2], [8, V.colors.glass, 0], [3.4, K.w, 0]])
+            K.path([polar(q, length, z), polar(q, width * thin, z + PI / 2), polar(q, -length, z), polar(q, -width * thin, z + PI / 2)], color, 0, border);
+        }
+        K.triangles(q, V.wormhole.glass, 24 + 92 * cut + 30 * u, 13 * fade * (1 - u * 0.5), [V.colors.glass, V.colors.rift, K.w], 5);
+      },
+    },
+
+    nitro_blast_cancel: {
+      back(K, e, u, fade) {
+        const origin = add(K.toLocal(e.from), 0, -44);
+        const go = Math.sign(num(K.p.vx)) * K.d.direction || -1,
+          z = go > 0 ? PI : 0;
+        const body = add(K.J.neck, 0, 16);
+        const size = (1 - u * 0.45) * fade;
+        // Black and white impact shadow, two drawings only.
+        if (u < V.nitro.flashUntil) {
+          K.ghost(K.J, -go * 26, 0, K.k, -7);
+          K.ghost(K.J, -go * 15, 0, K.w, -2);
+        }
+        for (const [scale, color, border] of [[1, V.colors.nitroRed, K.outline * 2], [0.74, V.colors.nitro, 0], [0.42, K.w, 0]]) {
+          const pts = [polar(body, 15 * scale * size, z - PI / 2)];
+          // Swept-back teeth: each tip leans away from the body, each notch bites back in.
+          const tooth = (i, side) => {
+            const along = V.nitro.cancelJet * scale * size,
+              out = side * (34 - i * 6) * scale * size * (0.85 + 0.3 * hash(i * 2 + side + K.frame));
+            const at = (x, y) => polar(polar(body, along * x, z), y, z + PI / 2);
+            return [at(0.34 + i * 0.22, out), at(0.2 + i * 0.22, out * 0.42)];
+          };
+          for (let i = 0; i < 4; i++) pts.push(...tooth(i, -1));
+          pts.push(polar(body, V.nitro.cancelJet * 1.25 * scale * size, z));
+          for (let i = 3; i >= 0; i--) pts.push(...tooth(i, 1).reverse());
+          pts.push(polar(body, 15 * scale * size, z + PI / 2));
+          K.path(pts, color, 0, border);
+        }
+        K.saw(origin, 22 * (1 - u), 58 * easeOut(u / 0.3) * (1 - u * 0.5) * fade, 9, 2, u < V.nitro.flashUntil ? K.w : V.colors.nitro, K.outline * 1.6);
+      },
+    },
+    nitro_ring_detonate: {
+      back(K, e, u, fade) {
+        const q = e.ring ? K.toLocal(e.ring) : point(0, -44),
+          r = e.ring?.r || V.nitro.ringRadius;
+        const pull = V.nitro.pullPortion;
+        if (u < pull) {
+          const v = u / pull;
+          for (let i = 0; i < V.nitro.pullLines; i++) {
+            const z = (i * TAU) / V.nitro.pullLines + v * 1.3,
+              far = r * (1.45 - v * 0.95),
+              near = far * (0.52 - 0.32 * v);
+            K.path([polar(q, far, z), polar(q, (far + near) / 2, z + 0.2), polar(q, near, z + 0.42), polar(q, (far + near) / 2, z + 0.3)], i % 3 ? V.colors.nitro : K.w, 0, K.outline);
+          }
+          K.ring(q, r * (1 - v * 0.85), r * (1 - v * 0.85), V.colors.nitroRed, 0, 4);
+          return;
+        }
+        const v = (u - pull) / (1 - pull),
+          h = V.nitro.pillar * easeOut(v / 0.32),
+          wide = r * V.nitro.pillarWidth * (1 - v ** 3 * 0.7) * fade;
+        const foot = add(q, 0, r * 0.75);
+        for (const [scale, color, border] of [[1, V.colors.nitroDark, K.outline * 2.4], [0.84, V.colors.nitroRed, 0], [0.6, V.colors.nitro, 0], [0.38, C.hot, 0], [0.18, K.w, 0]]) {
+          const left = [],
+            right = [];
+          for (let i = 0; i <= 8; i++) {
+            const y = i / 8,
+              flare = i === 0 ? 1.35 : 1 - y * 0.42;
+            const bite = (i % 2 ? 1.2 : 0.8) * (0.86 + 0.28 * hash(i + K.frame * 1.7));
+            const bite2 = (i % 2 ? 0.8 : 1.2) * (0.86 + 0.28 * hash(i * 3 + K.frame));
+            left.push(add(foot, -wide * scale * flare * bite, -h * y * (0.8 + scale * 0.2)));
+            right.unshift(add(foot, wide * scale * flare * bite2, -h * Math.max(0, y - 0.03) * (0.8 + scale * 0.2)));
+          }
+          const crown = -h * (0.96 + scale * 0.2);
+          K.path([...left, add(foot, -wide * scale * 0.2, crown * 0.93), add(foot, wide * scale * 0.12, crown), ...right], color, 0, border);
+        }
+        const wave = easeOut(v);
+        K.ring(foot, r * (0.9 + wave * 0.8), 20 * (0.6 + wave * 0.6), v < 0.3 ? K.w : V.colors.nitroRed, 0, 5 * (1 - v) * fade + 0.5);
+      },
+    },
+    nitro_wall_breach: {
+      back(K, e, u, fade) {
+        for (let i = 5; i >= 0; i--) {
+          const v = (K.s.time * 5 + i / 6) % 1,
+            q = add(K.J.hip, -26 - (i + v) * 25, -4 + Math.sin(i * 2.7) * 22);
+          const r = (13 + (i + v) * 5.5) * fade;
+          K.saw(q, r * 0.76, r * 1.06, 7, i * 1.9, i % 2 ? V.colors.smoke : V.colors.smokeDark, K.outline);
+          if (i < 2) K.wedge(add(q, 0, 0), add(q, -r * 1.8, -6 + i * 12), r * 0.4, V.colors.nitroRed);
+        }
+      },
+      front(K, e, u, fade) {
+        const base = add(K.J.neck, 34, 8),
+          length = V.nitro.drill * (0.5 + 0.5 * easeOut(u / 0.15)) * fade,
+          r = V.nitro.drillRadius * fade;
+        const at = (x, y) => add(base, x * length, y * r * (1 - x));
+        // Open cone: only the bands are filled, so the fighter stays readable behind it.
+        for (let i = 0; i < 5; i++) {
+          const x = ((K.s.time * V.nitro.drillSpin + i / 5) % 1) * 0.86,
+            x2 = Math.min(1, x + 0.09);
+          K.path([at(x, 1), at(Math.max(0, x - 0.09), 0.2), at(x, -1), at(x2, -1), at(Math.min(1, x2 + 0.02), 0.2), at(x2, 1)], i % 2 ? V.colors.nitro : V.colors.nitroRed, 0, K.outline);
+          K.path([at(x, -0.9), at(Math.max(0, x - 0.07), -0.1)], K.w, 2);
+        }
+        K.path([at(0.74, 1), at(1.16, 0), at(0.74, -1)], K.w, 0, K.outline * 1.6);
+        for (const side of [-1, 1]) K.wedge(at(0.95, side), add(at(0.95, side), -44 * fade, side * 34), 4, C.hot);
+      },
+    },
+
+    earth_stone_step: {
+      back(K, e, u, fade) {
+        const q = add(K.toLocal(e.from), 0, 6),
+          grow = easeOut(u / 0.14) * fade;
+        const r = V.earth.slab * grow,
+          z = 1 - window01(u, 0.55, 1) * 0.6;
+        // The slab forms from hard wedges, then the shock drops straight down.
+        for (let i = 0; i < 3; i++) {
+          const v = window01(u, 0.1 + i * 0.14, 0.7 + i * 0.14);
+          if (v > 0 && v < 1) K.ring(add(q, 0, 16 + V.earth.stepDrop * easeOut(v)), r * (0.7 + v * 0.7), 9 * (1 - v * 0.4), i === 1 ? V.colors.earthCyan : V.colors.earth, 0, 5 * (1 - v) + 0.6);
+        }
+        for (const x of [-0.55, 0, 0.55]) K.wedge(add(q, x * r, 16), add(q, x * r, 16 + V.earth.stepDrop * 0.8 * easeOut(u)), 4 * z * fade, V.colors.earth);
+        K.path([add(q, -r, -3), add(q, -r * 0.72, -10), add(q, r * 0.66, -11), add(q, r, -4), add(q, r * 0.5, 13 * z), add(q, r * 0.05, 25 * z), add(q, -r * 0.52, 12 * z)], V.colors.stone, 0, K.outline * 1.8);
+        K.path([add(q, -r, -3), add(q, -r * 0.72, -10), add(q, r * 0.66, -11), add(q, r, -4), add(q, 0, 0)], V.colors.earth);
+        K.path([add(q, -r * 0.2, 0), add(q, r * 0.04, 9), add(q, -r * 0.1, 17)], V.colors.earthCyan, 2);
+        K.triangles(q, 7, 20 + 46 * easeOut(u), 7 * fade * (1 - u * 0.6), [V.colors.stone, V.colors.earth], 2, 0.1, PI - 0.1);
+      },
+    },
+    earth_orbit_clamp: {
+      back() {},
+      front(K, e, u, fade) {
+        const q = e.target ? K.toLocal(e.target) : point(80, -46),
+          shut = easeOut(u / 0.34);
+        const thin = (1 - window01(u, 0.5, 1) * 0.85) * fade;
+        for (const side of [-1, 1]) {
+          const at = add(q, side * V.earth.clampOpen * (1 - shut), 0);
+          const mid = side < 0 ? PI : 0;
+          K.blade(at, V.earth.clampRadius + 8, mid - 1.25, mid + 1.25, V.earth.clampWidth * thin, V.colors.earth, 1.15);
+          K.blade(at, V.earth.clampRadius - 9, mid - 1, mid + 1, V.earth.clampWidth * 0.45 * thin, V.colors.earthCyan, 1.15);
+          const stone = add(at, side * (V.earth.clampRadius - 6), 0);
+          if (fade > 0.5) K.rock(stone, 12 * thin + 3, side * 0.7);
+          for (let i = -1; i <= 1; i++) K.wedge(add(stone, side * 8, i * 9), add(stone, side * (30 + 52 * (1 - shut)) , i * 15), 3.4 * thin, i ? V.colors.earth : K.w);
+        }
+        const hit = window01(u, 0.26, 0.62);
+        if (hit > 0 && hit < 1) K.flare(q, 44 * (1 - hit), K.w);
+      },
+    },
+    earth_rubble_gauntlet: {
+      back(K, e, u) {
+        const build = u / V.earth.buildPortion;
+        if (build >= 1) return;
+        for (let i = 0; i < e.rocks; i++) {
+          const z = (i * TAU) / e.rocks + 0.4,
+            v = easeOut(sat(build * 1.3 - i * 0.05));
+          const from = add(K.J.hip, Math.cos(z) * 62, -8 + Math.sin(z) * 46),
+            q = lerpPoint(from, K.o, v);
+          K.wedge(q, lerpPoint(from, q, 0.2), 6 * (1 - v) + 1, i % 2 ? V.colors.earth : V.colors.earthCyan);
+          K.rock(q, 9, z + v * 3);
+        }
+      },
+      front(K, e, u, fade) {
+        const build = sat(u / V.earth.buildPortion),
+          punch = easeOut(window01(u, V.earth.buildPortion * 0.7, 0.55)) * (1 - 0.7 * smooth(window01(u, 0.7, 1)));
+        const size = V.earth.gauntlet * (0.72 + e.rocks * 0.08) * (0.3 + 0.7 * easeOut(build)) * (0.45 + 0.55 * fade);
+        const at = (x) => add(K.o, 12 + x * V.earth.gauntletReach * fade, -6 * x);
+        // Two perspective echoes behind, small and far to big and close.
+        if (punch > 0.05 && u < 0.8) for (const v of [0.12, 0.5]) {
+          const q = at(punch * v),
+            r = size * (0.42 + v * 0.62);
+          K.path([add(q, -r, -r * 0.5), add(q, 0, -r * 0.92), add(q, r * 0.9, -r * 0.4), add(q, r * 0.8, r * 0.6), add(q, -r * 0.4, r * 0.85)], v < 0.3 ? V.colors.stoneDark : V.colors.earth, 0, K.outline);
+        }
+        const q = at(punch),
+          r = size * (0.8 + punch * 0.42),
+          corner = (x, y) => add(q, x * r, y * r);
+        for (const [x, y, z] of [[-0.8, -0.55, 3.6], [-0.9, 0.05, 3.1], [-0.7, 0.6, 2.6], [0.1, -0.85, 4.9]]) {
+          const from = corner(x, y);
+          K.path([from, polar(from, r * 0.48, z), polar(polar(from, r * 0.48, z), r * 0.16, z + 0.9)], V.colors.steel, 3.4, 2.4);
+        }
+        K.fist(q, r, 1, V.colors.stone, V.colors.earth, V.colors.stoneDark);
+        // Seams between the magnetised stones.
+        K.path([corner(-0.7, -0.4), corner(-0.35, -0.1), corner(-0.55, 0.3), corner(-0.2, 0.7)], V.colors.earthCyan, 3, 2);
+        K.path([corner(-0.35, -0.1), corner(0.2, -0.2), corner(0.1, -0.8)], K.k, 2.4);
+        if (punch > 0.2 && u < 0.85)
+          for (const side of [-1, 1]) K.wedge(corner(0.5, side * 0.95), corner(-1.9, side * 1.3), 7 * (1 - u) * fade + 1, side > 0 ? V.colors.earth : K.w);
+      },
+    },
+
+    prism_feint_warp: {
+      back(K, e, u, fade) {
+        const q = add(K.J.hip, 0, -8);
+        for (let i = 0; i < 2; i++) {
+          const r = (26 + i * 20) * (0.4 + easeOut(u)) * fade;
+          K.path([add(q, 0, -r * 1.35), add(q, r * 0.72, 0), add(q, 0, r * 1.35), add(q, -r * 0.72, 0), add(q, 0, -r * 1.35)], i ? V.colors.prismPink : V.colors.prism, 3 * (1 - u * 0.7) * fade + 0.5, K.outline);
+        }
+      },
+    },
+    prism_corridor_lock: {
+      back() {},
+      front(K, e, u, fade) {
+        const C2 = e.corridor;
+        const a = C2 ? K.toLocal(C2.a) : point(28, -96),
+          b = C2 ? K.toLocal(C2.b) : point(210, -40);
+        const n = C2 ? e.bounces : Math.min(3, Math.floor(u * 3.4));
+        const ended = e.endedAt === null ? 0 : (K.s.time - e.endedAt) / V.prism.exitSeconds;
+        if (ended >= 1 || (e.endedAt !== null && n < 3)) return;
+        const z = Math.atan2(b.y - a.y, b.x - a.x) + PI / 2,
+          flick = K.frame % 2;
+        const count = 3 + n * 2,
+          pts = Array.from({ length: count + 1 }, (_, i) => polar(i % 2 ? b : a, (i / count - 0.5) * V.prism.corridorSpread * (flick ? 1 : -1), z));
+        const last = n >= 3;
+        if (!last) {
+          K.path(pts, V.colors.violet, (7 + n * 2) * fade, K.outline * 1.4);
+          K.path(pts, V.colors.prism, (4 + n) * fade);
+          K.path(pts, K.w, 1.6 * fade);
+        } else {
+          // Third bounce: one white-hot beam that leaves through the mirror (n is odd, so it exits at the far one).
+          const from = n % 2 ? a : b,
+            to = n % 2 ? b : a,
+            angle = Math.atan2(to.y - from.y, to.x - from.x);
+          const exit = polar(to, V.prism.exitLength, angle),
+            thick = V.prism.exitWidth * (1 - ended) * fade;
+          K.path([from, exit], V.colors.violet, thick * 1.5, K.outline * 2);
+          K.path([from, exit], V.colors.prism, thick * 1.1);
+          K.path([from, exit], K.w, thick * 0.7);
+          for (let i = 1; i < 4; i++) K.ring(polar(to, i * 44, angle), 7, 20 + i * 11, i % 2 ? K.w : V.colors.prism, angle, 4 * (1 - ended) * fade + 0.5);
+        }
+        for (const q of [a, b]) K.shard(q, z, 34 * fade, 7, V.colors.prism);
+      },
+    },
+    prism_shatter_snipe: {
+      back() {},
+      front(K, e, u, fade) {
+        const beams = e.beams.length >= 2 ? e.beams.slice(-2) : null;
+        const starts = beams ? beams.map((q) => K.toLocal(q)) : [point(40, -150), point(230, -150)];
+        const q = beams ? K.toLocal(beams[0].focus) : e.target ? K.toLocal(e.target) : point(135, -48);
+        const shot = easeOut(u / V.prism.crossAt),
+          thin = (1 - window01(u, 0.4, 1) * 0.8) * fade;
+        starts.forEach((from, i) => {
+          const angle = Math.atan2(q.y - from.y, q.x - from.x);
+          const to = shot < 1 ? lerpPoint(from, q, shot) : polar(q, V.prism.overshoot, angle);
+          K.path([from, to], i ? V.colors.prismPink : V.colors.prism, 5.5 * thin, K.outline * 1.4);
+          K.path([from, to], K.w, 2.2 * thin);
+          K.flare(from, 16 * thin, i ? V.colors.prismPink : V.colors.prism);
+        });
+        if (u < V.prism.crossAt) return;
+        const diamond = (r, color, width) =>
+          K.path([add(q, 0, -r), add(q, r * 0.62, 0), add(q, 0, r), add(q, -r * 0.62, 0), add(q, 0, -r)], color, width, K.outline);
+        if (!e.flashed) {
+          // Exactly one rendered frame. Long lines instead of a filled screen, so nothing strobes.
+          e.flashed = true;
+          const far = V.prism.screenReach;
+          for (const z of [Math.atan2(1, 0.62), Math.atan2(1, -0.62)])
+            for (const [width, color] of [[34, K.k], [16, V.colors.prism], [8, K.w]])
+              K.path([polar(q, far, z), polar(q, width, z + PI / 2), polar(q, -far, z), polar(q, -width, z + PI / 2)], color);
+          diamond(150, K.w, 9);
+        }
+        diamond(26 + 60 * easeOut(u), V.colors.prism, 4 * thin);
+        for (let i = 0; i < 4; i++) K.shard(q, (i * PI) / 2, (i % 2 ? 62 : 40) * thin, 6 * thin, i % 2 ? V.colors.prismPink : V.colors.prism);
+        K.triangles(q, 10, 20 + 62 * easeOut(u), 9 * thin, [V.colors.prism, V.colors.prismPink, K.w], 8);
+      },
+    },
+
+    summoner_alley_oop: {
+      back(K, e, u, fade) {
+        const drop = easeOut(u / 0.3),
+          q = add(K.J.neck, 14, -58 + 46 * drop),
+          r = V.summoner.palm * (0.6 + 0.4 * drop) * (0.4 + 0.6 * fade);
+        const at = (x, y) => add(q, x * r, y * r);
+        // Ghost palm pressing down from behind the fighter.
+        K.path([at(-0.75, -0.9), at(0.8, -0.95), at(0.95, 0.1), at(0.6, 0.5), at(-0.6, 0.55), at(-0.95, 0.1)], V.colors.ghostDark, 0, K.outline * 1.6);
+        for (let i = 0; i < 4; i++) {
+          const x = -0.72 + i * 0.48;
+          K.path([at(x - 0.2, 0.3), at(x + 0.2, 0.3), at(x + 0.24, 1), at(x + 0.02, 1.75), at(x - 0.16, 1)], i % 2 ? V.colors.ghostDark : V.colors.ghost, 0, K.outline);
+        }
+        for (const side of [-1, 1]) K.path([at(side * 0.55, -0.45), at(side * 0.12, -0.18), at(side * 0.5, -0.08)], V.colors.ghostLight);
+      },
+      front(K, e, u, fade) {
+        const start = e.target ? K.toLocal(e.target) : point(26, 10),
+          slash = easeOut(window01(u, 0.08, 0.42)),
+          thin = (1 - window01(u, 0.5, 1) * 0.9) * fade;
+        if (slash <= 0) return;
+        for (let i = 0; i < 4; i++) {
+          const x = start.x - 36 + i * 24,
+            top = start.y - 74 + Math.abs(i - 1.5) * 14,
+            length = V.summoner.claw * slash * (1 - Math.abs(i - 1.5) * 0.14);
+          const claw = (width, color, border) => K.path([point(x, top), point(x + width + 9, top + length * 0.45), point(x + 2, top + length), point(x - width + 9, top + length * 0.5)], color, 0, border);
+          claw(10 * thin, V.colors.ghostDark, K.outline * 1.6);
+          claw(6 * thin, i % 2 ? V.colors.ghostLight : V.colors.ghost, 0);
+          claw(2 * thin, K.w, 0);
+        }
+      },
+    },
+    overcharge_dash_cancel: {
+      back(K, e, u, fade) {
+        const go = Math.sign(num(K.p.vx)) * K.d.direction || 1;
+        for (let i = 3; i > 0; i--) {
+          const gap = -go * i * V.overcharge.ghostGap * (0.5 + 0.5 * easeOut(u / 0.3));
+          K.ghost(K.J, gap, 0, K.k, i * 1.5 - 3);
+          K.ghost(K.J, gap, 0, i === 1 ? C.steam : i === 2 ? V.colors.over : V.colors.overDark, i * 1.5);
+        }
+        // Steam stays low: flat, sharp wedges sliding along the floor.
+        for (let i = 0; i < 6; i++) {
+          const v = (K.s.time * 4 + i / 6) % 1,
+            x = -go * (8 + (i + v) * 21),
+            h = (15 + 13 * hash(i)) * (1 - v * 0.5) * fade;
+          K.path([point(x + go * 24, 1), point(x + go * 4, -h * 0.55), point(x - go * 9, -h), point(x - go * 14, -h * 0.4), point(x - go * 40, -h * 0.55), point(x - go * 28, 1)], i % 2 ? C.steam : K.w, 0, K.outline);
+        }
+      },
+    },
+    stasis_cluster_detonate: {
+      back() {},
+      front(K, e, u, fade) {
+        const q = e.target ? K.toLocal(e.target) : point(92, -48),
+          crack = window01(u, V.stasis.crackAt, 1),
+          r = V.stasis.clock * (0.5 + 0.5 * easeOut(u / 0.2));
+        const out = easeOut(crack) * 58,
+          thin = (1 - crack * 0.7) * fade;
+        for (let i = 0; i < 6; i++) {
+          const mid = (i * TAU) / 6 + 0.26,
+            half = 0.5,
+            c = polar(q, out * (0.7 + 0.5 * hash(i)), mid);
+          const spin = crack * (hash(i * 4) - 0.5) * 1.6,
+            size = r * thin;
+          const outer = [-half, 0, half].map((v) => polar(c, size, mid + v + spin));
+          const inner = [half, -half].map((v) => polar(c, size * 0.72, mid + v + spin));
+          K.path([...outer, ...inner], i % 2 ? V.colors.gold : V.colors.goldLight, 0, K.outline * 1.4);
+          K.path([polar(c, size * 0.98, mid + spin), polar(c, size * 0.76, mid + spin)], K.k, 3);
+        }
+        if (crack <= 0) {
+          K.path([polar(q, r * 0.62, -PI / 2), q, polar(q, r * 0.44, -PI / 2 + u * 9)], K.w, 4, K.outline);
+          return;
+        }
+        const jag = Array.from({ length: 7 }, (_, i) => add(q, (i - 3) * r * 0.32, (i % 2 ? 1 : -1) * 9));
+        if (crack < 0.45) K.path(jag, K.w, 4 * (1 - crack), K.outline);
+        for (let i = 0; i < V.stasis.arrows; i++) {
+          const z = (i * TAU) / V.stasis.arrows,
+            head = polar(q, 26 + V.stasis.arrowReach * easeOut(crack), z),
+            side = z + PI / 2,
+            m = 1 - crack * 0.45;
+          const arrow = (grow, color, border) => {
+            const g = grow * m * fade,
+              neck = polar(head, -15 * m, z),
+              tail = polar(head, -(28 + 26 * (1 - crack)), z);
+            K.path([polar(head, 4 * g, z), polar(neck, 11 * g, side), polar(neck, 4 * g, side), polar(tail, 3 * g, side), polar(tail, -3 * g, side), polar(neck, -4 * g, side), polar(neck, -11 * g, side)], color, 0, border);
+          };
+          arrow(1.15, V.colors.gold, K.outline * 1.4);
+          arrow(0.5, K.w, 0);
+        }
+      },
+    },
+  };
+
+  // Crystal stand-in left by the feint. Uses the joints present when it was made.
+  function paintDecoys(K) {
+    for (const q of K.s.decoys) {
+      if (!q.J) q.J = K.J;
+      const base = K.toLocal(q),
+        turn = q.dir * K.d.direction,
+        at = (key) => add(base, q.J[key].x * turn, q.J[key].y);
+      if (q.broken !== null) {
+        const v = sat((K.s.time - q.broken) / V.prism.shatterSeconds);
+        K.triangles(add(base, 0, -46), V.prism.shatterPieces, 18 + 88 * easeOut(v), 15 * (1 - v), [V.colors.prism, V.colors.prismPink, K.w], 4);
+        continue;
+      }
+      const age = K.s.time - q.born;
+      K.ctx.save();
+      K.ctx.globalAlpha *= V.prism.decoyAlpha * (0.88 + 0.12 * Math.sin(age * 9));
+      const crystal = (from, to, width) => {
+        const z = Math.atan2(to.y - from.y, to.x - from.x) + PI / 2,
+          mid = lerpPoint(from, to, 0.42);
+        K.path([from, polar(mid, width, z), to, polar(mid, -width, z)], V.colors.prism, 0, K.outline);
+        K.path([from, polar(mid, width, z), to], V.colors.prismDeep);
+        K.path([from, mid, to], K.w, 1.3);
+      };
+      for (const [a, b, width] of [['hip', 'kf', 7], ['kf', 'ff', 6], ['shF', 'ef', 6], ['ef', 'hf', 5], ['hip', 'neck', 13], ['hip', 'kn', 7], ['kn', 'fn', 6], ['shN', 'en', 6], ['en', 'hn', 5]])
+        if (q.J[a] && q.J[b]) crystal(at(a), at(b), width);
+      const h = at('head');
+      K.path([add(h, 0, -14), add(h, 11, -3), add(h, 6, 10), add(h, -6, 10), add(h, -11, -3)], V.colors.prism, 0, K.outline);
+      K.path([add(h, 0, -14), add(h, 11, -3), add(h, 0, 1)], V.colors.prismPink);
+      K.ctx.restore();
+    }
+  }
+
+  function paintReaction(K, front) {
+    const e = K.s.reaction;
+    if (!e) return;
+    const S = V.synergy[e.tag],
+      u = (K.s.real - e.born) / S.seconds;
+    if (u >= 1 - 1e-6) return;
+    const q = add(K.J.hip, 0, -10),
+      grow = easeOut(u),
+      [a, b] = S.colors;
+    if (e.tag === 'IGNITE_CHAIN' && !front) {
+      for (const side of [-1, 1])
+        for (let i = 0; i < S.count; i++) {
+          const v = sat(u * 2.1 - i * 0.24);
+          if (v <= 0 || v >= 1) continue;
+          const x = side * (20 + i * S.gap),
+            h = S.size * Math.sin(PI * v) * (1 - i * 0.1);
+          for (const [scale, color, border] of [[1, b, K.outline * 1.6], [0.66, a, 0], [0.32, K.w, 0]])
+            K.path([point(x - 17 * scale, 2), point(x - 9 * scale, -h * 0.5 * scale), point(x - 3 * scale + side * 2, -h * 0.36 * scale), point(x + side * 13 * scale, -h * scale), point(x + 11 * scale, -h * 0.3 * scale), point(x + 18 * scale, 2)], color, 0, border);
+        }
+    }
+    if (e.tag === 'CROSS_PORTAL_OR_PRISM' && !front) {
+      const speed = Math.hypot(num(K.p.vx), num(K.p.vy)),
+        back = speed > 60 ? point((-num(K.p.vx) / speed) * K.d.direction, -num(K.p.vy) / speed) : point(-e.dir * K.d.direction, 0);
+      const trail = K.s.trail.length > 3 && speed > 60 ? K.s.trail.map((r) => add(K.toLocal(r), 0, -46)) : [0, 1, 2, 3, 4].map((i) => add(q, back.x * i * 22, back.y * i * 22));
+      const z = Math.atan2(back.y, back.x) + PI / 2;
+      // Colour split: the two halves of one trail slide apart, white stays in register.
+      for (const [shift, width, color] of [[-S.shift, 12, a], [S.shift, 12, b], [0, 4, K.w]]) {
+        const spine = trail.map((r) => polar(r, shift * (0.5 + grow), z)),
+          size = width * (1 - u);
+        const edge = (side) => spine.map((r, i) => polar(r, side * size * (1 - i / (spine.length - 1)), z));
+        K.path([...edge(1), ...edge(-1).reverse()], color, 0, shift ? K.outline : 0);
+      }
+    }
+    if (e.tag === 'OBJECT_HIJACK' && front) {
+      const r = S.size * (1.7 - 0.7 * easeOut(u / 0.45)),
+        thin = 1 - window01(u, 0.6, 1);
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) K.path([add(q, x * r, y * r * 0.45), add(q, x * r, y * r), add(q, x * r * 0.45, y * r)], u < 0.45 ? a : b, 5 * thin + 0.5, K.outline * 1.4);
+      if (u > 0.4) for (let i = 0; i < 4; i++) K.shard(q, (i * PI) / 2, r * 1.25 * thin, 5 * thin, i % 2 ? a : K.w);
+    }
+    if (e.tag === 'SUPER_COLLISION' && front) {
+      // Four frames: black star, white star, both thrown two ways, gone.
+      const step = Math.floor(u * 4),
+        size = S.size * [0.75, 1, 0.8, 0.42][step];
+      const star = (r, color, border) =>
+        K.path(
+          Array.from({ length: 20 }, (_, i) => {
+            const z = (i * PI) / 10,
+              reach = i % 2 ? 0.24 : i % 10 === 0 ? 1.7 : 0.62 + 0.3 * hash(i);
+            return add(q, Math.cos(z) * r * reach, Math.sin(z) * r * reach * 0.8);
+          }),
+          color,
+          0,
+          border,
+        );
+      star(size, step % 2 ? K.w : K.k, K.outline * 2);
+      star(size * 0.56, step % 2 ? K.k : K.w, 0);
+    }
+  }
+
+  // Last 30 seconds. Drawn on the outside of the body in the back layer, so the pose stays readable.
+  function paintFlow(K) {
+    const { J, d, s } = K,
+      [a, b, dark] = d.style,
+      F = V.flow;
+    for (let i = 0; i < F.pieces; i++) {
+      const u = (s.time * F.rise + i * 0.37) % 1,
+        side = i % 2 ? 1 : -1,
+        row = i / F.pieces;
+      const q = add(J.hip, side * (F.width * (1 - row * 0.35) + 3 * Math.sin(i * 2 + s.time * 5)), 34 - row * 74 - u * F.height),
+        r = F.size * (1 - u) * (0.75 + 0.5 * hash(i)),
+        col = i % 3 ? a : b;
+      switch (d.id) {
+        case 'SUMMONER': // hooked spirit wisps
+          K.path([q, add(q, side * r * 0.7, -r * 0.8), add(q, side * r * 0.1, -r * 1.5), add(q, side * r * 0.9, -r * 2.5), add(q, -side * r * 0.5, -r * 1.4)], i % 2 ? dark : col, 0, 1.8);
+          break;
+        case 'OVERCHARGE': // heavy split flame
+          K.path([add(q, -r * 0.7, 0), add(q, -r * 0.8, -r * 1.3), add(q, -r * 0.15, -r * 0.8), add(q, side * r * 0.3, -r * 2.6), add(q, r * 0.8, -r * 0.5), add(q, r * 0.5, 0)], col, 0, 2);
+          break;
+        case 'EARTH': // lifted slabs
+          K.path([add(q, -r * 0.7, 0), add(q, -r * 0.5, -r * 1.1), add(q, r * 0.4, -r * 1.3), add(q, r * 0.8, -r * 0.3), add(q, r * 0.1, r * 0.4)], i % 3 ? V.colors.stone : col, 0, 2);
+          K.path([add(q, -r * 0.5, -r * 1.1), add(q, r * 0.4, -r * 1.3)], a, 2);
+          break;
+        case 'PRISM': // upright crystals
+          K.path([add(q, 0, r * 0.5), add(q, r * 0.45, -r * 0.6), add(q, 0, -r * 2), add(q, -r * 0.45, -r * 0.6)], col, 0, 1.8);
+          K.path([add(q, 0, r * 0.4), add(q, 0, -r * 1.9)], K.w, 1.2);
+          break;
+        case 'ANCHOR': // broken links
+          K.ring(q, r * 0.42, r * 0.95, col, side * 0.4 + u, 3);
+          K.wedge(add(q, 0, -r), add(q, side * 3, -r * 2.2), 2.4, a, 1.6);
+          break;
+        case 'NITRO': // exhaust spikes
+          K.wedge(q, add(q, -r * 1.1, -r * 2.5), r * 0.6, col, 2);
+          K.wedge(q, add(q, -r * 0.5, -r * 1.3), r * 0.28, K.w, 0);
+          break;
+        case 'WORMHOLE': // square folds in both gate colours
+          K.path([add(q, -side * r * 0.6, 0), add(q, side * r * 0.6, 0), add(q, side * r * 0.6, -r * 1.9)], i % 2 ? a : b, 3.4 * (1 - u) + 0.6, 2.2);
+          break;
+        case 'STASIS': // clock ticks standing still, then jumping
+          K.path([add(q, 0, 0), add(q, 0, -r * (i % 3 ? 1.2 : 2.1))], i % 3 ? a : b, 3.6, 2);
+          break;
+        case 'POLARITY': // bolts, red on one side and blue on the other
+          K.path([q, add(q, side * r * 0.7, -r * 0.8), add(q, -side * r * 0.2, -r * 1.1), add(q, side * r * 0.5, -r * 2.3)], side > 0 ? a : b, 3, 2);
+          break;
+        default: // COLOSSUS: thick blocks of heat
+          K.path([add(q, -r * 0.8, 0), add(q, -r * 0.8, -r), add(q, -r * 0.2, -r * 1.9), add(q, r * 0.8, -r * 1.3), add(q, r * 0.8, 0)], i % 3 ? dark : col, 0, 2.4);
+      }
+    }
+  }
+  function paintEyes(K) {
+    const { J, d, p, s } = K,
+      eye = add(J.head, 4, -1),
+      F = V.flow;
+    const speed = sat(Math.hypot(num(p.vx), num(p.vy)) / C.runSpeed),
+      length = C.eyeLength * (0.55 + speed * F.eyeStretch);
+    const lift = 3 * Math.sin(s.time * 11);
+    for (const side of [-1, 1]) {
+      const at = add(eye, side * 3, side * 0.35);
+      K.path([add(at, 2, 0), add(at, -1, -2), add(at, -length * 0.55, -4 + lift * 0.4 + side), add(at, -length, -6 + lift + side * 3), add(at, -length * 0.5, 1 + side), add(at, -1, 2)], side === 1 ? d.style[0] : d.style[1], 0, 1.2);
+      K.path([add(at, -3, -0.6), add(at, 2, 0)], K.w, 2);
+    }
+  }
+
+  function paintV5(ctx, p, d, s, pose, front, B) {
+    const K = toolkit(ctx, p, d, s, pose, B);
+    d.p_grounded = p.grounded !== false;
+    if (!front) {
+      if (d.flow) paintFlow(K);
+      paintDecoys(K);
+      paintReaction(K, false);
+    }
+    const e = s.cast;
+    if (e && e.name === d.variant && (d.active || d.phase === 'recovery')) {
+      const u = d.active ? d.t : 1,
+        fade = d.active ? 1 : 1 - smooth(d.t);
+      const painter = V5_PAINTERS[e.name][front ? 'front' : 'back'];
+      if (painter && fade > 0.03) painter(K, e, u, fade);
+    }
+    if (front) {
+      if (d.flow) paintEyes(K);
+      paintReaction(K, true);
+    }
+  }
+
+  function layer(ctx, player, d, s, pose, front) {
+    ctx.save();
+    try {
+      ctx.translate(num(player.x), num(player.y));
+      ctx.scale(C.scale * d.direction, C.scale);
+      ctx.lineJoin = 'miter';
+      ctx.miterLimit = 3;
+      ctx.lineCap = 'butt';
+      ctx.save();
+      try {
+        paint(ctx, player, d, s, pose, front);
+      } finally {
+        ctx.restore(); // paint() may fade globalAlpha
+      }
+      paintV5(ctx, player, d, s, pose, front, makeBrush(ctx, d.style));
+    } finally {
+      ctx.restore();
+    }
+  }
+  // Behind the fighter. Call once per frame. dt = 0 redraws the same frame.
+  function renderLayerBack(ctx, player, vfxState = {}, dt = 0) {
+    const s = stateFor(player);
+    advance(player, s, dt, vfxState);
+    track(player, s, dt, vfxState);
+    const d = describe(player, vfxState, s),
+      pose = makePose(player, d, s);
+    layer(ctx, player, d, s, pose, false);
+    return pose.result;
+  }
+  // In front of the fighter. Call after the body, same frame.
+  function renderLayerFront(ctx, player, vfxState = {}) {
+    const s = stateFor(player),
+      d = describe(player, vfxState, s),
+      pose = makePose(player, d, s);
+    layer(ctx, player, d, s, pose, true);
+    return pose.result;
+  }
+  function renderArchetypeVFX(ctx, player, vfxState = {}, dt = 0, drawBody) {
+    const result = renderLayerBack(ctx, player, vfxState, dt);
     if (drawBody) {
       ctx.save();
       try {
-        drawBody(ctx, pose.result);
+        drawBody(ctx, result);
       } finally {
         ctx.restore();
       }
     }
-    layer(true);
-    return pose.result;
+    renderLayerFront(ctx, player, vfxState);
+    return result;
   }
   function reset(player) {
     memory.delete(player);
   }
-  root.OverdriveMotionVFX = { MOTION_VFX_CONFIG, computeArchetypePose, renderArchetypeVFX, reset };
+  const api = {
+    MOTION_VFX_CONFIG,
+    V5_VARIANTS: Object.keys(V5_PAINTERS),
+    computeArchetypePose,
+    renderLayerBack,
+    renderLayerFront,
+    renderArchetypeVFX,
+    reset,
+  };
+  root.OverdriveMotionVFX = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? globalThis : window);
-// 1. 在主迴圈之前載入 <script src="archetypeMotionVFX.js"></script>，或 import VFX from './archetypeMotionVFX.mjs'
-// 2. const VFX = window.OverdriveMotionVFX;  // 全域版使用，ESM 略過此行
-// 3. const drawBody = (ctx, pose) => drawVisualRig(ctx, pose.J, pose.forearmScale);  // 換成你的骨架繪製器
-// 4. const pose = VFX.renderArchetypeVFX(ctx, player, vfxState, dt, drawBody);  // 世界座標，每幀一次，dt 秒
-// 5. VFX.reset(player);  // 只在重生或換角時清除殘影與時鐘
+// 載入：<script src="archetypeMotionVFX.js"></script> 後用 window.OverdriveMotionVFX；ES Module 用 import * as VFX from './archetypeMotionVFX.mjs'
+// 1. const pose = VFX.computeArchetypePose(player, vfxState);   // 只算姿態，不推進時鐘；renderLayerBack 也會回傳同一份
+// 2. VFX.renderLayerBack(ctx, player, vfxState, dt);            // 畫角色「之前」呼叫，每幀一次，dt 秒
+// 3. VFX.renderLayerFront(ctx, player, vfxState);               // 畫角色「之後」呼叫（或用 renderArchetypeVFX(ctx, player, vfxState, dt, drawBody) 一次做完 2+3）
+// 4. VFX.reset(player);                                         // 重生、換角、新的一局時清掉殘影、假身與時鐘

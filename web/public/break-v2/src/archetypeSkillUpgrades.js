@@ -1832,6 +1832,9 @@
     draw(ctx) {
       if (!ctx) return;
       const g = this.g;
+      // 流派動態特效（V5.0 以上）會畫正式版的假身、鏡廊、光束與內爆；這裡的簡易版只在它關掉時頂上
+      const MV = root.OverdriveMotionVFX;
+      if (MV && MV.V5_VARIANTS && MV.MOTION_VFX_CONFIG.v5.enabled !== false && typeof motionVfxOn === 'function' && motionVfxOn()) return g;
       ctx.save();
       for (const d of this.decoys) {
         const a = cl(d.t / d.max, 0, 1);
@@ -1873,6 +1876,32 @@
     return g.v5Moves;
   }
 
+  // 特效落點（唯讀快照）：真正的門、鏡子、牆面、被抓的對手在哪。只給 archetypeMotionVFX.js 畫圖用，不寫回任何遊戲物件。
+  function motionAnchors(g, f) {
+    const adv = g.advancedMoves, v5 = config.enabled ? g.v5Moves : null, out = {};
+    const slam = adv?.slams?.get(f), grind = adv?.grinds?.get(f);
+    const foe = slam?.o || grind?.o || v5?.breaches?.get(f)?.o || nearestFoe(g, f, Infinity);
+    if (foe) out.target = { x: foe.x, y: foe.y - 44 };
+    if (grind) out.wall = { x: grind.faceX, y: grind.o.y - 44, side: grind.side };
+    if (archOf(f) === 'WORMHOLE' && g.wormhole) {
+      out.portals = g.wormhole.portals.filter(q => q.owner === f).map(q => ({ x: q.x, y: q.y, dir: q.exitDir || 0 }));
+    } else if (archOf(f) === 'NITRO' && v5) {
+      const ring = v5.implodes.filter(q => q.owner === f).pop();
+      if (ring) out.ring = { x: ring.x, y: ring.y, r: ring.r };
+    } else if (archOf(f) === 'PRISM' && v5) {
+      out.decoys = v5.decoys.filter(q => q.owner === f && q.t > 0).map(q => ({ x: q.x, y: q.y }));
+      for (const K of v5.corridors.values()) {
+        if (K.owner === f) out.corridor = { a: { x: K.a.cx, y: K.a.cy }, b: { x: K.b.cx, y: K.b.cy }, n: K.n };
+      }
+      // 光束終點在焦點後方 200px，往回推就是交叉點
+      out.beams = v5.beams.map(q => {
+        const L = Math.hypot(q.x1 - q.x0, q.y1 - q.y0) || 1;
+        return { x: q.x0, y: q.y0, focus: { x: q.x1 - (q.x1 - q.x0) / L * 200, y: q.y1 - (q.y1 - q.y0) / L * 200 } };
+      });
+    }
+    return out;
+  }
+
   function installPrototypes() {
     const G = typeof Game === 'function' ? Game : root.Game;
     const F = typeof Fighter === 'function' ? Fighter : root.Fighter;
@@ -1908,6 +1937,10 @@
       });
     }
     if (RD && RD.prototype) {
+      wrap(RD.prototype, 'motionPlayer', null, function (p, [f]) {
+        if (!p || !this.g) return;
+        try { p.vfxAnchors = motionAnchors(this.g, f); } catch (_) { p.vfxAnchors = null; /* 沒有落點就用預設位置畫 */ }
+      });
       wrap(RD.prototype, 'drawWorld', null, function (res, [ctx]) {
         const V = config.enabled && this.g && this.g.v5Moves;
         if (V) { try { V.draw(ctx); } catch (_) { /* 純視覺 */ } }

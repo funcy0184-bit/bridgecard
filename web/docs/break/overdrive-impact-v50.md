@@ -135,3 +135,13 @@ FLOW＝最後 30 秒覺醒；**FLOW 中本段所有查克拉消耗歸零**。
 - [ ] 百鬼：灌籃窗口 0.6s
 - [ ] 對撞：每分鐘約 0.6 次，頻率是否剛好
 - [ ] 音效：全部走既有主音量與節流，音量偏小（gain 0.06–0.16），要確認會不會太吵
+
+## 十、V5.0 視覺作畫（`archetypeMotionVFX.js` 5.0.0）
+
+- **範圍**：18 個招式、4 種 `synergyTag` 疊層、10 流派覺醒氣焰。只畫圖，不寫回 `player`、`vfxState` 或戰鬥數值；測試鎖住「畫不畫，10 秒戰鬥結果都一樣」。
+- **參數**：全部在檔案頂部 `MOTION_VFX_CONFIG`，V5 集中在 `.v5`（顏色、尺寸、時間、姿態）。
+- **入口**：`renderLayerBack(ctx, player, vfxState, dt)` → 畫角色 → `renderLayerFront(ctx, player, vfxState)`。舊的 `renderArchetypeVFX(...)` 仍可一次做完。換角或重生時呼叫 `reset(player)`。
+- **選配欄位 `player.vfxAnchors`**（世界座標）：`target`、`portals[]`、`corridor`、`beams[]`、`ring`、`wall`、`decoys[]`。遊戲由 `archetypeSkillUpgrades.js` 自動附上；沒有它，特效會畫在角色前方的固定位置。
+- **斷肢**：缺的關節不會出現在姿態、殘影、結晶假人裡。雙手都斷時，跨門偷拳改畫飛踢，鎖鏈改從肩頸拉出。
+- **關閉**：`?motion=0` 關掉整個模組；`MOTION_VFX_CONFIG.v5.enabled = false` 只關 V5 招式畫法。模組關掉時，邏輯端的簡易版假身與光束會自動頂上。
+- **試映**：`/break-v2/motion-preview.html` 可逐招拖時間軸、切斷肢、覺醒與化學反應。
