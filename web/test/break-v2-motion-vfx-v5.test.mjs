@@ -287,3 +287,71 @@ describe("接進遊戲：落點對上真正的門、對手與鏡子", () => {
     expect(n()).toBe(1);
   });
 });
+
+describe("像素成品：低解析、硬邊、頂光高光，角色本體不動", () => {
+  // 假畫布：讀回一塊「上下深色、中間三排橘色、外圍半透明」的像素，看成品怎麼處理
+  function pixelWorld() {
+    const reads = [], made = [];
+    const surface = () => {
+      const log = [], canvas = { width: 300, height: 150 };
+      let m = { a: 1, b: 0, c: 0, d: 1, e: 640, f: 600 };
+      const c = new Proxy({ canvas, globalAlpha: 1, log, used: null }, {
+        get(t, k) {
+          if (k in t) return t[k];
+          if (k === "getTransform") return () => ({ ...m });
+          if (k === "setTransform") return (a, b, c2, d, e, f) => { m = { a, b, c: c2, d, e, f }; log.push([k]); };
+          if (k === "getImageData") return (x, y, w, h) => {
+            const data = new Uint8ClampedArray(w * h * 4);
+            const put = (px, py, rgba) => data.set(rgba, (py * w + px) * 4);
+            put(2, 1, [18, 10, 48, 255]); for (const y2 of [2, 3, 4]) put(2, y2, [249, 115, 22, 230]);
+            put(5, 1, [249, 115, 22, 40]); put(7, 1, [249, 115, 22, 120]);
+            reads.push({ x, y, w, h, data }); return { data };
+          };
+          return (...a) => { log.push([k, ...a]); };
+        },
+        set(t, k, v) { t[k] = v; log.push([k, v]); return true; },
+      });
+      canvas.getContext = () => c; return c;
+    };
+    const ctx = vm.createContext({ console, document: { createElement: () => { const c = surface(); made.push(c); return c.canvas; } } });
+    vm.runInContext(SRC, ctx);
+    const main = surface(); main.canvas.width = 1280; main.canvas.height = 720;
+    return { VFX: ctx.OverdriveMotionVFX, main, reads, made };
+  }
+  const v = state({ archetype: "NITRO", skillVariant: "nitro_blast_cancel", skillProgress: 0.4 });
+
+  it("主畫布只收到放大後的像素塊，沒有向量筆畫；最後一次放大不做平滑", () => {
+    const { VFX, main, reads } = pixelWorld();
+    VFX.renderLayerBack(main, player({ x: 0, y: 0 }), v, 1 / 60);
+    const names = main.log.map(l => l[0]);
+    expect(names).not.toContain("lineTo");
+    expect(names.filter(n => n === "drawImage")).toHaveLength(2); // 光暈＋像素
+    expect(main.log.filter(l => l[0] === "imageSmoothingEnabled").at(-1)[1]).toBe(false);
+    expect(names.filter(n => n === "save").length).toBe(names.filter(n => n === "restore").length);
+    expect(reads[0].w * reads[0].h).toBeLessThan((1280 / 3) * (720 / 3) * 0.6); // 只讀特效佔到的範圍
+  });
+
+  it("透明度只剩三階；上緣變亮、下緣變暗", () => {
+    const { VFX, main, reads } = pixelWorld();
+    VFX.renderLayerBack(main, player({ x: 0, y: 0 }), v, 1 / 60);
+    const { data, w } = reads[0], at = (x, y) => [...data.slice((y * w + x) * 4, (y * w + x) * 4 + 4)];
+    const sum = p => p[0] + p[1] + p[2];
+    expect(at(5, 1)[3]).toBe(0); expect(at(7, 1)[3]).toBe(150); expect(at(2, 3)[3]).toBe(255);
+    expect(sum(at(2, 2))).toBeGreaterThan(sum(at(2, 3)) + 100);
+    expect(sum(at(2, 4))).toBeLessThan(sum(at(2, 3)));
+  });
+
+  it("pixel.enabled = false，或畫布讀不到像素時，自動退回乾淨向量線條", () => {
+    const { VFX, main } = pixelWorld(); VFX.MOTION_VFX_CONFIG.pixel.enabled = false;
+    VFX.renderLayerBack(main, player(), v, 1 / 60);
+    expect(main.log.map(l => l[0])).toContain("lineTo");
+    const c = canvas(); load().renderLayerBack(c.c, player(), v, 1 / 60);
+    expect(c.draws()).toBeGreaterThan(0);
+  });
+
+  it("角色本體由 drawBody 直接畫在主畫布，不會被像素化", () => {
+    const { VFX, main } = pixelWorld(); let got = null;
+    VFX.renderArchetypeVFX(main, player(), v, 1 / 60, c => { got = c; });
+    expect(got).toBe(main);
+  });
+});

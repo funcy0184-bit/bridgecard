@@ -21,13 +21,27 @@
   'use strict';
   if (root.OverdriveMotionVFX) return;
   const MOTION_VFX_CONFIG = {
-    version: '5.0.0',
+    version: '5.1.0',
     scale: 1,
-    ink: '#0b0916',
-    white: '#fffdf4',
-    shadow: '#211932',
-    steam: '#d2e7f4',
-    hot: '#ffec70',
+    ink: '#120a30',
+    white: '#ffffff',
+    shadow: '#2a1b66',
+    steam: '#cfefff',
+    hot: '#fff04d',
+    // Pixel finish: effects are drawn small, hardened, lit from above, then enlarged with square pixels.
+    // The fighter's body is never pixelated. enabled: false goes back to clean vector edges.
+    pixel: {
+      enabled: true,
+      size: 2.6, // one pixel, in world pixels
+      minCell: 2, // never finer than this many screen pixels
+      cutoff: 0.36, // fainter than this disappears
+      solid: 0.62, // stronger than this is fully opaque; in between stays see-through
+      saturation: 1.18,
+      highlight: 0.62, // white mixed into the lit top edge
+      shade: 0.2, // darkening of the bottom edge
+      glow: 0.34, // neon bloom behind the pixels, 0 = off
+      glowCells: 5, // bloom softness
+    },
     outline: 2.5,
     smearWidth: 11,
     smearLength: 104,
@@ -51,16 +65,16 @@
     // Per style: primary, secondary, shadow, rest lean, dash lean, hip drop,
     // shoulder scale, foot separation, near/far arm angles (down=0), float, strike lean.
     styles: {
-      SUMMONER: ['#A855F7', '#f595ff', '#32144e', 19, 66, 1, 0.89, 9, [37, 149, 69, 109], 5, 13],
-      OVERCHARGE: ['#FF4D2E', '#ffbc43', '#64182a', 14, 43, 7, 1.28, 19, [32, 160, 62, 124], 0, 23],
-      EARTH: ['#F59E0B', '#06B6D4', '#583424', 4, 27, 11, 1.2, 24, [54, 119, -31, 92], 0, 13],
-      PRISM: ['#2DD4BF', '#ff456a', '#164660', -6, 38, 0, 0.85, 8, [81, 126, -29, 26], 4, 7],
-      ANCHOR: ['#F97316', '#ffcf64', '#56212a', 26, 60, 6, 1.1, 20, [-58, -20, 47, 105], 0, -62],
-      NITRO: ['#F59E0B', '#ff5224', '#4b2335', 37, 73, 10, 0.92, 17, [-48, -86, 65, 139], 0, 18],
-      WORMHOLE: ['#32b5ff', '#ff8736', '#172870', -3, 32, 1, 1, 16, [45, 137, -66, -119], 3, -12],
-      STASIS: ['#ffdb62', '#fff5bc', '#624925', 0, 24, 2, 0.86, 9, [50, 167, -15, 35], 0, -8],
-      POLARITY: ['#ff355e', '#42caff', '#43215b', 10, 46, 4, 1.14, 19, [64, 71, -55, -82], 2, -13],
-      COLOSSUS: ['#e88939', '#ffc973', '#503039', 16, 36, 12, 1.46, 25, [14, 62, -19, 36], 0, 29],
+      SUMMONER: ['#A855F7', '#ff7af6', '#3b0f8c', 19, 66, 1, 0.89, 9, [37, 149, 69, 109], 5, 13],
+      OVERCHARGE: ['#FF4D2E', '#ffd23f', '#8a0f3c', 14, 43, 7, 1.28, 19, [32, 160, 62, 124], 0, 23],
+      EARTH: ['#F59E0B', '#06B6D4', '#6e2a1c', 4, 27, 11, 1.2, 24, [54, 119, -31, 92], 0, 13],
+      PRISM: ['#2DD4BF', '#ff3d8b', '#0b4a8f', -6, 38, 0, 0.85, 8, [81, 126, -29, 26], 4, 7],
+      ANCHOR: ['#F97316', '#ffe04d', '#7a1436', 26, 60, 6, 1.1, 20, [-58, -20, 47, 105], 0, -62],
+      NITRO: ['#F59E0B', '#ff3b30', '#6d123f', 37, 73, 10, 0.92, 17, [-48, -86, 65, 139], 0, 18],
+      WORMHOLE: ['#32b5ff', '#ff8a1f', '#1b2bb8', -3, 32, 1, 1, 16, [45, 137, -66, -119], 3, -12],
+      STASIS: ['#ffdb62', '#fff7a8', '#8a4b00', 0, 24, 2, 0.86, 9, [50, 167, -15, 35], 0, -8],
+      POLARITY: ['#ff355e', '#38d0ff', '#4a16a0', 10, 46, 4, 1.14, 19, [64, 71, -55, -82], 2, -13],
+      COLOSSUS: ['#ff8f2e', '#ffd75e', '#6b2440', 16, 36, 12, 1.46, 25, [14, 62, -19, 36], 0, 29],
     },
     variants: {
       SUMMONER: 'claw / summon',
@@ -79,26 +93,26 @@
       enabled: true,
       celFps: 18, // jagged edges are redrawn this many times a second
       colors: {
-        anchor: '#F97316', concrete: '#b9b2a8', concreteDark: '#5f5a5c',
-        rift: '#38BDF8', riftOut: '#FB923C', riftLight: '#a5e8ff', riftDeep: '#17308a', glass: '#c9fbff',
-        nitro: '#F59E0B', nitroRed: '#e0262c', nitroDark: '#3a0a18', smoke: '#5b5263', smokeDark: '#2b2535',
-        earth: '#F59E0B', earthCyan: '#06B6D4', stone: '#8a5a3a', stoneDark: '#4a2f28', steel: '#9aa6b8',
-        prism: '#2DD4BF', prismDeep: '#12806f', prismPink: '#ff5ce6', violet: '#8b5cf6',
-        ghost: '#A855F7', ghostLight: '#f0a6ff', ghostDark: '#241038',
-        over: '#FF4D2E', overDark: '#64182a', gold: '#EAB308', goldLight: '#fff0a0',
+        anchor: '#F97316', concrete: '#c9cfe6', concreteDark: '#565c86',
+        rift: '#38BDF8', riftOut: '#FB923C', riftLight: '#a5e8ff', riftDeep: '#1b2bd6', glass: '#c9fbff',
+        nitro: '#F59E0B', nitroRed: '#ff2b3d', nitroDark: '#5a0a2e', smoke: '#6a56a8', smokeDark: '#33246b',
+        earth: '#F59E0B', earthCyan: '#06B6D4', stone: '#b8622f', stoneDark: '#64243a', steel: '#a9bcea',
+        prism: '#2DD4BF', prismDeep: '#0a8fa6', prismPink: '#ff5ce6', violet: '#8b5cf6',
+        ghost: '#A855F7', ghostLight: '#f0a6ff', ghostDark: '#33107a',
+        over: '#FF4D2E', overDark: '#8a0f3c', gold: '#EAB308', goldLight: '#fff0a0',
       },
       anchor: {
-        steel: '#c3ccd8', steelDark: '#6b7688', amber: '#ffcf64', linkGap: 15, linkNear: 5, linkFar: 11, maxLinks: 26,
+        steel: '#d3e2ff', steelDark: '#5f74b0', amber: '#ffe04d', linkGap: 15, linkNear: 5, linkFar: 11, maxLinks: 26,
         smearReach: 170, smearWidth: 13, fallbackReach: 118, hitAt: 0.2, ringBase: 26, ringStep: 24, chainSeconds: 2.6,
         grindBand: 230, grindFallback: 190, grindSparks: 11,
       },
-      wormhole: { redirectDrop: 128, redirectReach: 150, tear: 54, fist: 46, fistReach: 92, cross: 168, glass: 16 },
+      wormhole: { redirectDrop: 128, redirectReach: 118, tear: 48, fist: 36, fistReach: 74, cross: 168, glass: 16 },
       nitro: {
         cancelJet: 128, flashUntil: 0.22, ringRadius: 90, pullPortion: 0.375, pullLines: 14, // 0.15s of the 0.4s mark
         pillar: 430, pillarWidth: 0.62, drill: 118, drillRadius: 46, drillSpin: 6,
       },
       earth: {
-        slab: 40, stepDrop: 88, clampOpen: 84, clampRadius: 44, clampWidth: 17,
+        slab: 40, stepDrop: 88, clampOpen: 84, clampRadius: 44, clampBite: 22, clampWidth: 17,
         buildPortion: 0.26, gauntlet: 40, gauntletReach: 92,
       },
       prism: {
@@ -110,10 +124,10 @@
       overcharge: { ghostGap: 25 },
       stasis: { clock: 58, crackAt: 0.47, arrows: 8, arrowReach: 128 }, // 0.18s of the 0.38s mark
       synergy: {
-        IGNITE_CHAIN: { seconds: 0.42, colors: ['#ffb02e', '#e8401c'], count: 4, gap: 32, size: 74 },
+        IGNITE_CHAIN: { seconds: 0.42, colors: ['#ffb81f', '#ff3b30'], count: 4, gap: 32, size: 74 },
         CROSS_PORTAL_OR_PRISM: { seconds: 0.4, colors: ['#22e6f0', '#ff8a2b'], shift: 7 },
         OBJECT_HIJACK: { seconds: 0.28, colors: ['#ff355e', '#ffe45c'], size: 44 },
-        SUPER_COLLISION: { seconds: 4 / 60, colors: ['#ffffff', '#0b0916'], size: 78 },
+        SUPER_COLLISION: { seconds: 4 / 60, colors: ['#ffffff', '#120a30'], size: 78 },
       },
       flow: { pieces: 12, rise: 1.7, width: 25, height: 26, size: 11, eyeStretch: 1.5 },
       // Extra pose on top of the archetype strike: lean in degrees, hip drop in pixels, forearm scale.
@@ -1040,10 +1054,10 @@
       },
       front(K, e, u, fade) {
         const start = K.toLocal(e.target || add(e.from, e.dir * 46, -44)),
-          now = e.live ? K.toLocal(e.live) : add(start, 0, V.anchor.grindFallback * u);
+          now = e.live ? K.toLocal(e.live) : add(start, 0, e.wall ? V.anchor.grindFallback * u : 0);
         const side = e.wall ? num(e.wall.side) * K.d.direction || 1 : e.dir * K.d.direction,
           x = e.wall ? K.toLocal(e.wall).x : now.x + side * 14;
-        const top = Math.max(start.y, now.y - V.anchor.grindBand * fade),
+        const top = e.wall || e.live ? Math.max(start.y, now.y - V.anchor.grindBand * fade) : now.y - V.anchor.grindFallback * easeOut(u) * fade,
           h = Math.max(8, now.y - top);
         const zig = (width, seed) => {
           const pts = [point(x, top)];
@@ -1069,6 +1083,7 @@
 
     wormhole_90deg_redirect: {
       back(K, e, u, fade) {
+        fade *= 1 - 0.75 * smooth(window01(u, 0.45, 1));
         const gate = nearest(e.gates, e.target || e.from);
         const q = gate ? K.toLocal(gate) : point(64, -46),
           dir = gate?.dir ? gate.dir * K.d.direction : e.dir * K.d.direction;
@@ -1077,11 +1092,12 @@
         K.ring(add(q, 0, -V.wormhole.redirectDrop), 40 * grow, 11 * grow, blue, 0, 5 * fade);
         K.ring(q, 13 * grow, 44 * grow, orange, 0, 6 * fade);
         const drop = -V.wormhole.redirectDrop;
-        flowCorner(q, dir, drop, V.wormhole.redirectReach * grow, 30 * fade, K, K.k);
-        flowCorner(q, dir, drop, V.wormhole.redirectReach * grow, 22 * fade, K, blue);
-        flowCorner(q, dir, drop * 0.7, V.wormhole.redirectReach * grow * 1.06, 8 * fade, K, K.w);
+        flowCorner(q, dir, drop, V.wormhole.redirectReach * grow, 24 * fade, K, K.k);
+        flowCorner(q, dir, drop, V.wormhole.redirectReach * grow, 17 * fade, K, blue);
+        flowCorner(q, dir, drop * 0.7, V.wormhole.redirectReach * grow * 1.06, 6 * fade, K, K.w);
       },
       front(K, e, u, fade) {
+        fade *= 1 - 0.75 * smooth(window01(u, 0.45, 1));
         const gate = nearest(e.gates, e.target || e.from);
         const q = gate ? K.toLocal(gate) : point(64, -46),
           dir = gate?.dir ? gate.dir * K.d.direction : e.dir * K.d.direction;
@@ -1099,6 +1115,7 @@
     },
     wormhole_portal_punch: {
       back(K, e, u, fade) {
+        fade *= 1 - 0.75 * smooth(window01(u, 0.45, 1));
         const gate = nearest(e.gates, e.from, true);
         const q = gate ? K.toLocal(gate) : point(118, -50);
         const r = V.wormhole.tear * easeOut(u / 0.2) * fade;
@@ -1113,6 +1130,7 @@
         }
       },
       front(K, e, u, fade) {
+        fade *= 1 - 0.75 * smooth(window01(u, 0.45, 1));
         const gate = nearest(e.gates, e.from, true);
         const q = gate ? K.toLocal(gate) : point(118, -50),
           dir = gate?.dir ? gate.dir * K.d.direction : e.dir * K.d.direction;
@@ -1272,7 +1290,7 @@
           shut = easeOut(u / 0.34);
         const thin = (1 - window01(u, 0.5, 1) * 0.85) * fade;
         for (const side of [-1, 1]) {
-          const at = add(q, side * V.earth.clampOpen * (1 - shut), 0);
+          const at = add(q, side * (V.earth.clampOpen * (1 - shut) - V.earth.clampBite * shut), 0);
           const mid = side < 0 ? PI : 0;
           K.blade(at, V.earth.clampRadius + 8, mid - 1.25, mid + 1.25, V.earth.clampWidth * thin, V.colors.earth, 1.15);
           K.blade(at, V.earth.clampRadius - 9, mid - 1, mid + 1, V.earth.clampWidth * 0.45 * thin, V.colors.earthCyan, 1.15);
@@ -1300,8 +1318,8 @@
       front(K, e, u, fade) {
         const build = sat(u / V.earth.buildPortion),
           punch = easeOut(window01(u, V.earth.buildPortion * 0.7, 0.55)) * (1 - 0.7 * smooth(window01(u, 0.7, 1)));
-        const size = V.earth.gauntlet * (0.72 + e.rocks * 0.08) * (0.3 + 0.7 * easeOut(build)) * (0.45 + 0.55 * fade);
-        const at = (x) => add(K.o, 12 + x * V.earth.gauntletReach * fade, -6 * x);
+        const size = V.earth.gauntlet * (0.72 + e.rocks * 0.08) * (0.3 + 0.7 * easeOut(build)) * (0.45 + 0.55 * fade) * (1 - 0.45 * smooth(window01(u, 0.6, 1)));
+        const at = (x) => add(K.o, 12 + x * V.earth.gauntletReach * fade * (1 - smooth(window01(u, 0.6, 0.9))), -6 * x);
         // Two perspective echoes behind, small and far to big and close.
         if (punch > 0.05 && u < 0.8) for (const v of [0.12, 0.5]) {
           const q = at(punch * v),
@@ -1663,7 +1681,165 @@
     }
   }
 
+  /* ---------- pixel finish: low-res canvas -> hard edges + top light -> square pixels ---------- */
+  let pad = null,
+    glow = null;
+  function makeCanvas(read) {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const canvas = document.createElement('canvas'),
+      c = canvas.getContext?.('2d', read ? { willReadFrequently: true } : undefined);
+    return c && typeof c.getImageData === 'function' ? c : null;
+  }
+  // Grows the canvas when needed and wipes only what the previous layer touched.
+  function fit(c, w, h) {
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    if (c.canvas.width < w || c.canvas.height < h) {
+      c.canvas.width = Math.max(w, c.canvas.width);
+      c.canvas.height = Math.max(h, c.canvas.height);
+    } else if (c.used) c.clearRect(...c.used);
+    c.used = null;
+  }
+  // Remembers the box around everything drawn, so only that part is read back, lit and enlarged.
+  function measured(c) {
+    const box = (c.box = { x0: 0, y0: 0, x1: 0, y1: 0, m: null });
+    const grow = (x, y, r) => {
+      const m = box.m || (box.m = c.getTransform());
+      const X = m.a * x + m.c * y + m.e,
+        Y = m.b * x + m.d * y + m.f,
+        R = r * Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
+      if (X - R < box.x0) box.x0 = X - R;
+      if (Y - R < box.y0) box.y0 = Y - R;
+      if (X + R > box.x1) box.x1 = X + R;
+      if (Y + R > box.y1) box.y1 = Y + R;
+    };
+    for (const name of ['save', 'restore', 'translate', 'scale', 'rotate', 'transform', 'setTransform']) {
+      const native = c[name];
+      c[name] = function (...args) {
+        box.m = null;
+        return native.apply(c, args);
+      };
+    }
+    // Strokes are set after the path, so points carry a margin wider than any stroke with its miter.
+    for (const name of ['moveTo', 'lineTo']) {
+      const native = c[name];
+      c[name] = function (x, y) {
+        grow(x, y, 26);
+        native.call(c, x, y);
+      };
+    }
+    const ellipse = c.ellipse;
+    c.ellipse = function (x, y, rx, ry, ...rest) {
+      grow(x, y, Math.max(rx, ry) + 10);
+      ellipse.call(c, x, y, rx, ry, ...rest);
+    };
+    return c;
+  }
+  // Runs bottom-up so the pixel above is still untouched when it is compared.
+  function harden(data, w, h) {
+    const P = C.pixel,
+      cut = P.cutoff * 255,
+      solid = P.solid * 255,
+      row = w * 4;
+    const dark = (i) => data[i + 3] < cut || data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11 < 62;
+    let any = false;
+    for (let y = h - 1; y >= 0; y--) {
+      for (let i = y * row, end = i + row; i < end; i += 4) {
+        const alpha = data[i + 3];
+        if (!alpha) continue;
+        if (alpha < cut) {
+          data[i + 3] = 0;
+          continue;
+        }
+        any = true;
+        if (!dark(i)) {
+          const up = y > 0 && dark(i - row),
+            down = y < h - 1 && dark(i + row);
+          const l = data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+          const light = up && !down ? P.highlight : 0,
+            keep = down && !up ? 1 - P.shade : 1;
+          for (let c = i; c < i + 3; c++) {
+            const v = (l + (data[c] - l) * P.saturation) * keep;
+            data[c] = v + (255 - v) * light; // clamped by Uint8ClampedArray
+          }
+        }
+        data[i + 3] = alpha >= solid ? 255 : 150;
+      }
+    }
+    return any;
+  }
+  // Returns false when the canvas cannot be read (tests, odd contexts): the caller then draws plain vectors.
+  function pixelate(ctx, draw) {
+    const P = C.pixel,
+      m = P.enabled && typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
+    const W = ctx.canvas?.width,
+      H = ctx.canvas?.height;
+    if (!m || !(W > 0) || !(H > 0) || ![m.a, m.b, m.c, m.d, m.e, m.f].every(Number.isFinite)) return false;
+    if (!pad) {
+      pad = makeCanvas(true);
+      if (pad) measured(pad);
+    }
+    glow = glow || makeCanvas(false);
+    if (!pad || !glow) return false;
+    const cell = Math.max(P.minCell, Math.round(P.size * Math.hypot(m.a, m.b)));
+    // The grid is pinned to the world, so pixels do not crawl while the camera pans.
+    const ox = (((m.e % cell) + cell) % cell) - cell,
+      oy = (((m.f % cell) + cell) % cell) - cell;
+    const w = Math.ceil(W / cell) + 2,
+      h = Math.ceil(H / cell) + 2;
+    fit(pad, w, h);
+    Object.assign(pad.box, { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, m: null });
+    pad.save();
+    try {
+      pad.setTransform(m.a / cell, m.b / cell, m.c / cell, m.d / cell, (m.e - ox) / cell, (m.f - oy) / cell);
+      draw(pad);
+    } finally {
+      pad.restore();
+    }
+    // Glow cells stay on a fixed grid too, so the box snaps to whole ones.
+    const g = P.glowCells,
+      x = Math.max(0, Math.floor(pad.box.x0 / g) * g - g),
+      y = Math.max(0, Math.floor(pad.box.y0 / g) * g - g),
+      bw = Math.min(w, Math.ceil(pad.box.x1 / g) * g + g) - x,
+      bh = Math.min(h, Math.ceil(pad.box.y1 / g) * g + g) - y;
+    // Wipe next time across the whole canvas, which can be larger than this view.
+    if (pad.box.x1 > pad.box.x0) pad.used = [x, y, Math.min(pad.canvas.width, Math.ceil(pad.box.x1)) - x + 1, Math.min(pad.canvas.height, Math.ceil(pad.box.y1)) - y + 1];
+    if (!(bw > 0 && bh > 0)) return true; // nothing drawn, or all of it off screen
+    const image = pad.getImageData(x, y, bw, bh);
+    if (!harden(image.data, bw, bh)) return true;
+    pad.putImageData(image, x, y);
+    ctx.save();
+    try {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const X = ox + x * cell,
+        Y = oy + y * cell;
+      if (P.glow > 0) {
+        const gw = Math.ceil(bw / g),
+          gh = Math.ceil(bh / g),
+          alpha = ctx.globalAlpha;
+        fit(glow, gw, gh);
+        glow.used = [0, 0, gw, gh];
+        glow.imageSmoothingEnabled = true;
+        glow.drawImage(pad.canvas, x, y, bw, bh, 0, 0, bw / g, bh / g);
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha * P.glow;
+        ctx.drawImage(glow.canvas, 0, 0, gw, gh, X, Y, gw * g * cell, gh * g * cell);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = alpha;
+      }
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pad.canvas, x, y, bw, bh, X, Y, bw * cell, bh * cell);
+    } finally {
+      ctx.restore();
+    }
+    return true;
+  }
+
   function layer(ctx, player, d, s, pose, front) {
+    const draw = (c) => drawLayer(c, player, d, s, pose, front);
+    if (!pixelate(ctx, draw)) draw(ctx);
+  }
+  function drawLayer(ctx, player, d, s, pose, front) {
     ctx.save();
     try {
       ctx.translate(num(player.x), num(player.y));
