@@ -104,10 +104,27 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 </div>
 
 <div id="hudHint" hidden>
-  <span><b>J</b> 攻 · <b>K</b> 術 · <b>L</b> 防禦集氣 · <b>Shift</b> 衝 · <b>E</b> 抓摔(百鬼 S+E 開鬼) · <b>F2</b> 微調</span>
+  <span><b>J</b> 攻 · <b>K</b> 術 · <b>L</b> 防禦集氣 · <b>Shift</b> 衝 · <b>E</b> 抓摔(百鬼 S+E 開鬼)</span>
+  <button id="btnQuickMoves">F1 出招表</button>
   <button id="btnQuickSpeed">⏱ 0.85x</button>
   <button id="btnQuickReset">R 重開</button>
   <button id="btnQuickTitle">Esc 選角</button>
+</div>
+
+<div id="f1Panel" hidden style="position:fixed;left:14px;top:76px;z-index:20;background:rgba(10,8,18,.94);border:2px solid rgba(255,212,0,.65);border-radius:10px;padding:12px 15px;color:#fff;font-size:12px;width:300px;max-height:76vh;overflow-y:auto;line-height:1.65;box-shadow:5px 5px 0 #000">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+    <span id="f1CharTitle" style="font-weight:900;font-size:14px;color:#ffd400">出招表 (F1 關閉)</span>
+    <button type="button" id="f1CloseBtn" style="background:#261d34;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:4px;padding:1px 7px;cursor:pointer;font-size:11px">✕</button>
+  </div>
+  <div id="f1CharMoves" style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.15)"></div>
+  <div style="font-size:11px;color:#cfc9dd">
+    <b style="color:#7ff3ff">共通操作</b><br>
+    • <b>J ×3</b>：三段普攻（可破牆／可取消接術或衝刺）<br>
+    • <b>L 按住</b>：防禦＋查克拉集氣；完美瞬間格擋觸發<b>招架再生</b><br>
+    • <b>E（貼身）</b>：10 流派專屬抓摔撞牆（斷雙臂時禁用）<br>
+    • <b>布娃娃倒地</b>：按<b>左/右＋跳或閃</b>觸發無敵受身翻滾<br>
+    • <b>[ / ] / P / N / 0</b>：慢動作調速／暫停／單幀／還原
+  </div>
 </div>
 
 <div id="f2Panel" hidden style="position:fixed;right:12px;top:52px;z-index:20;background:rgba(10,8,16,.92);border:1px solid rgba(255,210,120,.4);border-radius:10px;padding:12px 14px;color:#fff;font-size:12px;width:250px;max-height:82vh;overflow-y:auto;line-height:1.7">

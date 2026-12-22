@@ -1646,10 +1646,37 @@ class Game {
     const stepBtn = document.querySelector('#f2StepFrame');
     if (stepBtn) stepBtn.addEventListener('click', () => { g.setBattleTimeScale(0); g.stepSingleFrame(); });
 
+    const MOVE_GUIDE = {
+      breaker: ['<b>全鍵蓄力</b>：J 破防、K 崩壞重擊、W/S+W 超級跳、Shift 流星衝撞、L 鐵壁反震', '<b>熱機慣性</b>：蓄力命中或破牆後，下一次蓄力直接從 50% 起跳', '<b>反彈重砸</b>：對手撞牆彈回瞬間按 K 觸發超重反彈追砸'],
+      hyakki: ['<b>K（短/長按）</b>：召喚影獸／冥鴉／滿蓄喚巨骸總攻', '<b>S + E</b>：直接<b>附身遙控式神</b>（WASD 開鬼／Shift 影閃／J 撲咬／K 導引飛彈／E 切換下一隻鬼）', '<b>上/下/後 + K</b>：全體式神戰術號令（俯衝包夾／回防護主／繞背破防）'],
+      earthking: ['<b>K</b>：召喚護身衛星石（最多 4 顆，可擋輕擊與撞爆小鬼）', '<b>J 揮拳 / 長按 K</b>：每拳自動砸射 1 顆衛星石；長按 K 萬石齊發', '<b>下 + K / 空中跳</b>：敵人腳底破土石柱；空中踩自家浮石借力二段跳'],
+      prism: ['<b>方向 + K</b>：架設斜角加速力場鏡（撞鏡 1.5x 智慧折射）', '<b>立鏡後按 J</b>：折射瞬閃斬追擊；<b>2 面鏡長按 K</b>：雙鏡雷射對射／碎鏡爆裂'],
+      anchor: ['<b>方向 + K</b>：貫穿鎖鏈刺人進入 1.1s 狂暴甩動（連按方向+J/K 瘋狂砸樓）', '<b>鉤建築</b>：短按立體機動飛盪；長按扯下整塊大樓當流星錘砸人'],
+      nitro: ['<b>Shift / 方向+K</b>：高速爆破衝刺（邊衝邊蓄能），蓄滿按 K 引爆 185px 瓦斯大爆炸', '<b>衝刺中反向+Shift</b>：折線二次噴射；<b>貼樓長按 K</b>：大樓灌氣連鎖引爆'],
+      wormhole: ['<b>方向 + K</b>：開藍／橘雙向蟲洞（動能無損傳送＋無限落體）', '<b>長按 K</b>：雙門空間坍縮吸扯對撞'],
+      polarity: ['<b>K</b>：貼上 N 極磁場標記；<b>長按 K</b>：同極全場超音速斥飛撞樓', '<b>上 + K / 下 + K</b>：異極磁吸猛拉；敵人浮空時下+K 觸發<b>磁軌天降</b>垂直砸地'],
+      colossus: ['<b>長按 K</b>：2.2 倍巨化霸體降臨；巨化貼樓按 <b>E</b> 徒手拔大樓當球棒全壘打', '<b>巨化下+K / Shift</b>：雙掌音爆拍擊（250px）／鐵山靠霸體肩撞'],
+      stasis: ['<b>方向 + K</b>：時空定身鎖凍結目標 1.8s，連灌多拳疊動能箭頭再按 K 一鍵核爆', '<b>下 + K / 凍結中 Shift</b>：地面時停陷阱圈；凍結期間按衝刺<b>時空瞬步繞背</b>'],
+    };
+    const f1 = document.querySelector('#f1Panel');
+    const renderF1 = () => {
+      if (!f1) return;
+      const p1 = g.fighters && g.fighters[0];
+      const cid = p1 ? p1.charId : 'breaker';
+      const titleEl = document.querySelector('#f1CharTitle');
+      const bodyEl = document.querySelector('#f1CharMoves');
+      if (titleEl && p1) titleEl.textContent = `${p1.ch.name} 出招表 (F1 關閉)`;
+      if (bodyEl) bodyEl.innerHTML = (MOVE_GUIDE[cid] || MOVE_GUIDE.breaker).map(s => `<div>• ${s}</div>`).join('');
+    };
+    const toggleF1 = () => { if (!f1) return; f1.hidden = !f1.hidden; if (!f1.hidden) renderF1(); };
+    document.querySelector('#btnQuickMoves')?.addEventListener('click', toggleF1);
+    document.querySelector('#f1CloseBtn')?.addEventListener('click', () => { if (f1) f1.hidden = true; });
+
     this.input.hooks.push(e => {
       g.sfx.unlock();
+      if (e.code === 'F1' && f1) { e.preventDefault(); toggleF1(); return false; }
       if (e.code === 'F2' && f2) { e.preventDefault(); f2.hidden = !f2.hidden; return false; }
-      if (e.code === 'F3' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(0); return false; }
+      if (e.code === 'F3' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(0); if (f1 && !f1.hidden) renderF1(); return false; }
       if (e.code === 'F4' && g.mode !== 'title') { e.preventDefault(); g.cycleArchetype(1); return false; }
       if (e.code === 'BracketLeft' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(-1); return false; }
       if (e.code === 'BracketRight' && g.mode !== 'title') { e.preventDefault(); g.stepBattleTimeScale(1); return false; }
@@ -1658,7 +1685,12 @@ class Game {
       if (e.code === 'KeyN' && g.mode !== 'title' && g.battleTimeScale === 0) { e.preventDefault(); g.stepSingleFrame(); return false; }
       if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Space' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
-      if (e.code === 'Escape' && g.mode !== 'title') { e.preventDefault(); g.toTitle(); return false; }
+      if (e.code === 'Escape' && g.mode !== 'title') {
+        e.preventDefault();
+        if (f1 && !f1.hidden) { f1.hidden = true; return false; }
+        g.toTitle();
+        return false;
+      }
       if (e.code === 'Enter' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Enter' && g.mode === 'title' && !g.selectScreen) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       return true;
