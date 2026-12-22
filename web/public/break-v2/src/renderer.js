@@ -365,7 +365,7 @@ function drawPixelFx(ctx, draw, size) {
   const MV = typeof window !== 'undefined' ? window.OverdriveMotionVFX : null;
   if (!MV?.pixelate || !motionVfxOn() || !MV.pixelate(ctx, draw, size)) draw(ctx);
 }
-const PIXEL_TEXT = { size: 1.6, ink: '#120a30' };   // 大字顆粒要細，中文筆畫才讀得出來
+const PIXEL_TEXT = { size: 1.6, combo: 2, banner: 3, ink: '#120a30' };   // 大字顆粒要細，中文筆畫才讀得出來
 
 class Renderer {
   constructor(g) {
@@ -2776,7 +2776,7 @@ class Renderer {
       const pop = cs.popT > 0 ? 1 + Math.sin((cs.popT / 0.20) * Math.PI) * 0.34 : 1;
       const x = i === 0 ? 36 * s : W - 36 * s;
       const y = (g.teamMode ? 96 * s : 114 * s) + stackY;
-      const col = cs.count >= 9 ? '#ff3b30' : cs.count >= 5 ? '#ffd84d' : '#ffffff';
+      const [col, back] = cs.count >= 9 ? ['#ff3355', '#7a0f8c'] : cs.count >= 5 ? ['#ffe04d', '#ff6a1f'] : ['#ffffff', '#1f8fff'];
 
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -2784,35 +2784,29 @@ class Renderer {
       ctx.textAlign = i === 0 ? 'left' : 'right';
       ctx.textBaseline = 'middle';
 
-      // 大字體斜體彈性數字
-      ctx.save();
-      ctx.scale(pop, pop);
-      ctx.font = `italic 900 ${46 * s}px ${FONT}`;
-      ctx.lineWidth = 6 * s;
-      ctx.strokeStyle = cs.count >= 9 ? '#4a0606' : '#09090d';
-      const numStr = `${cs.count}`;
-      ctx.strokeText(numStr, 0, 0);
-      ctx.fillStyle = col;
-      ctx.fillText(numStr, 0, 0);
-      ctx.font = `italic 900 ${15 * s}px ${FONT}`;
-      const hitOff = (i === 0 ? 1 : -1) * (cs.count >= 10 ? 58 : 34) * s;
-      ctx.strokeText('HITS', hitOff, 10 * s);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText('HITS', hitOff, 10 * s);
-
-      // 若連段以蒸發白血終結技收尾，結算淡出時呈現俐落斜切閃光
-      if (!cs.active && cs.hasFinisher && cs.settleT > 0) {
-        const sl = clamp(1 - cs.settleT / settleMax, 0, 1);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3 * s;
-        ctx.globalAlpha = alpha * Math.sin(sl * Math.PI);
-        const dir = i === 0 ? 1 : -1;
-        ctx.beginPath();
-        ctx.moveTo(-10 * s * dir, 18 * s);
-        ctx.lineTo(74 * s * dir, -20 * s);
-        ctx.stroke();
-      }
-      ctx.restore();
+      // 大字體斜體彈性數字：像素字＋霓虹厚度。下面兩行小字維持平滑，像素化會讀不出來
+      const dir = i === 0 ? 1 : -1;
+      drawPixelFx(ctx, c => {
+        c.scale(pop, pop);
+        c.textAlign = i === 0 ? 'left' : 'right'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+        const word = (str, px, tx, ty, fill, depth) => {
+          c.font = `italic 900 ${px * s}px ${FONT}`;
+          c.lineWidth = px * 0.17 * s + 2; c.strokeStyle = PIXEL_TEXT.ink;
+          c.strokeText(str, tx, ty + depth); c.strokeText(str, tx, ty);
+          c.fillStyle = back; c.fillText(str, tx, ty + depth);
+          c.fillStyle = fill; c.fillText(str, tx, ty);
+        };
+        word(`${cs.count}`, 48, 0, 0, col, 4 * s);
+        word('HITS', 19, dir * (cs.count >= 10 ? 62 : 36) * s, 9 * s, '#ffffff', 2 * s);
+        // 若連段以蒸發白血終結技收尾，結算淡出時呈現俐落斜切閃光（用粗細收放，不用透明度）
+        if (!cs.active && cs.hasFinisher && cs.settleT > 0) {
+          const w = 5 * s * Math.sin(clamp(1 - cs.settleT / settleMax, 0, 1) * Math.PI);
+          if (w > 0.6) {
+            c.strokeStyle = '#ffffff'; c.lineWidth = w;
+            c.beginPath(); c.moveTo(-10 * s * dir, 18 * s); c.lineTo(92 * s * dir, -22 * s); c.stroke();
+          }
+        }
+      }, PIXEL_TEXT.combo * s);
 
       // 單行精簡特技標籤（同時間只顯示最新 1 條）
       let rowY = 30 * s;
@@ -2843,15 +2837,26 @@ class Renderer {
     const k = 1 - b.t / b.max, inA = Math.min(1, k / 0.14), out = Math.min(1, b.t / 0.25);
     const y = H * 0.36, s = clamp(W / 1280, 0.6, 1.25);
     ctx.save();
-    ctx.globalAlpha = out;
-    ctx.translate(W / 2, y); ctx.rotate(-0.03);
     const bw = W * 1.15 * inA;
-    ctx.fillStyle = 'rgba(6,6,12,.82)'; ctx.fillRect(-bw / 2, -56 * s, bw, 112 * s);
-    ctx.fillStyle = b.col; ctx.fillRect(-bw / 2, -56 * s, bw, 5 * s); ctx.fillRect(-bw / 2, 51 * s, bw, 5 * s);
-    ctx.font = `900 ${66 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 8 * s; ctx.strokeStyle = '#000'; ctx.strokeText(b.big, 0, -6 * s);
-    ctx.fillStyle = '#fff'; ctx.fillText(b.big, 0, -6 * s);
-    if (b.sub) { ctx.font = `700 ${17 * s}px ${FONT}`; ctx.fillStyle = b.col; ctx.fillText(b.sub, 0, 38 * s); }
+    const place = c => { c.translate(W / 2, y); c.rotate(-0.03); };
+    // 半透明底條自己一層：像素成品只留三階透明度，淡出要靠外層
+    ctx.globalAlpha = out * 0.86;
+    drawPixelFx(ctx, c => { place(c); c.fillStyle = PIXEL_TEXT.ink; c.fillRect(-bw / 2, -56 * s, bw, 112 * s); }, PIXEL_TEXT.banner * s);
+    ctx.globalAlpha = out;
+    drawPixelFx(ctx, c => {
+      place(c);
+      c.fillStyle = b.col; c.fillRect(-bw / 2, -58 * s, bw, 8 * s); c.fillRect(-bw / 2, 50 * s, bw, 8 * s);
+      c.font = `900 ${68 * s}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+      c.lineWidth = 12 * s; c.strokeStyle = PIXEL_TEXT.ink;
+      c.strokeText(b.big, 0, -1 * s); c.strokeText(b.big, 0, -7 * s);
+      c.fillStyle = b.col; c.fillText(b.big, 0, -1 * s);
+      c.fillStyle = '#fff'; c.fillText(b.big, 0, -7 * s);
+    }, PIXEL_TEXT.banner * s);
+    if (b.sub) {   // 小字維持平滑，才讀得出來
+      place(ctx);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `700 ${17 * s}px ${FONT}`; ctx.fillStyle = b.col; ctx.fillText(b.sub, 0, 37 * s);
+    }
     ctx.restore();
   }
 }

@@ -157,3 +157,4 @@ FLOW＝最後 30 秒覺醒；**FLOW 中本段所有查克拉消耗歸零**。
 - `OverdriveMotionVFX.pixelate(ctx, draw, size?)` 開放給其他模組用；遊戲內請走 `renderer.js` 的 `drawPixelFx`，它會處理 `?motion=0` 與退回平滑線條。
 - 淡出要在呼叫前設 `ctx.globalAlpha`，不要寫在 `draw` 裡，太淡的像素會被切掉。
 - 大字顆粒是 `PIXEL_TEXT.size`（1.6），比特效的 2.6 細，中文筆畫才讀得出來。
+- 連擊數字、HITS 與所有橫幅（K.O.、OUT!、TIME UP、OVERDRIVE FLOW）也走 `drawPixelFx`，顆粒是 `PIXEL_TEXT.combo`／`.banner`，會跟著畫面縮放。特技標籤、傷害統計與橫幅副標維持平滑，字太小像素化會讀不出來。
