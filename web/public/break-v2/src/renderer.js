@@ -1454,7 +1454,17 @@ class Renderer {
       const variants = {
         sat_spike_wave: 'stomp', imp_night_parade: 'summon', prism_overload_beam: 'shatter',
         titan_aftershock: 'stomp', rift_quake: 'collapse', polarity_debris_chase: 'attract',
-        stasis_volley: 'freeze', chain_pendulum: 'swing', whip_spin_release: 'slam'
+        stasis_volley: 'freeze', chain_pendulum: 'swing', whip_spin_release: 'slam',
+        // Batch 2（崩壞者／百鬼／地葬）動作特效對接
+        breaker_wall_rebound_smash: 'slam', breaker_meteor_aftershock: 'stomp', breaker_thermal_follow: 'dash',
+        summoner_imp_swap: 'summon', summoner_pincer_blitz: 'summon', summoner_giant_guard_counter: 'slam',
+        earth_rock_sandwich: 'stomp', earth_stone_surf: 'dash', earth_pillar_catapult: 'stomp',
+        // Batch 3（鏡界／推進／極性／泰坦／凝滯）動作特效對接
+        prism_mirror_flick: 'shatter', prism_twin_beam: 'shatter',
+        nitro_zigzag_kick: 'dash', nitro_chain_ignition: 'collapse',
+        polarity_rail_drop: 'slam', polarity_maglev_dash: 'attract',
+        colossus_titan_clap: 'stomp', colossus_siege_shoulder: 'dash',
+        stasis_phase_blink: 'freeze', stasis_trap_snap: 'freeze',
       };
       return { ...s, skillVariant: variants[s.skillVariant] || s.skillVariant,
         chargeRatio: Math.max(s.chargeRatio || 0, f.chargeU || 0) };

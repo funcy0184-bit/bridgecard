@@ -426,7 +426,11 @@ class World {
           if (g.registerComboHit && f.opp) g.registerComboHit(f.opp, f, { dmg: shockDmg, speed: 1260, tag: 'HIGH-VOLTAGE!' });
           if (g.hitstop) g.hitstop(0.05, f.idx);
           if (g.cam) g.cam.shakeTier(1, 0, -1, 6, 0.70);
-          if (g.fx) g.fx.ring(pit.x, pit.y - 6, 10, 92, 0.22, '#38bdf8', 4, { squash: 0.32 });
+          if (g.impactVfx) g.impactVfx.onElement('bolt', pit.x, pit.y - 10, 0, -1);
+          if (g.fx) {
+            g.fx.ring(pit.x, pit.y - 6, 10, 92, 0.22, '#38bdf8', 4, { squash: 0.32 });
+            g.fx.impactFrame(pit.x, pit.y - 10, 0.036, { ang: -Math.PI * 0.5, col: '#38bdf8', kind: 'heavy' });
+          }
           if (g.sfx) g.sfx.clash(0.7);
         }
       }
