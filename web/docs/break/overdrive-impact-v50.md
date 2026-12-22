@@ -151,3 +151,9 @@ FLOW＝最後 30 秒覺醒；**FLOW 中本段所有查克拉消耗歸零**。
 - 特效先畫到低解析畫布，硬化透明度、上緣補高光、下緣壓暗，再以方形像素放大，底下加一層霓虹光暈。角色本體不像素化。
 - 參數在 `MOTION_VFX_CONFIG.pixel`：`size`（像素大小）、`highlight`（高光）、`saturation`（彩度）、`glow`（光暈，0 = 關）、`enabled: false`（退回向量線條）。
 - 只處理特效佔到的範圍。畫布讀不到像素時自動退回向量線條。
+
+### 5.2.0：傳送門與打擊大字
+
+- `OverdriveMotionVFX.pixelate(ctx, draw, size?)` 開放給其他模組用；遊戲內請走 `renderer.js` 的 `drawPixelFx`，它會處理 `?motion=0` 與退回平滑線條。
+- 淡出要在呼叫前設 `ctx.globalAlpha`，不要寫在 `draw` 裡，太淡的像素會被切掉。
+- 大字顆粒是 `PIXEL_TEXT.size`（1.6），比特效的 2.6 細，中文筆畫才讀得出來。

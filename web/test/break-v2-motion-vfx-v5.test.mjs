@@ -258,6 +258,18 @@ describe("接進遊戲：落點對上真正的門、對手與鏡子", () => {
     return { g, ctx, MV: ctx.OverdriveMotionVFX };
   }
 
+  it("傳送門與打擊大字走像素畫法；讀不到像素時照樣畫出來，不改門與文字的資料", () => {
+    const { g, ctx, MV } = boot("WORMHOLE"), [a] = g.fighters, sizes = [];
+    g.wormhole.portals.push(Object.freeze({ owner: a, slot: "blue", x: 100, y: 200, r: 44, life: 5, pulse: 1 }), Object.freeze({ owner: a, slot: "orange", x: 300, y: 200, r: 44, life: 0.5, pulse: 2 }));
+    g.fx.texts.length = 0; g.fx.texts.push(freeze({ str: "轟!!", col: "#38bdf8", size: 40, x: 0, y: 0, rot: 0, life: 1, max: 1 }));
+    const original = MV.pixelate; MV.pixelate = (c, draw, size) => { sizes.push(size); return original(c, draw, size); };
+    const gate = canvas(), text = canvas();
+    g.wormhole.draw(gate.c); g.renderer.drawFXWorld(text.c);
+    expect(sizes).toEqual([undefined, undefined, 1.6]);
+    expect(gate.draws()).toBeGreaterThan(10); expect(gate.st.bad).toBe(0); expect(gate.st.depth).toBe(0);
+    expect(text.log.some(l => l.startsWith("fillText:轟!!"))).toBe(true); expect(text.st.depth).toBe(0);
+  });
+
   it("裂隙：落點包含自己的兩扇門與最近的對手", () => {
     const { g } = boot("WORMHOLE"), [a, b] = g.fighters;
     g.wormhole.portals.push({ owner: a, x: 100, y: 200, exitDir: -1 }, { owner: b, x: 1, y: 1 }, { owner: a, x: 300, y: 400, exitDir: 1 });
@@ -294,7 +306,7 @@ describe("像素成品：低解析、硬邊、頂光高光，角色本體不動"
     const reads = [], made = [];
     const surface = () => {
       const log = [], canvas = { width: 300, height: 150 };
-      let m = { a: 1, b: 0, c: 0, d: 1, e: 640, f: 600 };
+      let m = { a: 1, b: 0, c: 0, d: 1, e: 640, f: 600 }; const stack = [];
       const c = new Proxy({ canvas, globalAlpha: 1, log, used: null }, {
         get(t, k) {
           if (k in t) return t[k];
@@ -307,7 +319,7 @@ describe("像素成品：低解析、硬邊、頂光高光，角色本體不動"
             put(5, 1, [249, 115, 22, 40]); put(7, 1, [249, 115, 22, 120]);
             reads.push({ x, y, w, h, data }); return { data };
           };
-          return (...a) => { log.push([k, ...a]); };
+          return (...a) => { if (k === "save") stack.push(m); if (k === "restore") m = stack.pop(); log.push([k, ...a]); };
         },
         set(t, k, v) { t[k] = v; log.push([k, v]); return true; },
       });
@@ -347,6 +359,20 @@ describe("像素成品：低解析、硬邊、頂光高光，角色本體不動"
     expect(main.log.map(l => l[0])).toContain("lineTo");
     const c = canvas(); load().renderLayerBack(c.c, player(), v, 1 / 60);
     expect(c.draws()).toBeGreaterThan(0);
+  });
+
+  it("pixelate 給別的模組用：圖畫在低解析畫布，淡出由外層透明度決定；大字用更細的顆粒", () => {
+    const { VFX, main, reads } = pixelWorld();
+    main.measureText = () => ({ width: 10 }); main.globalAlpha = 0.3;
+    let on = null, alpha = null;
+    const box = c => { on = c; alpha = c.globalAlpha; c.moveTo(-60, -60); c.lineTo(60, 60); c.fill(); };
+    expect(VFX.pixelate(main, box)).toBe(true);
+    expect(on).not.toBe(main); expect(alpha).toBe(1);
+    expect(main.log.filter(l => l[0] === "globalAlpha").at(-1)[1]).toBe(0.3);
+    expect(VFX.pixelate(main, box, 1.6)).toBe(true);
+    expect(reads[1].w).toBeGreaterThan(reads[0].w);
+    VFX.MOTION_VFX_CONFIG.pixel.enabled = false; on = null;
+    expect(VFX.pixelate(main, box)).toBe(false); expect(on).toBe(null);
   });
 
   it("角色本體由 drawBody 直接畫在主畫布，不會被像素化", () => {

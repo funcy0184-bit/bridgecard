@@ -7,6 +7,7 @@ export const {
   renderLayerBack,
   renderLayerFront,
   renderArchetypeVFX,
+  pixelate,
   reset,
 } = api;
 export default api;

@@ -245,28 +245,44 @@ class WormholeSystem {
     }
   }
 
+  // 一扇門：深色粗框、霓虹環、階梯色塊的漩渦、繞圈跑的白光點
+  paintPortal(c, p) {
+    const blue = p.slot === 'blue';
+    const [neon, light, mid, deep] = blue ? ['#1fb6ff', '#a8f0ff', '#1d4ff0', '#10135e'] : ['#ff8a1f', '#ffe27a', '#e0301e', '#4d0a3a'];
+    const r = p.r * (0.94 + 0.06 * Math.sin(p.pulse));
+    const oval = (k, col, w) => {
+      c.beginPath(); c.ellipse(0, 0, r * 0.76 * k, r * k, 0, 0, Math.PI * 2);
+      if (w) { c.strokeStyle = col; c.lineWidth = w; c.stroke(); } else { c.fillStyle = col; c.fill(); }
+    };
+    c.translate(p.x, p.y);
+    oval(1.04, '#120a30', 13);
+    oval(1, deep);
+    // 漩渦臂：越往中心越細，轉向跟著門的顏色相反
+    const turn = (blue ? 1 : -1) * p.pulse * 0.55;
+    for (let arm = 0; arm < 3; arm++) {
+      const outer = [], inner = [];
+      for (let i = 0; i <= 12; i++) {
+        const u = i / 12, a = turn + arm * Math.PI * 2 / 3 + (blue ? 1 : -1) * u * 2.6, d = r * (0.94 - 0.8 * u), h = 0.42 * (1 - u);
+        outer.push([Math.cos(a) * d * 0.76, Math.sin(a) * d]);
+        inner.unshift([Math.cos(a + h) * d * 0.76, Math.sin(a + h) * d]);
+      }
+      c.beginPath();
+      [...outer, ...inner].forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.closePath(); c.fillStyle = arm ? mid : neon; c.fill();
+    }
+    oval(0.2, '#ffffff');
+    oval(1.02, neon, 7);
+    c.setLineDash([r * 0.5, r * 0.62]); c.lineDashOffset = -p.pulse * 8;
+    oval(1.02, light, 3.4);
+    c.setLineDash([]);
+  }
+
   draw(ctx) {
     for (const p of this.portals) {
-      const col = p.slot === 'blue' ? '#38bdf8' : '#fb923c';
-      const inner = p.slot === 'blue' ? '#0c4a6e' : '#7c2d12';
-      const fade = p.life < 1.5 ? clamp(p.life / 1.5, 0.25, 1) : 1;
-      const r = p.r * (0.94 + 0.06 * Math.sin(p.pulse));
       ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.translate(p.x, p.y);
-      // 暗核漩渦
-      ctx.fillStyle = inner;
-      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r, 0, 0, Math.PI * 2); ctx.fill();
-      // 高對比雙環外框
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 4.5;
-      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.78, r * 1.04, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([10, 8]);
-      ctx.lineDashOffset = -p.pulse * 8;
-      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.52, r * 0.74, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.globalAlpha = p.life < 1.5 ? clamp(p.life / 1.5, 0.25, 1) : 1;
+      const paint = c => this.paintPortal(c, p);
+      if (typeof drawPixelFx === 'function') drawPixelFx(ctx, paint); else paint(ctx);
       ctx.restore();
     }
     if (this.g.impactVfx?.config.enabled) return;

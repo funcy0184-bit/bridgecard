@@ -21,7 +21,7 @@
   'use strict';
   if (root.OverdriveMotionVFX) return;
   const MOTION_VFX_CONFIG = {
-    version: '5.1.0',
+    version: '5.2.0',
     scale: 1,
     ink: '#120a30',
     white: '#ffffff',
@@ -1732,6 +1732,13 @@
       grow(x, y, Math.max(rx, ry) + 10);
       ellipse.call(c, x, y, rx, ry, ...rest);
     };
+    for (const name of ['fillText', 'strokeText']) {
+      const native = c[name];
+      c[name] = function (text, x, y) {
+        grow(x, y, c.measureText(text).width + (parseFloat(/([\d.]+)px/.exec(c.font)?.[1]) || 16));
+        native.call(c, text, x, y);
+      };
+    }
     return c;
   }
   // Runs bottom-up so the pixel above is still untouched when it is compared.
@@ -1768,7 +1775,9 @@
     return any;
   }
   // Returns false when the canvas cannot be read (tests, odd contexts): the caller then draws plain vectors.
-  function pixelate(ctx, draw) {
+  // draw(c) uses the same coordinates as ctx. Fade with ctx.globalAlpha before the call, not inside draw:
+  // faint pixels inside are cut away. size overrides the pixel size (small text needs finer pixels).
+  function pixelate(ctx, draw, size = C.pixel.size) {
     const P = C.pixel,
       m = P.enabled && typeof ctx.getTransform === 'function' ? ctx.getTransform() : null;
     const W = ctx.canvas?.width,
@@ -1780,7 +1789,7 @@
     }
     glow = glow || makeCanvas(false);
     if (!pad || !glow) return false;
-    const cell = Math.max(P.minCell, Math.round(P.size * Math.hypot(m.a, m.b)));
+    const cell = Math.max(P.minCell, Math.round(size * Math.hypot(m.a, m.b)));
     // The grid is pinned to the world, so pixels do not crawl while the camera pans.
     const ox = (((m.e % cell) + cell) % cell) - cell,
       oy = (((m.f % cell) + cell) % cell) - cell;
@@ -1899,6 +1908,7 @@
     renderLayerBack,
     renderLayerFront,
     renderArchetypeVFX,
+    pixelate,
     reset,
   };
   root.OverdriveMotionVFX = api;

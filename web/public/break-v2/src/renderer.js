@@ -360,6 +360,12 @@ function motionVfxOn() {
   }
   return !motionVfxOn.urlOff;
 }
+// 用像素風畫一塊東西；像素成品關掉或畫布讀不到像素時，同一份圖直接用平滑線條畫
+function drawPixelFx(ctx, draw, size) {
+  const MV = typeof window !== 'undefined' ? window.OverdriveMotionVFX : null;
+  if (!MV?.pixelate || !motionVfxOn() || !MV.pixelate(ctx, draw, size)) draw(ctx);
+}
+const PIXEL_TEXT = { size: 1.6, ink: '#120a30' };   // 大字顆粒要細，中文筆畫才讀得出來
 
 class Renderer {
   constructor(g) {
@@ -2228,12 +2234,14 @@ class Renderer {
       const sc = t.size * (elapsed < popT ? lerp(1.85, 1, easeOut(elapsed / popT)) : 1);
       const fadeA = t.life < t.max * 0.35 ? clamp(t.life / (t.max * 0.35), 0, 1) : 1;
       ctx.save();
-      ctx.translate(t.x, t.y); ctx.rotate(t.rot);
       ctx.globalAlpha = fadeA;
-      ctx.font = `900 ${sc}px ${FONT}`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      ctx.lineWidth = sc * 0.22; ctx.strokeStyle = '#000'; ctx.strokeText(t.str, 0, 0);
-      ctx.fillStyle = t.col; ctx.fillText(t.str, 0, 0);
+      drawPixelFx(ctx, c => {
+        c.translate(t.x, t.y); c.rotate(t.rot);
+        c.font = `900 ${sc}px ${FONT}`;
+        c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+        c.lineWidth = sc * 0.24; c.strokeStyle = PIXEL_TEXT.ink; c.strokeText(t.str, 0, 0);
+        c.fillStyle = t.col; c.fillText(t.str, 0, 0);
+      }, PIXEL_TEXT.size);
       ctx.restore();
     }
   }
