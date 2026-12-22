@@ -1138,6 +1138,8 @@ class AbilitySystem {
 
   castEarthKing(f, u, dirX) {
     const g = this.g, cfg = getAbilityConfig(f, 'earth', g), o = f.opp;
+    // 上限 0＝還沒解鎖地柱（賭場 Lv1）：只出石頭。不擋的話下面的 while 會對空陣列刪個沒完，整頁凍結
+    if (!(cfg.maxPillars > 0)) return { kind: 'pillar', count: 0, isFull: false, u };
     const isFull = u >= 0.95;
     const count = isFull ? 4 : u >= 0.75 ? 3 : u >= 0.5 ? 2 : 1;
 

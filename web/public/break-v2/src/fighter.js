@@ -1273,7 +1273,7 @@ class Fighter {
       }
     }
     // EARTH 護身衛星石攻防聯動：普攻 J1/J2/J3 每揮一拳自動砸射 1 顆衛星石（1550 px/s）；蓄力 K 一次齊射剩餘全部衛星石！
-    if ((this.charId === 'earthking' || this.archetype === 'EARTH') && g.abilities && g.abilities.getOrbitRocks) {
+    if ((this.charId === 'earthking' || this.archetype === 'EARTH' || this.graftOrbit) && g.abilities && g.abilities.getOrbitRocks) {
       if (g.abilities.getOrbitRocks(this).length > 0) {
         if (d.charge || u >= 0.35) g.abilities.fireAllOrbitRocks(this, m.dirX || this.facing, m.dirY || 0, Math.max(0.65, u));
         else g.abilities.fireOneOrbitRock(this, m.dirX || this.facing, m.dirY || 0);

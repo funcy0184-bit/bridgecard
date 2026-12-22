@@ -1232,7 +1232,7 @@ class Game {
     }
 
     // EARTH 護身衛星石護體抵消：環繞期間消耗 1 顆衛星石直接抵消單次輕擊（零傷害零硬直）
-    if ((def.charId === 'earthking' || def.archetype === 'EARTH') && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
+    if ((def.charId === 'earthking' || def.archetype === 'EARTH' || def.graftOrbit) && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
       if (this.abilities && this.abilities.consumeOrbitRock && this.abilities.consumeOrbitRock(def)) {
         return 'orbitBlock';
       }

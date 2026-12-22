@@ -7,6 +7,7 @@
 
 import { CasinoManager, CASINO_STATES, loadCasinoRecords } from './casinoManager.js';
 import { setDefaultLv5Config } from './roguelikeDraft.js';
+import { GraftCompanions } from './graftCompanions.js';
 import { CasinoOverlayUI } from './casinoOverlayUI.js';
 
 const CORE_ARCHETYPES = ['SUMMONER', 'OVERCHARGE', 'EARTH', 'PRISM'];
@@ -227,6 +228,7 @@ class CasinoBridge {
       f.activeModifiers = [];
       f.resolvedConfig = null;
       f.aiCapabilities = null;
+      f.graftOrbit = false;
     }
   }
 
@@ -266,6 +268,8 @@ class CasinoBridge {
 
     this._applyFighterBuild(g, g.fighters[0], live.p1);
     this._applyFighterBuild(g, g.fighters[1], live.p2);
+    this.grafts = new GraftCompanions();
+    this.grafts.start(g);
 
     g.paused = false;
     g.setBattleTimeScale(this.watchSpeed);
@@ -573,6 +577,7 @@ class CasinoBridge {
     // 2. 推進黑哨環境特效（依對戰模擬時間）
     if (!g.paused) {
       this._stepEnvironmentalEffects(g, realDt * (g.battleTimeScale || 1));
+      this.grafts?.step(g, realDt * (g.battleTimeScale || 1));
     }
 
     // 3. 偵測 KO / TIME UP（等待 1.55 秒讓 Dramatic Finish 完整演完再結算派彩）

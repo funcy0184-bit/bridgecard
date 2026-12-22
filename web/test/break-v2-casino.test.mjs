@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 const dir = new URL("../public/break-v2/casino/", import.meta.url);
 
@@ -61,5 +62,87 @@ describe("地下賭場", () => {
     const out = execFileSync(process.execPath, [fileURLToPath(new URL("casino_roguelike.test.js", dir))], { encoding: "utf8" });
     const [, passed, failed] = out.match(/SUMMARY: (\d+) passed, (\d+) failed/);
     expect(+failed).toBe(0); expect(+passed).toBeGreaterThanOrEqual(15);
+  });
+});
+
+// 用真的遊戲程式（世界、術式、鏡面、角色）跑嫁接卡
+function bootSim() {
+  const read = p => readFileSync(new URL(`../public/break-v2/${p}`, import.meta.url), "utf8");
+  const ctx = vm.createContext({ console: { error() {}, log() {}, warn() {} }, performance: { now: () => 1000 }, Math });
+  for (const f of ["util", "sfx", "input", "world", "particles", "camera", "director", "abilities", "prism", "fighter", "ai", "game"]) vm.runInContext(read(`src/${f}.js`), ctx, { filename: f });
+  const get = n => vm.runInContext(n, ctx);
+  const g = {
+    tune: JSON.parse(read("config/tuning.json")), W: 1280, H: 720, time: 0, hitstopT: 0, hitstopTarget: -1, mode: "fight", playMode: "watch", slowT: 0, slowScale: 1,
+    dustBurst() {}, chargeEnvironmentFX() {}, onCellDestroyed() {}, onCollapse() {}, wallCrashFX() {}, wallBounceFX() {}, groundSmashFX() {}, hitstop() {}, slowmo() {},
+    applyHit() { return "hit"; }, registerComboHit() {}, odAddHeat() {}, odStealHeat() {},
+  };
+  g.sfx = new (get("Sfx"))(); g.particles = new (get("Particles"))(400); g.debris = new (get("DebrisPool"))(100);
+  g.world = new (get("World"))(g); g.fx = new (get("FX"))(g); g.abilities = new (get("AbilitySystem"))(g); g.prism = new (get("PrismSystem"))(g);
+  const Fighter = get("Fighter");
+  g.fighters = [new Fighter(g, 0, "breaker"), new Fighter(g, 1, "breaker")];
+  g.cam = new (get("Camera"))(g);
+  g.world.generate(2026);
+  g.fighters[0].reset(172 * 16, 1); g.fighters[1].reset(190 * 16, -1);
+  return g;
+}
+async function graftSim(cap) {
+  const { GraftCompanions, GRAFT_CONFIG } = await import("../public/break-v2/casino/graftCompanions.js");
+  const g = bootSim(), [a, b] = g.fighters, gc = new GraftCompanions();
+  a.aiCapabilities = cap ? { [cap]: true } : {};
+  a.resolvedConfig.characters.earthking.ability.earthRocks.maxHoverRocks = 2;
+  gc.start(g);
+  const run = sec => { for (let t = 0; t < sec; t += 1 / 60) gc.step(g, 1 / 60); };
+  return { g, a, b, run, C: GRAFT_CONFIG };
+}
+
+describe("地下賭場｜嫁接卡真的有效果", () => {
+  it("沒有嫁接的角色什麼都不會生成", async () => {
+    const { g, a, run } = await graftSim(null);
+    run(8);
+    expect([g.abilities.shikigami.length, g.prism.mirrors.length, g.abilities.projectiles.length]).toEqual([0, 0, 0]);
+    expect(a.graftOrbit).toBe(false);
+  });
+
+  it("小鬼：自動召喚一隻影獸，不會疊加，消失後等冷卻才補", async () => {
+    const { g, a, run, C } = await graftSim("hasGraftedImp");
+    run(4);
+    expect(g.abilities.shikigami.map(s => [s.owner === a, s.species])).toEqual([[true, "hound"]]);
+    g.abilities.shikigami.length = 0;
+    run(C.imp.respawnSec - 0.5); expect(g.abilities.shikigami.length).toBe(0);
+    run(1); expect(g.abilities.shikigami.length).toBe(1);
+  });
+
+  it("力場鏡：對手被打飛才架鏡，真的把人往回彈，而且有冷卻", async () => {
+    const { g, a, b, run } = await graftSim("hasGraftedMirror");
+    run(2); expect(g.prism.mirrors.length).toBe(0);
+    Object.assign(b, { x: a.x + 150, y: g.world.surfaceY(a.x, 0) - 200, vx: 1200, vy: -200, launched: true, onGround: false });
+    const w = g.world; w.mat.fill(0); // 清空場地，確定路上沒有牆
+    run(0.03);
+    expect(g.prism.mirrors.length).toBe(1);
+    expect(g.prism.mirrors[0].owner).toBe(a);
+    for (let i = 0; i < 60 && b.vx > 0; i++) { g.prism.capture(); b.x += b.vx / 120; b.y += b.vy / 120; g.prism.update(1 / 120); g.time += 1 / 120; }
+    expect(b.vx).toBeLessThan(-300); expect(b.vy).toBeLessThan(-300);
+    g.prism.mirrors.length = 0; b.vx = 1200;
+    run(1); expect(g.prism.mirrors.length).toBe(0);
+  });
+
+  it("衛星石：開場兩顆、不會自己過期、用掉一顆慢慢補一顆，並交給核心的出拳／抵消規則", async () => {
+    const { g, a, run, C } = await graftSim("hasGraftedOrbitRocks");
+    run(0.1);
+    expect(a.graftOrbit).toBe(true);
+    expect(g.abilities.getOrbitRocks(a).length).toBe(2);
+    for (let i = 0; i < 20 * 60; i++) { g.abilities.update(1 / 60); run(1 / 60); }
+    expect(g.abilities.getOrbitRocks(a).length).toBe(2);
+    expect(g.abilities.consumeOrbitRock(a)).toBe(true);
+    run(C.orbit.refillSec - 0.5); expect(g.abilities.getOrbitRocks(a).length).toBe(1);
+    run(1); expect(g.abilities.getOrbitRocks(a).length).toBe(2);
+  });
+
+  it("地葬 Lv1 的地柱上限是 0：放術不會讓遊戲凍結，也不長石柱", () => {
+    const g = bootSim(), a = g.fighters[0];
+    a.setChar("earthking"); a.reset(172 * 16, 1);
+    a.resolvedConfig.characters.earthking.ability.maxPillars = 0;
+    expect(g.abilities.castEarthKing(a, 1, 1).count).toBe(0);
+    expect(g.abilities.pillars.length).toBe(0);
   });
 });

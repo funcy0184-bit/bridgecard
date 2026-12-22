@@ -737,13 +737,14 @@
       "rarity": "epic",
       "cardColor": "neon",
       "name": "嫁接：單體影獸使魔",
-      "desc": "副異能槽嫁接 1 隻百鬼舉球影獸，自動包夾並協助連段。",
+      "desc": "自動召喚 1 隻舉球影獸包夾 5 秒，消失後 6 秒再補一隻。",
       "excludeArchetypes": ["SUMMONER"],
       "minLevel": 1,
       "modifiers": [
         { "path": "characters.hyakki.ability.maxActive", "op": "set", "value": 1 },
         { "path": "characters.hyakki.ability.maxSlots", "op": "set", "value": 1 },
-        { "path": "characters.hyakki.ability.speed", "op": "set", "value": 540 }
+        { "path": "characters.hyakki.ability.speed", "op": "set", "value": 540 },
+        { "path": "characters.hyakki.ability.lifeSec", "op": "set", "value": 5 }
       ],
       "slotOverrides": {
         "subSlot": {
@@ -763,7 +764,7 @@
       "rarity": "epic",
       "cardColor": "neon",
       "name": "嫁接：袖珍 1.25x 力場鏡",
-      "desc": "副異能槽嫁接單面 1.25x 折射鏡，替非鏡界流派創造斜角彈射。",
+      "desc": "把對手打飛時，自動在飛行路線架鏡，以 1.25 倍速斜角彈回來（7 秒一次）。",
       "excludeArchetypes": ["PRISM"],
       "minLevel": 1,
       "modifiers": [
@@ -812,7 +813,7 @@
       "rarity": "epic",
       "cardColor": "neon",
       "name": "嫁接：雙聯衛星石陣",
-      "desc": "副異能槽嫁接 2 顆地葬護身衛星石，普攻聯動砸射並抵消輕擊。",
+      "desc": "2 顆衛星石環繞護身：出拳砸射、挨輕擊自動抵消，用掉每 4.5 秒補一顆。",
       "excludeArchetypes": ["EARTH"],
       "minLevel": 1,
       "modifiers": [
