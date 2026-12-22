@@ -425,6 +425,18 @@ class Game {
             const best = Math.max(this.matchBestCombo[0], this.matchBestCombo[1]);
             if (rs) rs.textContent = `最高連段 ${best} HITS (${tag1} ${this.matchBestCombo[0]} / ${tag2} ${this.matchBestCombo[1]})  ｜  ${extraStats}`;
           }
+          const rk = document.querySelector('#resRank');
+          if (rk) {
+            const bestAll = Math.max(0, ...this.matchBestCombo);
+            const score = bestAll * 12 + collapses * 18 + (ms.severs || 0) * 22 + (ms.parryRegens || 0) * 20;
+            const tier = score >= 140 ? { txt: 'SSS · 神作畫', bg: '#ff2442', fg: '#fff' }
+              : score >= 85 ? { txt: 'S · 激燃死鬥', bg: '#ffd400', fg: '#000' }
+              : score >= 40 ? { txt: 'A · 熱血交鋒', bg: '#2ee6ff', fg: '#000' }
+              : { txt: 'B · 試探立回', bg: '#e6e0f0', fg: '#000' };
+            rk.textContent = tier.txt;
+            rk.style.background = tier.bg;
+            rk.style.color = tier.fg;
+          }
           res.hidden = false;
           // 結算面板一出來就收掉戰鬥橫幅與狀聲詞：慢動作讓橫幅計時（遊戲時間）拖很長，不收會跟「1P WIN!」疊字
           this.fx.banner = null;

@@ -670,8 +670,22 @@ class Fighter {
       case 'ragdoll': {
         const rd = this.ragdoll || (this.ragdoll = { t: 0, maxT: 0.55, ang: this.rot || 0, angV: this.facing * 7, flopDir: this.facing || 1, bounced: false });
         rd.t += dt;
-        // 掙扎起身：按跳躍或閃避可加速爬起
-        if (rd.t >= 0.24 && (inp.lTap || c.pressed('jump', false))) rd.t += dt * 1.6;
+        // 方向受身翻滾起身：倒地 >= 0.22s 按方向＋跳躍／閃避直接往側邊滾起並帶 0.28s 無敵
+        const rollTap = inp.lTap || inp.dTap || c.pressed('jump', false);
+        if (rd.t >= 0.22 && rollTap && this.onGround && !this.ko) {
+          if (dirX !== 0) {
+            this.ragdoll = null;
+            this.vx = dirX * 420;
+            this.facing = dirX;
+            this.invuln = 0.28;
+            this.comboHitCount = 0;
+            this.setState('idle');
+            g.dustBurst(this.x, this.y, 6, 0.55, -dirX);
+            g.fx.ring(this.x, this.y - 24, 6, 48, 0.18, '#ffffff', 2.5);
+            break;
+          }
+          rd.t += dt * 1.8;
+        }
         if (this.onGround) {
           this.vx = approach(this.vx, 0, 1180 * dt);
           if (Math.abs(this.vx) > 90) {
