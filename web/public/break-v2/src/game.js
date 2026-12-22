@@ -999,6 +999,7 @@ class Game {
     this.impactVfx?.onElement('bolt', x, y, b.x-a.x, b.y-a.y);
     this.fx.burst('clash', x, y, b.x - a.x, b.y - a.y, a.ch.color, breaks ? 155 : 112, 0.22, b.ch.color);
     if (breaks) this.fx.impactFrame(x, y, this.tune.fx.impactFrameMs / 1000, { ang: Math.atan2(b.y - a.y, b.x - a.x), col: a.ch.color, kind: 'clash' });
+    else this.fx.impactFrame(x, y, 0.036, { ang: Math.atan2(b.y - a.y, b.x - a.x), col: '#ffffff', kind: 'heavy' });
     this.fx.text(x, y - 68, breaks ? '破!!' : '彈!!', 46, '#ffffff', 0.42, { priority: 2, dx: 0, dy: -1 });
     this.world.damageCircle(x, y, 85, 220, { power: 360 });
     for (let k = 0; k < 28; k++) {

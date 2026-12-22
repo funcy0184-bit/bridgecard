@@ -1438,6 +1438,13 @@ class Fighter {
       this.squashX = 0.62; this.squashY = 1.36; this.squashT = 0.10;
       this.markCombat(true);
       g.wallBounceFX(this, cx, cy, sp, dir, 0);
+    } else if (this.state === 'ragdoll' && this.ragdoll && sp > 140) {
+      this.vx = -dir * sp * 0.48;
+      this.vy = Math.min(this.vy, -120);
+      this.ragdoll.angV = -dir * 7.5;
+      if (this._ragJointV) for (let i = 0; i < 12; i++) this._ragJointV[i] += (i % 2 ? 1 : -1) * 145;
+      g.dustBurst(this.x + dir * this.w * 0.5, this.y - 32, 6, 0.5, -dir);
+      if (g.sfx && g.sfx.ragdollThud) g.sfx.ragdollThud(0.65);
     } else {
       this.vx = 0;
     }
