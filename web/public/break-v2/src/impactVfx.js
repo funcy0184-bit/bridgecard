@@ -614,7 +614,7 @@
     // 紋章／爆發／拉力線／陷阱鐘面／賽璐珞煙塵／鋼筋電火花／焦黑裂紋貼花。
     // 淡出一律靠「線段逐截收掉、尺寸縮小」，不用半透明，跟方塊粒子同一套硬邊美術。
     _geoReset() {
-      this.geo = { glyphs: [], puffs: [], decals: [], links: [], rebar: [] };
+      this.geo = { glyphs: [], puffs: [], decals: [], links: [], rebar: [], strikes: [] };
       this._trapSeen = new Map();
       this._lastWallPuff = { x: 0, y: 0, t: -1 };
       this._geoTime = 0;
@@ -834,6 +834,85 @@
         }
       }
       g.decals = g.decals.filter(d => d.t < d.life);
+      if (g.strikes) {
+        for (const s of g.strikes) s.t += dt;
+        g.strikes = g.strikes.filter(s => s.t < s.life);
+      }
+    }
+    _spawnHitStrike(x, y, ang, grade, color) {
+      if (!C.enabled || !C.geometry || grade < 2) return;
+      const list = this.geo.strikes;
+      if (list.length >= 10) list.shift();
+      const life = grade >= 4 ? 0.22 : grade >= 3 ? 0.17 : 0.12;
+      const radius = grade >= 4 ? 132 : grade >= 3 ? 92 : 52;
+      list.push({
+        x, y, ang, grade,
+        col: color || '#ffd166',
+        radius, t: 0, life,
+        seed: (this._rand() * 9999) | 0,
+      });
+    }
+    _drawStrike(ctx, s) {
+      const k = Math.min(1, s.t / s.life);
+      const pop = k < 0.2 ? (0.45 + 0.7 * (k / 0.2)) : Math.max(0, 1.15 - (k - 0.2) * 1.43);
+      if (pop <= 0.04) return;
+      const R = s.radius * pop;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.ang);
+
+      // 1. 高壓錐形破風衝擊環（grade >= 3：雙層傾斜音爆環往擊飛方向推出）
+      if (s.grade >= 3) {
+        const push = s.radius * (0.18 + k * 0.72);
+        const rx = s.radius * (0.14 + k * 0.16);
+        const ry = s.radius * (0.38 + k * 0.52);
+        const w = Math.max(1.2, (s.grade >= 4 ? 6.5 : 4.5) * (1 - k));
+        ctx.strokeStyle = '#09090d';
+        ctx.lineWidth = w + 3;
+        ctx.beginPath(); ctx.ellipse(push, 0, rx, ry, 0, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = s.col;
+        ctx.lineWidth = w;
+        ctx.beginPath(); ctx.ellipse(push, 0, rx, ry, 0, 0, TAU); ctx.stroke();
+        if (s.grade >= 4) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = Math.max(1, w * 0.65);
+          ctx.beginPath(); ctx.ellipse(push * 1.38, 0, rx * 0.72, ry * 0.74, 0, 0, TAU); ctx.stroke();
+        }
+      }
+
+      // 2. 銳利四芒斜切衝擊星芒（外黑墨框＋流派亮色＋純白內核）
+      const drawStar = (lenX, lenY, thick, fill, stroke) => {
+        ctx.beginPath();
+        ctx.moveTo(lenX, 0); ctx.lineTo(thick, thick);
+        ctx.lineTo(0, lenY); ctx.lineTo(-thick, thick);
+        ctx.lineTo(-lenX * 0.68, 0); ctx.lineTo(-thick, -thick);
+        ctx.lineTo(0, -lenY); ctx.lineTo(thick, -thick);
+        ctx.closePath();
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 3.2; ctx.stroke(); }
+        ctx.fillStyle = fill;
+        ctx.fill();
+      };
+      drawStar(R * 1.15, R * 0.72, Math.max(3, R * 0.14), s.col, '#09090d');
+      drawStar(R * 0.78, R * 0.44, Math.max(2, R * 0.08), '#ffffff', null);
+
+      // 3. 極限重擊空間撕裂線（grade >= 4：3 道黑白高反差空間裂縫斬線）
+      if (s.grade >= 4 && k < 0.85) {
+        const shrink = 1 - k / 0.85;
+        for (let i = 0; i < 3; i++) {
+          const a = (i - 1) * 0.58 + ((s.seed + i * 17) % 11 - 5) * 0.03;
+          const L = s.radius * (1.25 + (i % 2) * 0.3) * shrink;
+          const ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca;
+          const midX = ca * L * 0.48 + nx * (i === 1 ? -10 : 9);
+          const midY = sa * L * 0.48 + ny * (i === 1 ? -10 : 9);
+          ctx.strokeStyle = '#09090d';
+          ctx.lineWidth = 6 * shrink;
+          ctx.beginPath(); ctx.moveTo(-ca * L * 0.3, -sa * L * 0.3); ctx.lineTo(midX, midY); ctx.lineTo(ca * L, sa * L); ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.6 * shrink;
+          ctx.beginPath(); ctx.moveTo(-ca * L * 0.25, -sa * L * 0.25); ctx.lineTo(midX, midY); ctx.lineTo(ca * L * 0.94, sa * L * 0.94); ctx.stroke();
+        }
+      }
+      ctx.restore();
     }
     _drawGeo(ctx) {
       if (!C.enabled || !C.geometry) return;
@@ -850,6 +929,7 @@
         for (const r of g.rebar) this._drawRebar(ctx, r);
         for (const l of g.links) this._drawLink(ctx, l);
         for (const gl of g.glyphs) if (gl.t >= 0) this._drawGlyph(ctx, gl);
+        if (g.strikes) for (const s of g.strikes) this._drawStrike(ctx, s);
       } finally {
         ctx.restore();
       }
@@ -1133,6 +1213,7 @@
         floor = this._floor(x, y);
       // 滿級重擊打在地板附近：焦黑放射裂紋（普攻不加任何東西）
       if (grade >= 4 && floor - y < 132) this._decal(x, floor, 1);
+      if (grade >= 2) this._spawnHitStrike(x, y, a, grade, color);
       if (grade <= 1) {
         for (let i = 0; i < this._n(10); i++) {
           const b = a + this._r(-0.8, 0.8),
