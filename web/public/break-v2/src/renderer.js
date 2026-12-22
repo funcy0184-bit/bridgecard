@@ -2508,6 +2508,20 @@ class Renderer {
             : (i === 0 ? '1P' : 'CPU');
       const arch = f.archetype || f.ch.archetype || '';
       ctx.fillText(arch ? `${tag} · ${arch}` : tag, i === 0 ? x + 64 * s : x + barW - 64 * s, top + 12 * s);
+      // 動態狀態提示（僅在觸發時顯示，平時零雜訊：遙控式神／斷肢限制／防禦集氣中）
+      const pen = f.getLimbPenalty ? f.getLimbPenalty() : null;
+      let stTxt = '', stCol = '#ffd84d';
+      if (f.puppetTarget) { stTxt = '操控式神'; stCol = '#ffd84d'; }
+      else if (pen && pen.crawl) { stTxt = '雙腿斷・匍匐'; stCol = '#ff4d4d'; }
+      else if (pen && pen.missingLegs === 1) { stTxt = '斷腿・易跌'; stCol = '#ff9234'; }
+      else if (pen && pen.noGrab) { stTxt = '雙臂斷・禁抓'; stCol = '#ff6b4a'; }
+      else if (f.state === 'block' && CK && (f.chakra ?? 100) < (CK.max || 100) - 0.5) { stTxt = '防禦集氣'; stCol = '#6ddfe4'; }
+      if (stTxt) {
+        ctx.font = `900 ${11 * s}px ${FONT}`;
+        ctx.textAlign = i === 0 ? 'right' : 'left';
+        ctx.fillStyle = stCol;
+        ctx.fillText(stTxt, i === 0 ? x + barW : x, top + 12 * s);
+      }
 
       // HP 條（含可回復白血區間與脫戰回血呼吸閃爍）
       const by = top + 20 * s;
