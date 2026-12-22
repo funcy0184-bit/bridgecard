@@ -114,6 +114,8 @@
 .${P}-ver{font:900 11px/1 system-ui,sans-serif;background:#fff;color:#000;padding:4px 6px 3px;border:2px solid #000;box-shadow:2px 2px 0 #000;margin-bottom:4px}
 .${P}-modes{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}
 .${P}-btn{appearance:none;border:0;cursor:pointer;font:inherit;color:inherit;background:none;padding:0}
+.${P}-home a{display:block;padding:8px 4px;font-weight:700;font-size:14px;white-space:nowrap;color:#cfc9dd;text-decoration:none}
+.${P}-home a:hover,.${P}-home a:focus-visible{color:#fff;text-decoration:underline}
 .${P}-mode{position:relative;transform:skewX(-14deg);background:#000;padding:2px;transition:transform .08s}
 .${P}-mode>span{display:block;background:#1b1824;padding:6px 13px 5px;font-weight:900;font-size:13.5px;letter-spacing:.03em;white-space:nowrap}
 .${P}-mode small{display:block;font:italic 900 9.5px/1 system-ui,sans-serif;opacity:.6;margin-top:2px;letter-spacing:.12em}
@@ -350,6 +352,7 @@
 
     const panel = el('div', `${P}-panel`);
     const top = el('div', `${P}-top`);
+    top.appendChild(el('div', `${P}-home`, '<a href="/">← 回蟲洞遊樂場</a>'));
     top.appendChild(el('div', `${P}-head`, `<div class="${P}-title">OVERDRIVE IMPACT</div><div class="${P}-ver">V4.4</div>`));
     const modes = el('div', `${P}-modes`);
     for (const m of MODES) {

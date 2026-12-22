@@ -360,7 +360,7 @@ function joinRoom(code) {
   setRoomUrl(code); startMode("online", { room: code });
 }
 
-// 放在「來打橋牌」主站 /fist/ 底下才顯示「回來打橋牌」（獨立部署時根目錄就是遊戲本身）
+// 放在「蟲洞遊樂場」主站 /fist/ 底下才顯示「回蟲洞遊樂場」（獨立部署時根目錄就是遊戲本身）
 $("homeLink").hidden = !location.pathname.startsWith("/fist");
 
 // 網址帶 ?room=XXXX：直接進那個房間

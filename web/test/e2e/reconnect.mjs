@@ -51,7 +51,7 @@ const until = async (fn, ms, what) => { const t0 = Date.now(); while (Date.now()
 const waitText = (P, sel, text, ms, what) => P.waitForFunction(([s, t]) => document.querySelector(s)?.textContent?.includes(t), [sel, text], { timeout: ms }).catch(() => bail(what));
 const impacts = P => P.evaluate(() => (globalThis.__hbFx || []).filter(x => x.kind === "impact").map(x => x.key ?? `${x.what}:${x.tier}`));
 
-async function newPhone(ctx, label, url = BASE) {
+async function newPhone(ctx, label, url = BASE + "/bridge/") {
   const page = await ctx.newPage();
   page.on("pageerror", e => errors.push(`[${label}] ${e.message}`));
   page.on("console", m => { if (m.type() === "error" && !/WebSocket|ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text())) errors.push(`[${label}] console: ${m.text()}`); });
@@ -128,7 +128,7 @@ try {
   await A.waitForSelector("#wait:not([hidden])");
   const code = (await A.textContent("#bigCode")).trim();
   // 朋友點邀請連結
-  B = await newPhone(ctxB, "朋友", `${BASE}/?room=${code}`);
+  B = await newPhone(ctxB, "朋友", `${BASE}/bridge/?room=${code}`);
   await B.waitForSelector("#online:not([hidden])");
   await B.fill("#name", "小美"); await B.click("#join");
   await B.waitForSelector("#wait:not([hidden])");
@@ -147,7 +147,7 @@ try {
   await waitText(A, "#plateOpp em", "斷線中", 5000, "房主沒看到朋友斷線");
   await waitText(A, "#plateOppName", "還沒來", T.SEAT_HOLD_MS + 6000, "開局前斷線太久，座位沒讓出來");
   ok(`開局前斷線超過 ${T.SEAT_HOLD_MS / 1000} 秒：座位讓出來（房主那邊顯示還沒來）`);
-  B = await newPhone(ctxB, "朋友", `${BASE}/?room=${code}`);   // 這支手機還記得這桌：直接連回去，當成新的人坐空位
+  B = await newPhone(ctxB, "朋友", `${BASE}/bridge/?room=${code}`);   // 這支手機還記得這桌：直接連回去，當成新的人坐空位
   await B.waitForSelector("#wait:not([hidden])", { timeout: 8000 });
   await waitText(A, "#plateOppName", "小美", 5000, "朋友回來沒重新入座");
   ok("朋友再打開連結：重新入座（舊憑證已作廢，拿到新的）");
@@ -244,7 +244,7 @@ try {
   ok("兩個人都斷網 3 秒再回來：沒有人被判中離、手牌都一樣、繼續打");
 
   // ---- 同一個人開第二個分頁 ----
-  const A2 = await newPhone(ctxA, "房主-分頁2", `${BASE}/?room=${code}`);
+  const A2 = await newPhone(ctxA, "房主-分頁2", `${BASE}/bridge/?room=${code}`);
   await A2.waitForSelector("#table:not([hidden])", { timeout: 10000 });
   await waitText(A, "#banner", "別的分頁", 5000, "舊分頁沒被告知");
   await A.close();

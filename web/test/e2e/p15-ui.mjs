@@ -23,7 +23,7 @@ async function phone(label, { device = "iPhone 13", storage = {}, extra = {} } =
   const p = await ctx.newPage();
   p.on("pageerror", e => errors.push(`[${label}] ${e.message}`));
   p.on("console", m => { if (m.type() === "error" && !/WebSocket|Failed to load resource/.test(m.text())) errors.push(`[${label}] console: ${m.text()}`); });
-  await p.goto(BASE + "/");
+  await p.goto(BASE + "/bridge/");
   return { ctx, p };
 }
 const SPEC_PH = ["這場，你要賭上什麼？", "你要交出什麼？", "輸了要留下什麼？", "這局拿什麼上桌？", "先說好，輸了交什麼？", "今天打算失去什麼？", "你還有什麼輸得起的？",
@@ -81,8 +81,8 @@ console.log("跟阿元玩：第一次問要不要教");
   await p.click("#offerSkip");
   await p.waitForSelector("#table:not([hidden])", { timeout: 5000 });
   ok(true, "「直接開打」：跳過教學，直接跟阿元對戰");
-  await p.goto(BASE + "/?solo=1"); await p.waitForSelector("#table:not([hidden])");
-  await p.goto(BASE + "/"); await p.click("#solo");
+  await p.goto(BASE + "/bridge/?solo=1"); await p.waitForSelector("#table:not([hidden])");
+  await p.goto(BASE + "/bridge/"); await p.click("#solo");
   await p.waitForSelector("#table:not([hidden])", { timeout: 5000 });
   ok(await p.isHidden("#storyOffer"), "之後再按「跟阿元玩」：不再問，直接開打（有打到一半的局就接著打）");
   await ctx.close();
@@ -165,7 +165,7 @@ await H.p.click("#stakeSeal");
 await H.p.waitForFunction(() => document.getElementById("contractState").textContent.includes("已蓋章"), null, { timeout: 4000 });
 const code = (await text(H.p, "#bigCode")).replace(/\s/g, "");
 const G = await phone("朋友", { device: "Pixel 7", storage: { "hb-story-offered": "1" } });
-await G.p.goto(`${BASE}/?room=${code}`);
+await G.p.goto(`${BASE}/bridge/?room=${code}`);
 await G.p.waitForSelector("#online:not([hidden])");
 ok((await text(G.p, "#inviteText")).includes("梭了啦！這局賭什麼？"), "邀請連結：看得到是「梭了啦！這局賭什麼？」的桌");
 await G.p.fill("#name", "小美"); await G.p.click("#join");

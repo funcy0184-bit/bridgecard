@@ -60,7 +60,7 @@ async function playToEnd(P, limitMs = 240000) {
 
 console.log("入口、等待室");
 const { ctx, p: P } = await phone("手機");
-await P.goto(BASE + "/?play=shuo");
+await P.goto(BASE + "/bridge/?play=shuo");
 await P.waitForSelector("#shuoAi:not([hidden])");
 ok((await text(P, "#shuoAi")).startsWith("跟 AI 試打一局") && (await text(P, "#shuoAiSub")).includes("不計正式戰績") && await P.isVisible("#shuoCreate"), "梭了啦選單多一個「跟 AI 試打一局（單人測試｜不計正式戰績）」，找朋友開一局照舊");
 await P.click("#shuoAi");
@@ -230,7 +230,7 @@ for (const [name, w, h] of SIZES) {
   L.on("pageerror", e => errors.push(`[${name}] ${e.message}`));
   const res = [];
   const check = async (label, keys, scroll = false) => { await L.waitForTimeout(350); const r = await L.evaluate(probe, [keys, scroll]); if (r.length) res.push([label, r]); };
-  await L.goto(BASE + "/?play=shuo");
+  await L.goto(BASE + "/bridge/?play=shuo");
   await check("梭了啦選單", ["#shuoCreate", "#shuoAi"], true);
   await L.click("#shuoAi"); await L.waitForSelector("#contract:not([hidden])");
   await check("單人測試等待室", ["#aiNote", "#plateOpp", "#stakeSeal"], true);
