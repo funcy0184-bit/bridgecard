@@ -809,22 +809,29 @@
     _stepGeo(dt) {
       this._geoTime += dt;
       const g = this.geo;
-      for (const gl of g.glyphs) gl.t += dt;
-      g.glyphs = g.glyphs.filter(gl => gl.t < gl.life);
-      for (const p of g.puffs) {
+      const compact = (arr) => {
+        let k = 0;
+        for (let i = 0; i < arr.length; i++) if (arr[i].t < arr[i].life) arr[k++] = arr[i];
+        arr.length = k;
+      };
+      for (let i = 0; i < g.glyphs.length; i++) g.glyphs[i].t += dt;
+      compact(g.glyphs);
+      const drag = Math.exp(-2.4 * dt);
+      for (let i = 0; i < g.puffs.length; i++) {
+        const p = g.puffs[i];
         p.t += dt;
         if (p.t <= 0) continue;
-        const drag = Math.exp(-2.4 * dt);
         p.vx *= drag; p.vy = p.vy * drag - p.rise * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
         p.r += dt * 6;
       }
-      g.puffs = g.puffs.filter(p => p.t < p.life);
-      for (const r of g.rebar) r.t += dt;
-      g.rebar = g.rebar.filter(r => r.t < r.life);
-      for (const l of g.links) l.t += dt;
-      g.links = g.links.filter(l => l.t < l.life);
-      for (const d of g.decals) {
+      compact(g.puffs);
+      for (let i = 0; i < g.rebar.length; i++) g.rebar[i].t += dt;
+      compact(g.rebar);
+      for (let i = 0; i < g.links.length; i++) g.links[i].t += dt;
+      compact(g.links);
+      for (let i = 0; i < g.decals.length; i++) {
+        const d = g.decals[i];
         d.t += dt; d.hot = Math.max(0, d.hot - dt);
         if (d.t < d.life * 0.6 && (d.smokeT -= dt) <= 0) {
           d.smokeT = this._r(0.45, 0.8);
@@ -833,10 +840,10 @@
           this._puff(d.x + (ray ? Math.cos(ray.a) * L : 0), d.y - 3, this._r(-8, 8), -this._r(26, 44), this._r(6, 10), this._r(0.9, 1.3), 'heat', 0, 12);
         }
       }
-      g.decals = g.decals.filter(d => d.t < d.life);
+      compact(g.decals);
       if (g.strikes) {
-        for (const s of g.strikes) s.t += dt;
-        g.strikes = g.strikes.filter(s => s.t < s.life);
+        for (let i = 0; i < g.strikes.length; i++) g.strikes[i].t += dt;
+        compact(g.strikes);
       }
     }
     _spawnHitStrike(x, y, ang, grade, color) {

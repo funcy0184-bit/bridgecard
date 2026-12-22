@@ -122,31 +122,34 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
     </div>
     <div style="font-size:10px;color:rgba(255,255,255,.6);margin-top:3px">快捷鍵：[ 放慢 · ] 加快 · P 暫停 · N 單幀 · 0 還原</div>
   </div>
-  <a href="./studio.html" target="_blank" rel="noopener" style="display:block;color:#ffbc76;font-weight:bold">開啟動作特效編輯器 ↗</a>
-  <output id="stageStats" style="display:block;color:#8aedd6"></output>
-  <a href="./effects.html" target="_blank" rel="noopener" style="color:#6ddfe4">元素圖鑑 FX01–32 ↗</a>
-  <label><input type="checkbox" checked id="f2Solid">純色粒子</label>
-  <label><input type="checkbox" checked id="f2Highlights">像素高光</label>
-  <label>密度 <input id="f2Density" type="range" min="0.35" max="1.5" step="0.05"><output id="f2DensityVal"></output></label>
-  <label style="display:flex;justify-content:space-between">軟鎖定轉向 <span id="f2SteerVal">4.8</span></label>
-  <input id="f2Steer" type="range" min="1" max="10" step="0.2" style="width:100%">
-  <label style="display:flex;justify-content:space-between">挑空延遲(s) <span id="f2PopDelayVal">0.22</span></label>
-  <input id="f2PopDelay" type="range" min="0.10" max="0.45" step="0.02" style="width:100%">
-  <label style="display:flex;justify-content:space-between">小鬼挑空力 <span id="f2AlleyVyVal">480</span></label>
-  <input id="f2AlleyVy" type="range" min="300" max="760" step="20" style="width:100%">
-  <label style="display:flex;justify-content:space-between">小鬼回傳速 <span id="f2AlleyVxVal">700</span></label>
-  <input id="f2AlleyVx" type="range" min="450" max="950" step="20" style="width:100%">
-  <label style="display:flex;justify-content:space-between">防卡滑推(s) <span id="f2GhostDelayVal">0.3</span></label>
-  <input id="f2GhostDelay" type="range" min="0.1" max="0.6" step="0.05" style="width:100%">
-  <div style="font-weight:900;color:#5ee7ff;margin:8px 0 4px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">小鬼 × 石頭連動</div>
-  <label style="display:flex;justify-content:space-between">踢石冷卻(s) <span id="f2KickCdVal">2.5</span></label>
-  <input id="f2KickCd" type="range" min="0.5" max="5" step="0.1" style="width:100%">
-  <label style="display:flex;justify-content:space-between">踢石速度 <span id="f2KickSpdVal">950</span></label>
-  <input id="f2KickSpd" type="range" min="500" max="1500" step="25" style="width:100%">
-  <label style="display:flex;justify-content:space-between">折射增速倍 <span id="f2RicMultVal">1.25</span></label>
-  <input id="f2RicMult" type="range" min="1.0" max="1.8" step="0.05" style="width:100%">
-  <label style="display:flex;justify-content:space-between">爆散半徑 <span id="f2DetRadVal">150</span></label>
-  <input id="f2DetRad" type="range" min="80" max="260" step="10" style="width:100%">
+  <details style="margin-top:6px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
+    <summary style="font-weight:900;color:#6ddfe4;cursor:pointer;user-select:none">粒子・小鬼・石頭微調</summary>
+    <a href="./studio.html" target="_blank" rel="noopener" style="display:block;color:#ffbc76;font-weight:bold;margin-top:4px">開啟動作特效編輯器 ↗</a>
+    <output id="stageStats" style="display:block;color:#8aedd6"></output>
+    <a href="./effects.html" target="_blank" rel="noopener" style="display:block;color:#6ddfe4">元素圖鑑 FX01–32 ↗</a>
+    <label><input type="checkbox" checked id="f2Solid">純色粒子</label>
+    <label><input type="checkbox" checked id="f2Highlights">像素高光</label>
+    <label>密度 <input id="f2Density" type="range" min="0.35" max="1.5" step="0.05"><output id="f2DensityVal"></output></label>
+    <label style="display:flex;justify-content:space-between">軟鎖定轉向 <span id="f2SteerVal">4.8</span></label>
+    <input id="f2Steer" type="range" min="1" max="10" step="0.2" style="width:100%">
+    <label style="display:flex;justify-content:space-between">挑空延遲(s) <span id="f2PopDelayVal">0.22</span></label>
+    <input id="f2PopDelay" type="range" min="0.10" max="0.45" step="0.02" style="width:100%">
+    <label style="display:flex;justify-content:space-between">小鬼挑空力 <span id="f2AlleyVyVal">480</span></label>
+    <input id="f2AlleyVy" type="range" min="300" max="760" step="20" style="width:100%">
+    <label style="display:flex;justify-content:space-between">小鬼回傳速 <span id="f2AlleyVxVal">700</span></label>
+    <input id="f2AlleyVx" type="range" min="450" max="950" step="20" style="width:100%">
+    <label style="display:flex;justify-content:space-between">防卡滑推(s) <span id="f2GhostDelayVal">0.3</span></label>
+    <input id="f2GhostDelay" type="range" min="0.1" max="0.6" step="0.05" style="width:100%">
+    <div style="font-weight:900;color:#5ee7ff;margin:8px 0 4px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">小鬼 × 石頭連動</div>
+    <label style="display:flex;justify-content:space-between">踢石冷卻(s) <span id="f2KickCdVal">2.5</span></label>
+    <input id="f2KickCd" type="range" min="0.5" max="5" step="0.1" style="width:100%">
+    <label style="display:flex;justify-content:space-between">踢石速度 <span id="f2KickSpdVal">950</span></label>
+    <input id="f2KickSpd" type="range" min="500" max="1500" step="25" style="width:100%">
+    <label style="display:flex;justify-content:space-between">折射增速倍 <span id="f2RicMultVal">1.25</span></label>
+    <input id="f2RicMult" type="range" min="1.0" max="1.8" step="0.05" style="width:100%">
+    <label style="display:flex;justify-content:space-between">爆散半徑 <span id="f2DetRadVal">150</span></label>
+    <input id="f2DetRad" type="range" min="80" max="260" step="10" style="width:100%">
+  </details>
   <details style="margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px">
     <summary style="font-weight:900;color:#ff8642;cursor:pointer;user-select:none">全鍵蓄力流派 (OVERCHARGE)</summary>
     <label style="display:flex;justify-content:space-between;margin-top:4px">點按分流門檻(ms) <span id="f2TapMsVal">110</span></label>

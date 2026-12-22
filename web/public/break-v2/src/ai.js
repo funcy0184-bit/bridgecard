@@ -163,12 +163,22 @@ class AIController {
     if (hasSkillChakra) {
     if (f.charId === 'hyakki' && this.g.abilities) {
       const nearM = this.g.abilities.findNearestShikigami(f, f.x, f.y - 40, 155);
-      if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && Math.random() < 0.48) {
+      if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && Math.random() < 0.42) {
         this.dx = toward; this._tap('interact');
         this._recordPlan('minionThrow'); this.planT = 0.25;
         return;
       }
-      if (f.skillCd <= 0 && this.g.abilities.usedSlots(f) < 2 && !this._wasRecent('chargeK') && Math.random() < 0.55) {
+      const slots = this.g.abilities.usedSlots(f);
+      // 場上已有式神：主動下達上/下/後+K 戰術號令（俯衝包夾／回防護主／繞背破防）
+      if (f.skillCd <= 0 && slots >= 2 && !this._wasRecent('skill') && Math.random() < 0.42 * aggroMul) {
+        if (o.state === 'block' || o.state === 'blockstun') { this.dx = -f.facing; this.dy = 0; }
+        else if (dist < 130) { this.dx = 0; this.dy = 1; }
+        else { this.dx = 0; this.dy = -1; }
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.28;
+        return;
+      }
+      if (f.skillCd <= 0 && slots < 2 && !this._wasRecent('chargeK') && Math.random() < 0.55) {
         this._recordPlan('chargeK'); this.planT = rnd(0.24, 0.78);
         this._set('skill', true);
         return;
@@ -186,15 +196,20 @@ class AIController {
         return;
       }
     } else if (f.charId === 'prism' && f.skillCd <= 0 && this.g.prism && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
-      // 鏡界：敵人被打飛靠近自家鏡面就長按引爆；身前沒鏡就架一面（敵人在空中用下折鏡砸回地面）
       const mine = this.g.prism.mirrors.filter(m => m.owner === f);
       const nearMirror = mine.some(m => Math.hypot(o.x - m.cx, (o.y - 44) - m.cy) < 160);
-      if (nearMirror && Math.random() < 0.55) {
+      // 雙鏡雷射對射（2 面鏡子時長按 K 引爆高能雷射）
+      if (mine.length >= 2 && dist < 440 && Math.random() < 0.46 * aggroMul) {
+        this._recordPlan('chargeK'); this.planT = rnd(0.28, 0.44);
+        this._set('skill', true);
+        return;
+      }
+      if (nearMirror && Math.random() < 0.52) {
         this._recordPlan('chargeK'); this.planT = rnd(0.46, 0.6);
         this._set('skill', true);
         return;
       }
-      if (mine.length < 2 && dist < 380 && Math.random() < 0.42 * aggroMul) {
+      if (mine.length < 2 && dist < 380 && Math.random() < 0.44 * aggroMul) {
         this.dy = (o.launched && o.y < f.y - 90) ? 1 : 0;
         this._tap('skill');
         this._recordPlan('skill'); this.planT = 0.22;
@@ -247,6 +262,13 @@ class AIController {
       }
     } else if (f.charId === 'polarity' && this.g.polarity && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
       const hasMark = this.g.polarity.marks.has(o);
+      // 標記敵人在空中：下+K 磁軌天降垂直吸砸入地！
+      if (hasMark && !o.onGround && Math.random() < 0.58 * aggroMul) {
+        this.dx = 0; this.dy = 1;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.24;
+        return;
+      }
       if (hasMark && dist > 175 && Math.random() < 0.45 * aggroMul) {
         // 異極磁吸猛拉（上 + 術）把遠處標記敵人扯進懷裡接連段！
         this.dx = 0; this.dy = -1;
@@ -266,6 +288,18 @@ class AIController {
         return;
       }
     } else if (f.charId === 'colossus' && this.g.colossus && f.skillCd <= 0 && !this._wasRecent('skill') && !this._wasRecent('chargeK')) {
+      // 巨化期間主動使出「下+K 雙掌音爆拍擊」與「鐵山靠霸體撞」
+      if ((f.colossusGiantT || 0) > 0 && dist < 240 && Math.random() < 0.46) {
+        this.dx = 0; this.dy = 1;
+        this._tap('skill');
+        this._recordPlan('skill'); this.planT = 0.28;
+        return;
+      }
+      if ((f.colossusGiantT || 0) > 0 && dist >= 140 && dist < 340 && f.dodgeCd <= 0 && Math.random() < 0.42) {
+        this.dx = toward; this._tap('dash');
+        this._recordPlan('rush'); this.planT = 0.26;
+        return;
+      }
       if ((f.colossusGiantT || 0) > 0 && dist < 230 && Math.random() < 0.55) {
         this._tap('interact');
         this._recordPlan('skill'); this.planT = 0.28;
@@ -284,14 +318,14 @@ class AIController {
     } else if (f.charId === 'stasis' && this.g.stasis && f.skillCd <= 0) {
       const lk = this.g.stasis.locks.get(f);
       if (lk) {
-        // 已定格敵人：累積 >= 5 擊或剩餘時間 < 0.35s 主動按術引爆轟牆；否則衝刺貼臉狂打連段！
+        // 已定格敵人：累積 >= 5 擊或剩餘時間 < 0.35s 主動按術引爆；初段可按衝刺觸發「時空瞬步繞背」！
         if (lk.hits >= 5 || lk.life <= 0.35) {
           this.dx = toward; this.dy = 0;
           this._tap('skill');
           this._recordPlan('skill'); this.planT = 0.24;
           return;
         }
-        if (dist > 95) {
+        if ((dist > 95 || lk.hits === 0) && f.dodgeCd <= 0) {
           this.dx = toward; this._tap('dash');
           this._recordPlan('rush'); this.planT = 0.16;
           return;
