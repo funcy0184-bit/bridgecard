@@ -188,13 +188,14 @@ describe("V4.4 投射物重製、全員普攻破牆與四大流派重塑", () =>
     // 斷肢影響移動速度、跳高與衝刺
     a.limbs = { rightArm: true, leftArm: true, rightLeg: false, leftLeg: true };
     const pen1 = a.getLimbPenalty();
-    expect(pen1.run).toBeCloseTo(0.72, 2);
-    expect(pen1.jump).toBeCloseTo(0.80, 2);
-    expect(pen1.dash).toBeCloseTo(0.82, 2);
+    expect(pen1.run).toBeCloseTo(0.68, 2);
+    expect(pen1.jump).toBeCloseTo(0.74, 2);
+    expect(pen1.dash).toBeCloseTo(0.76, 2);
     a.limbs = { rightArm: true, leftArm: true, rightLeg: false, leftLeg: false };
     const pen2 = a.getLimbPenalty();
-    expect(pen2.run).toBeCloseTo(0.50, 2);
-    expect(pen2.jump).toBeCloseTo(0.62, 2);
+    expect(pen2.run).toBeCloseTo(0.30, 2);
+    expect(pen2.jump).toBeCloseTo(0.0, 2);
+    expect(pen2.crawl).toBe(true);
     a.limbs = null;
     a.chakra = 20;
     const blocked = a.releaseSkill(0, 1, 0);

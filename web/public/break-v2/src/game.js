@@ -1084,6 +1084,7 @@ class Game {
         this.cam.shakeTier(1, -att.facing, 0);
         this.impactVfx?.onElement('ice', h.px, h.py, -att.facing);
         this.fx.burst('parry', h.px, h.py, -att.facing, 0, isEarthDef ? '#f4b938' : '#7ff3ff', 116, 0.19);
+        this.fx.impactFrame(h.px, h.py, 0.040, { ang: att.facing > 0 ? Math.PI : 0, col: isEarthDef ? '#f4b938' : '#6ddfe4', kind: 'heavy' });
         this.fx.flashScreen(0.16, '#e8fbff');
         this.fx.text(h.px, h.py - 64, '彈!!', 40, isEarthDef ? '#f4b938' : '#7ff3ff', 0.40, { priority: 2, dx: -att.facing, dy: -0.3 });
         att.vx = -att.facing * 520; att.hitstun = 0.42; att.move = null; att.setState('hitstun');
@@ -1096,6 +1097,7 @@ class Game {
       if (h.guardBreak) {
         // 破防瞬間（高光 #4）
         this.impactVfx?.onElement('guard', h.px, h.py, def.facing, 0, 1.5);
+        this.fx.impactFrame(h.px, h.py, 0.042, { ang: att.facing > 0 ? 0 : Math.PI, col: '#ff4d2e', kind: 'heavy' });
         if (!this.impactVfx?.config.enabled) this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
         this.fx.text(h.px, h.py - 68, '破防!!', 40, '#ffd400', 0.42, { priority: 2, dx: h.dirX, dy: -0.3 });
       } else {
