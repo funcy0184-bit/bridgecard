@@ -89,16 +89,13 @@ class AbilitySystem {
       if (f.triggerEarthPose) f.triggerEarthPose(f.onGround ? 'stompPull' : 'airCast', 0.22, f.onGround ? 5.0 : 2.0);
       return this.castEarthKing(f, uClamped, dirX, dirY);
     }
-    // 非 EARTH 角色維持既有術式分化
+    // 非 EARTH 角色維持既有術式分化（不把場上殘骸亂轉為追蹤飛石）
     if (f.onGround) {
       if (o && !o.ko && !o.launched && Math.hypot(o.x - f.x, o.y - f.y) < 118) {
         o.vy = Math.min(o.vy, -620 - uClamped * 220);
         o.onGround = false;
         o.hitstun = Math.max(o.hitstun, 0.28);
       }
-      this.popNearbyDebrisAsStones(f, 'POP_HOMING', uClamped);
-    } else {
-      this.popNearbyDebrisAsStones(f, 'AIR_HOMING', uClamped);
     }
     if (f.charId === 'breaker') return this.castBreaker(f, uClamped, dirX, dirY);
     if (f.charId === 'hyakki') return this.castHyakki(f, uClamped, dirX, dirY);

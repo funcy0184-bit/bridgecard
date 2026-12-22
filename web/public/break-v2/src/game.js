@@ -918,14 +918,15 @@ class Game {
           }
         }
       }
-      // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎；普攻命中石柱／附近殘骸更可直接觸發 DIRECT 直射飛石！
+      // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎；僅地葬操岩系普攻命中石柱／殘骸時轉為飛石（避免全角色揮拳亂噴石頭）
       if (!m.hitSet.has('pillar')) {
         const dmgP = m.d.charge ? (90 + (m.chargeU || 0) * 220) : 38;
+        const isEarth = att.charId === 'earthking' || att.archetype === 'EARTH';
         if (this.abilities.damagePillarsInBox(box, dmgP, att.facing)) {
           m.hitSet.add('pillar');
           m.hitAny = true;
-          if (!m.d.charge) this.abilities.launchEarthStone(att, box.x + box.w * 0.5, box.y + box.h * 0.5, 'DIRECT', 0.25);
-        } else if (!m.d.charge && this.abilities.popNearbyDebrisAsStones(att, 'DIRECT', 0.2) > 0) {
+          if (!m.d.charge && isEarth) this.abilities.launchEarthStone(att, box.x + box.w * 0.5, box.y + box.h * 0.5, 'DIRECT', 0.25);
+        } else if (!m.d.charge && isEarth && this.abilities.popNearbyDebrisAsStones(att, 'DIRECT', 0.2) > 0) {
           m.hitSet.add('pillar');
           m.hitAny = true;
         }
