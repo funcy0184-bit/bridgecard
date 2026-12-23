@@ -7,6 +7,7 @@ import * as L from "./level.js";
 import { pieceTex } from "./art.js";
 import { SPECS, TYPE, attachable } from "./attach.js";
 import { snapBody } from "./interp.js";
+import { ARMS, maxDur } from "./arms.js";
 
 let uid = 1;
 class Piece {
@@ -26,7 +27,7 @@ class Prop {
     this.body = G.phys.body({ type: "dynamic", position: { x, y }, userData: this, linearDamping: .05, angularDamping: .4 });
     const fx = { density: s[3], friction: .6, restitution: .12, filterCategoryBits: C.PROP, filterMaskBits: MASK.SOLID };
     if (gear) { // 武器：重的一端在上，握把在下；不擋玩家走路
-      fx.filterMaskBits &= ~C.PLAYER; fx.restitution = type === "shield" ? .55 : .2;
+      fx.filterMaskBits &= ~C.PLAYER & ~C.ENEMY; fx.restitution = type === "shield" ? .2 : .05; this.dur = this.max = maxDur(type); this.broken = this.final = false; this.worn = this.flying = 0;
       const parts = { hammer: [[42, 24, 0, -38], [5, 38, 0, 24]], axe: [[44, 26, 0, -32], [4, 36, 0, 26]], shield: null }[type];
       if (parts) for (const [w, hh, cx, cy] of parts) this.body.createFixture({ ...fx, shape: new Box(w, hh, { x: cx, y: cy }, 0), density: w < 10 ? s[3] * .3 : s[3] }); else this.body.createFixture({ ...fx, shape: new Circle({ x: 0, y: 0 }, 29) });
     } else this.body.createFixture({ ...fx, shape: new Box(s[0] / 2, s[1] / 2) });
@@ -187,7 +188,7 @@ export class DestructionSystem {
     G.fb.hit("blast", x, y, 0, -1, k);
     for (const e of [...G.enemies.list]) {
       const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
-      if (d < r + 20) { const f = 1 - d / (r + 60); G.combat.hurt(e, 110 * f * pw, dx / d * 1700 * f * pw, (dy / d * 1300 - 700) * f * pw, { force: true, env: true, src: "explode" }); }
+      if (d < r + 20) { const f = 1 - d / (r + 60); G.combat.hurt(e, 110 * f * pw, dx / d * 1700 * f * pw, (dy / d * 900 - 420) * f * pw, { force: true, env: true, src: "explode", lift: 1.5 }); }
     }
     for (const q of [...this.pieces]) if (!q.dead) {
       const c = q.body.getPosition(), dx = clamp(x, c.x - q.w / 2, c.x + q.w / 2) - x, dy = clamp(y, c.y - q.h / 2, c.y + q.h / 2) - y, d = Math.hypot(dx, dy);

@@ -32,6 +32,8 @@ export class ChainAttachable {
   gravity(k) { this.body.setGravityScale(k); }
   align(a, h) { if (!this.out) return; const w = this.body.getAngularVelocity(), d = wrap(a + Math.PI / 2 - this.body.getAngle()); this.body.setAngularVelocity(w + (d * 420 - w * 30) * h); }
   slick(k) { for (const b of [this.body, this.owner.hips]) for (let f = b?.getFixtureList(); f; f = f.getNext()) f.setFriction(k); } // 掛著時幾乎不黏地板，才甩得起來
+  face(a) { this.body.setAngularVelocity(Math.max(-60, Math.min(60, wrap(a + Math.PI / 2 - this.body.getAngle()) * 40))); } // 立刻朝向，連招用
+  twirl(w) { this.body.setAngularVelocity(w); }
   attach() { this.slick(.08); this.body.setAwake(true); this.body.setBullet(true); this.body.setAngularDamping(this.angularDrag); }
   yank(vx, vy) { this.setVel(vx, vy); this.owner.hot = .8; }
   detach() { if (this.body) { this.slick(.6); this.gravity(1); } }
@@ -44,9 +46,11 @@ export class EnemyAttachable extends ChainAttachable {
   addVel(x, y) { this.owner.addVel(x, y); }
   gravity(k) { this.owner.setGrav(k); }
   align(a, h) { this.owner.alignTo(a, h); }
+  face(a, h) { this.owner.alignTo(a, h); }
+  twirl() {}
   attach() { this.owner.grab(); this.slick(.05); }
   yank(vx, vy) { this.owner.fall(); this.owner.setVel(vx, vy); this.owner.hot = .8; }
-  detach() { if (this.owner.body) { this.slick(.45); this.owner.released(); } }
+  detach() { if (this.owner.body) { this.slick(T.ragGrip); this.owner.released(); } }
   launch(vx, vy, src) { this.detach(); this.owner.launch(vx, vy, src, true); }
 }
 // 牆、天花板、吊環：不會動，換你盪過去

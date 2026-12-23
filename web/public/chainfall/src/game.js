@@ -6,7 +6,8 @@ import * as L from "./level.js";
 import { DestructionSystem } from "./destruct.js";
 import { Player } from "./player.js";
 import { ChainWeapon } from "./chain.js";
-import { SpearWeapon } from "./spear.js";
+import { ComboSystem } from "./moves.js";
+import { Arsenal } from "./arms.js";
 import { EnemyManager } from "./enemy.js";
 import { Combat } from "./combat.js";
 import { ParticleSystem } from "./fx.js";
@@ -23,32 +24,25 @@ import { snap, begin, end } from "./interp.js";
 export class Game {
   constructor(el) {
     G.game = this; this.el = el;
-    Object.assign(this, { slowT: 0, slowK: 1, acc: 0, rhythm: 0, rhythmT: 0, side: "", act: 0, lastAct: -1, kills: 0, avg: 1 / 60, last: 0 });
+    Object.assign(this, { slowT: 0, slowK: 1, acc: 0, kills: 0, avg: 1 / 60, last: 0 });
     G.alpha = 1; G.fb = new ImpactFeedback(); G.phys = new PhysicsWorld();
     for (const [x, y, w, h] of L.SOLIDS) { const b = G.phys.staticBox(x, y, w, h, { kind: "static" }); if (y === 0 && w === L.W) G.ceil = b; }
     for (const [x, y, w, h] of L.PLATFORMS) G.phys.staticBox(x, y, w, h, { kind: "static", oneWay: true, top: y });
     G.cam = new CameraSystem(); G.fx = new ParticleSystem(); G.audio = new AudioSystem();
-    G.destr = new DestructionSystem(); G.destr.buildAll();
-    G.player = new Player(); G.chain = new ChainWeapon(); G.spear = new SpearWeapon(); G.combat = new Combat(); G.enemies = new EnemyManager();
+    G.arms = new Arsenal(); G.destr = new DestructionSystem(); G.destr.buildAll();
+    G.player = new Player(); G.combo = new ComboSystem(); G.chain = new ChainWeapon(); G.combat = new Combat(); G.enemies = new EnemyManager();
     G.render = new Renderer(el.cv); G.input = new InputManager(el.cv); G.mobile = new MobileControls(el.touch, el.cv); G.hud = new Hud(el.hud); G.debug = new DebugPanel(el.dbg);
     G.player.animate(.016); G.enemies.reset(); G.cam.snap(); G.fx.warm();
   }
   start() { this.last = performance.now(); requestAnimationFrame(t => this.frame(t)); }
-  actionId() { return ++this.act; }
-  // 左右手交替：同一招打中多人只算一次，連用同一手就歸零
-  rhythmHit(side, id) {
-    if (id === this.lastAct) return; this.lastAct = id;
-    if (this.side && side !== this.side) { this.rhythm = Math.min(8, this.rhythm + 1); if (this.rhythm > 1) G.audio.pop(this.rhythm); } else this.rhythm = 0;
-    this.side = side; this.rhythmT = 3.2;
-  }
   slow(t, k) { if (T.slowmo <= 0) return; this.slowT = Math.max(this.slowT, t * T.slowmo); this.slowK = k; }
   score(n, p) { G.hud.add(n, p); }
   chainHit(n) { this.score(n < 2 ? "撞倒" : "連環撞", n < 2 ? 20 : 25 * Math.min(n, 6)); if (n > 1) G.audio.pop(n * 2); }
   onCollapse(p) { G.cam.collapse(p.x, p.y); G.fb.hit("collapse", p.x, p.y, 0, 1, 1); this.score("大樓崩塌", 260); this.slow(.3, .7); }
   spawnGear(type) { const p = G.player, x = clamp(p.x + p.f * 130, 170, 3830); G.destr.addProp(type, x, p.y - 110); G.fx.ring(x, p.y - 110, 70, "#49FFE1"); }
   rebuild() { G.destr.buildStructures(); G.destr.clearDebris(); }
-  resetObjects() { G.chain.drop(); G.destr.clearDebris(); G.destr.buildProps(); }
-  reset() { G.chain.reset(); G.spear.reset(); G.fb.reset(); this.acc = 0; G.destr.clearDebris(); G.destr.buildAll(); G.player.respawn(); G.enemies.reset(); G.cam.snap(); this.rhythm = 0; this.side = ""; }
+  resetObjects() { G.combo.cancel(); G.chain.drop(); G.destr.clearDebris(); G.destr.buildProps(); }
+  reset() { G.combo.reset(); G.chain.reset(); G.arms.reset(); G.fb.reset(); this.acc = 0; G.destr.clearDebris(); G.destr.buildAll(); G.player.respawn(); G.enemies.reset(); G.cam.snap(); }
   pause(v) { if (G.paused === v) return; G.paused = v; this.el.pause.hidden = !v; G.audio.vol(); if (!v) this.last = performance.now(); }
   key(c) {
     if (c === "Escape") return this.pause(!G.paused); if (c === "F1" || c === "Tab") return G.debug.toggle(); if (G.paused) return this.pause(false);
@@ -58,11 +52,10 @@ export class Game {
   step(h) { // 固定步長的一步
     snap(); G.player.x0 = G.player.x; G.player.y0 = G.player.y; G.destr.snap();
     G.time += h; G.input.update();
-    G.player.update(h); G.spear.update(h); G.chain.update(h); G.enemies.update(h); G.destr.update(h);
+    G.player.update(h); G.combo.update(h); G.chain.update(h); G.arms.update(h); G.enemies.update(h); G.destr.update(h);
     G.phys.step(h); G.combat.update(h);
     if (G.chain.held && !G.chain.att?.alive) G.chain.retract();
     G.player.animate(h); for (const e of G.enemies.list) if (!e.gone) e.draw(h);
-    if (this.rhythmT > 0 && (this.rhythmT -= h) <= 0) { this.rhythm = 0; this.side = ""; }
   }
   frame(now) {
     requestAnimationFrame(t => this.frame(t));

@@ -6,6 +6,7 @@ export const lerp = (a, b, t) => a + (b - a) * t;
 export const wrap = a => { a %= Math.PI * 2; return a > Math.PI ? a - Math.PI * 2 : a < -Math.PI ? a + Math.PI * 2 : a; };
 export const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
 export const sgn = v => v < 0 ? -1 : 1;
+export const pick = a => a[Math.random() * a.length | 0];
 export const approach = (v, to, d) => v < to ? Math.min(to, v + d) : Math.max(to, v - d);
 export const hyp = Math.hypot;
 

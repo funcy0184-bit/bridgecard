@@ -6,12 +6,13 @@ import { pose, Limbs, NJ } from "./figure.js";
 import { inLava } from "./destruct.js";
 import { track, untrack } from "./interp.js";
 import { EnemyAttachable } from "./attach.js";
+import { ARMS } from "./arms.js";
 import * as L from "./level.js";
 
 let uid = 1;
 export class Enemy {
   constructor(x, y, heavy) {
-    Object.assign(this, { kind: "enemy", id: uid++, heavy, s: heavy ? 1.5 : rnd(.94, 1.04), massF: heavy ? 4.5 : 1, f: x > G.player.x ? -1 : 1, ph: rnd(6), state: "walk", dead: false, gone: false, flash: 0, t: 0, atk: 0, cd: rnd(1), hot: 0, cool: 0, chainN: 0, dropT: 0, pin: 0, fade: 1, seed: rnd(100), speed: heavy ? 95 : rnd(125, 185), src: "", imp: 0, still: 0, lean: 0, x, y, px: x, py: y, pvx: 0, pvy: 0, ground: false });
+    Object.assign(this, { kind: "enemy", id: uid++, heavy, s: heavy ? 1.5 : rnd(.94, 1.04), massF: heavy ? 4.5 : 1, f: x > G.player.x ? -1 : 1, ph: rnd(6), state: "walk", dead: false, gone: false, flash: 0, t: 0, atk: 0, cd: rnd(1), hot: 0, cool: 0, chainN: 0, dropT: 0, pin: 0, fade: 1, seed: rnd(100), speed: heavy ? 95 : rnd(125, 185), src: "", imp: 0, still: 0, hitT: 0, lean: 0, x, y, px: x, py: y, pvx: 0, pvy: 0, ground: false });
     this.max = this.hp = T.enemyHp * (heavy ? 3.4 : 1);
     this.half = 46 * this.s; this.ignore = new Set();
     this.pts = track(new Float32Array(NJ * 2)); this.from = new Float32Array(NJ * 2); this.limbs = new Limbs(); this.trail = [];
@@ -19,7 +20,8 @@ export class Enemy {
     this.stand = G.phys.body({ type: "dynamic", position: { x, y }, fixedRotation: true, userData: this });
     this.stand.createFixture({ ...base, shape: new Circle({ x: 0, y: this.half - r }, r) });
     this.stand.createFixture({ ...base, shape: new Box(r - 1, this.half - r) });
-    const rag = { friction: .45, restitution: .28, filterCategoryBits: C.ENEMY, filterMaskBits: MASK.ENEMY, density: .01 * (heavy ? 1.6 : 1) };
+    this.gear = !heavy && Math.random() < T.armedEnemy ? Object.keys(ARMS)[rnd(3) | 0] : null;
+    const rag = { friction: T.ragGrip, restitution: T.ragBounce, filterCategoryBits: C.ENEMY, filterMaskBits: MASK.ENEMY, density: .01 * (heavy ? 1.6 : 1) };
     this.chest = G.phys.body({ type: "dynamic", position: { x, y: y - 14 * s }, userData: this, angularDamping: 1.2, linearDamping: .06, bullet: true });
     this.chest.createFixture({ ...rag, shape: new Box(8 * s, 9 * s) }); this.chest.createFixture({ ...rag, shape: new Circle({ x: 0, y: -6 * s }, 9 * s) });
     this.hips = G.phys.body({ type: "dynamic", position: { x, y: y + 4 * s }, userData: this, angularDamping: 1.2, linearDamping: .06, bullet: true });
@@ -44,7 +46,8 @@ export class Enemy {
     this.stand.setActive(false);
     const mx = (P[0] + P[2]) / 2, my = (P[1] + P[3]) / 2, sx = Math.sin(a), cy = Math.cos(a);
     this.chest.setTransform({ x: mx + sx * 8 * s, y: my - cy * 8 * s }, a); this.hips.setTransform({ x: mx - sx * 8 * s, y: my + cy * 8 * s }, a);
-    this.chest.setActive(true); this.hips.setActive(true); this.setGrav(1); this.body = this.chest;
+    this.chest.setActive(true); this.hips.setActive(true); this.setGrav(T.ragWeight); this.body = this.chest;
+    for (const b of [this.chest, this.hips]) for (let f = b.getFixtureList(); f; f = f.getNext()) { f.setRestitution(T.ragBounce); f.setFriction(T.ragGrip); }
     for (const b of [this.chest, this.hips]) { setVel(b, v.x, v.y); b.setAngularVelocity(0); }
     this.limbs.copy(P); this.limbs.kick(v.x, v.y, .012);
     this.joint.setMaxMotorTorque(T.jointStiff * 9e5 * s);
@@ -58,16 +61,16 @@ export class Enemy {
     this.state = "getup"; this.t = 0; this.f = sgn(G.player.x - c.x); this.chainN = 0; this.src = "";
   }
   grab() { this.fall(); this.state = "grab"; this.t = 0; this.chainN = 0; this.src = "swing"; this.dropPin(); }
-  released() { this.setGrav(1); this.state = "rag"; this.t = 0; this.still = 0; }
-  launch(vx, vy, src, raw) { this.dropPin(); this.fall(); this.state = "rag"; this.t = 0; this.still = 0; const m = raw ? 1 : 1 / Math.pow(this.massF * T.enemyMass, .25); this.setVel(vx * m, vy * m); this.chest.setAngularVelocity(clamp(vx / 130, -16, 16)); this.src = src; this.hot = 1.6; this.chainN = 0; }
+  released() { this.setGrav(T.ragWeight); this.state = "rag"; this.t = 0; this.still = 0; }
+  launch(vx, vy, src, raw) { this.dropPin(); this.fall(); this.state = "rag"; this.t = 0; this.still = 0; const m = raw ? 1 : 1 / Math.pow(this.massF * T.enemyMass, .25); this.setVel(vx * m, vy * m); this.chest.setAngularVelocity(clamp(vx / 190, -11, 11)); this.src = src; this.hot = 1.6; this.chainN = 0; }
   impale() { this.fall(); this.state = "impale"; this.setGrav(0); }
-  unimpale() { this.setGrav(1); this.state = "rag"; this.t = 0; }
+  unimpale() { this.setGrav(T.ragWeight); this.state = "rag"; this.t = 0; }
   follow(x, y, vx, vy, h) { const c = this.chest.getPosition(); this.setVel(vx + (x - c.x) * 26, vy + (y - c.y) * 26); }
   pinTo(ev) { this.state = "pinned"; this.pinT = 1.3; this.pin = 0; this.chest.setType("static"); G.fx.cracks(ev.x, ev.y); }
-  dropPin() { if (this.state === "pinned") { this.chest.setType("dynamic"); this.state = "rag"; this.t = 0; this.setGrav(1); } }
+  dropPin() { if (this.state === "pinned") { this.chest.setType("dynamic"); this.state = "rag"; this.t = 0; this.setGrav(T.ragWeight); } }
 
   update(h) {
-    this.t += h; for (const k of ["flash", "cool", "cd", "hot", "dropT", "imp", "pin"]) if (this[k] > 0) this[k] -= h;
+    this.t += h; for (const k of ["flash", "cool", "cd", "hot", "dropT", "imp", "pin", "hitT"]) if (this[k] > 0) this[k] -= h;
     this.px = this.x; this.py = this.y; if (this.hot <= 0 && this.state !== "grab") this.boost = 1;
     const c = this.body.getPosition(), v = this.body.getLinearVelocity();
     this.x = c.x; this.y = this.rag ? c.y : c.y - 8; this.pvx = v.x; this.pvy = v.y; this.sp = Math.hypot(v.x, v.y);
@@ -78,6 +81,7 @@ export class Enemy {
       const near = Math.abs(this.x - G.cam.x) < 1200;
       this.limbs.step(h, s, n, p, a, T.gravity, this.dead ? 0 : T.ragStrength, this.f, near && G.enemies.ragBudget-- > 0 ? (x0, y0, x1, y1) => G.phys.ray(x0, y0, x1, y1, C.STATIC | C.PIECE) : null);
       if (this.state === "rag") {
+        this.settle(h, v);
         if (this.sp < 90) this.still += h; else this.still = Math.max(0, this.still - h * 2);
         if (!this.dead && this.still > T.recover * .35 && this.t > T.recover) this.getUp();
         if (this.dead && (this.deadT += h) > 5) { this.fade -= h * 1.6; if (this.fade <= 0) { G.fx.dissolve(this); this.remove(); } }
@@ -91,6 +95,12 @@ export class Enemy {
     if (this.state === "getup") { setVel(this.stand, 0, v.y); if (this.t > .55) { this.state = "walk"; this.cd = rnd(.3, .9); } return; }
     if (this.state === "stagger") { setVel(this.stand, approach(v.x, 0, 2200 * h), v.y); if (this.t > .32) this.state = "walk"; return; }
     this.think(h, v);
+  }
+  // 倒地後像沙包：碰到地就吃掉往上的力，貼地滑一小段就停
+  settle(h, v) {
+    let low = false, side = 0; for (const b of [this.chest, this.hips]) for (let e = b.getContactList(); e; e = e.next) { if (!e.contact.isTouching() || !e.contact.isEnabled()) continue; const m = e.contact.getWorldManifold(null); if (!m) continue; const s = e.contact.getFixtureA().getBody() === b ? -1 : 1; if (m.normal.y * s < -.6) low = true; else if (Math.abs(m.normal.x) > .6) side = Math.sign(m.normal.x * s); }
+    if (!low && !side) return; const g = T.ragGrip, k = low ? Math.exp(-h * 9 * g) : 1, soak = clamp(T.ragBounce / .28, 0, 1), hit = this.hitT > 0; // soak：0＝整個吸掉，1＝照物理彈
+    for (const b of [this.chest, this.hips]) { const q = b.getLinearVelocity(); let x = q.x * k, y = q.y; if (low && y < 0 && !hit) y *= soak; if (side && x * side > 0 && !hit) x *= soak; setVel(b, x, y); b.setAngularVelocity(b.getAngularVelocity() * lerp(Math.exp(-h * 14 * g), 1, soak * .7)); }
   }
   think(h, v) {
     const P = G.player, dx = P.x - this.x, dy = P.y - this.y, ad = Math.abs(dx), reach = 58 * this.s + 14; let want = 0;
@@ -115,6 +125,7 @@ export class Enemy {
   }
   kill(silent) {
     if (this.dead) return; this.dead = true; this.deadT = 0; this.hp = 0; G.game.kills++;
+    if (this.gear && !silent) { if (G.destr.props.filter(p => p.gear && !p.dead).length < 7) G.arms.drop(this.gear, this.x, this.y - 30, rnd(-60, 60), -120); this.gear = null; }
     if (!silent) { G.fx.burst(this.x, this.y, "#EF3154", 18); G.audio.kill(this.x); }
   }
   remove() {

@@ -5,7 +5,7 @@ const DEAD = .16, R = 58;
 export class MobileControls {
   constructor(root, cv) {
     this.root = root; this.cv = cv; this.f = new Map();
-    root.innerHTML = `<div class="stick" id="mv"><i></i></div><div class="pad" id="pad"><button class="tb jump" data-b="jump" aria-label="跳">跳</button><button class="tb dash" data-b="dash" aria-label="衝刺">衝</button><button class="tb spear" data-b="spear" aria-label="長矛">矛</button><div class="stick big" id="ch"><i></i><b>鎖鏈</b></div></div>`;
+    root.innerHTML = `<div class="stick" id="mv"><i></i></div><div class="pad" id="pad"><button class="tb jump" data-b="jump" aria-label="跳">跳</button><button class="tb dash" data-b="dash" aria-label="衝刺">衝</button><button class="tb atk" data-b="atk" aria-label="攻擊，按住自動連招">攻</button><div class="stick big" id="ch"><i></i><b>鎖鏈</b></div></div>`;
     this.mv = root.querySelector("#mv"); this.ch = root.querySelector("#ch");
     const down = (el, role) => el.addEventListener("pointerdown", e => { if (e.pointerType === "mouse" && !T.touchUI) return; e.preventDefault(); e.stopPropagation(); this.begin(e, role, el); });
     cv.addEventListener("pointerdown", e => { if (e.pointerType !== "touch") return; e.preventDefault(); if (e.clientX < innerWidth * .48) this.begin(e, "mv", cv); else this.wake(); });
@@ -26,7 +26,7 @@ export class MobileControls {
     if (role === "ch") { const b = el.getBoundingClientRect(); q.x0 = b.left + b.width / 2; q.y0 = b.top + b.height / 2; this.aim(q); I.chainAuto = !I.aiming; G.chain.press(); }
     if (role === "jump") { I.edge.jump = true; I.tHeld.jump = true; }
     if (role === "dash") I.edge.dash = true;
-    if (role === "spear") G.spear.press();
+    if (role === "atk") G.combo.press();
     navigator.vibrate?.(8);
   }
   aim(q) {
@@ -42,14 +42,14 @@ export class MobileControls {
       if (T.stickJump) { if (dy < -.6 && !q.j) { q.j = true; I.edge.jump = true; I.tHeld.jump = true; } else if (dy > -.35 && q.j) { q.j = false; I.tHeld.jump = false; } }
       this.mv.firstElementChild.style.transform = `translate(${dx * R}px,${dy * R}px)`;
     } else if (q.role === "ch") this.aim(q);
-    else if (q.role === "spear" && !G.chain.held && G.chain.state === "idle") { const dx = q.x - q.x0, dy = q.y - q.y0, l = Math.hypot(dx, dy); if (l > 22) { I.spearAim = I.aiming = true; I.aim = { x: dx / l * 240, y: dy / l * 240 }; } }
+    else if (q.role === "atk" && !this.has("ch")) { const dx = q.x - q.x0, dy = q.y - q.y0, l = Math.hypot(dx, dy); if (l > 22) { I.atkAim = I.aiming = true; I.aim = { x: dx / l * 240, y: dy / l * 240 }; } }
   }
   end(id) {
     const q = this.f.get(id); if (!q) return; this.f.delete(id); const I = G.input;
     if (q.role === "mv") { I.stick = { x: 0, y: 0 }; I.tHeld.jump = this.has("jump"); this.mv.classList.remove("on"); this.mv.firstElementChild.style.transform = ""; } else q.el.classList.remove("on");
-    if (q.role === "ch") { q.el.firstElementChild.style.transform = ""; G.chain.release(); I.aiming = this.has("spear") && I.spearAim; if (!I.aiming) I.aim = { x: G.player.f * 240, y: 0 }; }
+    if (q.role === "ch") { q.el.firstElementChild.style.transform = ""; G.chain.release(); I.aiming = this.has("atk") && I.atkAim; if (!I.aiming) I.aim = { x: G.player.f * 240, y: 0 }; }
     if (q.role === "jump") I.tHeld.jump = false;
-    if (q.role === "spear") { G.spear.release(); I.spearAim = false; if (!this.has("ch")) I.aiming = false; }
+    if (q.role === "atk") { G.combo.release(); I.atkAim = false; if (!this.has("ch")) I.aiming = false; }
   }
   has(r) { return [...this.f.values()].some(q => q.role === r); }
   clear() { for (const id of [...this.f.keys()]) this.end(id); }

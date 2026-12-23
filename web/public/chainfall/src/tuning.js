@@ -33,23 +33,21 @@ export const GROUPS = [
     ["chainDamp", "阻尼", .8, .1, 1.6, .05],
     ["chainGravity", "被甩時的重力", 1, 0, 3, .1],
     ["pullForce", "拉扯力", 1.25, .3, 3, .05],
-    ["retention", "撞人後保留動量", .9, .3, 1, .02],
+    ["retention", "甩著撞人後保留動量", .9, .3, 1, .02],
     ["gesture", "手勢靈敏度", 1, .4, 2.5, .05],
     ["control", "操作／物理比例", .7, .1, 1, .05],
   ]],
   ["throw", "投擲 Throw Control", [
     ["throwForce", "拋射力", 1.7, .4, 3.5, .05],
+    ["throwKeep", "丟出去撞人後保留動量", .72, .2, 1, .02],
     ["throwAssist", "混合模式：瞄準占比", .6, 0, 1, .05],
     ["aimAssist", "輔助瞄準", 1, 0, 2.5, .1],
   ]],
-  ["spear", "長矛 Spear", [
-    ["spearSpeed", "攻擊速度", 1, .4, 2.5, .05],
-    ["spearRange", "攻擊距離", 170, 80, 340, 5],
-    ["spearForce", "刺擊力道", 900, 200, 2600, 50],
-    ["chargeTime", "蓄滿時間", .5, .15, 1.5, .05],
-    ["chargePower", "蓄力威力", 1, .3, 3, .05],
-    ["pierce", "串人上限", 5, 1, 12, 1],
-    ["knock", "擊退", 1, .2, 3, .05],
+  ["combo", "連招 Combo", [
+    ["comboSpeed", "出招速度", 1, .5, 2.5, .05],
+    ["comboDmg", "連招傷害", 1, .2, 4, .1],
+    ["comboPush", "連招擊退", 1, 0, 3, .05],
+    ["comboReach", "連招距離", 1, .6, 1.6, .02],
   ]],
   ["impactFb", "撞擊回饋 Impact Feedback", [
     ["shake", "鏡頭震動強度", 1, 0, 2.5, .05],
@@ -64,7 +62,10 @@ export const GROUPS = [
     ["timeScale", "遊戲速度", 1, .1, 1.5, .05],
     ["zoom", "鏡頭遠近", 1, .75, 1.4, .01],
   ]],
-  ["gear", "武器掛載 Weapon Attachment", [
+  ["gear", "武器 Weapon", [
+    ["durab", "耐久倍率", 1, .2, 5, .1],
+    ["gearField", "場上保持幾把", 3, 0, 8, 1],
+    ["armedEnemy", "敵人帶武器的機率", .25, 0, 1, .05],
     ["gearMass", "武器重量", 1, .3, 3, .1],
     ["gearDmg", "武器對人傷害", 1, .2, 4, .1],
     ["gearStruct", "武器拆樓力", 1, .2, 4, .1],
@@ -79,6 +80,11 @@ export const GROUPS = [
   ["enemy", "敵人 Enemy", [
     ["enemyCount", "敵人數量", 10, 0, 40, 1],
     ["enemyMass", "體重", 1, .3, 3, .1],
+    ["ragBounce", "彈性（0＝沙包）", 0, 0, .7, .02],
+    ["ragGrip", "落地抓地力", .9, .1, 1.5, .05],
+    ["ragWeight", "倒地後重量感", 1.3, .6, 2.5, .05],
+    ["knock", "被打飛的力道", 1, .2, 2.5, .05],
+    ["popCap", "往上飛的上限", 380, 80, 1600, 20],
     ["enemyHp", "血量", 170, 20, 800, 10],
     ["ragStrength", "掙扎力", .4, 0, 1, .05],
     ["jointStiff", "關節硬度", .35, 0, 1, .05],
@@ -108,7 +114,7 @@ export const GROUPS = [
 ];
 export const TOGGLES = [
   ["fbAll", "撞擊回饋總開關", true], ["fbShake", "鏡頭震動", true], ["fbStop", "頓幀", true], ["interp", "畫面補間", true],
-  ["preview", "投擲軌跡", true], ["god", "無敵", true], ["ai", "敵人 AI", true], ["refill", "自動補敵人", true],
+  ["preview", "投擲軌跡", true], ["god", "無敵", true], ["infDur", "武器不會壞", false], ["ai", "敵人 AI", true], ["refill", "自動補敵人", true],
   ["autoAim", "自動瞄準", true], ["stickJump", "搖桿上推＝跳", false], ["touchUI", "顯示觸控按鈕", false],
   ["reduced", "減少閃光", false], ["mute", "靜音", false], ["phys", "顯示物理框", false],
 ];
@@ -116,9 +122,9 @@ export const THROW = { precision: "精準：飛向瞄準方向", hybrid: "混合
 // 手感預設：只動手感數值，不動畫質、音量、按鈕
 export const PRESETS = {
   responsive: { label: "Responsive 俐落（預設）", v: {} },
-  v01: { label: "V0.1 Original 舊手感", v: { moveSpeed: 380, accel: 3200, decel: 4000, turnAccel: 4000, airControl: .85, jumpCut: .56, dashCd: .35, animSmooth: 0, upperBody: 0, swingForce: 1, angAccel: 1, spinMax: 15, maxVel: 2700, revBoost: 1, chargeRate: 0, maxMomentum: 1, slamMul: 1, chainStiff: 17, pullForce: 1, retention: .86, throwForce: 1.15, enemyHp: 150 } },
-  heavy: { label: "Heavy Impact 重擊", v: { swingForce: 1.35, angAccel: 1, spinMax: 17, slamMul: 2.4, retention: .95, throwForce: 1.6, chargeRate: .8, chainStiff: 15, collDmg: 1.4, impactMul: 1.6, hitstop: 1.3, shake: 1.25, moveSpeed: 360, enemyMass: 1.3 } },
-  arcade: { label: "Arcade 爽快", v: { moveSpeed: 460, accel: 6000, decel: 7000, turnAccel: 9000, airControl: 1.1, jumpVel: 860, dashSpeed: 1250, dashCd: .18, swingForce: 2.3, angAccel: 2.3, spinMax: 28, maxVel: 4800, chainLen: 380, chainStiff: 24, control: .9, chargeRate: 1.7, throwForce: 2.1, throwMode: "precision", aimAssist: 1.5 } },
+  v01: { label: "V0.1 Original 舊手感", v: { ragBounce: .28, ragGrip: .45, ragWeight: 1, popCap: 1600, knock: 1.4, throwKeep: .86, moveSpeed: 380, accel: 3200, decel: 4000, turnAccel: 4000, airControl: .85, jumpCut: .56, dashCd: .35, animSmooth: 0, upperBody: 0, swingForce: 1, angAccel: 1, spinMax: 15, maxVel: 2700, revBoost: 1, chargeRate: 0, maxMomentum: 1, slamMul: 1, chainStiff: 17, pullForce: 1, retention: .86, throwForce: 1.15, enemyHp: 150 } },
+  heavy: { label: "Heavy Impact 重擊", v: { ragWeight: 1.5, popCap: 300, comboSpeed: .9, comboDmg: 1.3, swingForce: 1.35, angAccel: 1, spinMax: 17, slamMul: 2.4, retention: .95, throwForce: 1.6, chargeRate: .8, chainStiff: 15, collDmg: 1.4, impactMul: 1.6, hitstop: 1.3, shake: 1.25, moveSpeed: 360, enemyMass: 1.3 } },
+  arcade: { label: "Arcade 爽快", v: { popCap: 560, knock: 1.2, comboSpeed: 1.25, moveSpeed: 460, accel: 6000, decel: 7000, turnAccel: 9000, airControl: 1.1, jumpVel: 860, dashSpeed: 1250, dashCd: .18, swingForce: 2.3, angAccel: 2.3, spinMax: 28, maxVel: 4800, chainLen: 380, chainStiff: 24, control: .9, chargeRate: 1.7, throwForce: 2.1, throwMode: "precision", aimAssist: 1.5 } },
   physics: { label: "Pure Physics 純物理", v: { control: .35, chainStiff: 12, chainDamp: .5, revBoost: 1.1, throwMode: "physics", throwForce: 1.25, throwAssist: 0, aimAssist: .3, retention: .8, slamMul: 1.3 } },
 };
 // step：固定物理步長；手機低畫質用 60 步，其他 120 步
@@ -128,7 +134,7 @@ export const QUALITY = {
   high: { label: "高", step: 1 / 120, rag: 40, debris: 200, parts: 2000, zoomMin: .7, fx: 2 },
 };
 
-const KEY = "chainfall.tuning.v2";
+const KEY = "chainfall.tuning.v3", OLD = "chainfall.tuning.v2";
 const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 export function defaults() {
@@ -155,4 +161,5 @@ export const reset = () => { Object.assign(T, defaults()); save(); };
 const KEEP = new Set(["render", "touch", "perf"].flatMap(g => GROUPS.find(q => q[0] === g)[2].map(q => q[0])));
 export function preset(id) { const p = PRESETS[id]; if (!p) return; const d = defaults(); for (const [, , list] of GROUPS) for (const [k] of list) if (!KEEP.has(k)) T[k] = d[k]; T.throwMode = d.throwMode; Object.assign(T, p.v); save(); }
 export const Q = () => QUALITY[T.quality];
-try { load(JSON.parse(localStorage.getItem(KEY) || "null")); } catch { /* 沒存過 */ }
+// V0.2 調過的滑桿會帶過來，新增的項目用新的預設值
+try { load(JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD) || "null")); } catch { /* 沒存過 */ }

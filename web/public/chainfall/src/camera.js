@@ -9,12 +9,13 @@ export class CameraSystem {
   collapse(x, y) { this.ct = 2.4; this.cx = x; this.cy = y; }
   snap() { this.x = G.player.x; this.y = G.player.y - 60; this.lx = this.ly = this.ld = 0; }
   update(h) {
+    if (!Number.isFinite(this.x + this.y + this.z)) { this.z = 1; this.snap(); } // 保險：數字壞掉就重新對準玩家，不要整場黑畫面
     const p = G.player, K = G.chain, px = p.rx ?? p.x, py = p.ry ?? p.y;
     this.fs = lerp(this.fs, p.f, ease(h, 2.2));
     let lx = clamp(p.vx * .3, -170, 170) + this.fs * 34 + this.ld, ly = clamp(p.vy * .07, -40, 110), z = 1;
     this.ld *= Math.exp(-h * 2.4);
-    if (p.dashT > 0 || G.spear.lunge) z = .97;
-    if (K.held) { z = clamp(1.04 - K.len / 2600, .8, .94); ly = -20; } // 甩人時距離固定，不跟著甩動忽遠忽近
+    if (p.dashT > 0) z = .97; if (G.combo.mv) z = .95;
+    if (K.swinging) { z = clamp(1.04 - K.len / 2600, .8, .94); ly = -20; } // 甩人時距離固定，不跟著甩動忽遠忽近
     if (K.state === "grapple") z = .88;
     if (this.ct > 0) { this.ct -= h; if (Math.abs(this.cx - px) < 1000) { lx += clamp((this.cx - px) * .3, -220, 220); ly += clamp((this.cy - py) * .25, -110, 50); z = Math.min(z, .82); } }
     this.lx = lerp(this.lx, lx, ease(h, 3)); this.ly = lerp(this.ly, ly, ease(h, 3));

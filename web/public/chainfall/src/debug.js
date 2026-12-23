@@ -28,6 +28,6 @@ export class DebugPanel {
     const e = (a, b) => a + (b - a) * .08; this.fps = e(this.fps, 1 / Math.max(dt, .001)); this.ft = e(this.ft, dt * 1000); this.pm = e(this.pm, phys); this.rm = e(this.rm, draw); this.peak = Math.max(this.peak || 0, dt * 1000);
     if ((this.wt += dt) >= 1) { this.wt = 0; this.worst = this.peak; this.peak = 0; this.hit = G.fb.hits - this.lastHits; this.lastHits = G.fb.hits; }
     if (this.root.hidden || (this.t = (this.t || 0) - dt) > 0) return; this.t = .2; const K = G.chain;
-    this.rd.textContent = `${this.fps.toFixed(0)} FPS　每格 ${this.ft.toFixed(1)}ms　最慢 ${this.worst.toFixed(0)}ms\n物理 ${this.pm.toFixed(1)}ms　畫面 ${this.rm.toFixed(1)}ms　撞擊 ${this.hit}/秒\n粒子 ${G.fx.p.length}　敵人 ${G.enemies.list.length}　剛體 ${G.phys.count()}\n甩速 ${K.speed | 0}　動能 ×${K.mult.toFixed(2)}　反甩 ${K.revs || 0}　${K.att ? K.att.type : "空手"}`;
+    this.rd.textContent = `${this.fps.toFixed(0)} FPS　每格 ${this.ft.toFixed(1)}ms　最慢 ${this.worst.toFixed(0)}ms\n物理 ${this.pm.toFixed(1)}ms　畫面 ${this.rm.toFixed(1)}ms　撞擊 ${this.hit}/秒\n粒子 ${G.fx.p.length}　敵人 ${G.enemies.list.length}　剛體 ${G.phys.count()}\n${K.armed ? `耐久 ${K.tgt.dur}/${K.tgt.max}　` : ""}甩速 ${K.speed | 0}　動能 ×${K.mult.toFixed(2)}　反甩 ${K.revs || 0}　${K.att ? K.att.type : "空手"}`;
   }
 }
