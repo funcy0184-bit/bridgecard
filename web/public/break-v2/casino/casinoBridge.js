@@ -8,6 +8,7 @@
 import { CasinoManager, CASINO_STATES, loadCasinoRecords } from './casinoManager.js';
 import { setDefaultLv5Config } from './roguelikeDraft.js';
 import { GraftCompanions } from './graftCompanions.js';
+import { installLevelGates, stepLevelGates, clearLevelGates } from './levelGates.js';
 import { CasinoOverlayUI } from './casinoOverlayUI.js';
 
 const CORE_ARCHETYPES = ['SUMMONER', 'OVERCHARGE', 'EARTH', 'PRISM'];
@@ -236,7 +237,9 @@ class CasinoBridge {
       f.resolvedConfig = null;
       f.aiCapabilities = null;
       f.graftOrbit = false;
+      f.graftThermal = false;
     }
+    clearLevelGates(g);
   }
 
   _startFight() {
@@ -277,6 +280,9 @@ class CasinoBridge {
     this._applyFighterBuild(g, g.fighters[1], live.p2);
     this.grafts = new GraftCompanions();
     this.grafts.start(g);
+    clearLevelGates(g);
+    installLevelGates(g);
+    stepLevelGates(g);
 
     g.paused = false;
     g.setBattleTimeScale(this.watchSpeed);
@@ -586,6 +592,7 @@ class CasinoBridge {
     // 2. 推進黑哨環境特效（依對戰模擬時間）
     if (!g.paused) {
       this._stepEnvironmentalEffects(g, realDt * (g.battleTimeScale || 1));
+      stepLevelGates(g);
       this.grafts?.step(g, realDt * (g.battleTimeScale || 1));
     }
 

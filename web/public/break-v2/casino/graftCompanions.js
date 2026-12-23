@@ -12,9 +12,11 @@ export const GRAFT_CONFIG = {
     returnUp: 0.62,       // 彈回角度：越大越往上
   },
   orbit: { max: 2, refillSec: 4.5 },
+  seismic: { cooldownSec: 3, radius: 130, dmg: 24, kb: 820 },
 };
 
-const freshTimers = () => ({ imp: GRAFT_CONFIG.imp.firstSec, mirror: 0, orbit: 0, orbitReady: false });
+const freshTimers = () => ({ imp: GRAFT_CONFIG.imp.firstSec, mirror: 0, orbit: 0, orbitReady: false, seismic: 0 });
+const subSlot = f => f.aiCapabilities?.slotOverrides?.subSlot?.abilityId;
 
 export class GraftCompanions {
   constructor() { this.timers = new WeakMap(); }
@@ -25,6 +27,7 @@ export class GraftCompanions {
     for (const f of g.fighters || []) {
       this.timers.set(f, freshTimers());
       f.graftOrbit = !!(f.aiCapabilities && f.aiCapabilities.hasGraftedOrbitRocks);
+      f.graftThermal = subSlot(f) === 'overcharge_thermal_momentum';
     }
   }
 
@@ -36,7 +39,25 @@ export class GraftCompanions {
       if (cap.hasGraftedImp) this._imp(g, f, T, dt);
       if (cap.hasGraftedMirror) this._mirror(g, f, T, dt);
       if (cap.hasGraftedOrbitRocks) this._orbit(g, f, T, dt);
+      if (subSlot(f) === 'earth_seismic_shield') this._seismic(g, f, T, dt);
     }
+  }
+
+  // 岩盾震波：擋下攻擊的瞬間往外震，貼身的對手會被彈飛
+  _seismic(g, f, T, dt) {
+    const C = GRAFT_CONFIG.seismic, o = f.opp;
+    if (T.seismic > 0) { T.seismic -= dt; return; }
+    if (f.state !== 'blockstun') return;
+    T.seismic = C.cooldownSec;
+    g.fx.ring(f.x, f.y - 44, 14, C.radius, 0.26, '#f4b938', 5);
+    g.fx.crack(f.x, f.y, 60, '#f4b938');
+    g.dustBurst(f.x, f.y, 10, 0.8);
+    g.sfx.earthRise(0.5);
+    if (Math.hypot(o.x - f.x, o.y - f.y) > C.radius) return;
+    g.applyHit(f, o, {
+      dmg: C.dmg, kb: C.kb, dirX: Math.sign(o.x - f.x) || f.facing || 1, dirY: -0.45, grade: 2,
+      px: o.x, py: o.y - 44, chargeU: 0.3, isSkill: true, comboTag: 'SEISMIC GUARD',
+    });
   }
 
   // 影獸使魔：場上沒有自己的式神就倒數，到了補一隻

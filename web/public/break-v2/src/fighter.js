@@ -351,7 +351,7 @@ class Fighter {
   isOvercharge() { return this.ch && this.ch.archetype === 'OVERCHARGE'; }
   isPrism() { return this.charId === 'prism' || (this.ch && this.ch.archetype === 'PRISM'); }
   triggerThermalMomentum() {
-    if (!this.isOvercharge()) return;
+    if (!this.isOvercharge() && !this.graftThermal) return; // graftThermal＝賭場嫁接「熱機反應爐」
     const BK = this.cfg().allKeyCharge;
     this.thermalT = Math.max(this.thermalT || 0, BK.thermalMomentumSec || 2.8);
   }
@@ -919,7 +919,7 @@ class Fighter {
     this.airHoverT = 0;
     let startT = kind === 'jump' ? 0.04 : (isOC ? (BK.tapThresholdMs || 110) / 1000 : RC.input.holdThresholdSec);
     // OVERCHARGE 熱機慣性（Thermal Momentum）：熱機期間任意蓄力直接從 50% (u = 0.5) 起跳！
-    if (isOC && (this.thermalT || 0) > 0) {
+    if ((isOC || this.graftThermal) && (this.thermalT || 0) > 0) {
       const startU = clamp(BK.thermalStartCharge ?? 0.5, 0, 0.9);
       startT = Math.max(startT, maxSec * startU);
     }
@@ -1059,7 +1059,7 @@ class Fighter {
           s.hp = 0;
           s.vx = this.facing * 1450; s.vy = -620;
           const curSp = Math.hypot(this.vx, this.vy) || 1;
-          const boosted = Math.min(BK.meteorMaxSpeed || 2400, curSp * (1 + (BK.meteorImpSpeedBoost || 0.15)));
+          const boosted = Math.min(BK.meteorMaxSpeed || 2400, curSp * (1 + (BK.meteorImpSpeedBoost ?? 0.15)));
           this.vx = (this.vx / curSp) * boosted;
           this.vy = (this.vy / curSp) * boosted;
           g.dustBurst(s.x, s.y, 6, 0.7);

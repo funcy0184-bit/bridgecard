@@ -156,3 +156,78 @@ describe("地下賭場｜手機接管", () => {
     pad.active = false; b._hidePad({ pad }); b._hidePad({}); expect(calls).toHaveLength(2);
   });
 });
+
+describe("地下賭場｜等級鎖", () => {
+  const setup = async caps => {
+    const { installLevelGates, stepLevelGates, clearLevelGates } = await import("../public/break-v2/casino/levelGates.js");
+    const g = bootSim(), a = g.fighters[0];
+    g.fighterPool = g.fighters;
+    installLevelGates(g); installLevelGates(g);
+    a.aiCapabilities = caps;
+    return { g, a, stepLevelGates, clearLevelGates };
+  };
+
+  it("鎖住的招放不出來；解鎖或不在賭場時照常", async () => {
+    const { g, a } = await setup({ archetype: "OVERCHARGE", canThermalMomentum: false, canBulldozerSlab: false });
+    a.triggerThermalMomentum(); expect(a.thermalT || 0).toBe(0);
+    expect(g.abilities.spawnBulldozerSlab(a, 0.5)).toBe(null);
+    a.aiCapabilities = { archetype: "OVERCHARGE", canThermalMomentum: true };
+    a.triggerThermalMomentum(); expect(a.thermalT).toBeGreaterThan(0);
+    a.thermalT = 0; a.aiCapabilities = null;
+    a.triggerThermalMomentum(); expect(a.thermalT).toBeGreaterThan(0);
+  });
+
+  it("開打後才建立的進階招模組也會補上鎖，而且不會重複包", async () => {
+    const { g, a, stepLevelGates } = await setup({ archetype: "EARTH", canStoneStep: false });
+    let n = 0; g.v5Moves = { stoneStep() { n++; return true; } };
+    stepLevelGates(g); const once = g.v5Moves.stoneStep; stepLevelGates(g);
+    expect(g.v5Moves.stoneStep).toBe(once);
+    expect(g.v5Moves.stoneStep(a)).toBe(false);
+    a.aiCapabilities = null; expect(g.v5Moves.stoneStep(a)).toBe(true); expect(n).toBe(1);
+  });
+
+  it("鏡界還不會碎鏡時，長按改成架鏡，不會白花查克拉", async () => {
+    const { g, a } = await setup({ archetype: "PRISM", canShatterNova: false });
+    a.setChar("prism"); a.reset(172 * 16, 1);
+    g.prism.shatterNova(a);
+    expect(g.prism.mirrors.filter(m => m.owner === a)).toHaveLength(1);
+  });
+
+  it("百鬼 Lv1 叫不出巨骸和冥鴉", async () => {
+    const { g, a, } = await setup({ archetype: "SUMMONER", canSummonGiant: false, canSummonCrow: false });
+    g.abilities.castHyakki(a, 1, 1, 0);
+    expect(g.abilities.shikigami.length).toBeGreaterThan(0);
+    expect(new Set(g.abilities.shikigami.map(s => s.species))).toEqual(new Set(["hound"]));
+  });
+
+  it("冷卻型的鎖離場後會清掉", async () => {
+    const { g, a, stepLevelGates, clearLevelGates } = await setup({ archetype: "EARTH", canWallRefillRock: false });
+    stepLevelGates(g); expect(a._upRefillCd).toBe(Infinity);
+    clearLevelGates(g); expect(a._upRefillCd).toBe(0);
+  });
+});
+
+describe("地下賭場｜熱機、岩盾、彈珠卡", () => {
+  it("熱機反應爐：非崩壞系也能進熱機，下次蓄力從 45% 起跳", () => {
+    const a = bootSim().fighters[0];
+    a.setChar("prism"); a.reset(172 * 16, 1);
+    a.resolvedConfig.characters.breaker.allKeyCharge.thermalStartCharge = 0.45;
+    a.triggerThermalMomentum(); expect(a.thermalT || 0).toBe(0);
+    a.graftThermal = true; a.triggerThermalMomentum(); expect(a.thermalT).toBeGreaterThan(0);
+    a.enterCharge("attack"); expect(a.chargeU).toBeGreaterThanOrEqual(0.449);
+  });
+
+  it("岩盾震波：擋下攻擊才震，範圍外不打，有冷卻", async () => {
+    const { GraftCompanions, GRAFT_CONFIG } = await import("../public/break-v2/casino/graftCompanions.js");
+    const g = bootSim(), [a, b] = g.fighters, hits = [];
+    g.applyHit = (att, def, h) => hits.push(h.comboTag);
+    a.aiCapabilities = { slotOverrides: { subSlot: { abilityId: "earth_seismic_shield" } } };
+    const gc = new GraftCompanions(); gc.start(g);
+    b.x = a.x + 60; b.y = a.y;
+    gc.step(g, 0.016); expect(hits).toEqual([]);
+    a.state = "blockstun";
+    gc.step(g, 0.016); gc.step(g, 0.016); expect(hits).toEqual(["SEISMIC GUARD"]);
+    for (let t = 0; t < GRAFT_CONFIG.seismic.cooldownSec; t += 0.1) gc.step(g, 0.1);
+    b.x = a.x + 400; gc.step(g, 0.1); expect(hits).toHaveLength(1);
+  });
+});

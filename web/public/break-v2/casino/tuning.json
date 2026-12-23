@@ -789,7 +789,7 @@
       "rarity": "epic",
       "cardColor": "neon",
       "name": "嫁接：熱機反應爐",
-      "desc": "副異能槽嫁接崩壞者熱機慣性，命中／拆樓後蓄力自 45% 起跳並提速 15%。",
+      "desc": "蓄力半滿以上命中後 2.2 秒內，下一次蓄力直接從 45% 起跳；蓄力時間縮短 15%。",
       "excludeArchetypes": ["OVERCHARGE"],
       "minLevel": 1,
       "modifiers": [
@@ -864,7 +864,7 @@
       "rarity": "rare",
       "cardColor": "neon",
       "name": "嫁接：岩盾震波核心",
-      "desc": "副異能槽嫁接黑金岩盾減傷與 130px 震波反制，大幅壓低格擋削血與擊退。",
+      "desc": "擋下攻擊時震開 130px 內的對手（3 秒一次），格擋削血減 55%、擊退減 40%。",
       "excludeArchetypes": ["EARTH"],
       "minLevel": 1,
       "modifiers": [

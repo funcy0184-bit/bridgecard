@@ -989,7 +989,9 @@ class Game {
         : m.d.dmg * att.ch.powerMult;
       const destructMult = lerp(1, CH.destructMaxMult, Math.pow(u, CH.destructExponent)) * att.ch.destructMult;
       const baseDmg = isCharge ? CB.baseHeavyDmg : CB.baseLightDmg;
-      const baseKb = isCharge ? CB.baseHeavyKb : CB.baseLightKb;
+      // J3 推牆力道：620 是基準值，賭場「彈珠動能核心」會調高它
+      const j3Mul = m.d.id === 'jab3' && CB.combo && CB.combo.j3PushKb > 0 ? CB.combo.j3PushKb / 620 : 1;
+      const baseKb = isCharge ? CB.baseHeavyKb : CB.baseLightKb * j3Mul;
       const dir = CombatDirector.computeKnockbackDir(att, def, m.d, this.world, m.dirX, m.dirY);
       const grade = isCharge ? (u >= 0.95 ? 4 : u >= 0.55 ? 3 : 2) : m.d.grade;
 
