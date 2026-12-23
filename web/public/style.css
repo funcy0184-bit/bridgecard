@@ -1358,3 +1358,31 @@ html[data-stage="staging"] body::after { content: "測試站"; position: fixed; 
 .rpbody blockquote { margin: 0; padding: 6px 10px; border-left: 3px solid var(--gold); background: rgba(185,138,62,.12); }
 .rpbody blockquote p { font-size: 13.5px; }
 .rpbody section[data-k="closing"] p { font-weight: 600; text-align: center; color: var(--wine-dark); }
+
+/* ===== 封面：手機橫拿（矮螢幕）精簡版 —— 標題縮小、裝飾收起，玩法卡與兩顆主按鈕不用捲就看得到 ===== */
+@media (orientation: landscape) and (max-height: 520px) {
+  #home.cover { padding-top: calc(env(safe-area-inset-top) + 2px); }
+  .cv-branch, .cv-bottom, .cv-en, .cv-div:not(.small), .cv-archline { display: none; }
+  .cv-arch { padding: 2px 10px 0; }
+  .cv-suits { font-size: 15px; } .cv-suits::before, .cv-suits::after { width: 30px; }
+  #home.cover h1 { font-size: clamp(30px, 9vh, 40px); margin: 2px 0 0; letter-spacing: .24em; }
+  .cv-tag { margin: 4px 0 8px; font-size: 11.5px; }
+  .cv-mode { min-height: 58px; padding-top: 6px; padding-bottom: 6px; }
+  .cv-menu { flex-direction: row; gap: 10px; margin-top: 10px; }
+  .cv-menu .cv-btn { flex: 1 1 0; min-width: 0; height: 52px; padding: 0 18px 0 22px; }
+  .cv-menu .cv-btn .lbl { white-space: nowrap; letter-spacing: .12em; font-size: 17px; }
+  .cv-menu .cv-btn .ic { width: 30px; }
+  .cv-div.small { margin: 10px 0 8px; }
+}
+/* 梭了啦選單：手機橫拿同樣精簡 —— 標題縮小一行排、按鈕兩兩並排 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #shuo { gap: 8px; }
+  .sh-title h1 { flex-direction: row; justify-content: center; align-items: baseline; gap: .4em; margin: 4px 0; }
+  .sh-title .l1 { font-size: clamp(30px, 9vh, 40px); } .sh-title .l2 { font-size: clamp(20px, 6vh, 28px); }
+  .sh-tag { font-size: 12px; } .sh-kicker { font-size: 11px; }
+  .sh-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sh-menu .btn { min-height: 46px; }
+  .sh-menu .btn.ghost { grid-column: 1 / -1; min-height: 34px; }
+  .sh-foot { font-size: 10.5px; line-height: 1.5; }
+}
+@media (orientation: landscape) and (max-height: 360px) { .sh-foot, .sh-kicker { display: none; } }
