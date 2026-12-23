@@ -42,13 +42,13 @@ export class ComboSystem {
   reset() { this.mv = null; this.kind = "whip"; this.t = 0; this.n = 0; this.buf = 0; this.since = 9; this.held = false; this.f = 1; this.a = 0; this.hits.clear(); }
   get u() { return this.mv ? this.t / this.dur : 0; }
   // 現在按下去會用哪一套
-  get set() { const K = G.chain; return K.armed ? K.tgt.type : K.held ? "slam" : "whip"; }
+  get set() { const K = G.chain; return K.armed ? K.tgt.type : K.bag ? K.bag.o.type : K.held ? "slam" : "whip"; }
   // 下一招是第幾招（HUD 用）
   get next() { const k = this.set, n = MOVES[k].list.length; return this.kind !== k || !this.mv && this.since > .55 ? 0 : (this.n + 1) % n; }
   press() { this.held = true; this.tap(); }
   release() { this.held = false; }
   tap() {
-    const K = G.chain; if (K.state === "shoot" || K.state === "grapple" || G.player.stun > 0) return;
+    const K = G.chain; if (K.state === "shoot" || G.player.stun > 0) return; if (K.state === "grapple") K.letGo(); // 盪到一半直接放手攻擊
     if (K.armed && K.tgt.broken) { if (!this.mv) G.arms.throw(); else this.buf = .3; return; } // 裂了：最後一擊
     if (this.mv && this.u < .72) { this.buf = .32; return; }
     this.start();
@@ -69,7 +69,7 @@ export class ComboSystem {
     if (m.ric) this.path(m.ric);
     // 往前踏一步；已經貼著人就不踏，在空中會稍微停住
     if (m.step && !m.slam) { const close = G.enemies.list.some(e => !e.dead && !e.gone && e !== K.tgt && Math.abs(e.y - p.y) < 90 && (e.x - p.x) * this.f > 0 && (e.x - p.x) * this.f < 120); if (p.ground && !(close && m.step > 0)) p.pushX = clamp(p.pushX + this.f * m.step * 2, -520, 520); }
-    if (!p.ground && p.vy > -120) { p.vy = Math.min(p.vy, 0) * .3 - 90; p.push(0, p.vy - p.body.getLinearVelocity().y); }
+    if (!p.ground && p.vy > -120 && !p.fling) { p.vy = Math.min(p.vy, 0) * .3 - 90; p.push(0, p.vy - p.body.getLinearVelocity().y); }
     const w = K.att?.load || .8; G.audio.swing(clamp(.45 + this.n * .15, 0, 1), p.x, kind === "whip" ? .7 : w); if (kind === "whip") { G.audio.whip(); K.state = "whip"; K.nodes.length = 0; K.trail.length = 0; }
   }
   cancel() { if (!this.mv) return; const w = this.kind === "whip"; this.mv = null; this.since = 0; this.buf = 0; if (w && G.chain.state === "whip") G.chain.retract(); }

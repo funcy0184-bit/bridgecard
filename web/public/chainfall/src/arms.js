@@ -45,7 +45,7 @@ export class Arsenal {
   land(p, hit) { p.flying = 0; this.ghost(p, false); p.body.setGravityScale(1); const v = p.body.getLinearVelocity(); if (hit) { p.body.setTransform({ x: p.x + hit.nx * 40, y: p.y + hit.ny * 40 }, p.body.getAngle()); p.cx = undefined; p.body.setLinearVelocity({ x: hit.nx * 90 + v.x * (hit.nx ? 0 : .15), y: hit.ny * 60 }); p.body.setAngularVelocity(p.body.getAngularVelocity() * .2); } else p.body.setLinearVelocity({ x: v.x * .3, y: v.y * .3 }); }
   update(h) { // 場上永遠留幾把可以換；補的會避開剛用壞的那種
     for (const p of [...G.destr.props]) if (p.gear && !p.dead) { if (p.worn > 0) p.worn -= h; if (p.flying > 0 && p.body) this.fly(p, h); }
-    if ((this.t -= h) > 0) return; this.t = .4; const F = G.destr.props.filter(p => p.gear && !p.dead && !p.broken && p !== G.chain.tgt);
+    if ((this.t -= h) > 0) return; this.t = .4; const F = G.destr.props.filter(p => p.gear && !p.dead && !p.broken && p !== G.chain.tgt && p !== G.chain.bag?.o);
     if (F.length >= T.gearField) { this.wait = 0; return; } if ((this.wait += .4) < 2) return; this.wait = 0;
     const n = t => F.filter(p => p.type === t).length + (t === this.last ? .5 : 0) + rnd(.3), type = Object.keys(ARMS).sort((a, b) => n(a) - n(b))[0], px = G.player.x, X = L.SPAWNS.filter(x => Math.abs(x - px) > 150 && !F.some(p => Math.abs(p.x - x) < 90)).sort((a, b) => Math.abs(a - px) - Math.abs(b - px)), x = pick(X.length ? X.slice(0, 3) : L.SPAWNS);
     this.drop(type, x, L.GROUND - 460);

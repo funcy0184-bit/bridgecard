@@ -6,13 +6,13 @@ import { G, clamp, lerp, wrap, sgn, segDist2 } from "./ctx.js";
 import { T } from "./tuning.js";
 import { C, setVel } from "./physics.js";
 import { attachable, StaticAnchor } from "./attach.js";
-import { RINGS } from "./level.js";
+import { RINGS, PLATFORMS } from "./level.js";
 
 const REACH = 1.95, SHOT = 4800, CAP = 5400, TAU = Math.PI * 2; // CAP：任何倍率疊起來都不會超過的速度
 const CURVE = [[0, 1], [.5, 1.25], [1, 1.6], [2, 2.1], [3, 2.8]]; // 圈數 → 動能倍率
 export class ChainWeapon {
   constructor() { this.nodes = []; this.trail = []; this.path = []; this.reset(); }
-  reset() { this.state = "idle"; this.mode = ""; this.tgt = this.att = null; this.hx = this.hy = 0; this.th = this.thV = this.spin = 0; this.rad = 0; this.len = T.chainLen; this.speed = this.tension = 0; this.held = false; this.trail.length = this.nodes.length = this.path.length = 0; this.heldT = 0; this.tapped = false; this.turns = 0; this.dir = 0; this.grace = 0; this.revCd = this.slamCd = this.slamT = this.flipT = this.sd = 0; this.w = 0; this.ay = 0; this.pull = 0; this.armed = this.pressing = this.scripted = false; this.pressT = 0; }
+  reset() { this.state = "idle"; this.mode = ""; this.tgt = this.att = null; this.hx = this.hy = 0; this.th = this.thV = this.spin = 0; this.rad = 0; this.len = T.chainLen; this.speed = this.tension = 0; this.held = false; this.trail.length = this.nodes.length = this.path.length = 0; this.heldT = 0; this.tapped = false; this.turns = 0; this.dir = 0; this.grace = 0; this.revCd = this.slamCd = this.slamT = this.flipT = this.sd = 0; this.w = 0; this.ay = 0; this.pull = 0; this.armed = this.pressing = this.scripted = false; this.pressT = 0; if (this.bag?.o.body) G.arms.ghost(this.bag.o, false); this.bag = null; this.coast = 0; this.hint = null; this.hintT = 0; }
   // 正在用滑鼠甩（不是掛著帶走，也不是在打連招）
   get swinging() { return this.held && !G.combo.mv && (!this.armed || this.pressing); }
   get heavyHeld() { return this.swinging && this.att?.load > 2.5; }
@@ -35,15 +35,37 @@ export class ChainWeapon {
     };
     for (const e of G.enemies.list) if (!e.gone) consider(e, e.x, e.y, e.dead ? 1.5 : 1);
     for (const q of G.destr.props) if (!q.rope) consider(q, q.x, q.y, attachable(q).gear ? 1.05 : auto ? 2.2 : 1.2);
-    if (!auto) for (const r of RINGS) consider({ ring: true, x: r[0], y: r[1] }, r[0], r[1], 1.1);
     return best;
   }
+  // 上面可以勾的地方：平台、樓板、柱子、天花板、吊環。游標附近最近的優先，指得不準也會自己吸過去
+  findAnchor(aim, touch) {
+    const p = G.player, px = p.x, py = p.y - 12, R = T.grapRange, l = Math.hypot(aim.x, aim.y) || 1, ux = aim.x / l, uy = aim.y / l, reach = touch ? R * .6 : Math.min(l, R * .96), cx = px + ux * reach, cy = py + uy * reach, SNAP = touch ? 190 : 130; let best = null, bs = 1e9;
+    const test = (x, y, s) => { const dx = x - px, dy = y - py, d = Math.hypot(dx, dy); if (s >= bs || d > R || d < 70 || y > p.y - 40) return; const w = G.phys.ray(px, py, x - dx / d * 6, y - dy / d * 6, C.STATIC, q => !q.oneWay); if (w && Math.hypot(w.x - x, w.y - y) > 26) return; bs = s; best = { anchor: true, x, y, exact: s < 16 }; };
+    for (const r of RINGS) { const d = Math.hypot(r[0] - cx, r[1] - cy), da = Math.abs(wrap(Math.atan2(r[1] - py, r[0] - px) - Math.atan2(uy, ux))); if (d < SNAP + 40) test(r[0], r[1], d - 60); else if (da < (touch ? .4 : .16)) test(r[0], r[1], da * 420 + 30); }
+    const rect = (x0, y0, x1, y1) => { const x = clamp(cx, x0, x1), y = clamp(cy, y0, y1), d = Math.hypot(x - cx, y - cy); if (d < SNAP) test(x, y, d); };
+    for (const [x, y, w, h] of PLATFORMS) rect(x + 4, y + h * .5, x + w - 4, y + h);
+    for (const q of G.destr.pieces) if (!q.dead && !q.dyn && q.type !== "floor") { const c = q.body.getPosition(); rect(c.x - q.w / 2 + 3, c.y - q.h / 2 + 3, c.x + q.w / 2 - 3, c.y + q.h / 2 - 3); }
+    for (const da of touch ? [0, .12, -.12, .25, -.25, .4, -.4] : [0, .07, -.07, .15, -.15]) { const a = Math.atan2(uy, ux) + da, h = G.phys.ray(px, py, px + Math.cos(a) * R, py + Math.sin(a) * R, C.STATIC | C.PIECE, q => !q.dyn); if (h && h.ny > -.5) test(h.x, h.y, 40 + Math.abs(da) * 420 + (l > R ? 0 : Math.max(0, Math.hypot(h.x - cx, h.y - cy) - SNAP) * .4)); }
+    return best;
+  }
+  // 現在按下去會勾到什麼。準星和真正出鉤共用這一支，看到的就是會勾到的
+  peek() {
+    const I = G.input, p = G.player, auto = I.touch && I.chainAuto && T.autoAim, aim = I.aim, an = auto ? null : this.findAnchor(aim, I.touch), up = aim.y < -70 && -aim.y > Math.abs(aim.x) * .3 || !p.ground && aim.y < -20;
+    if (this.armed) return an && (up || an.exact && aim.y < -50) ? an : null; const foe = this.find(aim, auto); if (!an) return foe; if (!foe) return an;
+    const c = foe.body.getPosition(); if (!I.touch && Math.hypot(c.x - p.x - aim.x, c.y - p.y - aim.y) < 62 * T.aimAssist) return foe; return up ? an : foe;
+  }
+  // 要盪的時候先把武器背起來，落地或放手馬上回到手上
+  stow() { this.bag = { o: this.tgt, A: this.att }; G.arms.ghost(this.tgt, true); this.tgt = this.att = null; this.held = this.armed = this.pressing = this.scripted = false; this.state = "idle"; this.coast = 0; }
+  unstow() { const b = this.bag; this.bag = null; if (!b.A.alive) return false; this.tgt = b.o; this.att = b.A; this.state = "hold"; this.held = this.armed = true; this.pressing = false; this.speed = 0; this.rest(); return true; }
   press() {
+    if (this.armed && !G.combo.mv) { const t = this.peek(); if (t) { this.stow(); this.aimT = t; return this.shoot(); } }
     if (this.armed) { this.pressing = true; this.pressT = G.combo.mv ? 9 : 0; if (!G.combo.mv) this.grip(); return; }
     if (this.state === "whip") G.combo.cancel(); // 抽到一半也能馬上出鉤
     if (this.state !== "idle" && this.state !== "retract") return;
+    this.aimT = this.peek(); this.shoot();
+  }
+  shoot() {
     const I = G.input, h = G.player.hand;
-    this.aimT = this.find(I.aim, I.touch && I.chainAuto && T.autoAim);
     let dx = I.aim.x, dy = I.aim.y;
     if (this.aimT) { const c = this.aimT.body ? this.aimT.body.getPosition() : this.aimT; dx = c.x - h.x; dy = c.y - h.y; }
     const l = Math.hypot(dx, dy) || 1;
@@ -56,14 +78,13 @@ export class ChainWeapon {
     if (this.armed) { if (!this.pressing) return; this.pressing = false; if (this.pressT < .2 || this.tgt.broken) return G.arms.throw(); return this.rest(); } // 點一下＝丟出去，按住甩完放開＝繼續掛著
     if (this.held) this.throw();
   }
-  letGo() { // 從擺盪放手：保留衝勁再推一把
+  letGo() { // 從擺盪放手：衝勁留著，放手後在空中也不會被煞掉
     if (this.state !== "grapple") return;
     const p = G.player, v = p.body.getLinearVelocity(), s = Math.hypot(v.x, v.y);
-    if (s > 200) setVel(p.body, v.x * 1.14, v.y * 1.1 - 100);
-    p.vx = v.x * 1.14; p.vy = v.y * 1.1 - 100; p.jumps = 1; p.airDash = 1; this.retract();
+    const k = s > 200 ? 1.1 : 1; p.vx = v.x * k; p.vy = v.y * k - (s > 200 ? 110 : 0); setVel(p.body, p.vx, p.vy); p.pushX = 0; p.fling = s > 260; p.jumps = 1; p.airDash = 1; this.retract();
   }
-  retract() { const t = this.tip(); if (this.armed && this.tgt?.body) G.arms.ghost(this.tgt, false); this.armed = this.pressing = this.scripted = false; this.hx = t.x; this.hy = t.y; this.tgt = this.att = null; this.held = false; this.state = "retract"; this.mode = ""; this.speed = this.tension = 0; this.turns = 0; this.slamT = 0; this.path.length = 0; }
-  detach() { if (this.held && this.att?.alive) this.att.detach(); if (this.state !== "idle") this.retract(); }
+  retract() { const t = this.tip(); if (this.armed && this.tgt?.body) G.arms.ghost(this.tgt, false); this.armed = this.pressing = this.scripted = false; this.hx = t.x; this.hy = t.y; this.tgt = this.att = null; this.held = false; this.state = "retract"; this.mode = ""; this.speed = this.tension = 0; this.turns = 0; this.slamT = 0; this.path.length = 0; this.coast = 0; if (this.bag) this.unstow(); }
+  detach() { if (this.bag) { const b = this.bag; this.bag = null; if (b.o.body) { G.arms.ghost(b.o, false); b.A.detach(); } } if (this.held && this.att?.alive) this.att.detach(); if (this.state !== "idle") this.retract(); }
   drop() { this.detach(); }
   // 放開武器但不收鏈的反作用，丟出去時用
   letGear() { const p = this.tgt; G.arms.ghost(p, false); this.armed = this.pressing = false; this.retract(); }
@@ -74,7 +95,7 @@ export class ChainWeapon {
     this.pa = Math.atan2(a.y, a.x); this.lastAy = a.y; this.ay = 0; this.spin = this.thV = 0; this.tx = c.x; this.ty = c.y;
   }
   spec(o) { return attachable(o); }
-  rest() { G.arms.ghost(this.tgt, true); this.turns = 0; this.spin = this.thV = 0; this.mode = "carry"; this.path.length = 0; }
+  rest() { const fast = this.speed > 900 && this.mode !== "combo"; this.coast = fast ? .5 : 0; G.arms.ghost(this.tgt, true); this.turns = 0; this.spin = this.thV = 0; this.mode = "carry"; this.path.length = 0; }
 
   attach(o) {
     if (o.kind === "enemy" && o.gear && !o.dead) { // 他手上有武器：先搶過來
@@ -128,7 +149,10 @@ export class ChainWeapon {
   update(h) {
     const I = G.input, hand = G.player.hand;
     for (const q of this.nodes) { q.x0 = q.x; q.y0 = q.y; }
-    if (I.wheel) { if (this.state === "grapple") this.ropeT = clamp(this.ropeT + I.wheel * .35, 70, T.chainLen * REACH); else this.len = clamp(this.len + I.wheel * .35, 90, T.chainLen * 1.6); I.wheel = 0; }
+    if (this.bag && this.state === "retract") this.unstow(); // 沒勾到或盪完了，武器回到手上
+    if (this.bag) { if (this.bag.A.alive) this.carry(h, this.bag.o, this.bag.A); else this.bag = null; }
+    if ((this.hintT -= h) <= 0) { this.hintT = .05; this.hint = T.reticle && !G.combo.mv && (this.state === "idle" || this.armed && !this.pressing) && !(I.touch && !I.aiming) ? this.peek() : null; }
+    if (I.wheel) { if (this.state === "grapple") this.ropeT = clamp(this.ropeT + I.wheel * .35, 70, T.grapRange); else this.len = clamp(this.len + I.wheel * .35, 90, T.chainLen * 1.6); I.wheel = 0; }
     if (this.state === "shoot") this.fly(h);
     else if (this.state === "retract") { const dx = hand.x - this.hx, dy = hand.y - this.hy, d = Math.hypot(dx, dy), s = 4200 * h; if (d < s + 14) { this.state = "idle"; this.nodes.length = 0; } else { this.hx += dx / d * s; this.hy += dy / d * s; } }
     else if (this.state === "grapple") this.swing(h);
@@ -145,6 +169,9 @@ export class ChainWeapon {
     this.hx += this.vx * h; this.hy += this.vy * h; this.gone += SHOT * h;
     let best = null, bd = 1e9;
     const chk = (o, r) => { const c = o.body ? o.body.getPosition() : o; if (segDist2(c.x, c.y, x0, y0, this.hx, this.hy) < r * r) { const d = Math.hypot(c.x - x0, c.y - y0); if (d < bd) { bd = d; best = o; } } };
+    if (t?.anchor) { // 指定了勾點：直接飛過去，路上的人和柱子都不搶
+      const d = Math.hypot(t.x - x0, t.y - y0); if (d <= SHOT * h + 6) { this.hx = t.x; this.hy = t.y; return this.grapple(t.x, t.y); } this.hx = x0 + (t.x - x0) / d * SHOT * h; this.hy = y0 + (t.y - y0) / d * SHOT * h; return;
+    }
     if (t && (t.ring || t.body && !t.gone)) chk(t, 32); // 已經指定目標：半路的東西不搶，指誰就勾誰
     else {
       for (const e of G.enemies.list) if (!e.gone) chk(e, 30 * e.s);
@@ -164,22 +191,27 @@ export class ChainWeapon {
     const p = G.player; this.anchor = new StaticAnchor(x, y);
     if (this.tapped) { // 點一下：直接彈射過去
       const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1, s = clamp(d * 3.2, 700, 1450);
-      p.vx = dx / d * s; p.vy = dy / d * s - 160; setVel(p.body, p.vx, p.vy); p.jumps = 1; p.airDash = 1; p.coyote = 0; p.slam = false; this.hx = x; this.hy = y; this.state = "retract"; G.audio.whoosh(.5);
-    } else { this.state = "grapple"; this.hx = x; this.hy = y; this.rope = Math.hypot(x - p.x, y - p.y); p.slam = false; p.airDash = 1; this.ropeT = Math.max(110, this.rope * .78); }
+      p.vx = dx / d * s; p.vy = dy / d * s - 160; setVel(p.body, p.vx, p.vy); p.pushX = 0; p.fling = true; p.jumps = 1; p.airDash = 1; p.coyote = 0; p.slam = false; this.hx = x; this.hy = y; this.state = "retract"; G.audio.whoosh(.5);
+    } else { this.state = "grapple"; this.hx = x; this.hy = y; this.rope = Math.hypot(x - p.x, y - p.y); p.slam = false; p.airDash = 1; this.ropeT = Math.max(110, Math.min(this.rope * .8, this.clear(x, y))); }
     G.fx.sparks(x, y, 10, 0, 1, 380, "#49FFE1"); G.audio.metal(.6, x);
   }
+  // 繩子最長多長，才能從這個勾點盪過去而腳不會拖到地板或平台
+  clear(x, y) {
+    const p = G.player, L = Math.min(this.rope * .8, 420); let m = 1e9; for (const dx of [-.55, -.28, 0, .28, .55]) { const X = x + dx * L, h = G.phys.ray(X, y + 60, X, y + 760, C.STATIC | C.PIECE, (q, n) => !q.dyn && n.y < -.5 && !(q.type === "slab" && Math.abs(q.y - y) < 40)); if (h) m = Math.min(m, Math.hypot(dx * L, h.y - 58 - y)); }
+    return m > 1e8 ? 1e9 : Math.max(120, m);
+  }
+  // 擺盪：繩子拉直的那一刻，往外衝的力道轉成繞圈，不會被吃掉
   swing(h) {
-    const p = G.player, b = p.body.getPosition(), v = p.body.getLinearVelocity();
-    if (G.input.down) this.ropeT = clamp(this.ropeT + 420 * h, 70, T.chainLen * REACH);
-    this.rope += (this.ropeT - this.rope) * Math.min(1, 7 * h);
+    const p = G.player, b = p.body.getPosition(), v = p.body.getLinearVelocity(), I = G.input;
+    if (I.down) this.ropeT = clamp(this.ropeT + 420 * h, 70, T.grapRange);
+    this.rope += (this.ropeT - this.rope) * Math.min(1, 5 * h);
     const dx = b.x - this.hx, dy = b.y - this.hy, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
     this.tension = clamp((d - this.rope) / 30 + .5, 0, 1);
     if (d > this.rope) {
-      const out = v.x * nx + v.y * ny, corr = Math.min((d - this.rope) * 9, 900);
-      let vx = v.x - nx * Math.max(0, out) - nx * corr * .35, vy = v.y - ny * Math.max(0, out) - ny * corr * .35;
-      const t = -vx * ny + vy * nx; // 切線速度：順著擺的方向補一點，不會越盪越小
-      if (G.input.mx) { const k = 700 * h * sgn(-G.input.mx * ny) * (Math.abs(t) < 1250 ? 1 : 0); vx += -ny * k; vy += nx * k; }
-      setVel(p.body, vx, vy); p.vx = vx; p.vy = vy;
+      const out = Math.max(0, v.x * nx + v.y * ny), t0 = -v.x * ny + v.y * nx, corr = Math.min((d - this.rope) * 9, 900);
+      const turn = t0 * t0 * h / d, snap = Math.max(0, out - (turn + Math.max(0, ny) * T.gravity * h) * 1.3), dir = snap > 80 && Math.abs(t0) < 60 ? sgn(-(I.mx || p.aimF) * (ny || 1)) : sgn(t0); let t = dir * Math.sqrt(t0 * t0 + turn * turn + snap * snap * T.swingKeep); // 切線速度：轉彎本身不損失；只有突然拉直的那一下，把往外衝的力道換成繞圈
+      if (I.mx) { const want = sgn(-I.mx * ny); t += want * (want === sgn(t) ? 1050 : 700) * h; } // 順著推會越盪越高
+      t = clamp(t, -1750, 1750) * (1 - .05 * h); const vx = -ny * t - nx * corr * .35, vy = nx * t - ny * corr * .35; setVel(p.body, vx, vy); p.vx = vx; p.vy = vy;
     }
     this.speed = Math.hypot(v.x, v.y);
   }
@@ -193,10 +225,19 @@ export class ChainWeapon {
     this.speed = Math.min(s, CAP); this.tension = .95; this.turns = 0; this.mode = "combo"; this.pull = lerp(this.pull, clamp(-vx / 5200, -1, 1), 1 - Math.exp(-h / .05)); if (!m.aim || G.combo.u < .5) this.mark(c.x, c.y, Math.max(1500, s), a, h); else this.trail.splice(0, 8);
   }
   // 掛著走：武器浮在背後，不碰東西、不拖慢你
-  carry(h) {
-    const A = this.att, p = G.player, c = A.pos(), v = A.vel(), f = p.f, x = p.x - f * (this.tgt.type === "shield" ? 48 : 58), y = p.y - 14 + Math.sin(G.time * 2.6) * 5, k = 150, d = 21;
-    let ax = (x - c.x) * k + (p.vx - v.x) * d, ay = (y - c.y) * k + (p.vy * .8 - v.y) * d; A.setVel(clamp(v.x + ax * h, -2600, 2600), clamp(v.y + ay * h, -2600, 2600)); A.gravity(0); A.face(f > 0 ? -2.2 : -.94, h); this.tgt.hot = 0;
+  carry(h, o = this.tgt, A = this.att) {
+    if (this.coast > 0 && o === this.tgt) return this.follow(h);
+    const p = G.player, c = A.pos(), v = A.vel(), f = p.f, x = p.x - f * (o.type === "shield" ? 48 : 58) - clamp(p.vx * .05, -40, 40), y = p.y - 14 + Math.sin(G.time * 2.6) * 5 - clamp(p.vy * .03, -26, 26), k = 105, d = 13;
+    let ax = (x - c.x) * k + (p.vx - v.x) * d, ay = (y - c.y) * k + (p.vy * .8 - v.y) * d; A.setVel(clamp(v.x + ax * h, -2600, 2600), clamp(v.y + ay * h, -2600, 2600)); A.gravity(0); A.face((f > 0 ? -2.2 : -.94) - clamp(p.vx / 2600, -.4, .4), h); o.hot = 0; if (o !== this.tgt) return;
     this.speed = 0; this.tension = .15; this.turns = 0; this.pull *= Math.exp(-h * 12); if (this.trail.length) this.trail.splice(0, 4);
+  }
+  // 甩完放手：武器順著慣性再繞一段，掃到人一樣算，力道沒了才回背後
+  follow(h) {
+    const A = this.att, p = G.player, c = A.pos(), v = A.vel(), rx = c.x - p.x, ry = c.y - p.y, r = Math.hypot(rx, ry) || 1, nx = rx / r, ny = ry / r; let vx = v.x, vy = v.y; const out = vx * nx + vy * ny;
+    if (r > this.rad * 1.02 && out > 0) { const t = -vx * ny + vy * nx, q = sgn(t) * Math.min(4200, Math.hypot(t, out * .8)); vx = -ny * q; vy = nx * q; } if (r > this.rad * 1.1) { vx -= nx * 260; vy -= ny * 260; }
+    const fl = G.phys.floorBelow(c.x, Math.min(c.y, p.y) - 20, 160); if (c.y > fl - 30 && vy > 0) { const q = Math.hypot(vx, vy); vy = Math.min(0, (fl - 30 - c.y) * 12); vx = sgn(vx) * q * .96; } // 貼著地板滑過去，不要卡住
+    const k = Math.exp(-h * 1.1); A.setVel(vx * k, vy * k); A.gravity(.8); A.align(Math.atan2(ry, rx), h); this.tgt.hot = .2; const s = Math.hypot(vx, vy); this.speed = s; this.tension = .7; this.mark(c.x, c.y, s, Math.atan2(ry, rx), h);
+    if ((this.coast -= h) <= 0 || s < 500) { this.coast = 0; G.arms.ghost(this.tgt, true); }
   }
   drive(h) {
     const A = this.att, o = this.tgt, p = G.player, I = G.input;
@@ -216,7 +257,7 @@ export class ChainWeapon {
     let d = wrap(this.pa - this.th);
     if (Math.abs(this.spin) > 6) { if (sgn(d) !== sgn(this.spin) && Math.abs(d) > 1.1) d += sgn(this.spin) * TAU; }
     else if (Math.abs(d) > 1.5 && p.ground) { const s = sgn(d), under = ((Math.PI / 2 - this.th) * s % TAU + TAU) % TAU; if (under < Math.abs(d) && Math.sin(this.th) < .6 && Math.sin(this.pa) < .75) d -= s * TAU; }
-    const top = Math.min(T.spinMax, vmax * .94 / Math.max(110, this.rad)), want = clamp(d * 20 * T.gesture, -top, top), flip = sgn(want) !== sgn(this.thV) && Math.abs(want) > 5 ? 1.9 : 1, acc = 420 * T.angAccel * slow * flip * h;
+    const top = Math.min(T.spinMax, vmax * .94 / Math.max(110, this.rad)), want = clamp(d * 20 * T.gesture, -top, top), flip = sgn(want) !== sgn(this.thV) && Math.abs(want) > 5 ? 1.9 : 1, brake = Math.abs(want) < Math.abs(this.thV) && (sgn(want) === sgn(this.thV) || Math.abs(want) < 5), acc = 420 * T.angAccel * slow * flip * (brake ? Math.pow(.04, T.inertia) : 1) * h; // 煞車比加速慢：手停了，東西會順勢多衝一段再擺回來
     this.thV += clamp(want - this.thV, -acc, acc); this.th = wrap(this.th + this.thV * h);
     const grip = A.gear ? 118 : 78, wantR = clamp(I.touch ? this.len * clamp(pr / I.aimMax, .45, 1) : pr, grip, this.len);
     this.rad += (wantR - this.rad) * Math.min(1, 14 * slow * h);

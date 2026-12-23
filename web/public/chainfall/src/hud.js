@@ -27,7 +27,7 @@ export class Hud {
     set(e.cn, "text", this.combo > 1 ? `${this.combo} 連擊` : ""); this.bump = false;
     set(e.hp, "scale", (G.player.hp / 100).toFixed(2)); set(this.root, "god", T.god);
     // 武器名、耐久格、這一套連招（亮著的是下一招）
-    const C = G.combo, kind = C.set, M = MOVES[kind], g = K.armed ? K.tgt : null, bad = !!g?.broken; set(e.wn, "text", bad ? "裂開了！按攻擊丟出去" : M.n); set(e.wp, "bad", bad); set(e.wp, "gear", !!g); if (g) { if (e.du._max !== g.max) { e.du._max = g.max; e.du.style.setProperty("--n", g.max); } set(e.di, "scale", (g.dur / g.max).toFixed(3)); set(e.du, "low", g.dur <= 2); }
+    const C = G.combo, kind = C.set, M = MOVES[kind], g = K.armed ? K.tgt : K.bag?.o || null, bad = !!g?.broken; set(e.wn, "text", bad ? "裂開了！按攻擊丟出去" : M.n); set(e.wp, "bad", bad); set(e.wp, "gear", !!g); if (g) { if (e.du._max !== g.max) { e.du._max = g.max; e.du.style.setProperty("--n", g.max); } set(e.di, "scale", (g.dur / g.max).toFixed(3)); set(e.du, "low", g.dur <= 2); }
     const now = C.mv && C.kind === kind ? C.n : -1, nx = C.next; this.mv.forEach((el, i) => { const m = bad ? null : M.list[i]; set(el, "text", m ? m.n : ""); set(el, "now", i === now); set(el, "nx", now < 0 && i === nx); });
     // 動能表：掛著東西轉的時候才出現
     const c = K.swinging ? K.charge : 0; set(e.mo, "op", c > .02 ? 1 : 0); set(e.mi, "scale", c.toFixed(2)); set(e.mo, "hot", c > .66); set(e.mb, "text", c > .02 ? `動能 ×${K.mult.toFixed(1)}` : "");

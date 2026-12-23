@@ -44,7 +44,7 @@ export class Player {
   footY() { return this.y + HALF; }
   respawn() {
     this.body.setTransform({ x: L.START[0], y: L.START[1] }, 0); setVel(this.body, 0, 0);
-    Object.assign(this, { x: L.START[0], y: L.START[1], x0: L.START[0], y0: L.START[1], vx: 0, vy: 0, f: 1, hp: 100, ph: 0, ground: false, coyote: 0, jumps: 0, dashT: 0, dashCd: 0, airDash: 1, dropT: 0, slam: false, wallDir: 0, wallLock: 0, squash: 0, lean: 0, crouch: 0, stun: 0, inv: 0, hitF: 0, jumpBuf: 0, dashBuf: 0, landV: 0, pushX: 0, mx: 0, uf: 1, aimF: 1, aimHold: 0, away: 0, skid: 0, axS: 0, lvx: 0, lw: 0, airK: 0, upT0: 0, wantS: 0, gT: 0 });
+    Object.assign(this, { x: L.START[0], y: L.START[1], x0: L.START[0], y0: L.START[1], fling: false, vx: 0, vy: 0, f: 1, hp: 100, ph: 0, ground: false, coyote: 0, jumps: 0, dashT: 0, dashCd: 0, airDash: 1, dropT: 0, slam: false, wallDir: 0, wallLock: 0, squash: 0, lean: 0, crouch: 0, stun: 0, inv: 0, hitF: 0, jumpBuf: 0, dashBuf: 0, landV: 0, pushX: 0, mx: 0, uf: 1, aimF: 1, aimHold: 0, away: 0, skid: 0, axS: 0, lvx: 0, lw: 0, airK: 0, upT0: 0, wantS: 0, gT: 0 });
     for (const r of [...this.cape, ...this.scarf]) r.reset(this.x, this.y - 30);
   }
   get hand() { return { x: this.pts[12], y: this.pts[13] }; }
@@ -76,7 +76,7 @@ export class Player {
     this.wallDir = 0; if (!this.ground) for (const d of [-1, 1]) if (G.phys.ray(this.x, this.y - 10, this.x + d * (RAD + 7), this.y - 10, C.STATIC, q => !q.oneWay)) this.wallDir = d;
     // 衝刺：可以取消刺擊後搖和突進尾段
     if (this.dashBuf > 0 && this.dashCd <= 0 && (this.ground || this.airDash > 0)) {
-      this.dashBuf = 0; this.dashT = T.dashTime; this.dashCd = T.dashCd + T.dashTime; this.dashDir = mx ? sgn(mx) : this.f; this.f = this.dashDir;
+      this.dashBuf = 0; this.dashT = T.dashTime; this.fling = false; this.dashCd = T.dashCd + T.dashTime; this.dashDir = mx ? sgn(mx) : this.f; this.f = this.dashDir;
       if (!this.ground) this.airDash--; this.slam = false; this.stun = 0; S.cancel(); this.squash = -.1; if (swing) K.letGo();
       G.audio.dash(); G.fx.dust(this.x - this.dashDir * 14, this.y + 40, this.ground ? 8 : 3, 16);
     }
@@ -97,7 +97,12 @@ export class Player {
       this.body.setGravityScale(this.slam ? 1.5 : swing ? 1 : this.vy > 0 ? 1.14 : Math.abs(this.vy) < 90 && I.jumpHeld ? .82 : 1); // 跳到頂點稍微飄一下，好瞄準
       const top = T.moveSpeed * (K.heavyHeld ? .8 : 1) * (S.mv && this.ground ? .7 : 1); let want = mx * top;
       if (T.moveSmooth > 0) want = this.wantS = lerp(this.wantS || 0, want, 1 - Math.exp(-h / T.moveSmooth));
-      if (swing) this.vx += mx * 900 * h;
+      if (this.fling && (this.ground || this.wallDir && this.wallDir === sgn(this.vx) || Math.abs(this.vx) < 90)) this.fling = false;
+      if (swing) { /* 擺盪由鎖鏈控制 */ }
+      else if (this.fling && T.flingKeep > 0) { // 剛從鎖鏈放手：衝勁留著飛，反方向按才慢慢收
+        const k = 1 - T.flingKeep * .92, back = mx && sgn(mx) !== sgn(this.vx);
+        if (back) this.vx = approach(this.vx, want, T.turnAccel * .32 * h); else if (mx && Math.abs(this.vx) < top) this.vx = approach(this.vx, want, T.accel * h); else this.vx = approach(this.vx, mx ? want : 0, T.decel * .3 * k * h);
+      }
       else if (this.wallLock <= 0) {
         const air = this.ground ? 1 : T.airControl, over = Math.abs(this.vx) > top + 1 && (!mx || sgn(mx) === sgn(this.vx));
         if (over && mx) this.vx = approach(this.vx, want, T.decel * (this.ground ? .3 : .1) * h); // 順著衝勁走：慢慢還，不要一格煞死

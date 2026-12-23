@@ -128,6 +128,10 @@ export class Renderer {
     }
     E.globalAlpha = 1; const t = N[N.length - 1], u = N[N.length - 2], a = Math.atan2(t.y - u.y, t.x - u.x); g.fillStyle = "#c9f3ee"; for (const s of [-.7, .7]) this.limb(g, t.x, t.y, t.x - Math.cos(a + s) * -13, t.y + Math.sin(a + s) * 13, 3, 2); this.glow(t.x, t.y, 20 + ch * 16, hot, .28 + tn * .2 + ch * .12); this.light(t.x, t.y, 220 + ch * 160, hot, .25 + tn * .35);
   }
+  drawHint() { // 勾點準星：四個角框住現在按右鍵會勾到的東西
+    const q = G.chain.hint; if (!q || !T.reticle) return; const c = q.body ? q.body.getPosition() : q, E = this.e, an = q.anchor, col = an ? "#49FFE1" : q.kind === "enemy" ? "#fff1c5" : q.gear ? ARMS[q.type].col : "#fff1c5", r = (an ? 9 : q.kind === "enemy" ? 17 * q.s : 15) + Math.sin(this.t * 7) * 1.2 | 0, X = this.X(c.x), Y = this.Y(c.y); E.fillStyle = col;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { E.globalAlpha = .95; E.fillRect(X + a * r - (a > 0 ? 3 : 0), Y + b * r, 4, 1); E.fillRect(X + a * r, Y + b * r - (b > 0 ? 3 : 0), 1, 4); } if (an) { E.fillRect(X - 1, Y - 1, 2, 2); this.glow(c.x, c.y, 26, col, .4); } E.globalAlpha = 1;
+  }
   drawPath(K) { // 投擲軌跡：半透明虛線
     const P = K.predict(); if (P.length < 4) return; const E = this.e; let acc = -this.t * 90 % 26; if (acc < 0) acc += 26; E.fillStyle = "#c9fff6"; let run = 0;
     for (let i = 2; i < P.length; i += 2) { const dx = P[i] - P[i - 2], dy = P[i + 1] - P[i - 1], l = Math.hypot(dx, dy) || 1; for (let d = acc; d < l; d += 26) { const f = clamp(1 - (run + d) / 780, 0, 1); E.globalAlpha = .62 * f; const x = P[i - 2] + dx * d / l, y = P[i - 1] + dy * d / l; this.limb(E, x, y, x + dx / l * 11, y + dy / l * 11, 2, 2); } acc = ((acc - l) % 26 + 26) % 26; run += l; }
@@ -156,7 +160,7 @@ export class Renderer {
     for (const d of D.debris) { const c = at(d); if (!pre(c, d.w, d.h)) continue; if (d.life < 1) g.globalAlpha = clamp(d.life, 0, 1); this.box(d.tex, c.x, c.y, c.a, Math.max(2, Math.round(d.w / 2)), Math.max(2, Math.round(d.h / 2)), Math.max(0, d.sx | 0), Math.max(0, d.sy | 0)); g.globalAlpha = 1; }
   }
   gearGlow(p, c) { // 武器放在地上也看得到、認得出來
-    const E = this.e, held = G.chain.tgt === p, low = p.dur / p.max, bad = p.broken ? .5 + .5 * Math.sin(this.t * 22) : 0, u = Math.sin(c.a), v = -Math.cos(c.a), k = (held ? .5 + G.chain.charge * .45 : .3 + Math.sin(this.t * 3 + p.home[0]) * .1) + bad * .5, col = p.broken ? "#ff3a1e" : ARMS[p.type].col, o = p.type === "shield" ? 0 : 36;
+    const E = this.e, held = G.chain.tgt === p || G.chain.bag?.o === p, low = p.dur / p.max, bad = p.broken ? .5 + .5 * Math.sin(this.t * 22) : 0, u = Math.sin(c.a), v = -Math.cos(c.a), k = (held ? .5 + G.chain.charge * .45 : .3 + Math.sin(this.t * 3 + p.home[0]) * .1) + bad * .5, col = p.broken ? "#ff3a1e" : ARMS[p.type].col, o = p.type === "shield" ? 0 : 36;
     this.glow(c.x + u * o, c.y + v * o, p.type === "shield" ? 34 : 46, col, k); this.light(c.x + u * o, c.y + v * o, 170, col, k * .7);
     if (low < .67) this.box(crackTex(p.type === "shield" ? 52 : 74, p.type === "shield" ? 52 : 46, low <= 0 ? 3 : low < .34 ? 2 : 1, p.id2 ??= Math.random() * 99 | 0), c.x + u * o, c.y + v * o, c.a, p.type === "shield" ? 26 : 37, p.type === "shield" ? 26 : 23); // 越用越多裂痕
     if (!held && !p.final && !(p.flying > 0) && Math.abs(c.y - L.GROUND) < 220) { const X = this.X(c.x), Y = this.Y(c.y) - 14; E.fillStyle = col; for (let i = 0; i < 7; i++) { E.globalAlpha = (.2 - i * .026) * (.8 + Math.sin(this.t * 4 + p.home[0]) * .2); E.fillRect(X - 3 + (i >> 1), Y - 10 - i * 8, 6 - (i >> 1) * 2 || 1, 8); } E.globalAlpha = 1; } // 光柱：遠遠就看到哪裡有武器可以拿
@@ -194,7 +198,7 @@ export class Renderer {
     this.drawWorld();
     for (const e of G.enemies.list) if (!e.gone && e.dead) this.drawEnemy(e);
     for (const e of G.enemies.list) if (!e.gone && !e.dead) this.drawEnemy(e);
-    this.drawPlayer(G.player); this.drawChain(); this.drawFx(); foreground(g, this.ix, this.w, this.h, this.t);
+    this.drawPlayer(G.player); this.drawChain(); this.drawHint(); this.drawFx(); foreground(g, this.ix, this.w, this.h, this.t);
     if (T.phys) this.drawPhys();
     this.b.globalCompositeOperation = "source-over"; this.b.imageSmoothingEnabled = true; this.b.drawImage(this.Gl, 0, 0, this.bw, this.bh, 0, 0, this.B.width, this.B.height);
     this.gl ? this.post(ox - this.ix, oy - this.iy, vw, vh) : this.flat(ox - this.ix, oy - this.iy, vw, vh);
