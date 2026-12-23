@@ -14,5 +14,6 @@
 - 測試原則：不刪既有測試、不放寬斷言、沒跑的不能說通過、真機驗收不能用模擬取代。
 
 ## 《格外》（web/public/gewai/）
+- **V0.2 續作必讀**：接手開發前先讀 `web/docs/gewai/HANDOFF-V02.md`（總藍圖／世界重構／縮放／養成／P0→P3 路線）、`web/docs/gewai/CREATURES-ROSTER.md`（21 種生物習性・動作・喜惡・個性・征服方式＋Boss）與 `web/docs/gewai/PLAYER-SOP.md`（開局 SOP 與製作人修改器規格）。
 - 要加生物、物品、反應、維度，先讀 `web/public/gewai/AGENTS.md`；世界規則在 `web/public/gewai/docs/RULES.md`。加內容只改 `data/`，不用動引擎。
 - 改完一定要跑 `cd web && node scripts/gewai.mjs`（檢查＋更新目錄）和 `npx vitest run test/gewai-rules.test.mjs`，並更新 `web/docs/gewai/STATUS.md`。
