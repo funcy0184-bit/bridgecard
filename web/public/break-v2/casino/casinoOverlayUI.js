@@ -5,6 +5,8 @@
 //   - 完整相容 ES Module 與 window.OverdriveCasinoUI 全域掛載
 // =====================================================================
 
+import { reactionKey } from './elements.js';
+
 const P = 'odc';
 
 const ARCH_META = {
@@ -339,6 +341,7 @@ export class CasinoOverlayUI {
 
     if (snap.state !== this.lastState) {
       if (snap.state === 'PRE_MATCH') this.resetPreMatchForm(snap);
+      if (snap.state === 'DRAFT') this.draftStep = 'train';
       if (snap.state === 'SETTLEMENT' && snap.lastSettlement && snap.lastSettlement.totalPayout > 0) this.sfx.sfxWin();
       this.lastState = snap.state;
     }
@@ -496,8 +499,9 @@ export class CasinoOverlayUI {
         <div class="${P}-fname"><b>${m.zh}</b><span class="${P}-lv">Lv.${build.level}</span></div>
         <p>${esc(info ? info.title.replace(/^Lv\d+・/, '') : '')}</p>
         ${this._statsHtml(build.stats)}
+        ${this._learnedHtml(build)}
         ${this._crewLine(build.crew)}
-        <div class="${P}-minis">${build.cards.length || !build.stats ? this._cardPillsHtml(build.cards) : ''}</div>
+        <div class="${P}-minis">${build.cards.length || !(build.stats || build.skills) ? this._cardPillsHtml(build.cards) : ''}</div>
         ${extra}
       </div>
       <button type="button" class="${P}-pickside" data-side="${side}" aria-pressed="${on}">
@@ -530,6 +534,49 @@ export class CasinoOverlayUI {
           <small>${next ? `練到 ${next.at}「${esc(next.name)}」${esc(next.desc)}` : `「${esc(last.name)}」${esc(last.desc)}`}</small></button>`;
       }).join('')}
     </section>`;
+  }
+
+  // 已學的招與裝上的元素（鬥士卡、終局用）
+  _learnedHtml(b) {
+    const T = this._tuning && this._tuning.skills, E = this._tuning && this._tuning.elements;
+    if (!T || !b.skills) return '';
+    const got = T.trees[b.archetype].filter(s => b.skills[s.id] > 0);
+    if (!got.length) return '';
+    const els = (b.equip || []).filter(Boolean), R = els.length === 2 ? E.reactions[reactionKey(els[0], els[1])] : null;
+    return `<div class="${P}-learned">${got.map(s => `<span title="${esc(s.desc)}">${esc(s.name)}<i>${'ⅠⅡⅢ'[b.skills[s.id] - 1]}</i></span>`).join('')}${els.map(id => `<span class="el" style="--c:${E.list[id].color}">${E.list[id].name}<i>${'ⅠⅡⅢ'[b.elements[id] - 1]}</i></span>`).join('')}${R ? `<span class="rx">${esc(R.name)}</span>` : ''}</div>`;
+  }
+
+  // 修練頁的招式樹與元素台
+  _treeHtml(snap) {
+    const b = snap.p1Build, T = this._tuning.skills, E = this._tuning.elements;
+    const pts = snap.skillPoints || 0, can = (kind, id) => (snap.learnable || []).find(o => o.kind === kind && o.id === id);
+    const tree = T.trees[b.archetype], core = tree[0], name = id => tree.find(s => s.id === id).name;
+    const pips = n => `<span class="${P}-rank">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</span>`;
+    const node = (kind, id, title, n, text, o, why, color) => `<button type="button" class="${P}-node ${n ? 'got' : ''} ${o ? '' : 'shut'}" data-learn="${kind}:${id}" ${o && o.cost <= pts ? '' : 'disabled'} style="--c:${color}">
+      <span><strong>${esc(title)}</strong>${pips(n)}</span><small>${esc(text)}</small>
+      <b>${n >= 3 ? '練滿' : !o ? esc(why) : `${n ? '升階' : '解鎖'} ${o.cost} 點`}</b></button>`;
+    const skills = tree.map(s => {
+      const n = b.skills[s.id] || 0;
+      const why = !b.skills[core.id] && s !== core ? `先學${core.name}` : s.need && !b.skills[s.need] ? `先學${name(s.need)}` : '';
+      return node('skill', s.id, s.name, n, n === 0 ? s.desc : n < 3 ? `下一階：${s.up[n - 1]}` : s.up[1], can('skill', s.id), why, ARCH_META[b.archetype].color);
+    }).join('');
+    const els = Object.keys(E.list).map(id => {
+      const n = b.elements[id] || 0, d = E.list[id];
+      return node('element', id, d.name, n, n ? `${d.desc}，每階更強` : d.desc, can('element', id), `先學${core.name}`, d.color);
+    }).join('');
+    const eq = b.equip || [null, null], key = reactionKey(eq[0], eq[1]), owned = Object.keys(E.list).filter(id => b.elements[id] > 0);
+    const slot = (i, label) => `<div class="${P}-slot"><small>${label}</small><div>${owned.length ? owned.map(id => `<button type="button" data-equip="${i}:${id}" class="${eq[i] === id ? 'on' : ''}" aria-pressed="${eq[i] === id}" style="--c:${E.list[id].color}">${E.list[id].name}</button>`).join('') : '<em>空</em>'}</div></div>`;
+    return `<section class="${P}-skills${pts ? ' ready' : ''}" style="--n:${tree.length}">
+        <div class="${P}-gymhd"><small>招式點</small><b data-count="${pts}" data-count-key="skill">${pts}</b></div>${skills}
+      </section>
+      <section class="${P}-elems">
+        <div class="${P}-elnodes">${els}</div>
+        <div class="${P}-mix">
+          <div class="${P}-slots">${slot(0, '拳頭')}<u>＋</u>${slot(1, '重擊與術式')}</div>
+          <p>${key ? `<b>${esc(E.reactions[key].name)}</b>${esc(E.reactions[key].desc)}。先用一種打中，再用另一種引爆。` : '兩格裝不同元素，先後打中就會爆出反應。'}</p>
+          <ul>${Object.keys(E.reactions).map(k => { const [x, y] = k.split('+'); return `<li class="${k === key ? 'on' : ''}" title="${esc(E.reactions[k].desc)}"><i style="color:${E.list[x].color}">${E.list[x].name}</i><i style="color:${E.list[y].color}">${E.list[y].name}</i>${esc(E.reactions[k].name)}</li>`; }).join('')}</ul>
+        </div>
+      </section>`;
   }
 
   _crewLine(crew) {
@@ -683,7 +730,7 @@ export class CasinoOverlayUI {
     const dbl = D && s.nextState === 'DRAFT' && (s.lastDouble || net > 0)
       ? `<div class="${P}-double ${s.lastDouble || ''}">${s.lastDouble === 'lost' ? '<b>翻車了，這場白打。</b>' : `<span><b>${s.lastDouble === 'won' ? `翻倍成功，現在賺 ${net}` : '要不要翻倍再賭？'}</b><small>拿這場賺的 ${net} 去賭，${Math.round(D.winChance * 100)}% 變兩倍，不然歸零。還能賭 ${D.maxTimes - (s.doubleUps || 0)} 次。</small></span>
           <button type="button" class="${P}-b gold" data-act="double" ${s.doubleUps < D.maxTimes ? '' : 'disabled'}>翻倍</button>`}</div>` : '';
-    const next = s.nextState === 'DRAFT' ? '去抽一張卡' : s.nextState === 'RUN_VICTORY' ? '領取冠軍' : '看最後結果';
+    const next = s.nextState === 'DRAFT' ? (snap.p1Build && snap.p1Build.skills ? '去修練' : '去抽一張卡') : s.nextState === 'RUN_VICTORY' ? '領取冠軍' : '看最後結果';
     const facts = [['斷肢', s.dismemberCount || 0], ['拆樓', s.buildingsDestroyed || 0], ['格擋再生', s.parryRegens || 0], ['秒數', Math.round(s.matchElapsed || 0)]];
 
     this._tone(won ? 'win' : 'lose');
@@ -717,15 +764,30 @@ export class CasinoOverlayUI {
       </button>`;
     }).join('');
     this._tone('draft');
-    this._paint(`
+    // 第一步修練、第二步抽卡；沒有招式樹的模式直接抽卡
+    if (p1.skills && this.draftStep !== 'card') {
+      const left = (snap.statPoints || 0) + (snap.skillPoints || 0);
+      this._paint(`
       <header class="${P}-bar">
-        <div class="${P}-ttl"><h2>練一練，再抽一張</h2>${this._roundsHtml(snap)}</div>
+        <div class="${P}-ttl"><h2>修練</h2>${this._roundsHtml(snap)}</div>
         ${this._bankHtml(snap.chips)}
         <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
       </header>
       ${this._trainHtml(snap)}
+      ${this._treeHtml(snap)}
+      <footer class="${P}-go"><p>${left ? '每學一階，傷害和血量也會跟著長。點數沒用完可以留到下一輪。' : '練完了，去抽卡吧。'}</p>
+        <button type="button" class="${P}-b cta" data-act="to-cards">去抽一張卡<i class="${P}-key"> Enter</i></button></footer>`, `train${snap.roundIndex}`);
+      return;
+    }
+    this._paint(`
+      <header class="${P}-bar">
+        <div class="${P}-ttl"><h2>${p1.skills ? `抽一張，帶進第 ${snap.roundIndex + 1} 戰` : '練一練，再抽一張'}</h2>${this._roundsHtml(snap)}</div>
+        ${this._bankHtml(snap.chips)}
+        ${p1.skills ? `<button type="button" class="${P}-b quiet" data-act="to-train">回去修練</button>` : ''}<button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
+      </header>
+      ${p1.skills ? '' : this._trainHtml(snap)}
       <section class="${P}-hand">${cards}</section>
-      <footer class="${P}-owned"><div>${this._cardPillsHtml(p1.cards)}</div><p>${snap.statPoints ? `還有 ${snap.statPoints} 點沒練，可以留到下一輪。` : ''}嫁接 ${slot.graftUsed}/${slot.graftMax}，詞條 ${slot.modUsed}/${slot.modMax}。滿了會換掉最舊的那張。</p></footer>`, `draft${snap.roundIndex}`);
+      <footer class="${P}-owned"><div>${this._cardPillsHtml(p1.cards)}</div><p>${snap.statPoints && !p1.skills ? `還有 ${snap.statPoints} 點沒練，可以留到下一輪。` : ''}嫁接 ${slot.graftUsed}/${slot.graftMax}，詞條 ${slot.modUsed}/${slot.modMax}。滿了會換掉最舊的那張。</p></footer>`, `draft${snap.roundIndex}`);
   }
 
   _renderEnd(snap, records) {
@@ -775,6 +837,22 @@ export class CasinoOverlayUI {
       this.form.contracts = list.includes(id) ? list.filter(x => x !== id) : [...list, id];
       juice()?.pop(this.screenEl && this.screenEl.querySelector(`.${P}-box.odds`), 1.07);
       if (this.cb.onRefresh) this.cb.onRefresh();
+      return;
+    }
+    const learnBtn = t.closest('[data-learn]');
+    if (learnBtn) {
+      const [kind, id] = learnBtn.dataset.learn.split(':'), r = this.cb.onLearn && this.cb.onLearn(kind, id);
+      if (!r || !r.ok) { juice()?.shake(learnBtn); return; }
+      if (r.rank === 1) this.sfx.sfxWin(); else this.sfx.sfxTally(r.rank * 3, true, 0);
+      juice()?.pop(learnBtn, r.rank === 1 ? 1.14 : 1.07);
+      return;
+    }
+    const equipBtn = t.closest('[data-equip]');
+    if (equipBtn) {
+      const [i, id] = equipBtn.dataset.equip.split(':'), r = this.cb.onEquip && this.cb.onEquip(Number(i), id);
+      if (!r || !r.ok) return;
+      this.sfx.sfxCard();
+      juice()?.pop(this.screenEl && this.screenEl.querySelector(`.${P}-mix p b`), 1.3);
       return;
     }
     const hireBtn = t.closest('[data-hire]');
@@ -881,6 +959,10 @@ export class CasinoOverlayUI {
       this.sfx.sfxCard();
       this.shopOpen = act === 'shop';
       if (this.cb.onRefresh) this.cb.onRefresh();
+    } else if (act === 'to-cards' || act === 'to-train') {
+      this.sfx.sfxCard();
+      this.draftStep = act === 'to-cards' ? 'card' : 'train';
+      if (this.cb.onRefresh) this.cb.onRefresh();
     } else if (act === 'double') {
       const r = this.cb.onDoubleUp && this.cb.onDoubleUp();
       if (!r || !r.ok) return;
@@ -947,6 +1029,8 @@ export class CasinoOverlayUI {
       }
 
       if (st === 'DRAFT') {
+        const go = (k === 'Enter' || k === 'NumpadEnter') && this.screenEl?.querySelector('[data-act="to-cards"]');
+        if (go) { e.preventDefault(); e.stopImmediatePropagation(); go.click(); return; }
         if (k === 'Digit1' || k === 'Digit2' || k === 'Digit3') {
           e.preventDefault();
           e.stopImmediatePropagation();

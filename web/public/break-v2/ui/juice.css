@@ -118,6 +118,21 @@ box-shadow:0 0 0 3px rgba(255,255,255,.1),0 8px 0 rgba(0,0,0,.36);transform:rota
 .odc-pips{display:flex;gap:3px}.odc-pips i{flex:1;height:11px;border-radius:2px;background:#0d1416;transition:background-color .2s}.odc-pips .on{background:var(--s)}.odc-pips .key{box-shadow:0 0 0 2px var(--jz-gold)}
 .odc-stat small{font-size:12px;line-height:1.5;opacity:.85}
 
+/* 招式樹與元素 */
+.odc-skills{display:grid;grid-template-columns:auto repeat(var(--n,6),minmax(0,1fr));gap:10px}
+.odc-node{font-family:var(--jz-font);text-align:left;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--jz-ink);box-shadow:0 5px 0 rgba(0,0,0,.4),inset 0 0 0 2px transparent;transition:translate .14s var(--jz-spring),box-shadow .16s,background-color .2s}
+.odc-node.got{background:color-mix(in srgb,var(--c) 24%,#141d1f);box-shadow:0 5px 0 rgba(0,0,0,.4),inset 0 0 0 2px var(--c)}.odc-screen .odc-node:disabled{opacity:.86}.odc-screen .odc-node.shut:not(.got){opacity:.45}
+.odc-node:hover:not(:disabled){translate:0 -4px}.odc-node:active:not(:disabled){translate:0 4px;box-shadow:0 1px 0 rgba(0,0,0,.4)}
+.odc-node>span:first-child{display:flex;align-items:center;justify-content:space-between;gap:6px}.odc-node strong{font-size:18px;font-weight:400}.odc-node small{font-size:12px;line-height:1.5;flex:1;opacity:.88}
+.odc-node b{font-size:12px;align-self:flex-start;background:#10181a;border-radius:5px;padding:3px 8px;min-height:22px}.odc-node:not(:disabled) b{background:#d98a12}
+.odc-rank{display:flex;gap:3px}.odc-rank i{width:9px;height:9px;border-radius:2px;background:#0b1112}.odc-rank .on{background:var(--c)}
+.odc-elems{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:10px}.odc-elnodes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.odc-mix{background:rgba(16,24,26,.74);border-radius:10px;padding:10px 14px;display:grid;gap:7px;align-content:start}.odc-mix p{font-size:12px;line-height:1.5}.odc-mix p b{font-size:18px;color:var(--jz-gold);margin-right:8px;display:inline-block}
+.odc-slots{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.odc-slots u{text-decoration:none;opacity:.6}.odc-slot{display:flex;align-items:center;gap:8px}.odc-slot small{font-size:12px}.odc-slot>div{display:flex;gap:4px;background:#10181a;border-radius:7px;padding:3px}.odc-slot em{font-style:normal;font-size:12px;padding:6px 14px;opacity:.5}
+.odc-slot button{font-family:var(--jz-font);font-size:18px;width:34px;height:32px;border-radius:5px;background:none;color:var(--c)}.odc-slot .on{background:var(--c);color:#10181a;text-shadow:none}
+.odc-mix ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 10px;font-size:12px}.odc-mix li{opacity:.62;border-radius:4px;padding:1px 5px}.odc-mix li.on{opacity:1;background:#5a3a0c}.odc-mix li i{font-style:normal;margin-right:4px}
+.odc-learned{display:flex;flex-wrap:wrap;gap:4px;font-size:12px}.odc-learned span{background:color-mix(in srgb,var(--c) 34%,#141d1f);border-radius:4px;padding:2px 6px}.odc-learned i{font-style:normal;margin-left:4px;opacity:.75}.odc-learned .el{background:var(--c);color:#10181a;text-shadow:none}.odc-learned .rx{background:#d98a12}
+
 /* 加條件：點亮的都要做到 */
 .odc-cons{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.odc-cons p{grid-column:1/-1;font-size:12px}.odc-cons p b{font-size:18px;color:#ff8d84}
 .odc-cons button{font-family:var(--jz-font);text-align:left;padding:7px 8px;border-radius:7px;background:#10181a;box-shadow:0 3px 0 rgba(0,0,0,.4);transition:background-color .16s,translate .1s}
@@ -240,8 +255,9 @@ body .odss-clbl{white-space:normal;overflow:visible}
 .odc-hand{gap:14px;align-items:stretch}.odc-card{width:auto;flex:1 1 0;max-width:250px;min-height:0;padding:9px 10px 11px;gap:6px}.odc-cart{height:62px}.odc-cart svg{width:44px;height:44px}.odc-card strong{font-size:18px}
 body .odss-title{font-size:24px}body .odss-badge{width:46px;height:46px}body .odss-vs{font-size:36px}body .odss-mode>span{font-size:12px;padding:7px 10px}body .odss-fight>span{font-size:24px}
 }
-@media (max-width:960px){.odc-cons{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.odc-cons button{padding:6px}.odc-hires{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.odc-shop section{padding:12px}.odc-gym{gap:6px}.odc-gymhd{padding:4px 9px}.odc-gymhd b{font-size:24px}.odc-stat{padding:9px 8px 7px;gap:5px}.odc-stat small{display:none}.odc-pips{gap:2px}.odc-pips i{height:8px}.odc-stats{gap:2px 8px}}
-@media (max-width:600px){.odc-cons,.odc-hires{grid-template-columns:1fr 1fr}.odc-shop header{flex-wrap:wrap;gap:8px}.odc-gym{grid-template-columns:auto 1fr 1fr}.odc-gymhd{grid-row:span 2}.odc-stat small{display:block}}
+@media (max-width:960px){.odc-skills{grid-template-columns:auto repeat(3,minmax(0,1fr));gap:6px}.odc-skills .odc-gymhd{grid-row:span 2}.odc-elems{grid-template-columns:1fr;gap:6px}.odc-elnodes{gap:6px}.odc-node{padding:7px 9px;gap:4px}.odc-node strong{font-size:12px}.odc-cons{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.odc-cons button{padding:6px}.odc-hires{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.odc-shop section{padding:12px}.odc-gym{gap:6px}.odc-gymhd{padding:4px 9px}.odc-gymhd b{font-size:24px}.odc-stat{padding:9px 8px 7px;gap:5px}.odc-stat small{display:none}.odc-pips{gap:2px}.odc-pips i{height:8px}.odc-stats{gap:2px 8px}}
+@media (max-width:600px){.odc-skills{grid-template-columns:auto 1fr 1fr}.odc-skills .odc-gymhd{grid-row:span 3}.odc-elnodes{grid-template-columns:1fr 1fr}.odc-node strong{font-size:18px}.odc-cons,.odc-hires{grid-template-columns:1fr 1fr}.odc-shop header{flex-wrap:wrap;gap:8px}.odc-gym{grid-template-columns:auto 1fr 1fr}.odc-gymhd{grid-row:span 2}.odc-stat small{display:block}}
+@media (min-width:961px){.odc-node small{font-size:18px;line-height:1.35}.odc-mix p,.odc-mix ul,.odc-slot small{font-size:18px}.odc-mix p b{font-size:24px}.odc-elnodes .odc-node strong{font-size:24px}}
 @media (min-width:961px) and (max-height:800px){.odc-body{padding:12px 24px 14px;gap:11px}.odc-felt{padding:12px 14px;gap:10px}.odc-ticket{padding:8px 14px}.odc-fighter{padding-bottom:58px}.odc-emblem{align-self:start}}
 @media (max-width:600px){body .odc-hud-tiny.odc-live{align-items:flex-end}body .odc-hud-tiny .odc-takebtn{width:auto;min-height:0}}
 /* 手機橫拿：鬥士壓成一行，把下注算式留在第一眼 */

@@ -443,3 +443,119 @@ describe("地下賭場｜條件、翻倍、小弟、恢復、練滿", () => {
     const seen = [1, 2, 3].map(() => (ui.cycleHud(), ui.hudSize())); expect(seen).toEqual(["small", "tiny", "full"]);
   });
 });
+
+describe("百鬼 AI 會養小鬼", () => {
+  const setup = (chakra, have = 0) => {
+    const g = bootSim(), a = g.fighters[0]; a.setChar("hyakki"); a.reset(172 * 16, 1); a.chakra = chakra;
+    for (let i = 0; i < have; i++) g.abilities.shikigami.push({ owner: a, slots: 1, hp: 50, life: 9, x: a.x, y: a.y, aiState: "pursue" });
+    const AI = a.constructor.constructor("return AIController")(), ai = new AI(g, a);
+    return { g, a, ai };
+  };
+  const plans = (s, n = 60) => { const out = {}; for (let i = 0; i < n; i++) { s.ai.reset(); s.a.skillCd = 0; s.ai.thinkT = 0; s.ai.planT = 0; s.ai.update(1 / 60); out[s.ai.plan] = (out[s.ai.plan] || 0) + 1; } return out; };
+
+  it("沒小鬼又缺氣時多半在存錢；有氣就召喚；不會氣不夠還按長按", () => {
+    expect(plans(setup(0)).chakraCharge).toBeGreaterThan(30);
+    const mid = plans(setup(38)); expect(mid.chargeK).toBeUndefined();   // 38 點只夠短按，長按要 45
+    expect(mid.chakraCharge).toBeGreaterThan(20);
+    const rich = plans(setup(60)); expect((rich.chargeK || 0) + (rich.skill || 0)).toBeGreaterThan(30);
+  });
+
+  it("小鬼夠了就不再硬存，也不會把下次召喚的錢花在號令上", () => {
+    const s = plans(setup(40, 2)); expect(s.skill).toBeUndefined(); expect(s.chargeK).toBeUndefined();
+  });
+});
+
+describe("地下賭場｜招式樹與元素", () => {
+  const load = async () => {
+    const M = await import("../public/break-v2/casino/casinoManager.js"), D = await import("../public/break-v2/casino/roguelikeDraft.js");
+    const tuning = JSON.parse(readFileSync(new URL("tuning.json", dir), "utf8")), base = JSON.parse(readFileSync(new URL("../config/tuning.json", dir), "utf8"));
+    const resolver = { baseConfig: base, resolveFighterConfig: null }, m = new M.CasinoManager(tuning, { baseResolver: resolver });
+    const next = () => { m.placeWager({ side: "p1", amount: 50 }); m.startLiveMatch(); m.settleMatch({ winner: "p1" }); m.proceedAfterSettlement(); };
+    return { ...M, ...D, tuning, resolver, m, next };
+  };
+  const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+
+  it("開局兩邊都沒有任何招式、元素；四流派的每個解鎖旗標都是關的", async () => {
+    const { m, tuning } = await load();
+    for (const archetype of tuning.coreArchetypes) {
+      m.startRun({ archetype, startLevel: 1, skillTree: true });
+      for (const [b, r] of [[m.p1Build, m.p1Resolved], [m.p2Build, m.p2Resolved]]) {
+        expect(sum(b.skills) + sum(b.elements)).toBe(0); expect(b.equip).toEqual([null, null]);
+        for (const list of tuning.skills.trees[b.archetype].flatMap(s => s.flags)) for (const f of list) expect(r.levelInfo.featureFlags[f], f).toBe(false);
+        expect(r.aiCapabilities.canUseSkill).toBe(false);
+      }
+    }
+  });
+
+  it("每流派所有高階旗標都有一招負責解鎖，前置招也都存在", async () => {
+    const { tuning } = await load();
+    for (const a of tuning.coreArchetypes) {
+      const tree = tuning.skills.trees[a], have = new Set(tree.flatMap(s => s.flags.flat()));
+      for (const f of Object.keys(tuning.evolutionCurves[a].levels["5"].featureFlags)) expect(have.has(f), `${a} ${f}`).toBe(true);
+      for (const s of tree) { expect(s.flags).toHaveLength(3); expect(s.ranks).toHaveLength(3); expect(s.up).toHaveLength(2); if (s.need) expect(tree.some(x => x.id === s.need)).toBe(true); }
+    }
+  });
+
+  it("要先學本命招；一次只開一招；升階照價扣點；抽卡不會再跳級，學過的帶到下一戰", async () => {
+    const { m, next, tuning } = await load();
+    m.startRun({ archetype: "EARTH", startLevel: 1, skillTree: true });
+    expect(m.learnSkill("skill", "stone").ok).toBe(false); next();
+    expect(m.skillPoints).toBe(tuning.skills.pointsPerRound + tuning.skills.winBonus);
+    expect(m.draftChoices.every(c => c.category !== "archetype_upgrade")).toBe(true);
+    expect(m.learnSkill("skill", "guard").reason).toBe("LOCKED"); expect(m.learnSkill("element", "fire").reason).toBe("LOCKED");
+    expect(m.learnSkill("skill", "stone")).toMatchObject({ ok: true, rank: 1 });
+    expect(m.learnSkill("skill", "slab").reason).toBe("LOCKED");   // 還沒學石柱
+    m.learnSkill("skill", "stone"); expect(m.skillPoints).toBe(3); m.learnSkill("skill", "stone"); expect(m.skillPoints).toBe(1);
+    expect(m.learnSkill("skill", "stone").ok).toBe(false);
+    m.learnSkill("skill", "pillar"); expect(m.learnSkill("skill", "slab").reason).toBe("NO_POINTS");
+    m.selectDraftCard(m.draftChoices[0].id);
+    expect(m.p1Build.skills).toMatchObject({ stone: 3, pillar: 1, slab: 0 });
+    expect(m.p1Resolved.aiCapabilities).toMatchObject({ canUseSkill: true, canEarthPillar: true, canBulldozerSlab: false });
+    expect(sum(m.p2Build.skills)).toBeGreaterThan(0);
+  });
+
+  it("學越多越強、賠率越低", async () => {
+    const { buildFighterFromState, computeOdds, tuning, resolver } = await load();
+    const b = (n, e = 0) => ({ archetype: "PRISM", cards: [], skills: Object.fromEntries(tuning.skills.trees.PRISM.map(s => [s.id, n])), elements: { fire: e, ice: e }, equip: ["fire", "ice"] });
+    const pw = x => buildFighterFromState(x, tuning, resolver).resolvedConfig.characters.prism.powerMult;
+    expect(pw(b(0))).toBeLessThan(pw(b(1))); expect(pw(b(1))).toBeLessThan(pw(b(3))); expect(pw(b(3))).toBeLessThan(pw(b(3, 3)));
+    expect(computeOdds(b(3, 3), b(1), tuning).p1).toBeLessThan(computeOdds(b(1), b(1), tuning).p1);
+  });
+
+  it("元素：學了自動裝進空格，換到同一種會對調，沒學的裝不了", async () => {
+    const { m, next } = await load();
+    m.startRun({ archetype: "PRISM", startLevel: 1, skillTree: true }); next(); m.skillPoints = 9;
+    m.learnSkill("skill", "mirror"); m.learnSkill("element", "bolt"); m.learnSkill("element", "wind"); m.learnSkill("element", "ice");
+    expect(m.p1Build.equip).toEqual(["bolt", "wind"]);
+    expect(m.equipElement(0, "wind").equip).toEqual(["wind", "bolt"]); expect(m.equipElement(1, "ice").equip).toEqual(["wind", "ice"]);
+    expect(m.equipElement(0, "fire").ok).toBe(false);
+  });
+
+  const elemSim = async (a, b) => {
+    const { ElementSystem, ELEMENT_CONFIG } = await import("../public/break-v2/casino/elements.js"), { tuning } = await load();
+    const g = bootSim(), [p, o] = g.fighters, names = []; g.hits = [];
+    g.applyHit = (att, def, h) => { g.hits.push(h.dmg); def.hp -= h.dmg; return "hit"; }; g.fx.text = (x, y, s) => names.push(s);
+    const E = new ElementSystem(); E.start(g, [{ elements: { [a]: 1, [b]: 1 }, equip: [a, b] }, {}], tuning.elements);
+    const light = () => g.applyHit(p, o, { dmg: 5, grade: 0 }), heavy = () => g.applyHit(p, o, { dmg: 5, grade: 2, isHeavy: true }), run = s => { for (let t = 0; t < s; t += 1 / 60) E.step(g, 1 / 60); };
+    o.hp = 5000; return { g, p, o, E, names, light, heavy, run, C: ELEMENT_CONFIG };
+  };
+
+  it("六種搭配都會爆出自己的反應；同一種連打不會；反應有冷卻", async () => {
+    const { tuning } = await load();
+    for (const key of Object.keys(tuning.elements.reactions)) {
+      const [a, b] = key.split("+"), s = await elemSim(a, b);
+      s.light(); s.light(); expect(s.names).toEqual([]);
+      const hp = s.o.hp; s.heavy(); expect(s.names, key).toEqual([tuning.elements.reactions[key].name]);
+      s.light(); s.heavy(); expect(s.names).toHaveLength(1);
+      s.run(1.4); expect(s.o.hp, key).toBeLessThan(hp - 15); s.light(); s.run(0.05); s.heavy(); expect(s.names.length, key).toBe(2);
+      s.E.stop(s.g); s.run(5); s.light(); s.heavy(); expect(s.names).toHaveLength(2);
+    }
+  });
+
+  it("碎甲讓傷害變高、冰封會結束而且不能一直凍、燃燒燒不死人", async () => {
+    let s = await elemSim("ice", "bolt"); s.light(); s.heavy(); s.light(); expect(s.g.hits.at(-1)).toBeCloseTo(5 * s.C.armorBreakMul);
+    s = await elemSim("ice", "wind"); s.light(); s.heavy(); expect(s.E.st.get(s.o).freeze).toBeGreaterThan(0); s.run(1.5); expect(s.E.st.get(s.o).freeze).toBeLessThanOrEqual(0);
+    s.light(); s.heavy(); expect(s.names).toHaveLength(2); expect(s.E.st.get(s.o).freeze).toBeLessThanOrEqual(0);
+    s = await elemSim("fire", "wind"); s.o.hp = 8; s.light(); s.run(4); expect(s.o.hp).toBe(1);
+  });
+});
