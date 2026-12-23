@@ -443,3 +443,24 @@ describe("地下賭場｜條件、翻倍、小弟、恢復、練滿", () => {
     const seen = [1, 2, 3].map(() => (ui.cycleHud(), ui.hudSize())); expect(seen).toEqual(["small", "tiny", "full"]);
   });
 });
+
+describe("百鬼 AI 會養小鬼", () => {
+  const setup = (chakra, have = 0) => {
+    const g = bootSim(), a = g.fighters[0]; a.setChar("hyakki"); a.reset(172 * 16, 1); a.chakra = chakra;
+    for (let i = 0; i < have; i++) g.abilities.shikigami.push({ owner: a, slots: 1, hp: 50, life: 9, x: a.x, y: a.y, aiState: "pursue" });
+    const AI = a.constructor.constructor("return AIController")(), ai = new AI(g, a);
+    return { g, a, ai };
+  };
+  const plans = (s, n = 60) => { const out = {}; for (let i = 0; i < n; i++) { s.ai.reset(); s.a.skillCd = 0; s.ai.thinkT = 0; s.ai.planT = 0; s.ai.update(1 / 60); out[s.ai.plan] = (out[s.ai.plan] || 0) + 1; } return out; };
+
+  it("沒小鬼又缺氣時多半在存錢；有氣就召喚；不會氣不夠還按長按", () => {
+    expect(plans(setup(0)).chakraCharge).toBeGreaterThan(30);
+    const mid = plans(setup(38)); expect(mid.chargeK).toBeUndefined();   // 38 點只夠短按，長按要 45
+    expect(mid.chakraCharge).toBeGreaterThan(20);
+    const rich = plans(setup(60)); expect((rich.chargeK || 0) + (rich.skill || 0)).toBeGreaterThan(30);
+  });
+
+  it("小鬼夠了就不再硬存，也不會把下次召喚的錢花在號令上", () => {
+    const s = plans(setup(40, 2)); expect(s.skill).toBeUndefined(); expect(s.chargeK).toBeUndefined();
+  });
+});

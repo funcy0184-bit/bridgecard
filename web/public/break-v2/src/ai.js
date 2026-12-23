@@ -58,6 +58,18 @@ class AIController {
     return this.recentPlans[this.recentPlans.length - 1] === p;
   }
 
+  // 百鬼的帳本：想養幾隻、現在有幾隻、短按／長按各要多少查克拉（不是百鬼或還不會召喚就回 null）
+  _impBudget() {
+    const f = this.f, A = this.g.abilities;
+    if (f.charId !== 'hyakki' || !A || !A.usedSlots || (f.aiCapabilities && f.aiCapabilities.canUseSkill === false)) return null;
+    const CK = getFighterConfig(f, this.g).combat.chakra;
+    if (!CK) return null;
+    const want = Math.min(2, getAbilityConfig(f, 'hyakki', this.g).maxSlots || 2), have = A.usedSlots(f);
+    const tap = CK.skillCost || 35, hold = CK.holdSkillCost || 45, ck = f.chakra ?? CK.start;
+    const goal = want - have >= 2 ? hold : tap;   // 一次補兩隻要長按，比較貴
+    return { want, have, tap, hold, ck, goal, short: have < want && ck < goal };
+  }
+
   update(dt) {
     const f = this.f, o = f.opp;
     // 更新點按計時器
@@ -98,7 +110,10 @@ class AIController {
     // 防禦按住聚氣查克拉（對手貼近抓摔距離或氣力 >= 55 立刻中斷進攻）
     if (this.plan === 'chakraCharge') {
       this.dx = 0; this.dy = 0;
-      const done = this.planT <= 0 || dist < 105 || (f.chakra ?? 100) >= 58;
+      const imp = this._impBudget();
+      // 百鬼邊擋邊存：對手在揮拳就繼續擋（擋得住還可能彈反回氣），只有貼身又沒出拳（要抓摔了）才鬆手
+      const done = imp ? this.planT <= 0 || !imp.short || (dist < 80 && o.state !== 'attack' && f.state !== 'blockstun')
+        : this.planT <= 0 || dist < 105 || (f.chakra ?? 100) >= 58;
       this._set('defend', !done);
       if (done) { this._recordPlan('approach'); this.planT = 0.20; }
       return;
@@ -132,8 +147,9 @@ class AIController {
       return;
     }
 
+    const saving = this._impBudget()?.short;   // 百鬼缺兵時不跟人對拳，先擋先存
     // 迎拳對拚本能：對手近距離揮拳時，AI 有高機率主動出拳對拚觸發熱血連拼！
-    if (o.state === 'attack' && dist <= 145 && Math.abs(dy) < 66 && f.canAct() && !this._wasRecent('clashSwing')) {
+    if (!saving && o.state === 'attack' && dist <= 145 && Math.abs(dy) < 66 && f.canAct() && !this._wasRecent('clashSwing')) {
       const clashProb = diff === 'hard' ? 0.52 : diff === 'easy' ? 0.24 : 0.38;
       if (Math.random() < clashProb) {
         this.dx = toward; this._tap('attack');
@@ -162,6 +178,22 @@ class AIController {
       || (this.g.anchor && this.g.anchor.hasActive && this.g.anchor.hasActive(f));
     const isDismembered = !!(f.limbs && Object.values(f.limbs).some(v => v === false || v === 0));
 
+    // 百鬼沒小鬼就等於空手：缺兵又缺氣時優先存錢，太近就先閃開拉距離
+    const imp = this._impBudget();
+    if (imp && imp.short && f.onGround) {
+      if ((dist > 92 || o.state === 'attack') && Math.random() < 0.9) {
+        this._recordPlan('chakraCharge');
+        this.planT = rnd(2.0, 3.6);
+        this._set('defend', true);
+        return;
+      }
+      if (dist <= 92 && f.dodgeCd <= 0 && this.retreatStreak < 1 && Math.random() < 0.42) {
+        this.dx = -toward; this._tap('dash');
+        this._recordPlan('retreat'); this.planT = 0.24;
+        return;
+      }
+    }
+
     // 查克拉不足且距離安全時，主動按住防禦聚氣（開局前 15 秒偏重拳腳立回，之後提高聚氣意願）
     const chargeProb = (this.g.matchElapsed || 0) < 15 ? 0.22 : 0.52;
     if (!hasSkillChakra && f.onGround && dist > 145 && !this._wasRecent('chakraCharge') && Math.random() < chargeProb) {
@@ -181,20 +213,29 @@ class AIController {
         this._recordPlan('minionThrow'); this.planT = 0.25;
         return;
       }
-      const slots = this.g.abilities.usedSlots(f);
-      // 場上已有式神：主動下達上/下/後+K 戰術號令（俯衝包夾／回防護主／繞背破防）
-      if (f.skillCd <= 0 && slots >= 2 && dist < 280 && !this._wasRecent('skill') && Math.random() < 0.34 * aggroMul) {
-        if (o.state === 'block' || o.state === 'blockstun') { this.dx = -f.facing; this.dy = 0; }
-        else if (dist < 130) { this.dx = 0; this.dy = 1; }
-        else { this.dx = 0; this.dy = -1; }
-        this._tap('skill');
-        this._recordPlan('skill'); this.planT = 0.28;
-        return;
-      }
-      if (f.skillCd <= 0 && slots < 2 && !this._wasRecent('chargeK') && Math.random() < 0.44) {
-        this._recordPlan('chargeK'); this.planT = rnd(0.24, 0.78);
-        this._set('skill', true);
-        return;
+      if (imp && f.skillCd <= 0) {
+        // 缺兵先補兵：夠長按又有空檔就一次叫兩隻，不然短按先叫一隻
+        if (imp.have < imp.want && Math.random() < 0.86) {
+          if (imp.want - imp.have >= 2 && imp.ck >= imp.hold && dist > 150) {
+            const maxSec = (fRC.charge && fRC.charge.maxTimeSec) || 1.55;
+            this._recordPlan('chargeK'); this.planT = maxSec * 0.5;
+            this._set('skill', true);
+          } else {
+            this.dx = 0; this.dy = 0;
+            this._tap('skill');
+            this._recordPlan('skill'); this.planT = 0.24;
+          }
+          return;
+        }
+        // 兵夠了才花錢下號令，而且要留得住下一次召喚的錢：俯衝包夾／回防護主／繞背破防
+        if (imp.have >= imp.want && imp.ck >= imp.tap * 2 && dist < 280 && !this._wasRecent('skill') && Math.random() < 0.34 * aggroMul) {
+          if (o.state === 'block' || o.state === 'blockstun') { this.dx = -f.facing; this.dy = 0; }
+          else if (dist < 130) { this.dx = 0; this.dy = 1; }
+          else { this.dx = 0; this.dy = -1; }
+          this._tap('skill');
+          this._recordPlan('skill'); this.planT = 0.28;
+          return;
+        }
       }
     } else if (f.charId === 'earthking' && f.skillCd <= 0 && !this._wasRecent('skill')) {
       const orbitN = this.g.abilities && this.g.abilities.getOrbitRocks ? this.g.abilities.getOrbitRocks(f).length : 0;
@@ -417,7 +458,7 @@ class AIController {
     } else if (r < 0.78 && !this._wasRecent('chargeJ')) {
       this._recordPlan('chargeJ'); this.planT = rnd(0.28, 0.78);
       this._set('attack', true);
-    } else if (r < 0.88 && hasSkillChakra && f.charId !== 'breaker' && f.skillCd <= 0 && !this._wasRecent('skill')) {
+    } else if (r < 0.88 && hasSkillChakra && f.charId !== 'breaker' && !imp && f.skillCd <= 0 && !this._wasRecent('skill')) {
       this._tap('skill');
       this._recordPlan('skill'); this.planT = 0.28;
     } else if (this.retreatStreak < 1) {
