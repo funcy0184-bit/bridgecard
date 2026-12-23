@@ -374,6 +374,7 @@ function normalizeBuild(fighterBuild, tuningData) {
   };
   // 鍛鍊素質只有賭場巡迴賽會帶；沒帶就是正規選手，數值跟一般模式完全一樣
   if (fighterBuild && fighterBuild.stats) build.stats = normalizeStats(fighterBuild.stats, tuningData);
+  if (fighterBuild && Array.isArray(fighterBuild.crew)) build.crew = fighterBuild.crew.slice();
   return build;
 }
 
@@ -812,6 +813,7 @@ export function applyDraftChoice(fighterBuild, cardId, tuningData, baseResolver 
     cards: prevBuild.cards.slice(),
   };
   if (prevBuild.stats) nextBuild.stats = Object.assign({}, prevBuild.stats);
+  if (prevBuild.crew) nextBuild.crew = prevBuild.crew.slice();
 
   if (card.category === 'archetype_upgrade') {
     nextBuild.level = Math.min(5, prevBuild.level + (card.levelDelta || 1));

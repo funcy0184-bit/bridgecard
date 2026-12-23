@@ -75,7 +75,9 @@ function scoreFighterBuild(build, tuningData) {
   }
   // 鍛鍊素質也算戰力（沒帶素質的正規選手不加分）
   const per = (tuningData && tuningData.training && tuningData.training.ratingPerPoint) || 0;
-  for (const v of Object.values((build && build.stats) || {})) score += (Number(v) || 0) * per;
+  // 練滿的那項會多一招，實測每項約值 0.5 級
+  for (const v of Object.values((build && build.stats) || {})) score += (Number(v) || 0) * per + (Number(v) >= 10 ? 0.5 : 0);
+  score += ((build && build.crew) || []).length * ((tuningData && tuningData.crew && tuningData.crew.ratingPer) || 0);
   return score;
 }
 
@@ -197,6 +199,11 @@ function generateOpponentForRound(roundIndex, playerArchetype, tuningData, rng) 
   const build = { archetype, charId, level, cards };
   const pts = tuningData && tuningData.training && tuningData.training.opponentPoints;
   if (pts) build.stats = rollOpponentStats(archetype, pts[Math.min(roundIndex, pts.length) - 1] || 0, tuningData, rng);
+  const C = tuningData && tuningData.crew;
+  if (C) {
+    const n = C.opponent[Math.min(roundIndex, C.opponent.length) - 1] || 0, ids = Object.keys(C.types);
+    build.crew = Array.from({ length: n }, () => ids[Math.floor(rng() * ids.length)]);
+  }
   return { schedule: deepClone(sched), build };
 }
 
@@ -306,7 +313,7 @@ export class CasinoManager {
       cards: initialCards,
     };
     // 從零開始：四項素質全 0。直接指定高等級開局（測試、展示）就當正規選手
-    if (this.tuningData.training && startLevel === 1) this.p1Build.stats = normalizeStats({}, this.tuningData);
+    if (this.tuningData.training && startLevel === 1) { this.p1Build.stats = normalizeStats({}, this.tuningData); this.p1Build.crew = []; }
     this.roundIndex = 1;
     this._prepareMatch(config.opponentBuild || null);
     return this.getSnapshot();
@@ -355,7 +362,7 @@ export class CasinoManager {
   /**
    * 3. 賽前下注：主盤 (p1/p2) + 物理邊注 + 選配跨場串關 (R2 起開放)
    */
-  placeWager({ side, amount, sideBets = {}, parlay = null } = {}) {
+  placeWager({ side, amount, sideBets = {}, parlay = null, contracts = [] } = {}) {
     if (this.state !== CASINO_STATES.PRE_MATCH) {
       return { ok: false, reason: 'INVALID_STATE', state: this.state, chips: this.chips };
     }
@@ -368,6 +375,13 @@ export class CasinoManager {
     const minBet = this.econ.minBet ?? 50;
     if (typeof amount !== 'number' || !Number.isFinite(amount) || !Number.isInteger(amount) || amount < minBet) {
       return { ok: false, reason: 'INVALID_MAIN_AMOUNT', minBet, chips: this.chips };
+    }
+
+    // 加條件：每條都要做到才算贏，倍率相乘
+    const conDefs = this.econ.contracts || {};
+    const picked = Array.isArray(contracts) ? [...new Set(contracts)] : [];
+    if (picked.length > (this.econ.maxContracts ?? 3) || picked.some(id => !conDefs[id])) {
+      return { ok: false, reason: 'INVALID_CONTRACTS', chips: this.chips };
     }
 
     const sideDefs = this.econ.sideBets || {};
@@ -440,6 +454,8 @@ export class CasinoManager {
       sideTotal,
       parlayStake,
       totalStake,
+      contracts: picked,
+      contractMult: round2(picked.reduce((m, id) => m * conDefs[id].mult, 1)),
     };
     if (newParlay) this.activeParlay = newParlay;
 
@@ -678,6 +694,7 @@ export class CasinoManager {
     parryRegens = 0,
     matchElapsed = 0,
     matchDuration = 120,
+    facts = {},
   } = {}) {
     if (this.state !== CASINO_STATES.LIVE_MATCH || !this.activeWager) {
       return { ok: false, reason: 'INVALID_STATE', state: this.state };
@@ -699,11 +716,30 @@ export class CasinoManager {
       mainPayout = wager.amount;
       mainResult = 'refund';
     } else if (winner === wager.side) {
-      mainPayout = Math.round(wager.amount * mainOddsUsed);
+      mainPayout = Math.round(wager.amount * mainOddsUsed * (wager.contractMult || 1));
       mainResult = 'win';
       if (this.tookOverThisMatch && lockedTakeover && lockedTakeover.isClutch && winner === 'p1') {
         clutchBonus = lockedTakeover.winBonus || 0;
       }
+    }
+
+    const mine = facts[wager.side] || {}, foe = facts[wager.side === 'p1' ? 'p2' : 'p1'] || {};
+    const check = {
+      blitz: () => reason === 'ko' && (Number(matchElapsed) || 0) <= 15,
+      intact: () => !(mine.limbsLost > 0),
+      healthy: () => (mine.hp ?? 0) >= 0.5,
+      maim: () => foe.limbsLost > 0,
+      wreck: () => (Number(buildingsDestroyed) || 0) >= 2,
+      clean: () => !this.tookOverThisMatch && !this.interventionUsesThisMatch,
+      comeback: () => (mine.minHp ?? 1) <= 0.2,
+    };
+    const conDefs = this.econ.contracts || {};
+    const contracts = (wager.contracts || []).map(id => ({ id, name: conDefs[id].name, mult: conDefs[id].mult, hit: mainResult === 'win' && !!check[id]() }));
+    // 人贏了但條件沒做到，主盤照樣沒收
+    if (mainResult === 'win' && contracts.some(c => !c.hit)) {
+      mainPayout = 0;
+      mainResult = 'broken';
+      clutchBonus = 0;
     }
 
     // 30 秒滾球追單結算
@@ -813,6 +849,9 @@ export class CasinoManager {
       mainOddsUsed,
       mainResult,
       mainPayout,
+      contracts,
+      contractMult: wager.contractMult || 1,
+      doubleUps: 0,
       topUpStake,
       topUpPayout,
       sidePayouts,
@@ -893,6 +932,40 @@ export class CasinoManager {
     };
   }
 
+  // ── 請小弟 ──
+  hireCost(id) {
+    const C = this.tuningData.crew, d = C && C.types[id];
+    return d ? Math.round(d.cost * Math.pow(C.priceGrowth, ((this.p1Build && this.p1Build.crew) || []).length) / 10) * 10 : null;
+  }
+
+  /** 開打前花籌碼請人，請了就跟到這輪結束；至少要留一注的錢 */
+  hireCrew(id) {
+    const C = this.tuningData.crew, crew = this.p1Build && this.p1Build.crew, cost = this.hireCost(id);
+    if (this.state !== CASINO_STATES.PRE_MATCH || this.activeWager || !crew || cost === null) return { ok: false, reason: 'INVALID_STATE' };
+    if (this.roundIndex < C.fromRound) return { ok: false, reason: 'TOO_EARLY' };
+    if (crew.length >= C.max) return { ok: false, reason: 'CREW_FULL' };
+    if (this.chips - cost < (this.econ.minBet ?? 50)) return { ok: false, reason: 'INSUFFICIENT_CHIPS' };
+    this.chips -= cost;
+    crew.push(id);
+    this.currentOdds = computeOdds(this.p1Build, this.p2Build, this.tuningData);
+    return { ok: true, id, cost, chips: this.chips, crew: crew.slice() };
+  }
+
+  /** 翻倍再賭：把這場賺的拿去再賭一次，贏了多賺一倍，輸了吐回去 */
+  doubleUp() {
+    const s = this.lastSettlement, D = this.econ.doubleUp;
+    if (this.state !== CASINO_STATES.SETTLEMENT || !s || !D || s.nextState !== CASINO_STATES.DRAFT || s.doubleOver || s.doubleUps >= D.maxTimes || !(s.netProfit > 0)) return { ok: false, reason: 'UNAVAILABLE' };
+    const stake = s.netProfit, won = this.rng() < D.winChance;
+    this.chips += won ? stake : -stake;
+    s.netProfit = won ? stake * 2 : 0;
+    s.doubleUps += 1;
+    s.doubleOver = !won;
+    s.lastDouble = won ? 'won' : 'lost';
+    s.newChips = this.chips;
+    if (this.chips < (this.econ.minBet ?? 50)) s.nextState = CASINO_STATES.BANKRUPT;
+    return { ok: true, won, stake, chips: this.chips, left: D.maxTimes - s.doubleUps };
+  }
+
   /** 鍛鍊：抽卡階段把點數加到素質上，沒用完可以留到下一輪 */
   allocateStat(id) {
     const T = this.tuningData.training, st = this.p1Build && this.p1Build.stats;
@@ -960,6 +1033,7 @@ export class CasinoManager {
       interventions,
       draftChoices: deepClone(this.draftChoices),
       statPoints: this.statPoints,
+      hireCosts: this.tuningData.crew ? Object.fromEntries(Object.keys(this.tuningData.crew.types).map(id => [id, this.hireCost(id)])) : {},
       lastSettlement: deepClone(this.lastSettlement),
       historyCount: this.history.length,
     };

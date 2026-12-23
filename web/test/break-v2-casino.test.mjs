@@ -312,8 +312,8 @@ describe("地下賭場｜從零養成", () => {
     m.startRun({ archetype: "EARTH", startLevel: 1 });
     expect(m.allocateStat("pow").ok).toBe(false);
     m.placeWager({ side: "p1", amount: 100 }); m.startLiveMatch(); m.settleMatch({ winner: "p1" }); m.proceedAfterSettlement();
-    expect(m.statPoints).toBe(5);
-    let perk; for (let i = 0; i < 5; i++) perk = m.allocateStat("pow").perk;
+    expect(m.statPoints).toBe(tuning.training.pointsPerRound + tuning.training.winBonus);
+    m.statPoints = 5; let perk; for (let i = 0; i < 5; i++) perk = m.allocateStat("pow").perk;
     expect(perk.name).toBe("鐵拳"); expect(m.allocateStat("pow").reason).toBe("NO_POINTS");
     m.statPoints = 9; for (let i = 0; i < 5; i++) m.allocateStat("pow"); expect(m.allocateStat("pow").reason).toBe("STAT_MAXED");
     expect(m.allocateStat("nope").ok).toBe(false);
@@ -342,5 +342,104 @@ describe("地下賭場｜從零養成", () => {
     expect(g.abilities.projectiles.length).toBe(0); expect(a.charId).toBe("earthking");
     a.aiCapabilities = null; a.skillCd = 0; a.releaseSkill(0, 1, 0);
     expect(g.abilities.projectiles.length).toBeGreaterThan(0);
+  });
+});
+
+describe("地下賭場｜條件、翻倍、小弟、恢復、練滿", () => {
+  const manager = async (rng = () => 0.5) => {
+    const { CasinoManager } = await import("../public/break-v2/casino/casinoManager.js");
+    const tuning = JSON.parse(readFileSync(new URL("tuning.json", dir), "utf8"));
+    const base = JSON.parse(readFileSync(new URL("../config/tuning.json", dir), "utf8"));
+    const m = new CasinoManager(tuning, { baseResolver: { baseConfig: base, resolveFighterConfig: null }, rng });
+    m.startRun({ archetype: "PRISM", startLevel: 1 });
+    return { m, tuning, C: tuning.casinoEconomy.contracts };
+  };
+  const play = (m, contracts, r) => { expect(m.placeWager({ side: "p1", amount: 200, contracts }).ok).toBe(true); m.startLiveMatch(); return m.settleMatch(r); };
+
+  it("條件全做到才乘倍率；差一個，押中也沒收", async () => {
+    const ok = { winner: "p1", matchElapsed: 10, facts: { p1: { hp: 0.8, limbsLost: 0, minHp: 0.6 }, p2: { limbsLost: 1 } } };
+    let { m, C } = await manager(); const odds = m.currentOdds.p1;
+    let s = play(m, ["blitz", "maim"], ok);
+    expect(s.mainPayout).toBe(Math.round(200 * odds * Math.round(C.blitz.mult * C.maim.mult * 100) / 100));
+    ({ m } = await manager());
+    s = play(m, ["blitz", "comeback"], ok);
+    expect(s.mainPayout).toBe(0); expect(s.mainResult).toBe("broken"); expect(s.contracts.map(c => c.hit)).toEqual([true, false]);
+  });
+
+  it("條件最多三個，亂填的不收", async () => {
+    const { m } = await manager();
+    expect(m.placeWager({ side: "p1", amount: 50, contracts: ["blitz", "intact", "maim", "wreck"] }).reason).toBe("INVALID_CONTRACTS");
+    expect(m.placeWager({ side: "p1", amount: 50, contracts: ["hack"] }).reason).toBe("INVALID_CONTRACTS");
+    expect(m.chips).toBe(1000);
+  });
+
+  it("翻倍：贏了多賺一倍、輸了吐回去就停，賠錢的場次不能賭", async () => {
+    let { m } = await manager(() => 0.1); let s = play(m, [], { winner: "p1" }); const c0 = m.chips;
+    expect(m.doubleUp()).toMatchObject({ ok: true, won: true }); expect(m.chips).toBe(c0 + s.netProfit);
+    m.rng = () => 0.9; m.doubleUp(); expect(m.chips).toBe(c0 - s.netProfit); expect(m.doubleUp().ok).toBe(false);
+    ({ m } = await manager()); play(m, [], { winner: "p2" }); expect(m.doubleUp().ok).toBe(false);
+  });
+
+  it("請小弟：第一戰不能請、越請越貴、留得住一注、抽卡後還在、開新局清空", async () => {
+    const { m, tuning } = await manager();
+    expect(m.hireCrew("thug").reason).toBe("TOO_EARLY");
+    play(m, [], { winner: "p1" }); m.proceedAfterSettlement(); m.selectDraftCard(m.draftChoices[0].id);
+    const a = m.hireCost("thug"), before = m.chips;
+    expect(m.hireCrew("thug").ok).toBe(true); expect(m.chips).toBe(before - a); expect(m.hireCost("thug")).toBeGreaterThan(a);
+    m.chips = m.hireCost("thug") + 10; expect(m.hireCrew("thug").reason).toBe("INSUFFICIENT_CHIPS");
+    m.chips = 99999; while (m.hireCrew("knife").ok); expect(m.p1Build.crew).toHaveLength(tuning.crew.max);
+    play(m, [], { winner: "p1" }); m.proceedAfterSettlement(); m.selectDraftCard(m.draftChoices[0].id);
+    expect(m.p1Build.crew).toHaveLength(tuning.crew.max);
+    m.startRun({ archetype: "PRISM", startLevel: 1 }); expect(m.p1Build.crew).toEqual([]);
+  });
+
+  const fightSim = () => {
+    const g = bootSim(), [a, b] = g.fighters; g.fighterPool = g.fighters; g.limbState = [null, null]; g.regrown = 0; g.startFastRegrow = f => { g.regrown++; g.limbState[f.idx].lost = 0; };
+    g.applyHit = (att, def, h) => { def.hp -= h.dmg; (g.tags ||= []).push(h.comboTag); return "hit"; };
+    a.resolvedConfig = JSON.parse(JSON.stringify(a.resolvedConfig)); return { g, a, b };
+  };
+
+  it("恢復：沒挨打會回血但有上限，斷肢會長回來，吸血卡把傷害變成血", async () => {
+    const { Recovery, RECOVERY } = await import("../public/break-v2/casino/recovery.js");
+    const { g, a, b } = fightSim(), r = new Recovery(), max = a.resolvedConfig.combat.hp;
+    a.resolvedConfig.combat.lifesteal = 0.5; r.start(g);
+    a.hp = max * 0.3; r.step(g, 0.1); const h0 = a.hp; r.step(g, 1); expect(a.hp).toBe(h0);
+    for (let i = 0; i < 900; i++) r.step(g, 0.1); expect(a.hp).toBeCloseTo(max * RECOVERY.healCap, 3);
+    g.limbState[0] = { lost: 1 }; for (let i = 0; i < 70; i++) r.step(g, 0.1); expect(g.regrown).toBe(1); expect(r.report(a).limbsLost).toBe(1);
+    a.hp = 500; g.applyHit(a, b, { dmg: 100 }); expect(a.hp).toBe(550);
+    r.stop(g); g.applyHit(a, b, { dmg: 100 }); expect(a.hp).toBe(550);
+  });
+
+  it("練滿專屬：四招都會出，不死身每場一次，沒練滿什麼都沒有，離場還原體型", async () => {
+    const { GhostForms, GHOST_CONFIG } = await import("../public/break-v2/casino/ghostForms.js");
+    const run = stats => {
+      const { g, a, b } = fightSim(), G = new GhostForms(); G.start(g, [{ stats }, {}]); b.x = a.x + 60; b.y = a.y; b.hp = 1e6;
+      const step = n => { for (let i = 0; i < n; i++) G.step(g, 1 / 60); };
+      a.move = { d: { id: "jab3" }, hitAny: true }; step(1); a.move = null; a.state = "dodge"; step(1); a.state = "idle"; a.skillCd = 0.3; step(1); a.skillCd = 0;
+      const kinds = new Set(G.fx.map(e => e.k)); step(180);
+      const max = a.resolvedConfig.combat.hp; a.hp = max * 0.1; step(1); const once = a.hp; a.hp = max * 0.1; step(1);
+      return { g, a, G, kinds: [...kinds].sort(), once: once / max, twice: a.hp / max, dealt: 1e6 - b.hp };
+    };
+    const full = run({ pow: 10, body: 10, agi: 10, chi: 10 });
+    expect(full.kinds).toEqual(["cut", "fist", "flame"]); expect(full.dealt).toBeGreaterThan(200);
+    expect(full.once).toBeCloseTo(0.1 + GHOST_CONFIG.body.heal, 3); expect(full.twice).toBeCloseTo(0.1, 3);
+    expect(full.a.colossusScale).toBe(GHOST_CONFIG.godScale); full.G.stop(full.g); expect(full.a.colossusScale).toBe(1);
+    const none = run({ pow: 9, body: 9, agi: 9, chi: 9 }); expect(none.kinds).toEqual([]); expect(none.dealt).toBe(0); expect(none.once).toBeCloseTo(0.1, 3);
+  });
+
+  it("小弟會走過去打人、被打倒會退場；郎中補自己老闆", async () => {
+    const { CrewSystem } = await import("../public/break-v2/casino/crew.js");
+    const types = JSON.parse(readFileSync(new URL("tuning.json", dir), "utf8")).crew.types;
+    const { g, a, b } = fightSim(), c = new CrewSystem(); g.world.mat.fill(0); a.y = b.y = g.world.groundY; b.x = a.x + 300;
+    c.start(g, [{ crew: ["thug", "medic"] }, {}], types);
+    a.hp = 500; const h = b.hp; for (let i = 0; i < 300; i++) c.step(g, 1 / 60);
+    expect(b.hp).toBeLessThan(h); expect(a.hp).toBeGreaterThan(500);
+    c.units.forEach(u => (u.hp = 0)); for (let i = 0; i < 120; i++) c.step(g, 1 / 60); expect(c.units).toHaveLength(0);
+  });
+
+  it("戰鬥列三段縮放循環", async () => {
+    const { CasinoOverlayUI } = await import("../public/break-v2/casino/casinoOverlayUI.js");
+    const ui = Object.create(CasinoOverlayUI.prototype); ui.sfx = { sfxChip() {} }; ui.cb = {}; ui._hud = "full";
+    const seen = [1, 2, 3].map(() => (ui.cycleHud(), ui.hudSize())); expect(seen).toEqual(["small", "tiny", "full"]);
   });
 });

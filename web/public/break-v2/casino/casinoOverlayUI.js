@@ -19,6 +19,7 @@ const icon = name => juice()?.icon(name) || '';
 // 流派徽章沿用大廳那一套；單獨載入時退回表情符號
 const emblem = id => globalThis.OverdriveSelectScreen?.ART?.[id]?.svg || `<i>${(ARCH_META[id] || {}).icon || ''}</i>`;
 const CARD_ICON = {
+  med_bandage: 'heart', med_regrow: 'fist', med_vampire: 'skull', med_wind: 'heart', med_transfuse: 'heart', drug_blood_pact: 'skull',
   tac_high_voltage_chakra: 'bolt', tac_heavy_demolition: 'hammer', tac_bloodlust_parry: 'shield', tac_glass_cannon: 'skull',
   tac_titanium_frame: 'heart', tac_sonic_footwork: 'boot', tac_pinball_kinetic: 'fist', tac_rapid_overclock: 'bolt',
   tac_clash_tyrant: 'fist', tac_adrenaline_ooc: 'heart', drug_phantom_limb_pact: 'skull', drug_overclock_adrenal: 'skull', drug_berserk_demolisher: 'skull',
@@ -325,7 +326,9 @@ export class CasinoOverlayUI {
       sideBets: {},
       parlayKind: '',
       parlayAmount: 100,
+      contracts: [],
     };
+    this.shopOpen = false;
     this.errorMsg = '';
   }
 
@@ -360,6 +363,23 @@ export class CasinoOverlayUI {
       this._renderEnd(snap, liveCtx.records || null);
     }
   }
+
+  // ───── 戰鬥列縮放：大 → 小 → 收起，記住上次的選擇 ─────
+  hudSize() {
+    if (this._hud === undefined) {
+      try { this._hud = localStorage.getItem('odc-hud') || 'small'; } catch { this._hud = 'small'; }
+    }
+    return this._hud;
+  }
+  cycleHud() {
+    const order = ['full', 'small', 'tiny'];
+    this._hud = order[(order.indexOf(this.hudSize()) + 1) % 3];
+    try { localStorage.setItem('odc-hud', this._hud); } catch { /* 無痕模式存不了就算了 */ }
+    this.sfx.sfxChip();
+    if (this.cb.onRefresh) this.cb.onRefresh();
+  }
+  barTop() { return this.liveEl ? this.liveEl.getBoundingClientRect().top : Infinity; }
+  dimLive(near) { this.liveEl?.classList.toggle(`${P}-near`, !!near); }
 
   renderLiveHUD(snap, ctx = {}) {
     if (!this.liveEl || !snap) return;
@@ -400,15 +420,21 @@ export class CasinoOverlayUI {
          </button>`;
 
     this.liveEl.classList?.toggle(`${P}-humanlive`, isHuman);
+    const size = this.hudSize();
+    for (const k of ['full', 'small', 'tiny']) this.liveEl.classList?.toggle(`${P}-hud-${k}`, k === size);
+    const conDefs = (this._tuning && this._tuning.casinoEconomy && this._tuning.casinoEconomy.contracts) || {};
+    const mult = wager.contractMult || 1;
     const html = `
       <div class="${P}-lgrp">
         <div class="${P}-lstat">
           <span>R${snap.roundIndex}/${snap.roundsPerRun}</span>
           <span>籌碼 <b data-count="${snap.chips}" data-count-key="bank">${snap.chips}</b></span>
-          <span>押 <b>${wager.side === 'p1' ? '紅1P' : '藍2P'} ${wager.amount}</b> @ ${fmtOdds(effOdds)}</span>
+          <span>押 <b>${wager.side === 'p1' ? '紅1P' : '藍2P'} ${wager.amount}</b> @ ${fmtOdds(effOdds * mult)}</span>
+          ${(wager.contracts || []).length ? `<span class="${P}-livecon">條件 ${wager.contracts.map(id => esc(conDefs[id] ? conDefs[id].name : id)).join('、')}</span>` : ''}
           ${snap.liveTopUp ? `<span>追單 +${snap.liveTopUp.amount}@${fmtOdds(snap.liveTopUp.odds)}</span>` : ''}
           ${parlayBadge}
         </div>
+        <button type="button" class="${P}-btn ${P}-ghost ${P}-hudbtn" data-act="hud" aria-label="縮放戰鬥列">${{ full: '縮小', small: '收起', tiny: '展開' }[size]}<i class="${P}-key"> H</i></button>
         <button type="button" class="${P}-btn ${P}-ghost" data-act="exit-lobby" style="padding:4px 9px;font-size:11px"><i class="${P}-key">Esc </i>退出</button>
       </div>
       <div class="${P}-lgrp${isHuman ? ` ${P}-dim` : ''}">
@@ -470,6 +496,7 @@ export class CasinoOverlayUI {
         <div class="${P}-fname"><b>${m.zh}</b><span class="${P}-lv">Lv.${build.level}</span></div>
         <p>${esc(info ? info.title.replace(/^Lv\d+・/, '') : '')}</p>
         ${this._statsHtml(build.stats)}
+        ${this._crewLine(build.crew)}
         <div class="${P}-minis">${build.cards.length || !build.stats ? this._cardPillsHtml(build.cards) : ''}</div>
         ${extra}
       </div>
@@ -505,6 +532,30 @@ export class CasinoOverlayUI {
     </section>`;
   }
 
+  _crewLine(crew) {
+    const T = this._tuning && this._tuning.crew;
+    if (!T || !crew || !crew.length) return '';
+    const n = {};
+    for (const id of crew) n[id] = (n[id] || 0) + 1;
+    return `<div class="${P}-crewline">${Object.keys(n).map(id => `<span style="--c:${T.types[id].color}">${esc(T.types[id].name)}${n[id] > 1 ? ` ×${n[id]}` : ''}</span>`).join('')}</div>`;
+  }
+
+  // 請小弟的抽屜
+  _shopHtml(snap) {
+    const T = this._tuning && this._tuning.crew;
+    if (!T || !this.shopOpen) return '';
+    const crew = snap.p1Build.crew || [], min = (this._tuning.casinoEconomy.minBet || 50);
+    return `<div class="${P}-shop" data-act="shop-close"><section role="dialog" aria-label="請小弟">
+      <header><h2>請小弟</h2><span>${crew.length}/${T.max}</span>${this._bankHtml(snap.chips)}<button type="button" class="${P}-b quiet" data-act="shop-close">關閉</button></header>
+      <p>請了就跟你到這輪結束，會真的上場動手。被打倒的下一戰會自己回來。人越多，下一個越貴。</p>
+      <div class="${P}-hires">${Object.keys(T.types).map(id => {
+        const d = T.types[id], cost = snap.hireCosts[id], ok = crew.length < T.max && snap.chips - cost >= min;
+        return `<button type="button" class="${P}-hire" data-hire="${id}" style="--c:${d.color}" ${ok ? '' : 'disabled'}><i></i><strong>${esc(d.name)}</strong><small>${esc(d.desc)}</small><b>${cost}</b></button>`;
+      }).join('')}</div>
+      ${this._crewLine(crew)}
+    </section></div>`;
+  }
+
   // 桌上的籌碼堆：由大到小疊，最多 10 枚
   _stackHtml(amount) {
     let left = amount, html = '', n = 0;
@@ -528,7 +579,10 @@ export class CasinoOverlayUI {
     const sideDefs = econ.sideBets || {};
     const minBet = econ.minBet || 50;
     const st = this._stakes(snap), bet = this.form.mainAmount;
-    const chosen = this.form.side === 'p1' ? odds.p1 : odds.p2;
+    const conDefs = econ.contracts || {}, cons = this.form.contracts || [], maxCon = econ.maxContracts || 3;
+    const boost = cons.reduce((m, id) => m * (conDefs[id] ? conDefs[id].mult : 1), 1);
+    const CR = this._tuning && this._tuning.crew, myCrew = p1.crew;
+    const chosen = Math.round((this.form.side === 'p1' ? odds.p1 : odds.p2) * boost * 100) / 100;
 
     const picker = snap.roundIndex === 1 && !snap.activeWager
       ? `<div class="${P}-picker" role="group" aria-label="選你的鬥士">${ARCH_ORDER.map(id => `<button type="button" data-pick-arch="${id}" class="${p1.archetype === id ? 'on' : ''}" style="--c:${ARCH_META[id].color}" title="${ARCH_META[id].zh}" aria-label="${ARCH_META[id].zh}">${emblem(id)}</button>`).join('')}</div>`
@@ -566,6 +620,7 @@ export class CasinoOverlayUI {
     this._paint(`
       <header class="${P}-bar">
         <div class="${P}-ttl"><h2>${esc(sched.label.replace(/^R\d+・/, ''))}</h2>${this._roundsHtml(snap)}</div>
+        ${CR && myCrew && snap.roundIndex >= CR.fromRound ? `<button type="button" class="${P}-b gold" data-act="shop">小弟 ${myCrew.length}/${CR.max}</button>` : ''}
         ${this._bankHtml(snap.chips)}
         <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
       </header>
@@ -589,13 +644,17 @@ export class CasinoOverlayUI {
             <button type="button" class="${P}-b gold" data-amt="ALL" ${st.room < minBet ? 'disabled' : ''}>全押</button>
             <button type="button" class="${P}-b quiet" data-amt="0" ${bet ? '' : 'disabled'}>收回</button>
           </div>
+          <div class="${P}-cons">
+            <p>${cons.length ? `<b>×${boost.toFixed(2)}</b> ${cons.length} 個條件都要做到，差一個就算押中也沒收` : `加條件，賠率往上乘（最多 ${maxCon} 個）`}</p>
+            ${Object.keys(conDefs).map(id => `<button type="button" data-con="${id}" class="${cons.includes(id) ? 'on' : ''}" aria-pressed="${cons.includes(id)}" ${!cons.includes(id) && cons.length >= maxCon ? 'disabled' : ''}><strong>${esc(conDefs[id].name)}<em>×${conDefs[id].mult}</em></strong><small>${esc(conDefs[id].desc)}</small></button>`).join('')}
+          </div>
         </div>
         <div class="${P}-tickets">${tickets}${parlay}</div>
       </section>
       <footer class="${P}-go">
         <p>共押 <b data-count="${st.total}" data-count-key="stake">${st.total}</b>，開打後可以按掀桌親自接管，越晚接管賠率扣越少。<span class="${P}-err">${esc(this.errorMsg)}</span></p>
         <button type="button" class="${P}-b cta" data-act="lock-and-fight" ${ok ? '' : 'disabled'}>${bet < minBet ? '先放籌碼' : st.total > snap.chips ? '籌碼不夠' : `下注開打<i class="${P}-key"> Enter</i>`}</button>
-      </footer>`, `pre${snap.roundIndex}`);
+      </footer>${this._shopHtml(snap)}`, `pre${snap.roundIndex}`);
   }
 
   _renderSettlement(snap) {
@@ -603,7 +662,8 @@ export class CasinoOverlayUI {
     const net = s.netProfit || 0, won = net >= 0;
     const rows = [];
     const add = (label, val, note) => rows.push({ label, val, note });
-    add(`主盤押${s.mainSide === 'p1' ? '紅方' : '藍方'}　${s.mainStake} × ${Number(s.mainOddsUsed || 1).toFixed(2)}`, s.mainPayout || 0);
+    add(`主盤押${s.mainSide === 'p1' ? '紅方' : '藍方'}　${s.mainStake} × ${(Number(s.mainOddsUsed || 1) * (s.contractMult || 1)).toFixed(2)}`, s.mainPayout || 0);
+    for (const c of s.contracts || []) add(`條件「${c.name}」×${c.mult}`, 0, c.hit ? '做到' : s.mainResult === 'broken' ? '沒做到，主盤沒收' : '沒做到');
     if (s.clutchBonus > 0) add('絕境接管逆轉小費', s.clutchBonus);
     if (s.topUpStake > 0) add(`開打後追單　本金 ${s.topUpStake}`, s.topUpPayout || 0);
     for (const k of Object.keys(s.sidePayouts || {})) {
@@ -619,6 +679,10 @@ export class CasinoOverlayUI {
       ? `<div class="${P}-loan"><b>籌碼見底了，要借 ${s.bloodDebtOffer.amount} 續命嗎？</b><small>下一場開局要付出一項代價。</small>
           <div>${(s.bloodDebtOffer.penalties || []).map(p => `<button type="button" class="${P}-b red" data-loan="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div></div>`
       : s.bloodDebtAccepted ? `<p class="${P}-alert">已借 ${s.bloodDebtAccepted.amount}，下一場記得還債。</p>` : '';
+    const D = this._tuning && this._tuning.casinoEconomy.doubleUp;
+    const dbl = D && s.nextState === 'DRAFT' && (s.lastDouble || net > 0)
+      ? `<div class="${P}-double ${s.lastDouble || ''}">${s.lastDouble === 'lost' ? '<b>翻車了，這場白打。</b>' : `<span><b>${s.lastDouble === 'won' ? `翻倍成功，現在賺 ${net}` : '要不要翻倍再賭？'}</b><small>拿這場賺的 ${net} 去賭，${Math.round(D.winChance * 100)}% 變兩倍，不然歸零。還能賭 ${D.maxTimes - (s.doubleUps || 0)} 次。</small></span>
+          <button type="button" class="${P}-b gold" data-act="double" ${s.doubleUps < D.maxTimes ? '' : 'disabled'}>翻倍</button>`}</div>` : '';
     const next = s.nextState === 'DRAFT' ? '去抽一張卡' : s.nextState === 'RUN_VICTORY' ? '領取冠軍' : '看最後結果';
     const facts = [['斷肢', s.dismemberCount || 0], ['拆樓', s.buildingsDestroyed || 0], ['格擋再生', s.parryRegens || 0], ['秒數', Math.round(s.matchElapsed || 0)]];
 
@@ -629,7 +693,7 @@ export class CasinoOverlayUI {
         <ul class="${P}-facts">${facts.map(([k, v]) => `<li>${k} <b>${v}</b></li>`).join('')}</ul>
         <ol class="${P}-lines">${rows.map((r, i) => `<li style="--d:${START + i * STEP}ms"><span>${esc(r.label)}</span><b class="${r.val > 0 ? 'up' : r.val < 0 ? 'down' : 'zero'}">${r.note || (r.val > 0 ? `+${r.val}` : r.val < 0 ? r.val : '沒中')}</b></li>`).join('')}</ol>
         <div class="${P}-net"><small>這場${won ? '賺' : '賠'}</small><b data-count="${net}" data-from="0" data-sign data-wait="${endAt}">${net}</b>${this._bankHtml(snap.chips, '手上籌碼')}</div>
-        ${loan}
+        ${dbl}${loan}
         <footer><button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
         <button type="button" class="${P}-b cta" data-act="proceed">${next}<i class="${P}-key"> Enter</i></button></footer>
       </div>`, `set${s.roundIndex}`);
@@ -703,6 +767,27 @@ export class CasinoOverlayUI {
       if (this.cb.onRefresh) this.cb.onRefresh();
       return;
     }
+
+    const conBtn = t.closest('[data-con]');
+    if (conBtn) {
+      const id = conBtn.dataset.con, list = this.form.contracts;
+      this.sfx.sfxTally(list.length * 2, true, 0);
+      this.form.contracts = list.includes(id) ? list.filter(x => x !== id) : [...list, id];
+      juice()?.pop(this.screenEl && this.screenEl.querySelector(`.${P}-box.odds`), 1.07);
+      if (this.cb.onRefresh) this.cb.onRefresh();
+      return;
+    }
+    const hireBtn = t.closest('[data-hire]');
+    if (hireBtn) {
+      const r = this.cb.onHire && this.cb.onHire(hireBtn.dataset.hire);
+      if (!r || !r.ok) { juice()?.shake(hireBtn); return; }
+      this.form.mainAmount = Math.min(this.form.mainAmount, this._stakes({ chips: r.chips }).room);
+      this.sfx.sfxLoan();
+      juice()?.pop(hireBtn, 1.06);
+      if (this.cb.onRefresh) this.cb.onRefresh();
+      return;
+    }
+    if (t.closest(`.${P}-shop section`) && !t.closest('[data-act]:not(.' + P + '-shop)')) return;   // 點抽屜裡面的空白不要關掉
 
     const statBtn = t.closest('[data-stat]');
     if (statBtn) {
@@ -788,9 +873,22 @@ export class CasinoOverlayUI {
         side: this.form.side,
         amount: this.form.mainAmount,
         sideBets: Object.assign({}, this.form.sideBets),
+        contracts: (this.form.contracts || []).slice(),
         parlay: this.form.parlayKind ? { kind: this.form.parlayKind, amount: this.form.parlayAmount } : null,
       };
       if (this.cb.onLockAndFight) this.cb.onLockAndFight(payload);
+    } else if (act === 'shop' || act === 'shop-close') {
+      this.sfx.sfxCard();
+      this.shopOpen = act === 'shop';
+      if (this.cb.onRefresh) this.cb.onRefresh();
+    } else if (act === 'double') {
+      const r = this.cb.onDoubleUp && this.cb.onDoubleUp();
+      if (!r || !r.ok) return;
+      if (r.won) this.sfx.sfxWin(); else this.sfx.sfxTakeover(false);
+      const box = this.screenEl && this.screenEl.querySelector(`.${P}-receipt`);
+      if (r.won) juice()?.pop(box, 1.05); else juice()?.shake(box);
+    } else if (act === 'hud') {
+      this.cycleHud();
     } else if (act === 'takeover') {
       if (this.cb.onTakeover) this.cb.onTakeover();
     } else if (act === 'release-ai') {
@@ -820,6 +918,8 @@ export class CasinoOverlayUI {
       const st = this.lastState;
       const k = e.code;
 
+      if (st === 'LIVE_MATCH' && k === 'KeyH') { e.preventDefault(); e.stopImmediatePropagation(); this.cycleHud(); return; }
+      if (k === 'Escape' && this.shopOpen) { e.preventDefault(); e.stopImmediatePropagation(); this.shopOpen = false; if (this.cb.onRefresh) this.cb.onRefresh(); return; }
       if (k === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();

@@ -8,6 +8,9 @@
 import { CasinoManager, CASINO_STATES, loadCasinoRecords } from './casinoManager.js';
 import { setDefaultLv5Config } from './roguelikeDraft.js';
 import { GraftCompanions } from './graftCompanions.js';
+import { GhostForms } from './ghostForms.js';
+import { Recovery } from './recovery.js';
+import { CrewSystem } from './crew.js';
 import { installLevelGates, stepLevelGates, clearLevelGates } from './levelGates.js';
 import { CasinoOverlayUI } from './casinoOverlayUI.js';
 
@@ -88,6 +91,8 @@ class CasinoBridge {
         onAcceptLoan: penId => this._acceptLoan(penId),
         onProceed: () => this._proceedAfterSettlement(),
         onTrain: id => { const r = this.casino ? this.casino.allocateStat(id) : null; if (r && r.ok) this._renderUI(); return r; },
+        onHire: id => { const r = this.casino ? this.casino.hireCrew(id) : null; if (r && r.ok) this._renderUI(); return r; },
+        onDoubleUp: () => { const r = this.casino ? this.casino.doubleUp() : null; if (r && r.ok) this._renderUI(); return r; },
         onPickCard: cardId => this._pickDraftCard(cardId),
         onRestart: () => this._restartRun(),
         onExitLobby: () => this.exitToLobby(),
@@ -171,6 +176,7 @@ class CasinoBridge {
         INSUFFICIENT_CHIPS: '籌碼不足，請調低主盤或邊注金額！',
         INVALID_MAIN_AMOUNT: '主盤下注需為至少 50 的整數。',
         PARLAY_UNAVAILABLE: '本場次不開放跨場串關。',
+        INVALID_CONTRACTS: '最多加三個條件。',
       };
       this.ui?.showError(msgMap[w.reason] || `下注失敗：${w.reason}`);
       return;
@@ -224,19 +230,25 @@ class CasinoBridge {
     }
   }
 
-  // 素質練得越高，身上的氣越重：8 點開始冒光，14 點以上變成黑紫色的鬼氣
+  // 素質練得越高，身上的氣越重：8 點開始冒光，12 點以上變成黑紫色的鬼氣
   _stepAura(g, dt) {
     if (g.mode !== 'fight' || !g.particles) return;
     const builds = [this.casino.p1Build, this.casino.p2Build];
     (g.fighters || []).slice(0, 2).forEach((f, i) => {
       const total = Object.values((builds[i] && builds[i].stats) || {}).reduce((a, b) => a + b, 0);
       if (total < 8 || f.ko) return;
-      const ghost = total >= 14;
-      for (let n = Math.random() < dt * (ghost ? 34 : 14) ? 1 : 0; n > 0; n--) {
+      const ghost = total >= 12;
+      for (let n = Math.random() < dt * (ghost ? 30 + total * 1.6 : 14) ? 1 : 0; n > 0; n--) {
         const col = ghost ? (Math.random() < 0.55 ? '#7b2ff2' : '#1a0f2e') : f.ch.color2 || f.ch.color;
         g.particles.spawn(3, f.x + (Math.random() - 0.5) * 46, f.y - Math.random() * 84, (Math.random() - 0.5) * 26 - f.vx * 0.05, -70 - Math.random() * (ghost ? 130 : 70), ghost ? 0.62 : 0.42, ghost ? 5 : 3, col);
       }
     });
+  }
+
+  // 有人打到下注列後面，就讓它變淡
+  _fightersNearBar(g) {
+    const v = g.cam.view(), bar = this.ui.barTop();
+    return g.fighters.slice(0, 2).some(f => (f.y - v.cy) * v.scale + g.H / 2 > bar - 6 && Math.abs(f.x - v.cx) * v.scale < g.W / 2);
   }
 
   // 收起觸控鍵並放開所有按住的方向，不然手指還壓著時換手會卡鍵
@@ -248,6 +260,9 @@ class CasinoBridge {
 
   // 賭場的等級弱化、詞條與借款懲罰只屬於賭場，離場時拿掉，不能帶進其他模式
   _clearFighterBuilds(g) {
+    this.ghosts?.stop(g);
+    this.recovery?.stop(g);
+    this.crew?.stop(g);
     for (const f of (g.fighterPool || g.fighters || [])) {
       f.activeModifiers = [];
       f.resolvedConfig = null;
@@ -296,6 +311,10 @@ class CasinoBridge {
     this._applyFighterBuild(g, g.fighters[1], live.p2);
     this.grafts = new GraftCompanions();
     this.grafts.start(g);
+    const builds = [this.casino.p1Build, this.casino.p2Build];
+    (this.recovery = new Recovery()).start(g);
+    (this.ghosts = new GhostForms()).start(g, builds);
+    (this.crew = new CrewSystem()).start(g, builds, this.tuning.crew ? this.tuning.crew.types : {});
     clearLevelGates(g);
     installLevelGates(g);
     stepLevelGates(g);
@@ -609,7 +628,11 @@ class CasinoBridge {
     if (!g.paused) {
       this._stepEnvironmentalEffects(g, realDt * (g.battleTimeScale || 1));
       stepLevelGates(g);
-      this._stepAura(g, realDt * (g.battleTimeScale || 1));
+      const dt = realDt * (g.battleTimeScale || 1);
+      this._stepAura(g, dt);
+      this.recovery?.step(g, dt);
+      this.ghosts?.step(g, dt);
+      this.crew?.step(g, dt);
       this.grafts?.step(g, realDt * (g.battleTimeScale || 1));
     }
 
@@ -657,6 +680,10 @@ class CasinoBridge {
       parryRegens: ms.parryRegens || 0,
       matchElapsed: g.matchElapsed || 0,
       matchDuration: dur,
+      facts: Object.fromEntries(['p1', 'p2'].map((k, i) => {
+        const f = g.fighters[i], max = f.resolvedConfig?.combat?.hp || 1450;
+        return [k, Object.assign({ hp: Math.max(0, f.hp / max) }, this.recovery?.report(f))];
+      })),
     });
     this._renderUI();
   }
@@ -695,6 +722,7 @@ class CasinoBridge {
     }
 
     this.ui.render(snap, liveCtx);
+    if (snap.state === CASINO_STATES.LIVE_MATCH && g && g.cam && g.fighters) this.ui.dimLive(this._fightersNearBar(g));
   }
 
   _attachLiveKeys() {

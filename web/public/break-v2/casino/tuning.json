@@ -731,6 +731,12 @@
       ],
       "slotOverrides": null
     },
+    {"id": "med_bandage", "category": "tactical_mod", "rarity": "common", "cardColor": "white", "name": "急救繃帶", "desc": "沒挨打時調息回血快 2.5 倍，最多回到九成血。", "excludeArchetypes": [], "minLevel": 1, "modifiers": [{"path": "combat.recHealRate", "op": "set", "value": 0.03}, {"path": "combat.recHealCap", "op": "set", "value": 0.9}]},
+    {"id": "med_regrow", "category": "tactical_mod", "rarity": "common", "cardColor": "white", "name": "斷肢再生液", "desc": "斷掉的手腳 2.5 秒就長回來，不用 6 秒。", "excludeArchetypes": [], "minLevel": 1, "modifiers": [{"path": "combat.recLimbSec", "op": "set", "value": 2.5}]},
+    {"id": "med_vampire", "category": "tactical_mod", "rarity": "epic", "cardColor": "white", "name": "吸血拳套", "desc": "打掉對手多少血，回自己一成五。", "excludeArchetypes": [], "minLevel": 1, "modifiers": [{"path": "combat.lifesteal", "op": "add", "value": 0.15}]},
+    {"id": "med_wind", "category": "tactical_mod", "rarity": "rare", "cardColor": "white", "name": "回馬槍", "desc": "每場一次，掉到兩成五血時立刻回三成。", "excludeArchetypes": [], "minLevel": 1, "modifiers": [{"path": "combat.secondWind", "op": "set", "value": 0.3}]},
+    {"id": "med_transfuse", "category": "tactical_mod", "rarity": "rare", "cardColor": "white", "name": "黑市輸血", "desc": "最大血量 +12%，打人回血 6%。", "excludeArchetypes": [], "minLevel": 1, "modifiers": [{"path": "combat.hp", "op": "mul", "value": 1.12}, {"path": "combat.lifesteal", "op": "add", "value": 0.06}]},
+    {"id": "drug_blood_pact", "category": "tactical_mod", "rarity": "epic", "cardColor": "white", "name": "禁藥：以血養血", "desc": "打人回血三成，但最大血量 -30%。", "excludeArchetypes": [], "minLevel": 1, "modifiers": [{"path": "combat.lifesteal", "op": "add", "value": 0.3}, {"path": "combat.hp", "op": "mul", "value": 0.7}]},
     {
       "id": "graft_imp_familiar",
       "category": "cross_slot_graft",
@@ -885,10 +891,10 @@
   ],
   "training": {
     "max": 10,
-    "pointsPerRound": 4,
+    "pointsPerRound": 5,
     "winBonus": 1,
     "ratingPerPoint": 0.2,
-    "opponentPoints": [0, 4, 8, 13, 18],
+    "opponentPoints": [0, 5, 10, 16, 22],
     "stats": {
       "pow": {
         "name": "力量", "hint": "傷害、擊飛、拆牆",
@@ -941,6 +947,16 @@
           { "at": 10, "name": "鬼氣纏身", "desc": "開場滿查克拉、術式消耗再砍半", "modifiers": [{ "path": "combat.chakra.start", "op": "set", "value": 100 }, { "path": "combat.chakra.skillCost", "op": "mul", "value": 0.5 }, { "path": "combat.chakra.holdSkillCost", "op": "mul", "value": 0.5 }] }
         ]
       }
+    }
+  },
+  "crew": {
+    "max": 6, "priceGrowth": 1.25, "fromRound": 2, "ratingPer": 0.18,
+    "opponent": [0, 0, 1, 2, 3],
+    "types": {
+      "thug": { "name": "混混", "desc": "貼上去就打，人多好辦事", "cost": 120, "hp": 130, "dmg": 9, "speed": 300, "cooldown": 1.0, "color": "#c9823a" },
+      "knife": { "name": "飛刀手", "desc": "站遠遠射飛刀", "cost": 220, "hp": 90, "dmg": 13, "speed": 270, "cooldown": 1.7, "range": 380, "color": "#5a7bd8" },
+      "bruiser": { "name": "打手", "desc": "皮厚，一拳能打斷對手動作", "cost": 280, "hp": 320, "dmg": 20, "kb": 420, "speed": 230, "cooldown": 2.2, "size": 1.25, "color": "#7d3f98" },
+      "medic": { "name": "郎中", "desc": "跟在旁邊幫你補血", "cost": 300, "hp": 110, "heal": 0.018, "speed": 290, "cooldown": 2.0, "range": 120, "color": "#3c9a72" }
     }
   },
   "casinoEconomy": {
@@ -997,6 +1013,17 @@
       { "round": 4, "label": "R4・黑市縫合賽", "opponentLevelMin": 3, "opponentLevelMax": 4, "opponentCardsMin": 1, "opponentCardsMax": 2, "forceGraft": true },
       { "round": 5, "label": "R5・地下拳王壓軸戰", "opponentLevelMin": 5, "opponentLevelMax": 5, "opponentCardsMin": 2, "opponentCardsMax": 2, "forceGraft": false }
     ],
+    "maxContracts": 3,
+    "contracts": {
+      "blitz": { "name": "速戰", "desc": "15 秒內打完", "mult": 2.4 },
+      "intact": { "name": "全身而退", "desc": "我方沒斷手腳", "mult": 1.2 },
+      "healthy": { "name": "游刃有餘", "desc": "贏的時候血還有一半", "mult": 1.9 },
+      "maim": { "name": "見血", "desc": "讓對手斷手腳", "mult": 2.2 },
+      "wreck": { "name": "拆遷", "desc": "垮兩棟以上", "mult": 1.4 },
+      "clean": { "name": "君子", "desc": "不用黑哨也不接管", "mult": 1.1 },
+      "comeback": { "name": "絕地反殺", "desc": "我方曾掉到兩成血還贏", "mult": 3.2 }
+    },
+    "doubleUp": { "winChance": 0.48, "maxTimes": 3 },
     "sideBetsPerMatch": 2,
     "sideBets": {
       "dismember": {
