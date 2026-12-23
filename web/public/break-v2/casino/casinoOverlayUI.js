@@ -14,13 +14,23 @@ const ARCH_META = {
   PRISM: { zh: '鏡界', color: '#2dd4bf', icon: '🪞' },
 };
 
+const juice = () => (typeof globalThis !== 'undefined' && globalThis.OverdriveJuice) || null;
+const icon = name => juice()?.icon(name) || '';
+// 流派徽章沿用大廳那一套；單獨載入時退回表情符號
+const emblem = id => globalThis.OverdriveSelectScreen?.ART?.[id]?.svg || `<i>${(ARCH_META[id] || {}).icon || ''}</i>`;
+const CARD_ICON = {
+  tac_high_voltage_chakra: 'bolt', tac_heavy_demolition: 'hammer', tac_bloodlust_parry: 'shield', tac_glass_cannon: 'skull',
+  tac_titanium_frame: 'heart', tac_sonic_footwork: 'boot', tac_pinball_kinetic: 'fist', tac_rapid_overclock: 'bolt',
+  tac_clash_tyrant: 'fist', tac_adrenaline_ooc: 'heart', drug_phantom_limb_pact: 'skull', drug_overclock_adrenal: 'skull', drug_berserk_demolisher: 'skull',
+};
+
 const ARCH_ORDER = ['OVERCHARGE', 'SUMMONER', 'EARTH', 'PRISM'];
 
 const SIDE_BET_LABELS = {
-  dismember: { title: '斷肢血戰', desc: '本場出現 ≥1 次斷肢' },
-  demolition3Plus: { title: '狂拆三棟樓', desc: '本場崩塌 ≥3 棟建築' },
-  parryRegen: { title: '招架再生', desc: '觸發 ≥1 次精準格擋再生' },
-  final30Finish: { title: '終局 30 秒決勝', desc: '最後 30 秒內分出勝負' },
+  dismember: { title: '斷肢血戰', desc: '至少斷一次手腳' },
+  demolition3Plus: { title: '狂拆三棟樓', desc: '至少垮三棟建築' },
+  parryRegen: { title: '招架再生', desc: '至少一次精準格擋再生' },
+  final30Finish: { title: '終局 30 秒決勝', desc: '最後 30 秒才分勝負' },
 };
 
 const PENALTY_LABELS = {
@@ -29,23 +39,15 @@ const PENALTY_LABELS = {
 };
 
 const CARD_STYLE = {
-  archetype_upgrade: { cls: 'gold', tag: '⭐ 流派進化' },
-  tactical_mod: { cls: 'white', tag: '⚙️ 黑市詞條' },
-  forbidden_drug: { cls: 'red', tag: '☠️ 地下禁藥' },
-  cross_slot_graft: { cls: 'neon', tag: '🧬 跨流派嫁接' },
+  archetype_upgrade: { cls: 'gold', tag: '流派進化' },
+  tactical_mod: { cls: 'white', tag: '黑市詞條' },
+  forbidden_drug: { cls: 'red', tag: '地下禁藥' },
+  cross_slot_graft: { cls: 'neon', tag: '跨流派嫁接' },
 };
 
 const CSS = `
 .${P}-root{position:fixed;inset:0;z-index:8600;pointer-events:none;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none}
 .${P}-root *{box-sizing:border-box}
-.${P}-screen{position:absolute;inset:0;pointer-events:auto;display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:16px 20px;overflow-y:auto;background:radial-gradient(ellipse at 50% 30%,rgba(22,10,36,.84),rgba(5,4,10,.95) 75%);backdrop-filter:blur(4px)}
-.${P}-screen::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(-60deg,rgba(255,255,255,.022) 0 2px,transparent 2px 14px)}
-.${P}-screen>*{position:relative;z-index:1}
-.${P}-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:2px solid rgba(255,212,0,.35);padding-bottom:10px}
-.${P}-brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.${P}-badge{font:italic 900 18px/1 system-ui,sans-serif;background:#ffd400;color:#000;padding:6px 14px 5px;border:2px solid #000;transform:skewX(-12deg);box-shadow:3px 3px 0 #000}
-.${P}-round{font:900 16px/1.1 inherit;color:#fff;text-shadow:2px 2px 0 #000}
-.${P}-chips{font:italic 900 20px/1 system-ui,sans-serif;background:#161224;border:2px solid #ffd400;color:#ffd400;padding:6px 14px;transform:skewX(-10deg);box-shadow:3px 3px 0 #000}
 .${P}-btn{appearance:none;border:2px solid #000;background:#221c30;color:#fff;padding:7px 14px;font:900 13px/1.1 inherit;cursor:pointer;transform:skewX(-10deg);box-shadow:3px 3px 0 #000;transition:transform .08s,filter .08s,background .1s}
 .${P}-btn:hover:not(:disabled){filter:brightness(1.14);transform:skewX(-10deg) translateY(-1px)}
 .${P}-btn:disabled{opacity:.42;cursor:not-allowed}
@@ -54,37 +56,6 @@ const CSS = `
 .${P}-btn.${P}-blue{background:#2ee6ff;color:#000}
 .${P}-btn.${P}-cta{background:linear-gradient(135deg,#ffd400,#ff8c00);color:#000;font-size:17px;padding:12px 28px;box-shadow:4px 4px 0 #000,inset 0 -4px 0 #ff2e4d}
 .${P}-btn.${P}-ghost{background:rgba(255,255,255,.08);color:#dcd6ea;border-color:rgba(255,255,255,.35)}
-.${P}-vsgrid{display:grid;grid-template-columns:minmax(0,1fr) 128px minmax(0,1fr);gap:14px;align-items:stretch;max-width:1180px;width:100%;margin:0 auto}
-.${P}-fcard{background:linear-gradient(160deg,rgba(28,22,42,.92),rgba(12,10,20,.95));border:3px solid #000;box-shadow:5px 5px 0 #000;padding:14px 16px;display:flex;flex-direction:column;gap:8px;position:relative}
-.${P}-fcard[data-side="p1"]{border-color:#ff2e4d}
-.${P}-fcard[data-side="p2"]{border-color:#2ee6ff}
-.${P}-fhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.${P}-ftag{font:italic 900 13px/1 system-ui,sans-serif;padding:4px 10px;border:2px solid #000;transform:skewX(-12deg)}
-.${P}-fcard[data-side="p1"] .${P}-ftag{background:#ff2e4d;color:#fff}
-.${P}-fcard[data-side="p2"] .${P}-ftag{background:#2ee6ff;color:#000}
-.${P}-odds{font:italic 900 32px/1 system-ui,sans-serif;color:#ffd400;text-shadow:3px 3px 0 #000}
-.${P}-fname{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.${P}-fname b{font-size:22px;font-weight:900}
-.${P}-lv{font:italic 900 13px/1 system-ui,sans-serif;background:#fff;color:#000;padding:3px 8px;border:2px solid #000}
-.${P}-fsub{font-size:12px;color:#cfc9dd}
-.${P}-chipsrow{display:flex;flex-wrap:wrap;gap:6px}
-.${P}-tagpill{font-size:11px;font-weight:800;padding:3px 8px;border:1.5px solid #000;background:#261f38;color:#e7e1f5}
-.${P}-tagpill.neon{background:#4c1d95;color:#f0abfc;border-color:#d946ef}
-.${P}-tagpill.red{background:#7f1d1d;color:#fecaca;border-color:#ef4444}
-.${P}-tagpill.gold{background:#78350f;color:#fde68a;border-color:#f59e0b}
-.${P}-vscenter{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
-.${P}-vsbig{font:italic 900 52px/.9 system-ui,sans-serif;color:#ffd400;-webkit-text-stroke:2.5px #000;text-shadow:4px 4px 0 #000,6px 6px 0 #ff2e4d;transform:skewX(-14deg) rotate(-5deg)}
-.${P}-wagerbox{max-width:1180px;width:100%;margin:0 auto;display:grid;grid-template-columns:1.25fr 1fr;gap:14px}
-.${P}-panel{background:rgba(14,11,24,.9);border:2px solid rgba(255,255,255,.22);box-shadow:4px 4px 0 #000;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
-.${P}-ptitle{font-weight:900;font-size:14px;color:#ffd400;letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
-.${P}-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.${P}-sbet{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;background:rgba(255,255,255,.04);border:1.5px solid rgba(255,255,255,.14)}
-.${P}-sbet-info{display:flex;flex-direction:column;gap:2px}
-.${P}-sbet-info b{font-size:13px}
-.${P}-sbet-info small{font-size:11px;color:#bdb6cc}
-.${P}-foot{max-width:1180px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:4px}
-.${P}-err{color:#ff6b81;font-weight:900;font-size:13px}
-.${P}-warn{background:rgba(220,38,38,.22);border:1.5px solid #ef4444;color:#fecaca;padding:5px 10px;font-size:12px;font-weight:800}
 
 /* LIVE HUD (bottom edge only — keeps 85%+ arena completely unobstructed) */
 .${P}-live{position:fixed;left:12px;right:12px;bottom:10px;z-index:8650;pointer-events:none;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -113,36 +84,11 @@ const CSS = `
 .${P}-splash-sub{font:900 16px/1.2 inherit;color:#ffd400;margin-top:6px;letter-spacing:.12em}
 .${P}-splash.${P}-clutch .${P}-splash-sub{color:#000}
 
-/* SETTLEMENT & DRAFT & END SCREENS */
-.${P}-cardbox{max-width:980px;width:100%;margin:auto;background:rgba(12,10,22,.94);border:3px solid #ffd400;box-shadow:6px 6px 0 #000;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
-.${P}-ledger{display:flex;flex-direction:column;gap:6px;border-top:1px solid rgba(255,255,255,.15);border-bottom:1px solid rgba(255,255,255,.15);padding:10px 0;font-size:14px}
-.${P}-lrow{display:flex;justify-content:space-between;gap:10px}
-.${P}-pos{color:#4ade80;font-weight:900}
-.${P}-neg{color:#fb7185;font-weight:900}
-.${P}-draftgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:1120px;width:100%;margin:auto}
-.${P}-dcard{text-align:left;cursor:pointer;background:linear-gradient(165deg,#1d172e,#0e0b18);border:3px solid #fff;box-shadow:5px 5px 0 #000;padding:16px;display:flex;flex-direction:column;gap:8px;color:#fff;transition:transform .1s,box-shadow .1s}
-.${P}-dcard:hover{transform:translateY(-4px);box-shadow:8px 8px 0 #000}
-.${P}-dcard.gold{border-color:#ffd400;background:linear-gradient(165deg,#3b2809,#140f08)}
-.${P}-dcard.red{border-color:#ef4444;background:linear-gradient(165deg,#3b0d14,#14080a)}
-.${P}-dcard.neon{border-color:#e879f9;background:linear-gradient(165deg,#2e1065,#12091f)}
-.${P}-dcard.white{border-color:#38bdf8;background:linear-gradient(165deg,#0f2942,#0a121f)}
-.${P}-dtag{font:900 11px/1 inherit;padding:3px 8px;align-self:flex-start;border:1.5px solid #000;background:#fff;color:#000}
-.${P}-dcard.gold .${P}-dtag{background:#ffd400}
-.${P}-dcard.red .${P}-dtag{background:#ef4444;color:#fff}
-.${P}-dcard.neon .${P}-dtag{background:#e879f9;color:#000}
-.${P}-dcard.white .${P}-dtag{background:#38bdf8;color:#000}
-.${P}-dname{font-size:19px;font-weight:900;line-height:1.2}
-.${P}-ddesc{font-size:12.5px;color:#ded8ec;line-height:1.45}
-.${P}-ddiff{margin-top:auto;padding-top:8px;border-top:1px dashed rgba(255,255,255,.22);font-size:11.5px;color:#fde68a;line-height:1.45}
-.${P}-loanbox{background:rgba(127,29,29,.42);border:2px solid #ef4444;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
-@media (max-width:860px){.${P}-vsgrid,.${P}-wagerbox,.${P}-draftgrid{grid-template-columns:1fr}}
-@media (orientation:landscape) and (min-width:600px) and (max-width:860px){.${P}-vsgrid{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}.${P}-wagerbox{grid-template-columns:1fr 1fr}.${P}-draftgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+/* 下注、結算、抽卡、終局的樣式在 ui/juice.css */
 
 /* 手機：資訊移到血條下方、按鈕縮成底部一條，中間戰場留給打架 */
 @media (pointer:coarse),(max-width:860px),(max-height:500px){
 .${P}-key{display:none}
-.${P}-screen{padding:10px 12px;gap:8px}
-.${P}-foot:has([data-act="lock-and-fight"]){position:sticky;bottom:-10px;z-index:2;padding:8px 0;background:linear-gradient(transparent,rgba(5,4,10,.95) 25%)}
 .${P}-live{left:6px;right:6px;bottom:max(6px,env(safe-area-inset-bottom));flex-wrap:nowrap;gap:5px}
 .${P}-lgrp{padding:4px 5px;gap:4px;box-shadow:none;border-width:1px}
 .${P}-lgrp:first-child{position:fixed;top:50px;left:50%;transform:translateX(-50%);flex-wrap:nowrap;white-space:nowrap;width:max-content}
@@ -234,6 +180,12 @@ class CasinoAudio {
     this.unlock();
     [523, 659, 784, 1046].forEach((f, i) => this._tone(f, f * 1.02, 0.22, 'triangle', 0.12, i * 0.07));
   }
+  // 結算逐行：一行比一行高，沒中就悶一聲
+  sfxTally(i, hit, delay) {
+    this.unlock();
+    if (hit) this._tone(620 * Math.pow(1.122, i), 760 * Math.pow(1.122, i), 0.09, 'triangle', 0.13, delay);
+    else this._tone(210, 150, 0.1, 'triangle', 0.09, delay);
+  }
   sfxLoan() {
     this.unlock();
     this._tone(180, 82, 0.36, 'sawtooth', 0.15, 0);
@@ -308,6 +260,12 @@ export class CasinoOverlayUI {
     splash.className = `${P}-splash`;
     splash.innerHTML = `<div class="${P}-splash-band"><div class="${P}-splash-txt">PLAYER TAKEOVER!</div><div class="${P}-splash-sub">你已奪過控制權！</div></div>`;
 
+    const body = document.createElement('div');
+    body.className = `${P}-body`;
+    screen.appendChild(body);
+    this.bodyEl = body;
+    this._bg = juice()?.background(screen, 'table') || null;
+    juice()?.tilt(screen);
     root.append(screen, live, splash);
     host.appendChild(root);
     this.root = root;
@@ -390,7 +348,7 @@ export class CasinoOverlayUI {
     }
 
     this.liveEl.style.display = 'none';
-    this.screenEl.style.display = 'flex';
+    this.screenEl.style.display = '';
 
     if (snap.state === 'PRE_MATCH') {
       this._renderPreMatch(snap);
@@ -442,11 +400,11 @@ export class CasinoOverlayUI {
          </button>`;
 
     this.liveEl.classList?.toggle(`${P}-humanlive`, isHuman);
-    this.liveEl.innerHTML = `
+    const html = `
       <div class="${P}-lgrp">
         <div class="${P}-lstat">
           <span>R${snap.roundIndex}/${snap.roundsPerRun}</span>
-          <span>籌碼 <b>${snap.chips}</b></span>
+          <span>籌碼 <b data-count="${snap.chips}" data-count-key="bank">${snap.chips}</b></span>
           <span>押 <b>${wager.side === 'p1' ? '紅1P' : '藍2P'} ${wager.amount}</b> @ ${fmtOdds(effOdds)}</span>
           ${snap.liveTopUp ? `<span>追單 +${snap.liveTopUp.amount}@${fmtOdds(snap.liveTopUp.odds)}</span>` : ''}
           ${parlayBadge}
@@ -462,320 +420,220 @@ export class CasinoOverlayUI {
         ${rightControls}
       </div>
     `;
+    const J = juice();
+    if (J && this.liveEl.firstElementChild) J.morph(this.liveEl, html);
+    else { this.liveEl.innerHTML = html; if (J && this.liveEl.querySelectorAll) J.count(this.liveEl); }
   }
 
+  // ───── 牌桌畫面共用 ─────
+  // 同一個畫面只更新有變的地方；換畫面才整個重畫（進場動畫也只在這時播）
+  _paint(html, key) {
+    const el = this.bodyEl || this.screenEl, J = juice();
+    if (!J || !this.bodyEl) { el.innerHTML = html; return true; }
+    if (this._screenKey === key) { J.morph(el, html); return false; }
+    this._screenKey = key;
+    el.innerHTML = html;
+    if (this.screenEl) this.screenEl.scrollTop = 0;
+    J.count(el);
+    return true;
+  }
+
+  _tone(name) { this._bg?.set(name); }
+
+  _bankHtml(chips, label = '籌碼') {
+    return `<div class="${P}-bank"><small>${label}</small><b data-count="${chips}" data-count-key="bank">${chips}</b></div>`;
+  }
+
+  _roundsHtml(snap) {
+    let dots = '';
+    for (let i = 1; i <= snap.roundsPerRun; i++) dots += `<i class="${i < snap.roundIndex ? 'done' : i === snap.roundIndex ? 'now' : ''}"></i>`;
+    return `<div class="${P}-rounds" role="img" aria-label="第 ${snap.roundIndex} 戰，共 ${snap.roundsPerRun} 戰">${dots}</div>`;
+  }
+
+  // 手牌：抽到的卡縮成小卡排在鬥士下面，滑過去看效果
   _cardPillsHtml(cards) {
-    if (!cards || !cards.length) return `<span class="${P}-tagpill">白板菜鳥（無黑市詞條）</span>`;
+    if (!cards || !cards.length) return `<span class="${P}-nocards">還沒有黑市卡</span>`;
     return cards.map(id => {
       const c = this._cardMap.get(id);
-      if (!c) return `<span class="${P}-tagpill">${esc(id)}</span>`;
+      if (!c) return `<span class="${P}-mini white">${esc(id)}</span>`;
       const st = CARD_STYLE[c.category] || { cls: '' };
-      return `<span class="${P}-tagpill ${st.cls}" title="${esc(c.desc || '')}">${esc(c.name)}</span>`;
+      return `<span class="${P}-mini ${st.cls}" title="${esc(c.desc || '')}">${esc(c.name)}</span>`;
     }).join('');
+  }
+
+  _fighterHtml(side, build, info, odds, extra) {
+    const m = ARCH_META[build.archetype] || ARCH_META.OVERCHARGE;
+    const on = this.form.side === side;
+    return `<article class="${P}-fighter ${side}${on ? ' on' : ''}" data-side="${side}" data-tilt="5" style="--c:${m.color}">
+      <div class="${P}-emblem">${emblem(build.archetype)}</div>
+      <div class="${P}-finfo">
+        <div class="${P}-fname"><b>${m.zh}</b><span class="${P}-lv">Lv.${build.level}</span></div>
+        <p>${esc(info ? info.title.replace(/^Lv\d+・/, '') : '')}</p>
+        <div class="${P}-minis">${this._cardPillsHtml(build.cards)}</div>
+        ${extra}
+      </div>
+      <button type="button" class="${P}-pickside" data-side="${side}" aria-pressed="${on}">
+        <span>${on ? '押這邊' : side === 'p1' ? '改押紅方' : '改押藍方'}</span><b>×${Number(odds).toFixed(2)}</b>
+      </button>
+    </article>`;
+  }
+
+  // 桌上的籌碼堆：由大到小疊，最多 10 枚
+  _stackHtml(amount) {
+    let left = amount, html = '', n = 0;
+    for (const v of [500, 100, 50]) while (left >= v && n < 10) { html += `<i class="d${v}" style="--n:${n}"></i>`; left -= v; n++; }
+    return `<div class="${P}-stack" aria-hidden="true">${html}</div>`;
+  }
+
+  _stakes(snap) {
+    let side = 0;
+    for (const k of Object.keys(this.form.sideBets)) side += Number(this.form.sideBets[k]) || 0;
+    const parlay = this.form.parlayKind ? this.form.parlayAmount : 0;
+    return { side, parlay, total: this.form.mainAmount + side + parlay, room: Math.max(0, snap.chips - side - parlay) };
   }
 
   _renderPreMatch(snap) {
     const p1 = snap.p1Build || { archetype: 'OVERCHARGE', level: 1, cards: [] };
     const p2 = snap.p2Build || { archetype: 'SUMMONER', level: 1, cards: [] };
-    const m1 = ARCH_META[p1.archetype] || ARCH_META.OVERCHARGE;
-    const m2 = ARCH_META[p2.archetype] || ARCH_META.SUMMONER;
     const odds = snap.odds || { p1: 1.8, p2: 1.8, matchupEdge: 0 };
-    const sched = snap.schedule || { label: `R${snap.roundIndex} 地下擂台` };
-    const slot = snap.p1SlotUsage || { graftUsed: 0, graftMax: 1, modUsed: 0, modMax: 3 };
+    const sched = snap.schedule || { label: `R${snap.roundIndex}・地下擂台` };
     const econ = (this._tuning && this._tuning.casinoEconomy) || {};
     const sideDefs = econ.sideBets || {};
     const minBet = econ.minBet || 50;
+    const st = this._stakes(snap), bet = this.form.mainAmount;
+    const chosen = this.form.side === 'p1' ? odds.p1 : odds.p2;
 
-    // 總下注試算
-    let sideTotal = 0;
-    for (const k of Object.keys(this.form.sideBets)) sideTotal += Number(this.form.sideBets[k]) || 0;
-    const parlayAmt = this.form.parlayKind ? this.form.parlayAmount : 0;
-    const totalStake = this.form.mainAmount + sideTotal + parlayAmt;
-    const chosenOdds = this.form.side === 'p1' ? odds.p1 : odds.p2;
-    const estWin = Math.round(this.form.mainAmount * chosenOdds);
-
-    const canChangeFighter = snap.roundIndex === 1 && !snap.activeWager;
-    const fighterPicker = canChangeFighter
-      ? `<div class="${P}-row" style="margin-top:4px">
-           <span style="font-size:11px;color:#bdb6cc">簽約主力：</span>
-           ${ARCH_ORDER.map(id => {
-             const am = ARCH_META[id];
-             return `<button type="button" class="${P}-btn${p1.archetype === id ? ` ${P}-on` : ''}" data-pick-arch="${id}" style="padding:4px 9px;font-size:11.5px">${am.icon} ${am.zh}</button>`;
-           }).join('')}
-         </div>`
+    const picker = snap.roundIndex === 1 && !snap.activeWager
+      ? `<div class="${P}-picker" role="group" aria-label="選你的鬥士">${ARCH_ORDER.map(id => `<button type="button" data-pick-arch="${id}" class="${p1.archetype === id ? 'on' : ''}" style="--c:${ARCH_META[id].color}" title="${ARCH_META[id].zh}" aria-label="${ARCH_META[id].zh}">${emblem(id)}</button>`).join('')}</div>`
       : '';
 
-    const featuredKeys = (snap.featuredSideBets && snap.featuredSideBets.length)
-      ? snap.featuredSideBets
-      : ['dismember', 'demolition3Plus'];
-
-    const sideBetsHtml = featuredKeys.map(k => {
+    const seg = (attr, cur, opts, wide = '') => `<div class="${P}-seg${wide}">${opts.map(([v, t]) => `<button type="button" data-${attr}="${v[0]}" class="${cur === v[1] ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    const featured = (snap.featuredSideBets && snap.featuredSideBets.length) ? snap.featuredSideBets : ['dismember', 'demolition3Plus'];
+    const tickets = featured.map(k => {
       const def = sideDefs[k] || { multiplier: 2.0 };
       const lbl = SIDE_BET_LABELS[k] || { title: def.name || k, desc: '' };
       const cur = Number(this.form.sideBets[k]) || 0;
-      return `<div class="${P}-sbet">
-        <div class="${P}-sbet-info">
-          <b>${esc(lbl.title)} <span style="color:#ffd400">${fmtOdds(def.multiplier)}</span></b>
-          <small>${esc(lbl.desc)}</small>
-        </div>
-        <div class="${P}-row">
-          ${[0, 50, 100, 200].map(amt => `<button type="button" class="${P}-btn${cur === amt ? ` ${P}-on` : ''}" data-sbet="${k}:${amt}" style="padding:4px 8px;font-size:11.5px">${amt === 0 ? '不押' : amt}</button>`).join('')}
-        </div>
+      return `<div class="${P}-ticket${cur ? ' on' : ''}">
+        <div><b>${esc(lbl.title)}</b><small>${esc(lbl.desc)}</small></div>
+        <span class="${P}-mult">×${Number(def.multiplier).toFixed(1)}</span>
+        ${seg('sbet', cur, [0, 50, 100, 200].map(a => [[`${k}:${a}`, a], a || '不押']))}
       </div>`;
     }).join('');
 
-    const parlayEligible = snap.roundIndex >= (econ.parlayEnabledFromRound || 2)
-      && (snap.roundsPerRun - snap.roundIndex + 1) >= (econ.parlayLegs || 2)
-      && !snap.activeParlay;
-
-    const parlayHtml = snap.activeParlay
-      ? `<div class="${P}-sbet" style="border-color:#e879f9">
-           <div class="${P}-sbet-info">
-             <b style="color:#f0abfc">🔥 進行中跨場串關（${snap.activeParlay.kind === 'demolition_2' ? '連兩場拆樓≥3' : '連贏兩場主盤'}）</b>
-             <small>本金 ${snap.activeParlay.stake} ｜ 進度 ${snap.activeParlay.legsCompleted}/${snap.activeParlay.legsNeeded} ｜ 累積倍率 ${fmtOdds(snap.activeParlay.accumulatedMult)}</small>
-           </div>
-         </div>`
-      : parlayEligible
-        ? `<div class="${P}-sbet" style="border-color:rgba(232,121,249,.5)">
-             <div class="${P}-sbet-info">
-               <b style="color:#f0abfc">🔥 跨場 2 關串關（本金 100）</b>
-               <small>連續兩場命中倍率相乘暴漲，斷一場全沒收</small>
-             </div>
-             <div class="${P}-row">
-               <button type="button" class="${P}-btn${this.form.parlayKind === '' ? ` ${P}-on` : ''}" data-parlay="" style="padding:4px 8px;font-size:11px">不串</button>
-               <button type="button" class="${P}-btn${this.form.parlayKind === 'main_win_2' ? ` ${P}-on` : ''}" data-parlay="main_win_2" style="padding:4px 8px;font-size:11px">連勝主盤</button>
-               <button type="button" class="${P}-btn${this.form.parlayKind === 'demolition_2' ? ` ${P}-on` : ''}" data-parlay="demolition_2" style="padding:4px 8px;font-size:11px">連兩場拆3樓</button>
-             </div>
-           </div>`
+    const parlayOk = snap.roundIndex >= (econ.parlayEnabledFromRound || 2)
+      && (snap.roundsPerRun - snap.roundIndex + 1) >= (econ.parlayLegs || 2) && !snap.activeParlay;
+    const ap = snap.activeParlay;
+    const parlay = ap
+      ? `<div class="${P}-ticket on"><div><b>串關進行中</b><small>${ap.kind === 'demolition_2' ? '連兩場拆三棟樓' : '連贏兩場'}，本金 ${ap.stake}，過了 ${ap.legsCompleted}/${ap.legsNeeded} 關</small></div><span class="${P}-mult">×${Number(ap.accumulatedMult).toFixed(2)}</span></div>`
+      : parlayOk
+        ? `<div class="${P}-ticket${this.form.parlayKind ? ' on' : ''}"><div><b>兩關串關，本金 100</b><small>連中兩場倍率相乘，斷一場全沒</small></div>
+            ${seg('parlay', this.form.parlayKind, [[['', ''], '不串'], [['main_win_2', 'main_win_2'], '連贏兩場'], [['demolition_2', 'demolition_2'], '連拆三棟']], ' wide')}</div>`
         : '';
 
-    const penaltyWarn = (snap.activeMatchPenalties && snap.activeMatchPenalties.length)
-      ? `<div class="${P}-warn">🩸 血債懲罰生效中：${snap.activeMatchPenalties.map(p => (PENALTY_LABELS[p] && PENALTY_LABELS[p].name) || p).join('、')}</div>`
-      : '';
+    const pen = (snap.activeMatchPenalties || []).map(p => (PENALTY_LABELS[p] && PENALTY_LABELS[p].name) || p).join('、');
+    const edge = odds.matchupEdge || 0;
+    const note = Math.abs(edge) >= 0.15 ? (edge > 0 ? '紅方剋藍方' : '藍方剋紅方') : '勢均力敵';
+    const ok = bet >= minBet && st.total <= snap.chips;
 
-    const matchupNote = Math.abs(odds.matchupEdge || 0) >= 0.15
-      ? (odds.matchupEdge > 0 ? '紅方流派佔優' : '藍方流派佔優')
-      : '流派勢均力敵';
-
-    this.screenEl.innerHTML = `
-      <div class="${P}-top">
-        <div class="${P}-brand">
-          <span class="${P}-badge">UNDERGROUND CASINO</span>
-          <span class="${P}-round">${esc(sched.label)}（第 ${snap.roundIndex} / ${snap.roundsPerRun} 戰）</span>
-        </div>
-        <div class="${P}-row">
-          <span class="${P}-chips">💰 ${snap.chips} 籌碼</span>
-          <button type="button" class="${P}-btn ${P}-ghost" data-act="exit-lobby">Esc 回選角大廳</button>
-        </div>
-      </div>
-
-      ${penaltyWarn}
-
-      <div class="${P}-vsgrid">
-        <div class="${P}-fcard" data-side="p1">
-          <div class="${P}-fhead">
-            <span class="${P}-ftag">RED 1P・你的簽約鬥士</span>
-            <span class="${P}-odds">${fmtOdds(odds.p1)}</span>
+    this._tone('table');
+    this._paint(`
+      <header class="${P}-bar">
+        <div class="${P}-ttl"><h2>${esc(sched.label.replace(/^R\d+・/, ''))}</h2>${this._roundsHtml(snap)}</div>
+        ${this._bankHtml(snap.chips)}
+        <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
+      </header>
+      <section class="${P}-ring">
+        ${this._fighterHtml('p1', p1, snap.p1LevelInfo, odds.p1, picker)}
+        <div class="${P}-versus"><b>VS</b><small>${note}</small></div>
+        ${this._fighterHtml('p2', p2, snap.p2LevelInfo, odds.p2, '')}
+      </section>
+      ${pen ? `<p class="${P}-alert">血債生效：${esc(pen)}</p>` : `<p class="${P}-alert" hidden></p>`}
+      <section class="${P}-table">
+        <div class="${P}-felt">
+          <div class="${P}-calc" aria-live="polite">
+            <div class="${P}-box bet"><small>押注</small><b data-count="${bet}" data-count-key="bet">${bet}</b>${this._stackHtml(bet)}</div>
+            <em>×</em>
+            <div class="${P}-box odds"><small>賠率</small><b data-count="${chosen}" data-dec="2" data-count-key="odds">${chosen}</b></div>
+            <em>=</em>
+            <div class="${P}-box pay"><small>贏了拿回</small><b data-count="${Math.round(bet * chosen)}" data-count-key="pay">${Math.round(bet * chosen)}</b></div>
           </div>
-          <div class="${P}-fname">
-            <b style="color:${m1.color}">${m1.icon} ${m1.zh}</b>
-            <span class="${P}-lv">Lv.${p1.level}</span>
-            <span class="${P}-fsub">${esc(snap.p1LevelInfo ? snap.p1LevelInfo.title : '')}</span>
-          </div>
-          <div class="${P}-fsub">裝備槽位：🧬 嫁接 ${slot.graftUsed}/${slot.graftMax} ｜ ⚙️ 詞條 ${slot.modUsed}/${slot.modMax}</div>
-          <div class="${P}-chipsrow">${this._cardPillsHtml(p1.cards)}</div>
-          ${fighterPicker}
-        </div>
-
-        <div class="${P}-vscenter">
-          <div class="${P}-vsbig">VS</div>
-          <div style="font-size:12px;color:#ffd400;font-weight:900">${matchupNote}</div>
-          <div style="font-size:11px;color:#bdb6cc">觀戰中按 SPACE<br>可隨時掀桌接管</div>
-        </div>
-
-        <div class="${P}-fcard" data-side="p2">
-          <div class="${P}-fhead">
-            <span class="${P}-ftag">BLUE 2P・地下對手</span>
-            <span class="${P}-odds">${fmtOdds(odds.p2)}</span>
-          </div>
-          <div class="${P}-fname">
-            <b style="color:${m2.color}">${m2.icon} ${m2.zh}</b>
-            <span class="${P}-lv">Lv.${p2.level}</span>
-            <span class="${P}-fsub">${esc(snap.p2LevelInfo ? snap.p2LevelInfo.title : '')}</span>
-          </div>
-          <div class="${P}-fsub">對手已裝配詞條（${(p2.cards || []).length} 張）</div>
-          <div class="${P}-chipsrow">${this._cardPillsHtml(p2.cards)}</div>
-        </div>
-      </div>
-
-      <div class="${P}-wagerbox">
-        <div class="${P}-panel">
-          <div class="${P}-ptitle">
-            <span>🎰 主盤勝負下注（含 2 分鐘 TIME UP）</span>
-            <span style="font-size:12px;color:#e8e3f2">預估回報：<b style="color:#4ade80">${estWin} 籌碼</b></span>
-          </div>
-          <div class="${P}-row">
-            <button type="button" class="${P}-btn${this.form.side === 'p1' ? ` ${P}-red` : ''}" data-side="p1" style="flex:1">押紅方 1P 勝（${fmtOdds(odds.p1)}）</button>
-            <button type="button" class="${P}-btn${this.form.side === 'p2' ? ` ${P}-blue` : ''}" data-side="p2" style="flex:1">押藍方 2P 勝（${fmtOdds(odds.p2)}）</button>
-          </div>
-          <div class="${P}-row">
-            ${[50, 100, 200, 300, 500].map(a => `<button type="button" class="${P}-btn${this.form.mainAmount === a ? ` ${P}-on` : ''}" data-amt="${a}" ${a > snap.chips ? 'disabled' : ''}>${a}</button>`).join('')}
-            <button type="button" class="${P}-btn${this.form.mainAmount === snap.chips ? ` ${P}-on` : ''}" data-amt="ALL" ${snap.chips < minBet ? 'disabled' : ''}>ALL-IN (${snap.chips})</button>
-          </div>
-          <div style="font-size:11.5px;color:#cfc9dd">
-            💡 <b>動態接管規則</b>：前 45s 接管 0.6x、中盤 0.8x；<b>最後 30s 或殘血 &lt;35% 掀桌 1.0x 不扣賠率＋120 小費！</b>
+          <div class="${P}-tray">
+            ${[50, 100, 500].map(v => `<button type="button" class="${P}-chip d${v}" data-add="${v}" ${bet + v > st.room ? 'disabled' : ''} aria-label="加押 ${v}">${v}</button>`).join('')}
+            <button type="button" class="${P}-b gold" data-amt="ALL" ${st.room < minBet ? 'disabled' : ''}>全押</button>
+            <button type="button" class="${P}-b quiet" data-amt="0" ${bet ? '' : 'disabled'}>收回</button>
           </div>
         </div>
-
-        <div class="${P}-panel">
-          <div class="${P}-ptitle">
-            <span>💥 本場物理邊注（可配黑哨做球）</span>
-            <span style="font-size:11px;color:#bdb6cc">獨立派彩</span>
-          </div>
-          ${sideBetsHtml}
-          ${parlayHtml}
-        </div>
-      </div>
-
-      <div class="${P}-foot">
-        <div>
-          <span style="font-size:14px;font-weight:900">總下注額：<b style="color:#ffd400">${totalStake}</b> / ${snap.chips} 籌碼</span>
-          <span class="${P}-err" style="margin-left:12px">${esc(this.errorMsg)}</span>
-        </div>
-        <button type="button" class="${P}-btn ${P}-cta" data-act="lock-and-fight" ${totalStake > snap.chips || this.form.mainAmount < minBet ? 'disabled' : ''}>
-          🔒 LOCK BET &amp; FIGHT! (Enter)
-        </button>
-      </div>
-    `;
+        <div class="${P}-tickets">${tickets}${parlay}</div>
+      </section>
+      <footer class="${P}-go">
+        <p>共押 <b data-count="${st.total}" data-count-key="stake">${st.total}</b>，開打後可以按掀桌親自接管，越晚接管賠率扣越少。<span class="${P}-err">${esc(this.errorMsg)}</span></p>
+        <button type="button" class="${P}-b cta" data-act="lock-and-fight" ${ok ? '' : 'disabled'}>${bet < minBet ? '先放籌碼' : st.total > snap.chips ? '籌碼不夠' : `下注開打<i class="${P}-key"> Enter</i>`}</button>
+      </footer>`, `pre${snap.roundIndex}`);
   }
 
   _renderSettlement(snap) {
     const s = snap.lastSettlement || {};
-    const winTxt = s.winner === 'p1' ? 'RED 1P 勝出！' : s.winner === 'p2' ? 'BLUE 2P 勝出！' : '平手（退回主盤本金）';
-    const netCls = (s.netProfit || 0) >= 0 ? `${P}-pos` : `${P}-neg`;
-    const netSign = (s.netProfit || 0) >= 0 ? '+' : '';
-
-    const sideRows = Object.keys(s.sidePayouts || {}).map(k => {
+    const net = s.netProfit || 0, won = net >= 0;
+    const rows = [];
+    const add = (label, val, note) => rows.push({ label, val, note });
+    add(`主盤押${s.mainSide === 'p1' ? '紅方' : '藍方'}　${s.mainStake} × ${Number(s.mainOddsUsed || 1).toFixed(2)}`, s.mainPayout || 0);
+    if (s.clutchBonus > 0) add('絕境接管逆轉小費', s.clutchBonus);
+    if (s.topUpStake > 0) add(`開打後追單　本金 ${s.topUpStake}`, s.topUpPayout || 0);
+    for (const k of Object.keys(s.sidePayouts || {})) {
       const sp = s.sidePayouts[k];
-      const lbl = (SIDE_BET_LABELS[k] && SIDE_BET_LABELS[k].title) || k;
-      return `<div class="${P}-lrow">
-        <span>物理邊注・${esc(lbl)}（押 ${sp.stake} @ ${fmtOdds(sp.multiplier)}）</span>
-        <span class="${sp.hit ? `${P}-pos` : `${P}-neg`}">${sp.hit ? `命中 +${sp.payout}` : '未中 0'}</span>
-      </div>`;
-    }).join('');
+      add(`${(SIDE_BET_LABELS[k] && SIDE_BET_LABELS[k].title) || k}　${sp.stake} × ${Number(sp.multiplier).toFixed(1)}`, sp.hit ? sp.payout : 0);
+    }
+    const pr = s.parlayResult;
+    if (pr) add(`串關 ${pr.legsCompleted}/${pr.legsNeeded}`, pr.status === 'won' ? s.parlayPayout : 0, pr.status === 'alive' ? '過第一關，下場續' : pr.status === 'push' ? '平手保留' : '');
+    if (s.interventionSpend > 0) add('黑哨花費', -s.interventionSpend);
+    const STEP = 240, START = 260, endAt = START + rows.length * STEP;
 
-    const parlayRow = s.parlayResult
-      ? `<div class="${P}-lrow">
-           <span>跨場串關（${s.parlayResult.legsCompleted}/${s.parlayResult.legsNeeded}）</span>
-           <span class="${s.parlayResult.status === 'won' ? `${P}-pos` : s.parlayResult.status === 'lost' ? `${P}-neg` : ''}">
-             ${s.parlayResult.status === 'won' ? `通關派彩 +${s.parlayPayout}` : s.parlayResult.status === 'alive' ? `過第 1 關（延續至下場）` : s.parlayResult.status === 'push' ? '平手保留' : '串關中斷 0'}
-           </span>
-         </div>`
-      : '';
+    const loan = s.bloodDebtOffer
+      ? `<div class="${P}-loan"><b>籌碼見底了，要借 ${s.bloodDebtOffer.amount} 續命嗎？</b><small>下一場開局要付出一項代價。</small>
+          <div>${(s.bloodDebtOffer.penalties || []).map(p => `<button type="button" class="${P}-b red" data-loan="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div></div>`
+      : s.bloodDebtAccepted ? `<p class="${P}-alert">已借 ${s.bloodDebtAccepted.amount}，下一場記得還債。</p>` : '';
+    const next = s.nextState === 'DRAFT' ? '去抽一張卡' : s.nextState === 'RUN_VICTORY' ? '領取冠軍' : '看最後結果';
+    const facts = [['斷肢', s.dismemberCount || 0], ['拆樓', s.buildingsDestroyed || 0], ['格擋再生', s.parryRegens || 0], ['秒數', Math.round(s.matchElapsed || 0)]];
 
-    const loanBlock = s.bloodDebtOffer
-      ? `<div class="${P}-loanbox">
-           <b style="color:#fca5a5;font-size:15px">🩸 籌碼見底！地下放款人遞來「血債高利貸」契約</b>
-           <span style="font-size:12.5px;color:#fee2e2">立即借入 <b>+${s.bloodDebtOffer.amount} 籌碼</b> 續命進下一戰，但下一場開局須承受一項血債代價：</span>
-           <div class="${P}-row">
-             ${(s.bloodDebtOffer.penalties || []).map(p => `<button type="button" class="${P}-btn ${P}-red" data-loan="${esc(p.id)}">簽約借 ${s.bloodDebtOffer.amount}（${esc(p.name)}）</button>`).join('')}
-           </div>
-         </div>`
-      : (s.bloodDebtAccepted ? `<div class="${P}-warn">🩸 已簽署血債高利貸（+${s.bloodDebtAccepted.amount} 籌碼），準備進入抽卡！</div>` : '');
-
-    const nextBtnLabel = s.nextState === 'DRAFT'
-      ? '進入黑市 3 選 1 進化 → (Enter)'
-      : s.nextState === 'RUN_VICTORY'
-        ? '🏆 查看地下拳王通關結算 → (Enter)'
-        : '💀 查看破產結算 → (Enter)';
-
-    this.screenEl.innerHTML = `
-      <div class="${P}-cardbox">
-        <div class="${P}-top" style="border-bottom-color:rgba(255,255,255,.2)">
-          <div class="${P}-brand">
-            <span class="${P}-badge">R${s.roundIndex} 派彩結算</span>
-            <span class="${P}-round">${winTxt}（${s.reason === 'time_up' ? 'TIME UP 判勝' : 'KO 終結'}）</span>
-          </div>
-          <span class="${P}-chips">💰 ${snap.chips} 籌碼</span>
-        </div>
-
-        <div class="${P}-row" style="font-size:12.5px;color:#cfc9dd">
-          <span>🩸 斷肢：<b>${s.dismemberCount || 0}</b></span>
-          <span>🏢 拆樓：<b>${s.buildingsDestroyed || 0}</b></span>
-          <span>🛡️ 招架再生：<b>${s.parryRegens || 0}</b></span>
-          <span>⏱ 用時：<b>${Math.round(s.matchElapsed || 0)}s</b></span>
-          ${s.tookOverThisMatch ? `<span style="color:#ffd400">⚡ 本場曾手動接管（${esc(s.takeoverTier || '')}）</span>` : ''}
-        </div>
-
-        <div class="${P}-ledger">
-          <div class="${P}-lrow">
-            <span>主盤（押 ${s.mainSide === 'p1' ? '紅1P' : '藍2P'} ${s.mainStake} @ ${fmtOdds(s.mainOddsUsed)}）</span>
-            <span class="${s.mainPayout > 0 ? `${P}-pos` : `${P}-neg`}">${s.mainPayout > 0 ? `+${s.mainPayout}` : '0'}</span>
-          </div>
-          ${s.clutchBonus > 0 ? `<div class="${P}-lrow"><span>⚡ CLUTCH 絕境接管逆轉小費</span><span class="${P}-pos">+${s.clutchBonus}</span></div>` : ''}
-          ${s.topUpStake > 0 ? `<div class="${P}-lrow"><span>30 秒滾球追單（本金 ${s.topUpStake}）</span><span class="${s.topUpPayout > 0 ? `${P}-pos` : `${P}-neg`}">${s.topUpPayout > 0 ? `+${s.topUpPayout}` : '0'}</span></div>` : ''}
-          ${sideRows}
-          ${parlayRow}
-          ${s.interventionSpend > 0 ? `<div class="${P}-lrow"><span>盤中黑哨干預花費</span><span class="${P}-neg">-${s.interventionSpend}</span></div>` : ''}
-          <div class="${P}-lrow" style="font-size:17px;padding-top:6px;border-top:1px solid rgba(255,255,255,.18)">
-            <b>本場總派彩：${s.totalPayout}（淨損益）</b>
-            <span class="${netCls}">${netSign}${s.netProfit} 籌碼</span>
-          </div>
-        </div>
-
-        ${loanBlock}
-
-        <div class="${P}-foot" style="padding:0">
-          <button type="button" class="${P}-btn ${P}-ghost" data-act="exit-lobby">Esc 回選角大廳</button>
-          <button type="button" class="${P}-btn ${P}-cta" data-act="proceed">${nextBtnLabel}</button>
-        </div>
-      </div>
-    `;
+    this._tone(won ? 'win' : 'lose');
+    const fresh = this._paint(`
+      <div class="${P}-receipt ${won ? 'won' : 'lost'}" style="--end:${endAt}ms">
+        <header><h2>${s.winner === 'p1' ? '紅方獲勝' : s.winner === 'p2' ? '藍方獲勝' : '平手，退回主盤本金'}</h2><small>${s.reason === 'time_up' ? '時間到判定' : 'KO'}${s.tookOverThisMatch ? '，你親自上場' : ''}</small></header>
+        <ul class="${P}-facts">${facts.map(([k, v]) => `<li>${k} <b>${v}</b></li>`).join('')}</ul>
+        <ol class="${P}-lines">${rows.map((r, i) => `<li style="--d:${START + i * STEP}ms"><span>${esc(r.label)}</span><b class="${r.val > 0 ? 'up' : r.val < 0 ? 'down' : 'zero'}">${r.note || (r.val > 0 ? `+${r.val}` : r.val < 0 ? r.val : '沒中')}</b></li>`).join('')}</ol>
+        <div class="${P}-net"><small>這場${won ? '賺' : '賠'}</small><b data-count="${net}" data-from="0" data-sign data-wait="${endAt}">${net}</b>${this._bankHtml(snap.chips, '手上籌碼')}</div>
+        ${loan}
+        <footer><button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
+        <button type="button" class="${P}-b cta" data-act="proceed">${next}<i class="${P}-key"> Enter</i></button></footer>
+      </div>`, `set${s.roundIndex}`);
+    if (fresh) rows.forEach((r, i) => this.sfx.sfxTally(i, r.val > 0, (START + i * STEP) / 1000));
   }
 
   _renderDraft(snap) {
     const choices = snap.draftChoices || [];
     const slot = snap.p1SlotUsage || { graftUsed: 0, graftMax: 1, modUsed: 0, modMax: 3 };
     const p1 = snap.p1Build || { archetype: 'OVERCHARGE', level: 1 };
-    const m1 = ARCH_META[p1.archetype] || ARCH_META.OVERCHARGE;
-
-    const cardsHtml = choices.map((c, idx) => {
+    const mid = (choices.length - 1) / 2;
+    const cards = choices.map((c, i) => {
       const st = CARD_STYLE[c.category] || { cls: 'white', tag: '詞條' };
-      const diffs = Array.isArray(c.diffSummary) && c.diffSummary.length
-        ? c.diffSummary.map(d => `• ${esc(d)}`).join('<br>')
-        : c.toLevel ? `Lv.${c.fromLevel} → Lv.${c.toLevel}　${esc(c.nextLevelTitle || '')}` : '';
-      return `<button type="button" class="${P}-dcard ${st.cls}" data-draft="${esc(c.id)}">
-        <div style="display:flex;justify-content:space-between;align-items:center;width:100%">
-          <span class="${P}-dtag">${st.tag}</span>
-          <span style="font:italic 900 12px/1 system-ui,sans-serif;opacity:.75">[${idx + 1}]</span>
-        </div>
-        <div class="${P}-dname">${esc(c.name)}</div>
-        ${c.subtitle ? `<div style="font-size:12px;color:#ffd400;font-weight:800">${esc(c.subtitle)}</div>` : ''}
-        <div class="${P}-ddesc">${esc(c.nextLevelSummary || c.desc || '')}</div>
-        ${diffs ? `<div class="${P}-ddiff">${diffs}</div>` : ''}
+      const src = c.category === 'archetype_upgrade' ? p1.archetype : c.slotOverrides && c.slotOverrides.subSlot && c.slotOverrides.subSlot.sourceArchetype;
+      const art = ARCH_META[src] ? emblem(src) : icon(CARD_ICON[c.id]);
+      return `<button type="button" class="${P}-card ${st.cls}" data-draft="${esc(c.id)}" data-tilt="12" style="--i:${i};--r:${(i - mid) * 3}deg;--y:${Math.abs(i - mid) * 10}px${ARCH_META[src] ? `;--c:${ARCH_META[src].color}` : ''}">
+        <span class="${P}-ctag">${st.tag}</span><span class="${P}-cart">${art}</span>
+        <strong>${esc(c.name.replace(/^(嫁接|禁藥)：/, ''))}</strong>
+        <span class="${P}-cdesc">${esc(c.nextLevelSummary || c.desc || '')}</span>
+        ${c.toLevel ? `<span class="${P}-cup">Lv.${c.fromLevel} → Lv.${c.toLevel}</span>` : ''}
       </button>`;
     }).join('');
-
-    this.screenEl.innerHTML = `
-      <div class="${P}-top">
-        <div class="${P}-brand">
-          <span class="${P}-badge">BLACK MARKET DRAFT</span>
-          <span class="${P}-round">黑市 3 選 1 進化強化（${m1.icon} ${m1.zh} Lv.${p1.level}）</span>
-        </div>
-        <div class="${P}-row">
-          <span class="${P}-tagpill neon">🧬 嫁接槽 ${slot.graftUsed}/${slot.graftMax}</span>
-          <span class="${P}-tagpill">⚙️ 詞條槽 ${slot.modUsed}/${slot.modMax}</span>
-          <span class="${P}-chips">💰 ${snap.chips}</span>
-        </div>
-      </div>
-
-      <div class="${P}-draftgrid">${cardsHtml}</div>
-
-      <div class="${P}-foot">
-        <span style="font-size:12.5px;color:#cfc9dd">點擊卡片或按鍵盤 <b>1 / 2 / 3</b> 裝備並進入第 ${snap.roundIndex + 1} 戰（滿槽時自動覆蓋最舊詞條）</span>
-        <button type="button" class="${P}-btn ${P}-ghost" data-act="exit-lobby">Esc 放棄返回大廳</button>
-      </div>
-    `;
+    this._tone('draft');
+    this._paint(`
+      <header class="${P}-bar">
+        <div class="${P}-ttl"><h2>抽一張，帶進第 ${snap.roundIndex + 1} 戰</h2>${this._roundsHtml(snap)}</div>
+        ${this._bankHtml(snap.chips)}
+        <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
+      </header>
+      <section class="${P}-hand">${cards}</section>
+      <footer class="${P}-owned"><div>${this._cardPillsHtml(p1.cards)}</div><p>嫁接 ${slot.graftUsed}/${slot.graftMax}，詞條 ${slot.modUsed}/${slot.modMax}。滿了會換掉最舊的那張。</p></footer>`, `draft${snap.roundIndex}`);
   }
 
   _renderEnd(snap, records) {
@@ -783,44 +641,18 @@ export class CasinoOverlayUI {
     const p1 = snap.p1Build || { archetype: 'OVERCHARGE', level: 1, cards: [] };
     const m1 = ARCH_META[p1.archetype] || ARCH_META.OVERCHARGE;
     const rec = records || { bestChips: snap.chips, runsWon: win ? 1 : 0, champions: [] };
-    const champsHtml = (rec.champions || []).slice(0, 4).map((ch, i) => {
-      const cm = ARCH_META[ch.archetype] || { zh: ch.archetype, icon: '🥊' };
-      return `<div class="${P}-lrow" style="font-size:12.5px">
-        <span>#${i + 1} ${cm.icon} ${cm.zh} Lv.${ch.level}（${(ch.cards || []).length} 張詞條）</span>
-        <b style="color:#ffd400">${ch.chips} 籌碼 · ${esc(ch.at || '')}</b>
-      </div>`;
-    }).join('') || `<div style="font-size:12px;color:#bdb6cc">尚無冠軍紀錄</div>`;
-
-    this.screenEl.innerHTML = `
-      <div class="${P}-cardbox" style="border-color:${win ? '#ffd400' : '#ef4444'}">
-        <div class="${P}-top">
-          <div class="${P}-brand">
-            <span class="${P}-badge" style="background:${win ? '#ffd400' : '#ef4444'};color:${win ? '#000' : '#fff'}">
-              ${win ? '👑 UNDERGROUND CHAMPION' : '💀 BANKRUPT'}
-            </span>
-            <span class="${P}-round">${win ? '地下五戰全勝稱霸！' : '籌碼耗盡，慘遭黑市驅逐'}</span>
-          </div>
-          <span class="${P}-chips">最終籌碼 ${snap.chips}</span>
-        </div>
-
-        <div class="${P}-row" style="font-size:14px">
-          <span>最終陣容：<b style="color:${m1.color}">${m1.icon} ${m1.zh} Lv.${p1.level}</b></span>
-          <span>｜ 歷史最高籌碼：<b style="color:#ffd400">${Math.max(rec.bestChips || 0, snap.chips)}</b></span>
-          <span>｜ 通關次數：<b>${rec.runsWon || 0}</b></span>
-        </div>
-        <div class="${P}-chipsrow">${this._cardPillsHtml(p1.cards)}</div>
-
-        <div class="${P}-ledger">
-          <div style="font-weight:900;color:#ffd400;margin-bottom:4px">🏆 地下冠軍名人堂（本機紀錄）</div>
-          ${champsHtml}
-        </div>
-
-        <div class="${P}-foot" style="padding:0">
-          <button type="button" class="${P}-btn ${P}-ghost" data-act="exit-lobby">Esc 回選角大廳</button>
-          <button type="button" class="${P}-btn ${P}-cta" data-act="restart">🔁 再戰地下賭場 (R / Enter)</button>
-        </div>
-      </div>
-    `;
+    const champs = (rec.champions || []).slice(0, 4).map((ch, i) => `<li style="--d:${400 + i * 90}ms"><span>${i + 1}　${(ARCH_META[ch.archetype] || { zh: ch.archetype }).zh} Lv.${ch.level}，${(ch.cards || []).length} 張卡</span><b class="up">${ch.chips}</b></li>`).join('')
+      || `<li style="--d:400ms"><span>還沒有人打通五戰，第一個名字留給你。</span></li>`;
+    this._tone(win ? 'win' : 'lose');
+    this._paint(`
+      <div class="${P}-receipt end ${win ? 'won' : 'lost'}" style="--end:300ms;--c:${m1.color}">
+        <header><h2>${win ? '地下拳王' : '破產'}</h2><small>${win ? '五戰全部打完，帶著籌碼走人' : '籌碼輸光，被請出場'}</small></header>
+        <div class="${P}-champ"><div class="${P}-emblem">${emblem(p1.archetype)}</div><div><b>${m1.zh} Lv.${p1.level}</b><div class="${P}-minis">${this._cardPillsHtml(p1.cards)}</div></div></div>
+        <div class="${P}-net"><small>最終籌碼</small><b data-count="${snap.chips}" data-from="0" data-wait="300">${snap.chips}</b><div class="${P}-bank"><small>最高紀錄</small><b>${Math.max(rec.bestChips || 0, snap.chips)}</b></div></div>
+        <h3>冠軍榜</h3><ol class="${P}-lines">${champs}</ol>
+        <footer><button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
+        <button type="button" class="${P}-b cta" data-act="restart">再來一輪<i class="${P}-key"> Enter</i></button></footer>
+      </div>`, 'end');
   }
 
   _onClick(e) {
@@ -835,7 +667,8 @@ export class CasinoOverlayUI {
     }
 
     const sideBtn = t.closest('[data-side]');
-    if (sideBtn && sideBtn.tagName === 'BUTTON') {
+    if (sideBtn) {
+      if (this.form.side === sideBtn.dataset.side) return;
       this.sfx.sfxChip();
       this.form.side = sideBtn.dataset.side;
       this.errorMsg = '';
@@ -843,12 +676,16 @@ export class CasinoOverlayUI {
       return;
     }
 
+    const addBtn = t.closest('[data-add]');
     const amtBtn = t.closest('[data-amt]');
-    if (amtBtn) {
-      this.sfx.sfxChip();
-      const raw = amtBtn.dataset.amt;
+    if (addBtn || amtBtn) {
       const chips = this.cb.getChips ? this.cb.getChips() : 1000;
-      this.form.mainAmount = raw === 'ALL' ? chips : Number(raw);
+      const room = this._stakes({ chips }).room;
+      const want = addBtn ? this.form.mainAmount + Number(addBtn.dataset.add) : amtBtn.dataset.amt === 'ALL' ? room : Number(amtBtn.dataset.amt);
+      this.sfx.sfxChip();
+      const box = this.screenEl && this.screenEl.querySelector(`.${P}-box.bet`);
+      if (want > this.form.mainAmount) juice()?.fly(addBtn || this.screenEl.querySelector(`.${P}-chip.d500`), box, this.root);
+      this.form.mainAmount = Math.min(room, want);
       this.errorMsg = '';
       if (this.cb.onRefresh) this.cb.onRefresh();
       return;
@@ -891,8 +728,17 @@ export class CasinoOverlayUI {
 
     const draftBtn = t.closest('[data-draft]');
     if (draftBtn) {
+      if (this._picking) return;
       this.sfx.sfxCard();
-      if (this.cb.onPickCard) this.cb.onPickCard(draftBtn.dataset.draft);
+      const id = draftBtn.dataset.draft, J = juice();
+      if (!J || J.reduced() || !draftBtn.animate) { if (this.cb.onPickCard) this.cb.onPickCard(id); return; }
+      // 選中的卡彈起來收進手裡，其他兩張掉下桌
+      this._picking = true;
+      const f = { duration: 340, easing: 'cubic-bezier(.5,-.2,.7,1)', fill: 'forwards' };
+      for (const c of draftBtn.parentElement.children) {
+        c.animate(c === draftBtn ? [{}, { translate: '0 -34px', scale: 1.1, offset: 0.45 }, { translate: '0 70vh', scale: 0.4 }] : [{}, { translate: '0 80vh', rotate: '14deg', opacity: 0 }], f);
+      }
+      setTimeout(() => { this._picking = false; if (this.cb.onPickCard) this.cb.onPickCard(id); }, 330);
       return;
     }
 

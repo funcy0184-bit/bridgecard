@@ -335,6 +335,8 @@
     if (html !== undefined) e.innerHTML = html;
     return e;
   }
+  // 有牌桌引擎就只更新有變的地方（選角、切模式不會整塊閃一下）
+  const setHtml = (e, html) => { if (root && root.OverdriveJuice) root.OverdriveJuice.morph(e, html); else e.innerHTML = html; };
   const kbd = k => `<span class="${P}-kbd">${k}</span>`;
   const RANDOM_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="8" width="48" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="5"/><text x="32" y="46" text-anchor="middle" font-size="38" font-weight="900" fill="currentColor" font-family="system-ui">?</text></svg>';
 
@@ -400,6 +402,8 @@
     S.rootEl = rootEl; S.panel = panel; S.trans = trans;
     S.els = { modes, sub, sides: { L: sideL, R: sideR }, ctl, hint, fight };
 
+    if (root && root.OverdriveJuice) { root.OverdriveJuice.background(rootEl, 'lobby'); root.OverdriveJuice.tilt(panel); }
+
     // 滑鼠：事件委派（只在大廳內部，不碰主頁其他元素）
     panel.addEventListener('click', onClick);
   }
@@ -435,7 +439,7 @@
       const slot = `${side}${i}`, idx = S.sel[side][i], a = ARCH[idx];
       const on = i === act;
       const label = slotName(side, i), ctl = slotCtl(side, i);
-      html += `<div class="${P}-pick${on ? ` ${P}-on` : ''}" data-pick="${slot}" style="--c:${a ? a.color : '#e8e8ef'};--odss-acc:${a ? a.accent : '#fff'}">
+      html += `<div class="${P}-pick${on ? ` ${P}-on` : ''}" data-pick="${slot}" data-key="${a ? a.id : 'RANDOM'}" data-tilt="6" style="--c:${a ? a.color : '#e8e8ef'};--odss-acc:${a ? a.accent : '#fff'}">
         <div class="${P}-badge">${a ? a.svg : RANDOM_SVG}</div>
         <div class="${P}-pinfo">
           <div class="${P}-ptop">${label}${ctl !== label ? ` <i>${ctl}</i>` : ''}
@@ -446,7 +450,7 @@
         </div>
       </div>`;
     }
-    sec.querySelector(`.${P}-picks`).innerHTML = html;
+    setHtml(sec.querySelector(`.${P}-picks`), html);
 
     // 5×2 一鍵頭像選擇格（點一下直接選中目前槽位，2v2 點選後自動跳下一槽）
     const curIdx = S.sel[side][act];
@@ -460,7 +464,7 @@
         <span class="${P}-clbl">${a.zh}</span>
       </button>`;
     }
-    sec.querySelector(`.${P}-grid`).innerHTML = ghtml;
+    setHtml(sec.querySelector(`.${P}-grid`), ghtml);
   }
 
   function render() {
@@ -730,7 +734,8 @@
     } catch { /* 安靜略過 */ }
   }
 
-  const API = { init, show, hide, destroy, getConfig, isVisible, ARCHETYPE_TO_CHAR, ARCHETYPES: ARCH_IDS.slice() };
+  const ART = Object.fromEntries(ARCH.map(a => [a.id, { svg: a.svg, color: a.color, zh: a.zh }]));
+  const API = { init, show, hide, destroy, getConfig, isVisible, ART, ARCHETYPE_TO_CHAR, ARCHETYPES: ARCH_IDS.slice() };
   if (root) root.OverdriveSelectScreen = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : null);

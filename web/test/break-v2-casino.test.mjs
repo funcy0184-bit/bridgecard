@@ -231,3 +231,46 @@ describe("地下賭場｜熱機、岩盾、彈珠卡", () => {
     b.x = a.x + 400; gc.step(g, 0.1); expect(hits).toHaveLength(1);
   });
 });
+
+describe("牌桌介面", () => {
+  const makeUI = async () => {
+    const { CasinoOverlayUI } = await import("../public/break-v2/casino/casinoOverlayUI.js");
+    const ui = Object.create(CasinoOverlayUI.prototype);
+    ui.screenEl = { innerHTML: "", querySelector: () => null };
+    ui.sfx = { sfxChip() {} }; ui._cardMap = new Map(); ui.errorMsg = "";
+    ui._tuning = JSON.parse(readFileSync(new URL("tuning.json", dir), "utf8"));
+    ui.form = { side: "p1", mainAmount: 200, sideBets: { dismember: 100 }, parlayKind: "", parlayAmount: 100 };
+    ui.cb = { getChips: () => 1000 };
+    return ui;
+  };
+  const click = (ui, key, val) => ui._onClick({ target: { closest: s => (s === `[data-${key}]` ? { dataset: { [key]: val } } : null) } });
+
+  it("下注是一條算式：押注 × 賠率 = 拿回", async () => {
+    const ui = await makeUI();
+    ui._renderPreMatch({ roundIndex: 1, roundsPerRun: 5, chips: 1000, odds: { p1: 2.5, p2: 1.5 } });
+    expect(ui.screenEl.innerHTML).toContain('data-count="200" data-count-key="bet"');
+    expect(ui.screenEl.innerHTML).toContain('data-count="2.5"');
+    expect(ui.screenEl.innerHTML).toContain('data-count="500" data-count-key="pay"');
+    expect(ui.screenEl.innerHTML).toContain('data-count="300" data-count-key="stake"');
+  });
+
+  it("籌碼一枚一枚往上加，永遠不會押超過手上的（邊注先扣掉）", async () => {
+    const ui = await makeUI();
+    click(ui, "add", "500"); expect(ui.form.mainAmount).toBe(700);
+    click(ui, "add", "500"); expect(ui.form.mainAmount).toBe(900);
+    click(ui, "amt", "0"); expect(ui.form.mainAmount).toBe(0);
+    click(ui, "amt", "ALL"); expect(ui.form.mainAmount).toBe(900);
+  });
+
+  it("引擎沒有 DOM 也能載入，而且排在大廳前面；字型與授權都在", async () => {
+    await import("../public/break-v2/ui/juice.js");
+    expect(typeof globalThis.OverdriveJuice.morph).toBe("function");
+    const el = { innerHTML: "" }; globalThis.OverdriveJuice.morph(el, "<b>x</b>"); expect(el.innerHTML).toBe("<b>x</b>");
+    delete globalThis.OverdriveJuice;
+    const base = new URL("../public/break-v2/", import.meta.url), html = readFileSync(new URL("index.html", base), "utf8");
+    expect(html.indexOf("ui/juice.js")).toBeGreaterThan(0);
+    expect(html.indexOf("ui/juice.js")).toBeLessThan(html.indexOf("src/selectScreen.js"));
+    expect(readFileSync(new URL("ui/pixel-tc.woff2", base)).subarray(0, 4).toString()).toBe("wOF2");
+    expect(readFileSync(new URL("ui/pixel-tc.LICENSE.txt", base), "utf8")).toContain("SIL OPEN FONT LICENSE");
+  });
+});
