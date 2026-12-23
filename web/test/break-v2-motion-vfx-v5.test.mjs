@@ -278,6 +278,29 @@ describe("接進遊戲：落點對上真正的門、對手與鏡子", () => {
     expect([q.target.x, q.target.y]).toEqual([b.x, b.y - 44]);
   });
 
+  it("連擊數字與 KO 橫幅走像素畫法；小字留在主畫布保持清楚，淡出都設在外層", () => {
+    const { g, MV } = boot("NITRO"), [f, o] = g.fighters, calls = [];
+    const original = MV.pixelate;
+    MV.pixelate = (c, draw, size) => { const inner = canvas(); calls.push({ size, alpha: c.globalAlpha, inner }); draw(inner.c); return true; };
+    Object.assign(f.comboState, { count: 12, active: false, settleT: 0.2, popT: 0, dmg: 99, maxSpeed: 0, lastTag: "BREAK", hasFinisher: true }); o.comboState.count = 0;
+    const hud = canvas(); g.renderer.drawComboHUD(hud.c, 1280, 720, 1);
+    expect(calls).toHaveLength(1);
+    const words = c => c.log.filter(l => l.startsWith("fillText")).map(l => l.slice(9).split(",")[0]);
+    expect(new Set(words(calls[0].inner))).toEqual(new Set(["12", "HITS"]));
+    expect(words(hud)).toEqual(["BREAK!", "99 DMG"]);
+    expect(calls[0].alpha).toBeLessThan(1);
+
+    calls.length = 0; g.fx.banner = { big: "K.O.", sub: "擊倒", col: "#ff4d2e", t: 0.125, max: 2 };
+    const ban = canvas(); g.renderer.drawBanner(ban.c, 1280, 720);
+    expect(calls).toHaveLength(2);
+    expect(words(calls[1].inner)).toContain("K.O."); expect(words(ban)).toEqual(["擊倒"]);
+    expect(calls[1].alpha).toBeCloseTo(0.5); expect(calls[0].alpha).toBeLessThan(calls[1].alpha);
+    for (const c of [hud, ban, ...calls.map(x => x.inner)]) { expect(c.st.bad).toBe(0); expect(c.st.depth).toBe(0); expect(c.log.some(l => l.startsWith("globalAlpha") && calls.some(x => x.inner === c))).toBe(false); }
+
+    MV.pixelate = original; const plain = canvas(); g.renderer.drawBanner(plain.c, 1280, 720); // 讀不到像素：平滑版照畫
+    expect(words(plain)).toEqual(["K.O.", "K.O.", "擊倒"]);
+  });
+
   it("畫不畫特效，戰鬥結果完全一樣（同一組亂數跑 10 秒）", () => {
     const run = draw => {
       const { g } = boot("NITRO");

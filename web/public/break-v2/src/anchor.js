@@ -13,7 +13,7 @@ class AnchorSystem {
     this.chains = new Map(); // fighter -> active chain state
   }
 
-  cfg() { return this.g.tune.characters.anchor.ability; }
+  cfg(f) { return getAbilityConfig(f, 'anchor', this.g); }
   static isAnchor(f) { return !!f && (f.charId === 'anchor' || f.archetype === 'ANCHOR'); }
 
   reset() {
@@ -44,7 +44,7 @@ class AnchorSystem {
         return existing;
       }
     }
-    const C = this.cfg();
+    const C = this.cfg(f);
     const dx = (dirX || dirY) ? dirX : (f.facing || 1);
     const dy = (dirX || dirY) ? dirY : 0;
     const L = Math.hypot(dx, dy) || 1;
@@ -53,6 +53,7 @@ class AnchorSystem {
     const isRipHold = (f.skillHoldT || f.chargeT || 0) >= (C.anchorRipChargeSec || 0.38) || u >= 0.85;
     const ch = {
       owner: f,
+      cfg: C,
       state: 'shoot', // 'shoot' | 'hookEnemy' | 'reelIn' | 'zip' | 'ripCharge' | 'bola' | 'whiff'
       x: ox, y: oy, prevX: ox, prevY: oy,
       ux, uy,
@@ -75,7 +76,7 @@ class AnchorSystem {
 
   // 玩家在 hookEnemy 1.1s 狂暴甩動窗口內輸入方向＋攻/術
   resolveEnemyDecision(f, ch, dirX, dirY, triggered = false) {
-    const g = this.g, C = this.cfg(), o = ch.target;
+    const g = this.g, C = this.cfg(f || ch), o = ch.target;
     if (!o || o.ko) { this.abortChain(f); return; }
     // 1. 後 + 攻/術 → 過肩狂暴重摔（人形拆樓砲彈 1750+ px/s 砸進身後大樓！）
     if (triggered && dirX && dirX === -f.facing) {
@@ -114,14 +115,14 @@ class AnchorSystem {
 
   // 牽引期間狂暴甩擊（左右來回猛甩、重砸地板或甩向高空，沿途撞碎大樓）
   performWhipThrash(f, ch, dx, dy) {
-    const g = this.g, w = g.world, C = this.cfg(), o = ch.target;
+    const g = this.g, w = g.world, C = this.cfg(f || ch), o = ch.target;
     if (!o || o.ko) { this.abortChain(f); return; }
     const sdx = dx || ((ch.thrashCount % 2 === 0) ? f.facing : -f.facing);
     const sdy = dy || 0;
     const len = Math.hypot(sdx, sdy) || 1;
     const ux = sdx / len, uy = sdy / len;
     const tx = clamp(f.x + ux * 115, 64, w.W - 64);
-    const ty = clamp(f.y + (uy > 0 ? 0 : uy < 0 ? -125 : -24), g.tune.physics.ceilY + 80, w.groundY);
+    const ty = clamp(f.y + (uy > 0 ? 0 : uy < 0 ? -125 : -24), getFighterConfig(f, g).physics.ceilY + 80, w.groundY);
     o.x = tx; o.y = ty; o.vx = 0; o.vy = 0;
     o.hitstun = Math.max(o.hitstun || 0, 0.35);
     if (o.setState) o.setState('hitstun');
@@ -151,7 +152,7 @@ class AnchorSystem {
 
   // 最後一甩：1750+ px/s 人形拆樓砲彈狠狠砸進大樓（連環貫穿崩塌＋蒸發白血）
   finishWhipSlam(f, ch, dirX, dirY) {
-    const g = this.g, C = this.cfg(), o = ch.target;
+    const g = this.g, C = this.cfg(f || ch), o = ch.target;
     if (!o || o.ko) { this.abortChain(f); return; }
     const throwDir = dirX ? sgn(dirX) : (f.facing || 1);
     const sp = Math.min(2600, C.whipFinishSpeed || C.overheadSlamSpeed || 1750);
@@ -182,7 +183,7 @@ class AnchorSystem {
 
   // 連續線段交點掃描：貫穿小鬼與碎石優先精準刺穿敵方本體！
   sweepHit(ch) {
-    const g = this.g, f = ch.owner, w = g.world, C = this.cfg();
+    const g = this.g, f = ch.owner, w = g.world, C = this.cfg(f || ch);
     const x0 = ch.prevX, y0 = ch.prevY, x1 = ch.x, y1 = ch.y;
     const segDist = Math.hypot(x1 - x0, y1 - y0);
     const steps = Math.max(2, Math.ceil(segDist / 12));
@@ -305,13 +306,14 @@ class AnchorSystem {
   }
 
   update(dt) {
-    const g = this.g, C = this.cfg(), w = g.world;
+    const g = this.g, w = g.world;
     for (const [f, ch] of [...this.chains.entries()]) {
       // 安全防死鎖：施放者被擊飛／倒地／KO 時立刻解除鎖鏈
       if (!f || f.ko || f.launched || f.state === 'knockdown') {
         this.chains.delete(f);
         continue;
       }
+      const C = this.cfg(f || ch);
       ch.t += dt;
 
       if (ch.state === 'shoot') {
@@ -465,7 +467,7 @@ class AnchorSystem {
   }
 
   executeBuildingRip(f, ch) {
-    const g = this.g, C = this.cfg(), o = f.opp;
+    const g = this.g, C = this.cfg(f || ch), o = f.opp;
     const sp = C.ripChunkSpeed || 1600;
     g.world.damageCircle(ch.x, ch.y, 64, 780, { dirX: -ch.ux, dirY: 0 });
     const tx = o ? o.x : f.x + f.facing * 420;
@@ -498,7 +500,7 @@ class AnchorSystem {
   }
 
   releaseBolaHijack(f, ch) {
-    const g = this.g, C = this.cfg(), o = f.opp;
+    const g = this.g, C = this.cfg(f || ch), o = f.opp;
     const sp = C.bolaHijackSpeed || 1750;
     const tx = o ? o.x : f.x + f.facing * 420;
     const ty = o ? o.y - 44 : f.y - 44;

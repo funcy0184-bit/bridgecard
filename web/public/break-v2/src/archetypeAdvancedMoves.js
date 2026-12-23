@@ -270,7 +270,8 @@
       g.anchor.chains.set(f, tether);
       // 起點：被拎起來的位置；終點：越過鎖魂頭頂，朝牆那側甩出
       const sx = o.x, sy = o.y;
-      const ex = cl(f.x - dir * 10, 60, g.world.W - 60), ey = Math.max(g.tune.physics.ceilY + 90, f.y - 100);
+      const fPhys = (typeof getFighterConfig === 'function' ? getFighterConfig(f, g) : g.tune).physics;
+      const ex = cl(f.x - dir * 10, 60, g.world.W - 60), ey = Math.max(fPhys.ceilY + 90, f.y - 100);
       const S = { f, o, dir, n, target, phase: 'swing', t: 0, sx, sy, ex, ey, wallT: null, launchT: 0, pierce: n >= C.pingMax };
       this.slams.set(f, S);
       o.vx = 0; o.vy = 0; o.hitstun = Math.max(o.hitstun || 0, 0.6);
@@ -402,7 +403,7 @@
     pair(f) { const W = this.g.wormhole; return W ? W.portals.filter(p => p.owner === f) : []; }
 
     wormholeCast(f, u, dirX, dirY) {
-      const g = this.g, W = g.wormhole, CW = W.cfg(), C = config.wormhole;
+      const g = this.g, W = g.wormhole, CW = W.cfg(f), C = config.wormhole;
       const mine = this.pair(f);
       const hold = f.skillHoldT || 0;
       const flow = this.isFlow();
@@ -441,10 +442,11 @@
     redirect(f, o, dir, mine) {
       const g = this.g, W = g.wormhole, C = config.wormhole;
       const sp = cl(Math.max(Math.abs(o.vy), Math.hypot(o.vx, o.vy)), 900, C.redirectMaxSpeed);
+      const fPhys = (typeof getFighterConfig === 'function' ? getFighterConfig(f, g) : g.tune).physics;
       // 把敵人正要掉進去的那扇（下方那扇）換成水平出口門，立在敵人身旁
       const below = mine.slice().sort((a, b) => b.y - a.y)[0];
       below.x = cl(o.x + dir * 20, 64, g.world.W - 64);
-      below.y = cl(o.y - 44, g.tune.physics.ceilY + 48, g.world.groundY - 30);
+      below.y = cl(o.y - 44, fPhys.ceilY + 48, g.world.groundY - 30);
       below.exitDir = dir;
       g.applyHit(f, o, {
         dmg: 46, kb: sp, dirX: dir, dirY: -0.04, grade: 3, px: o.x, py: o.y - 44, chargeU: 0.85,
@@ -459,7 +461,7 @@
       if (W.sfxWarp) W.sfxWarp();
       this.text(o.x, o.y - 80, '改道!!', '#38bdf8', dir);
       this.mark(f, 'wormhole_90deg_redirect', 0.4);
-      f.skillCd = Math.max(f.skillCd || 0, W.cfg().cooldownSec || 0.14);
+      f.skillCd = Math.max(f.skillCd || 0, W.cfg(f).cooldownSec || 0.14);
       return { kind: 'wormholeRedirect', speed: sp };
     }
 
@@ -487,9 +489,10 @@
       const g = this.g, C = config.wormhole;
       const B = findNearestBuilding(g, f.x, f.y, C.snapRangePx);
       if (!B) return;
+      const fPhys = (typeof getFighterConfig === 'function' ? getFighterConfig(f, g) : g.tune).physics;
       const nx = -B.dir;                                // 法線：朝外（朝鎖定者這側）
       p.x = B.x + nx * (p.r || 44) * 0.35;
-      p.y = cl(f.y - 54, g.tune.physics.ceilY + 48, g.world.groundY - 30);
+      p.y = cl(f.y - 54, fPhys.ceilY + 48, g.world.groundY - 30);
       p.wallSnap = { normalX: nx, faceX: B.x };
       this.ring(p.x, p.y, 70, p.slot === 'blue' ? '#38bdf8' : '#fb923c', 0.2, 3);
       this.mark(f, 'wormhole_wall_snap', 0.3);
@@ -526,7 +529,8 @@
       const pOut = mine.find(p => p !== pIn);
       const ox = pOut.exitDir || f.facing;
       const hx = pOut.x + ox * 30, hy = pOut.y;
-      const CB = g.tune.combat, CH = g.tune.charge, u = m.chargeU || 0, isCharge = !!d.charge;
+      const fRC = typeof getFighterConfig === 'function' ? getFighterConfig(f, g) : g.tune;
+      const CB = fRC.combat, CH = fRC.charge, u = m.chargeU || 0, isCharge = !!d.charge;
       const lerp = (a, b, t) => a + (b - a) * t;
       const kbScale = isCharge ? lerp(CH.kbMinMult, CH.kbMaxMult, Math.pow(u, CH.kbExponent)) * f.ch.kbMult : d.kb * f.ch.kbMult;
       const dmgScale = isCharge ? lerp(1, CH.dmgMaxMult, u) * f.ch.powerMult : d.dmg * f.ch.powerMult;

@@ -23,6 +23,7 @@ const CHAR_TO_ARCHETYPE = {
 class Game {
   constructor(tune) {
     this.tune = tune;
+    this.defaultLv5Config = initDefaultLv5Config(tune);
     this.canvas = document.querySelector('#game');
     this.W = 1280; this.H = 720;
     this.input = new Input(tune);
@@ -33,6 +34,7 @@ class Game {
     this.debris = new DebrisPool(tune.fx.maxDebris);
     this.fx = new FX(this);
     this.impactVfx = typeof ImpactVfx === 'function' ? new ImpactVfx(this) : null;
+    this.brawlVfx = typeof BrawlClarityVfx === 'function' ? new BrawlClarityVfx(this) : null;
     this.abilities = new AbilitySystem(this);
     // 獨立流派系統（鏡界／鎖魂／推進／裂隙／極性／泰坦／凝滯）
     this.prism = typeof PrismSystem !== 'undefined' ? new PrismSystem(this) : null;
@@ -139,6 +141,7 @@ class Game {
     this.debris.reset();
     this.fx.reset();
     this.impactVfx?.reset();
+    this.brawlVfx?.reset();
     this.stage?.reset();
     if (this.stage) this.renderer._motionPlayers = new WeakMap();
     this.abilities.reset();
@@ -208,6 +211,14 @@ class Game {
 
   // 統一開局入口（相容 selectScreen.js 與既有 #title 大廳）
   startMatch(config = {}, fromLobby = false) {
+    if (config && config.mode === 'casino' && typeof window !== 'undefined' && window.OverdriveCasinoBridge) {
+      this.currentConfig = Object.assign({}, this.currentConfig, {
+        mode: 'casino',
+        p1Archetype: config.p1Archetype || this.currentConfig.p1Archetype || 'OVERCHARGE',
+      });
+      window.OverdriveCasinoBridge.launch(config);
+      return;
+    }
     const mode = this._normalizeMode(config.mode || this.currentConfig.mode || this.playMode);
     const aiDifficulty = config.aiDifficulty || this.currentConfig.aiDifficulty || this.aiDifficulty || 'normal';
     const p1Id = ARCHETYPE_TO_CHAR[config.p1Archetype] || this.p1Char;
@@ -298,7 +309,7 @@ class Game {
   }
 
   setBattleTimeScale(v) {
-    const s = clamp(Math.round(Number(v) * 100) / 100, 0, 1.5);
+    const s = clamp(Math.round(Number(v) * 100) / 100, 0, 2.0);
     this.battleTimeScale = s;
     if (s > 0) this._savedTimeScale = s;
     if (typeof document !== 'undefined') {
@@ -330,6 +341,7 @@ class Game {
     const dt = this.tune.physics.dt || (1 / 60);
     this.fx.updateReal(dt);
     this.impactVfx?.update(dt);
+    this.brawlVfx?.update(dt);
     if (this.hitstopT > 0) this.hitstopT = Math.max(0, this.hitstopT - dt);
     else this.tick(dt);
     this.cam.update(dt);
@@ -341,7 +353,7 @@ class Game {
       this.cam.update(real);
       return 0;
     }
-    const userScale = clamp(this.battleTimeScale ?? 1, 0, 1.5);
+    const userScale = clamp(this.battleTimeScale ?? 1, 0, 2.0);
     if (userScale <= 0) {
       this.cam.update(real);
       return 0;
@@ -350,6 +362,7 @@ class Game {
     const P = this.tune.physics;
     this.fx.updateReal(scaledReal);
     this.impactVfx?.update(scaledReal);
+    this.brawlVfx?.update(scaledReal);
     const frozen = Math.min(scaledReal, this.hitstopT);
     this.hitstopT -= frozen;
     let n = 0;
@@ -376,8 +389,10 @@ class Game {
     this.cam.update(real);
     // 殘血終局廢墟化（FINAL OVERDRIVE）：任一方 HP < 25% 啟動，天空轉血紅、建築停止再生打成焦土
     if (this.mode === 'fight' && this.playMode !== 'practice') {
-      const threshold = this.tune.combat.hp * 0.25;
-      if (!this.finalOverdriveActive && this.fighters.some(f => f.hp > 0 && f.hp < threshold && (!this.teamMode || this.teamAlive(f.team).length === 1))) {
+      if (!this.finalOverdriveActive && this.fighters.some(f => {
+        const threshold = getFighterConfig(f, this).combat.hp * 0.25;
+        return f.hp > 0 && f.hp < threshold && (!this.teamMode || this.teamAlive(f.team).length === 1);
+      })) {
         this.finalOverdriveActive = true;
         this.world.pending.clear();
         this.sfx.rumble(0.55, 0.85);
@@ -446,11 +461,22 @@ class Game {
           this.input.capture = false;
           if (this.input2) this.input2.capture = false;
           this.pad.show(false);
+          if (this.casinoMode) res.hidden = true;
         }
       }
     }
     this.updateOverdriveDirector(real);
     return n;
+  }
+
+  // F2 即時調參同步：先刷新 DEFAULT_LV5_CONFIG，再重算場上所有角色 resolvedConfig（保留各自 activeModifiers）
+  syncConfigFromTune() {
+    this.defaultLv5Config = syncDefaultLv5FromTune(this.tune);
+    const list = this.fighterPool || this.fighters || [];
+    for (const f of list) {
+      if (f) recomputeResolvedConfig(f, this.defaultLv5Config);
+    }
+    return this.defaultLv5Config;
   }
 
   // ---------- 演出導演串接（只餵數字、只收倍率，不碰物理） ----------
@@ -501,6 +527,7 @@ class Game {
       limbType: isArm ? 'arm' : 'leg', color: def.ch.color, facing: dir,
     });
     this.limbAudio()?.playDismember();
+    this.brawlVfx?.onSeverLimb(def, name, dx, dy);
     // 地面斷腿瞬間直接失衡撲摔進入布娃娃模式！
     if (!isArm && def.onGround && !def.launched && !def.ko && def.triggerRagdoll) {
       def.triggerRagdoll(dir, 0.56, 8.8);
@@ -541,8 +568,9 @@ class Game {
     const st = this.limbState[f.idx];
     if (!st || !st.lost || f.ko) return false;
     if (this.matchStats) this.matchStats.parryRegens++;
+    this.brawlVfx?.onParryRegen(f);
     this.startFastRegrow(f, Game.LIMB_REGEN.fastSec);
-    const maxHp = this.tune.combat.hp;
+    const maxHp = getFighterConfig(f, this).combat.hp;
     const heal = Math.min(f.recoverableHp || (maxHp * 0.12), maxHp * 0.12);
     if (heal > 0) {
       f.hp = Math.min(maxHp, f.hp + heal);
@@ -567,11 +595,13 @@ class Game {
     const L = this.limbFX;
     if (!L) return;
     L.update(dt);
-    const maxHp = this.tune.combat.hp, R = this.tune.combat.regen || {};
     let loopP = -1;
     for (const f of this.fighters) {
       const st = this.limbState[f.idx];
       if (!st) continue;
+      const fRC = getFighterConfig(f, this);
+      const maxHp = fRC.combat.hp, R = fRC.combat.regen || {};
+      const greyOnly = getLiveConfigFlag(f, this, 'combat.regen.regenGreyHealthOnly', R.regenGreyHealthOnly);
       if (st.cd > 0) st.cd -= dt;
       const prevHp = st.prevHp;
       const rose = f.hp > prevHp + 1e-6;
@@ -590,7 +620,7 @@ class Game {
       // 2. 訓練場木樁／玩家自動回滿；正式模式跟著脫戰回血（isRegenerating）走
       const LR = Game.LIMB_REGEN, practice = this.playMode === 'practice';
       const target = practice ? maxHp
-        : R.regenGreyHealthOnly ? Math.min(maxHp, f.hp + (f.recoverableHp || 0)) : maxHp;
+        : greyOnly ? Math.min(maxHp, f.hp + (f.recoverableHp || 0)) : maxHp;
       // 訓練場：血回滿了但重建時間還沒到 → 繼續重建（不算被打斷）
       const regenerating = practice ? (rose || (st.regen && f.hp >= target - 0.5)) : !!f.isRegenerating;
       if (regenerating) {
@@ -640,7 +670,7 @@ class Game {
   // V4.4 物理動能 Combo 追蹤器：每次有效攻擊／環境反彈／貫穿／小鬼回傳／浮石反彈皆延長連段並聯動熱度
   registerComboHit(att, def, { dmg = 0, speed = 0, tag = '', isFinisher = false } = {}) {
     if (!att || !att.comboState || !def) return 0;
-    const C = this.tune.combat.combo || {};
+    const C = getFighterConfig(att, this).combat.combo || {};
     const cs = att.comboState;
     cs.count++;
     cs.dmg += Math.max(0, dmg);
@@ -668,12 +698,12 @@ class Game {
   }
 
   stepComboStates(dt) {
-    const C = this.tune.combat.combo || {};
-    const graceMax = C.endGraceSec || 0.50;
-    const settleMax = C.settleShowSec || 1.20;
     for (const att of this.fighters) {
       const cs = att.comboState;
       if (!cs) continue;
+      const C = getFighterConfig(att, this).combat.combo || {};
+      const graceMax = C.endGraceSec || 0.50;
+      const settleMax = C.settleShowSec || 1.20;
       if (cs.popT > 0) cs.popT = Math.max(0, cs.popT - dt);
       if (cs.active) {
         const def = att.opp;
@@ -746,6 +776,7 @@ class Game {
     }
     const isWatch = this.mode === 'title' || this.playMode === 'watch';
     a.ctrl = isWatch ? this.ai[0] : this.human;
+    if (this.casinoHumanP1 && this.mode === 'fight') a.ctrl = this.human;
     if (this.playMode === 'vs_2p' && this.mode !== 'title') {
       b.ctrl = this.human2;
     } else if (this.playMode === 'practice' && this.mode !== 'title') {
@@ -759,8 +790,10 @@ class Game {
     if (b.ctrl === this.ai[1]) this.ai[1].update(dt);
     else if (b.ctrl === this.extAI && typeof this.extAI.update === 'function') this.extAI.update(dt, b, a, this);
     if (this.mode === 'fight' && this.playMode === 'practice') {
-      if (b.state === 'idle' && b.hp < this.tune.combat.hp) b.hp = Math.min(this.tune.combat.hp, b.hp + 260 * dt);
-      if (a.hp < this.tune.combat.hp) a.hp = Math.min(this.tune.combat.hp, a.hp + 260 * dt);
+      const maxHpB = getFighterConfig(b, this).combat.hp;
+      const maxHpA = getFighterConfig(a, this).combat.hp;
+      if (b.state === 'idle' && b.hp < maxHpB) b.hp = Math.min(maxHpB, b.hp + 260 * dt);
+      if (a.hp < maxHpA) a.hp = Math.min(maxHpA, a.hp + 260 * dt);
     }
 
     if (this.prism) this.prism.capture();
@@ -810,9 +843,9 @@ class Game {
       else if (this.sfx) this.sfx.hit(2);
     }
     if (this.matchTimer <= 0) {
-      const maxHp = Math.max(1, this.tune.combat.hp);
-      const t0 = this.fighters.filter(f => (f.team ?? f.idx) === 0).reduce((s, f) => s + Math.max(0, f.hp), 0) / maxHp;
-      const t1 = this.fighters.filter(f => (f.team ?? f.idx) === 1).reduce((s, f) => s + Math.max(0, f.hp), 0) / maxHp;
+      const ratioOf = f => Math.max(0, f.hp) / Math.max(1, getFighterConfig(f, this).combat.hp);
+      const t0 = this.fighters.filter(f => (f.team ?? f.idx) === 0).reduce((s, f) => s + ratioOf(f), 0);
+      const t1 = this.fighters.filter(f => (f.team ?? f.idx) === 1).reduce((s, f) => s + ratioOf(f), 0);
       this.mode = 'ko';
       this.koT = 0;
       if (Math.abs(t0 - t1) < 1e-4) {
@@ -891,14 +924,15 @@ class Game {
           }
         }
       }
-      // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎；普攻命中石柱／附近殘骸更可直接觸發 DIRECT 直射飛石！
+      // 攻擊也能讓地葬之王構築物震動、龜裂甚至打碎；僅地葬操岩系普攻命中石柱／殘骸時轉為飛石（避免全角色揮拳亂噴石頭）
       if (!m.hitSet.has('pillar')) {
         const dmgP = m.d.charge ? (90 + (m.chargeU || 0) * 220) : 38;
+        const isEarth = att.charId === 'earthking' || att.archetype === 'EARTH';
         if (this.abilities.damagePillarsInBox(box, dmgP, att.facing)) {
           m.hitSet.add('pillar');
           m.hitAny = true;
-          if (!m.d.charge) this.abilities.launchEarthStone(att, box.x + box.w * 0.5, box.y + box.h * 0.5, 'DIRECT', 0.25);
-        } else if (!m.d.charge && this.abilities.popNearbyDebrisAsStones(att, 'DIRECT', 0.2) > 0) {
+          if (!m.d.charge && isEarth) this.abilities.launchEarthStone(att, box.x + box.w * 0.5, box.y + box.h * 0.5, 'DIRECT', 0.25);
+        } else if (!m.d.charge && isEarth && this.abilities.popNearbyDebrisAsStones(att, 'DIRECT', 0.2) > 0) {
           m.hitSet.add('pillar');
           m.hitAny = true;
         }
@@ -945,7 +979,7 @@ class Game {
       m.hitAny = true;
       const px = (Math.max(box.x, def.hurtbox().x) + Math.min(box.x + box.w, def.hurtbox().x + def.hurtbox().w)) / 2;
       const py = (Math.max(box.y, def.hurtbox().y) + Math.min(box.y + box.h, def.hurtbox().y + def.hurtbox().h)) / 2;
-      const CB = this.tune.combat, CH = this.tune.charge, u = m.chargeU || 0;
+      const attRC = getFighterConfig(att, this), CB = attRC.combat, CH = attRC.charge, u = m.chargeU || 0;
       const isCharge = !!m.d.charge;
       const kbScale = isCharge
         ? lerp(CH.kbMinMult, CH.kbMaxMult, Math.pow(u, CH.kbExponent)) * att.ch.kbMult
@@ -955,7 +989,9 @@ class Game {
         : m.d.dmg * att.ch.powerMult;
       const destructMult = lerp(1, CH.destructMaxMult, Math.pow(u, CH.destructExponent)) * att.ch.destructMult;
       const baseDmg = isCharge ? CB.baseHeavyDmg : CB.baseLightDmg;
-      const baseKb = isCharge ? CB.baseHeavyKb : CB.baseLightKb;
+      // J3 推牆力道：620 是基準值，賭場「彈珠動能核心」會調高它
+      const j3Mul = m.d.id === 'jab3' && CB.combo && CB.combo.j3PushKb > 0 ? CB.combo.j3PushKb / 620 : 1;
+      const baseKb = isCharge ? CB.baseHeavyKb : CB.baseLightKb * j3Mul;
       const dir = CombatDirector.computeKnockbackDir(att, def, m.d, this.world, m.dirX, m.dirY);
       const grade = isCharge ? (u >= 0.95 ? 4 : u >= 0.55 ? 3 : 2) : m.d.grade;
 
@@ -999,8 +1035,9 @@ class Game {
     const sa = (1 + (a.move.chargeU || 0) * 2.5) * a.ch.powerMult * cMulA;
     const sb = (1 + (b.move.chargeU || 0) * 2.5) * b.ch.powerMult * cMulB;
     const ratio = Math.max(sa, sb) / Math.min(sa, sb);
-    const breaks = ratio >= this.tune.combat.clashRatioBreak;
-    this.hitstop(this.tune.combat.clashHitstopMs / 1000);
+    const clashCB = getFighterConfig(sa >= sb ? a : b, this).combat;
+    const breaks = ratio >= clashCB.clashRatioBreak;
+    this.hitstop(clashCB.clashHitstopMs / 1000);
     this.sfx.clash(0.95);
     this.cam.shakeTier(breaks ? 3 : 2, 0, 0);
     this.cam.focusPoint(x, y, 0.32);
@@ -1022,7 +1059,7 @@ class Game {
     }
     if (breaks) {
       const win = sa > sb ? a : b, lose = win === a ? b : a;
-      const CK = this.tune.combat.chakra;
+      const CK = getFighterConfig(win, this).combat.chakra;
       if (CK && win.gainChakra) win.gainChakra(CK.clashWinGain || 25);
       this.triggerParryRegen(win, lose);
       this.odStealHeat(win, lose, x, y);
@@ -1101,12 +1138,14 @@ class Game {
 
   applyHit(att, def, h) {
     if (def.invuln > 0 || def.ko) return 'evade';
-    const CB = this.tune.combat, HS = this.tune.hitstopMs, R = CB.regen;
+    const defRC = getFighterConfig(def, this);
+    const attRC = att ? getFighterConfig(att, this) : defRC;
+    const CB = defRC.combat, attCB = attRC.combat, HS = attRC.hitstopMs, R = CB.regen;
     // 防禦與寬容彈反判定（破防招式直接穿透格擋！地葬操岩系 L 防禦自帶隨身黑金岩盾）
     if (def.state === 'block' || def.state === 'blockstun') {
       const isEarthDef = def.charId === 'earthking' || def.archetype === 'EARTH';
       const since = this.time - def.blockStart;
-      const parryWin = Math.max(this.tune.input.parryWindowSec || 0.14, (CB.parryRegenWindowMs || 110) / 1000);
+      const parryWin = Math.max((defRC.input && defRC.input.parryWindowSec) || 0.14, (CB.parryRegenWindowMs || 110) / 1000);
       if (since >= 0 && since <= parryWin && !h.isSkill && !h.guardBreak) {
         if (att && att.markCombat) att.markCombat(true);
         if (def.markCombat) def.markCombat(true);
@@ -1129,6 +1168,7 @@ class Game {
       if (h.guardBreak) {
         // 破防瞬間（高光 #4）
         this.impactVfx?.onElement('guard', h.px, h.py, def.facing, 0, 1.5);
+        this.brawlVfx?.onGuardBreak(def, h.dirX);
         this.fx.impactFrame(h.px, h.py, 0.042, { ang: att.facing > 0 ? 0 : Math.PI, col: '#ff4d2e', kind: 'heavy' });
         if (!this.impactVfx?.config.enabled) this.fx.ring(h.px, h.py, 10, 110, 0.26, '#ffd400', 4.5);
         this.fx.text(h.px, h.py - 68, '破防!!', 40, '#ffd400', 0.42, { priority: 2, dx: h.dirX, dy: -0.3 });
@@ -1194,7 +1234,7 @@ class Game {
     }
 
     // EARTH 護身衛星石護體抵消：環繞期間消耗 1 顆衛星石直接抵消單次輕擊（零傷害零硬直）
-    if ((def.charId === 'earthking' || def.archetype === 'EARTH') && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
+    if ((def.charId === 'earthking' || def.archetype === 'EARTH' || def.graftOrbit) && (h.grade || 0) <= 1 && !h.guardBreak && (h.chargeU || 0) < 0.5) {
       if (this.abilities && this.abilities.consumeOrbitRock && this.abilities.consumeOrbitRock(def)) {
         return 'orbitBlock';
       }
@@ -1217,7 +1257,7 @@ class Game {
     // 正式命中（蓄力中會被打斷）
     const counter = def.charging();
     const dmg = h.dmg * (counter ? 1.2 : 1);
-    const kb = Math.min(this.tune.physics.maxSpeed, h.kb * (counter ? 1.18 : 1));
+    const kb = Math.min(defRC.physics.maxSpeed, h.kb * (counter ? 1.18 : 1));
     if (att && att.markCombat) att.markCombat(false);
     // OVERCHARGE 熱機慣性：蓄力技 (u >= 0.5) 命中敵人賦予 2.8s 熱機狀態
     if (att && att.triggerThermalMomentum && (h.chargeU || 0) >= 0.5) att.triggerThermalMomentum();
@@ -1295,8 +1335,8 @@ class Game {
     this.hitstop(hsMs / 1000, def.idx);
     if (hsMs >= HS.heavy) {
       this.postSlow = isPeak
-        ? { scale: this.tune.slowmo.fullPostScale, sec: this.tune.slowmo.fullPostSec }
-        : { scale: this.tune.slowmo.heavyPostScale, sec: this.tune.slowmo.heavyPostSec };
+        ? { scale: attRC.slowmo.fullPostScale, sec: attRC.slowmo.fullPostSec }
+        : { scale: attRC.slowmo.heavyPostScale, sec: attRC.slowmo.heavyPostSec };
     }
     const hitAng = Math.atan2(dy || 0, dx || (att ? att.facing : 1));
     const hitCol = att ? att.ch.color : '#ff2442';
@@ -1317,7 +1357,7 @@ class Game {
     }
 
     const col = att ? att.ch.color : '#ffffff';
-    if (isLight && att && att.gainChakra && CB.chakra) att.gainChakra(CB.chakra.jabHitGain || 4);
+    if (isLight && att && att.gainChakra && attCB.chakra) att.gainChakra(attCB.chakra.jabHitGain || 4);
     const attCombo = att && this.comboStates ? this.comboStates[att.idx] : null;
     const heavyDismember = isPeak
       || dmg >= CB.hp * 0.16
@@ -1325,10 +1365,13 @@ class Game {
       || h.buildingPierce
       || h.comboTag === 'STASIS OVERDRIVE!'
       || h.comboTag === 'NITRO OVERBLAST!'
-      || h.comboTag === 'CHAIN RIP SLAM!';
+      || h.comboTag === 'CHAIN RIP SLAM!'
+      || (this._casinoDismemberBoostT > 0 && (h.grade >= 2 || u >= 0.45));
     if (heavyDismember && this.limbFX) this.severLimb(def, dx, dy);
     this.stage?.hit(def, h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col);
     this.impactVfx?.onHit(h.px, h.py, dx, dy, h.grade <= 1 ? 1 : isPeak ? 4 : isHigh ? 3 : 2, col, att?.ch?.archetype);
+    this.brawlVfx?.onHit(att, def, h, dmg);
+    if (shakeTier >= 2 && Number.isFinite(h.px) && Number.isFinite(h.py)) this.cam.focusPoint(h.px, h.py, 0.22);
     const size = isPeak ? 185 : isHigh ? 104 : isLight ? 39 : 65;
     this.fx.burst(isPeak ? 'peak' : 'hit', h.px, h.py, dx, dy, col, size, isPeak ? 0.42 : isHigh ? 0.20 : 0.13);
     const nSparks = isLight ? 5 : 6 + h.grade * 3;
@@ -1401,16 +1444,18 @@ class Game {
   wallCrashFX(f, x, y, sp, dx, dy, destroyed) {
     this.stage?.emit('wall', x, y, clamp(sp / 1900, .3, 1), '#ffbc76', { dx, dy });
     this.impactVfx?.onWallCrash(x, y, dx, dy, sp, destroyed);
+    this.brawlVfx?.onWallSlam(f, dx, dy, sp);
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 600) / 2200, 0, 1);
-    const R = this.tune.combat.regen;
+    const fRC = getFighterConfig(f, this);
+    const R = fRC.combat.regen;
     if (f && f.opp && destroyed >= 2) {
       this.registerComboHit(f.opp, f, { speed: sp, tag: 'BREAKTHROUGH', isFinisher: !!(R && sp >= R.wallEvaporateSpeed) });
     }
     this.sfx.wallBreak(0.45 + p * 0.55);
     const tier = sp < lowSpd ? 0 : sp >= 1500 ? 3 : sp >= 1100 ? 2 : 1;
     this.cam.shakeTier(tier, dx, dy);
-    if (tier >= 2) this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
+    if (tier >= 2) this.hitstop(lerp(fRC.hitstopMs.wallMin, fRC.hitstopMs.wallMax, p) / 1000, f.idx);
     this.fx.crack(x, y, 48 + p * 110);
     this.fx.burst('break', x, y, dx, dy, '#ffce87', 64 + p * 123, 0.21);
     this.dustBurst(x, y, 8 + Math.round(p * 10), 0.7 + p * 0.6, -dx);
@@ -1425,11 +1470,12 @@ class Game {
     this.impactVfx?.onWallCrash(x, y, dx, dy, sp, 0);
     const lowSpd = this.tune.camera.shakeTiers.lowSpeedScrapeThreshold;
     const p = clamp((sp - 360) / 1800, 0, 1);
+    const fRC = getFighterConfig(f, this);
     const cnt = (f && f.opp) ? this.registerComboHit(f.opp, f, { speed: sp, tag: 'WALL BOUNCE' }) : 0;
     this.sfx.hit(1 + p * 2, cnt);
     const tier = sp < lowSpd ? 0 : sp >= 1300 ? 2 : 1;
     this.cam.shakeTier(tier, dx, dy);
-    if (tier >= 1) this.hitstop(lerp(this.tune.hitstopMs.wallMin, this.tune.hitstopMs.wallMax, p) / 1000, f.idx);
+    if (tier >= 1) this.hitstop(lerp(fRC.hitstopMs.wallMin, fRC.hitstopMs.wallMax, p) / 1000, f.idx);
     this.fx.crack(x, y, 40 + p * 90);
     this.fx.burst('break', x, y, -dx, -dy, '#ffce87', 52 + p * 85, 0.16);
     this.dustBurst(x, y, 7, 0.75, -dx);
@@ -1520,6 +1566,7 @@ class Game {
       el.addEventListener('input', () => {
         const v = Number(el.value);
         setV(v);
+        g.syncConfigFromTune();
         if (out) out.textContent = String(v);
       });
     };
@@ -1552,7 +1599,7 @@ class Game {
     const jumpDownEl = document.querySelector('#f2JumpDown');
     if (jumpDownEl) {
       jumpDownEl.checked = !!BK.jumpChargeRequiresDown;
-      jumpDownEl.addEventListener('change', () => { BK.jumpChargeRequiresDown = !!jumpDownEl.checked; });
+      jumpDownEl.addEventListener('change', () => { BK.jumpChargeRequiresDown = !!jumpDownEl.checked; g.syncConfigFromTune(); });
     }
     const EA = g.tune.characters.earthking.ability;
     const ER = EA.earthRocks;
@@ -1569,7 +1616,7 @@ class Game {
     const greyOnlyEl = document.querySelector('#f2RegenGreyOnly');
     if (greyOnlyEl) {
       greyOnlyEl.checked = !!RG.regenGreyHealthOnly;
-      greyOnlyEl.addEventListener('change', () => { RG.regenGreyHealthOnly = !!greyOnlyEl.checked; });
+      greyOnlyEl.addEventListener('change', () => { RG.regenGreyHealthOnly = !!greyOnlyEl.checked; g.syncConfigFromTune(); });
     }
     const CB = g.tune.combat.combo;
     bindRange('f2JComboWin', () => CB.jComboWindowSec, v => { CB.jComboWindowSec = v; });
@@ -1640,7 +1687,7 @@ class Game {
         const infCb = document.querySelector('#f2TrainingInfiniteChakra');
         if (infCb) {
           infCb.checked = !!CMB.chakra.trainingInfiniteChakra;
-          infCb.addEventListener('change', () => { CMB.chakra.trainingInfiniteChakra = infCb.checked; });
+          infCb.addEventListener('change', () => { CMB.chakra.trainingInfiniteChakra = infCb.checked; g.syncConfigFromTune(); });
         }
       }
       const styleSel = document.querySelector('#f2DismemberStyle');
@@ -1709,15 +1756,16 @@ class Game {
       if ((e.code === 'Digit0' || e.code === 'Backslash') && g.mode !== 'title') { e.preventDefault(); g.setBattleTimeScale(0.85); return false; }
       if (e.code === 'KeyP' && g.mode !== 'title') { e.preventDefault(); g.toggleTimePause(); return false; }
       if (e.code === 'KeyN' && g.mode !== 'title' && g.battleTimeScale === 0) { e.preventDefault(); g.stepSingleFrame(); return false; }
-      if (e.code === 'KeyR' && g.mode !== 'title') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
-      if (e.code === 'Space' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'KeyR' && g.mode !== 'title' && !g.casinoMode) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'Space' && g.mode === 'ko' && !g.casinoMode) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Escape' && g.mode !== 'title') {
         e.preventDefault();
         if (f1 && !f1.hidden) { f1.hidden = true; return false; }
+        if (g.casinoMode && typeof window !== 'undefined' && window.OverdriveCasinoBridge) { window.OverdriveCasinoBridge.exitToLobby(); return false; }
         g.toTitle();
         return false;
       }
-      if (e.code === 'Enter' && g.mode === 'ko') { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
+      if (e.code === 'Enter' && g.mode === 'ko' && !g.casinoMode) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       if (e.code === 'Enter' && g.mode === 'title' && !g.selectScreen) { e.preventDefault(); g.startMatch(g.currentConfig); return false; }
       return true;
     });
@@ -1728,8 +1776,7 @@ class Game {
     const f = this.fighters && this.fighters[idx];
     if (!f) return null;
     const nextId = order[(order.indexOf(f.charId) + 1) % order.length];
-    f.charId = nextId;
-    f.ch = this.tune.characters[nextId];
+    f.setChar(nextId);
     f.archetype = f.ch.archetype || CHAR_TO_ARCHETYPE[nextId] || 'OVERCHARGE';
     if (this.prism) this.prism.mirrors = this.prism.mirrors.filter(m => m.owner !== f);
     if (this.anchor) this.anchor.clearOwner(f);

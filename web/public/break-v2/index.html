@@ -35,8 +35,10 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 #stickKnob{position:absolute;left:42px;top:42px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.45)}
 .tBtns{position:absolute;right:20px;bottom:22px;display:flex;gap:12px;pointer-events:auto}
 .tBtn{width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(16,14,28,.65);color:#fff;font-size:16px;font-weight:900;touch-action:none}
+@media (pointer:coarse){#hudHint{top:54px;bottom:auto;padding:4px 6px;gap:6px;background:none}#hudHint>span{display:none}#hudHint button{padding:7px 10px;background:rgba(8,8,16,.62)}}
 .tBtn.on{transform:scale(.92);background:rgba(255,80,50,.75)}
 </style>
+<link rel="stylesheet" href="ui/juice.css">
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
@@ -337,7 +339,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
   </div>
 </div>
 
+<script src="ui/juice.js"></script>
 <script src="src/util.js"></script>
+<script src="src/configResolver.js"></script>
 <script src="src/sfx.js"></script>
 <script src="src/input.js"></script>
 <script src="src/world.js"></script>
@@ -355,6 +359,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 <script src="src/fighter.js"></script>
 <script src="src/ai.js"></script>
 <script src="src/impactVfx.js"></script>
+<script src="src/brawlClarityVfx.js"></script>
 <script src="src/renderer.js"></script>
 <script src="src/overdriveDirector.js"></script>
 <script src="src/limbRegenFX.js"></script>
@@ -369,5 +374,6 @@ html,body{width:100%;height:100%;overflow:hidden;background:#090714;color:#fff;f
 <script src="src/archetypeAdvancedMovesB3.js"></script>
 <script src="src/overdriveFeel.js"></script>
 <script src="src/physicsSynergyEngine.js"></script>
+<script type="module" src="casino/casinoBridge.js"></script>
 </body>
 </html>

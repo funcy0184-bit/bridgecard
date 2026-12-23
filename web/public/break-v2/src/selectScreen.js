@@ -79,6 +79,7 @@
     { id: 'vs_2p', zh: '雙人同機', en: '2P VERSUS' },
     { id: 'watch', zh: 'AI 對決', en: 'AI VS AI' },
     { id: 'team_2v2', zh: '2v2 組隊大亂鬥', en: 'TEAM BATTLE' },
+    { id: 'casino', zh: '地下賭場', en: 'UNDERGROUND' },
   ];
   const DIFFS = [
     { id: 'easy', zh: '新手', en: 'EASY' },
@@ -91,7 +92,7 @@
     { id: '2p_coop', zh: '2P 同機雙打', en: 'vs 2 AI' },
     { id: 'ai_watch', zh: '4 AI 觀戰', en: 'AI WATCH' },
   ];
-  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P', watch: 'AI-2', team_2v2: 'TEAM 2' };
+  const OPP_LABEL = { training: '假人', vs_ai: 'CPU', vs_2p: '2P', watch: 'AI-2', team_2v2: 'TEAM 2', casino: '黑市對手' };
   const SELF_LABEL = { watch: 'AI-1' };
   const TEAM_SELF_LABEL = 'TEAM 1';
   const ARCH_IDS = ARCH.map(a => a.id);
@@ -121,6 +122,7 @@
 .${P}-mode.${P}-on{transform:skewX(-14deg) translateY(-2px)}
 .${P}-mode.${P}-on>span{background:#fff;color:#000;box-shadow:inset 0 -4px 0 #ff4d2e}
 .${P}-mode[data-mode="team_2v2"].${P}-on>span{box-shadow:inset 0 -4px 0 #2ee6ff}
+.${P}-mode[data-mode="casino"].${P}-on>span{box-shadow:inset 0 -4px 0 #ffd400}
 .${P}-mode:hover>span{outline:2px solid rgba(255,255,255,.5)}
 .${P}-sub{min-height:28px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;font-size:12px;color:#cfc9dd;width:100%}
 .${P}-pill{transform:skewX(-14deg);border:2px solid #000;background:#2a2535;padding:4px 11px;font-weight:900;font-size:12px;box-shadow:2px 2px 0 #000}
@@ -189,7 +191,10 @@
 .${P}-flash{position:absolute;inset:0;background:#fff;opacity:0}
 .${P}-go .${P}-flash{animation:${P}-fl .35s linear forwards}
 @keyframes ${P}-fl{0%{opacity:.0}10%{opacity:.55}30%{opacity:0}100%{opacity:0}}
-@media (max-width:860px){.${P}-panel{overflow-y:auto;grid-template-rows:auto auto auto}.${P}-main{grid-template-columns:1fr}.${P}-mid{flex-direction:row;flex-wrap:wrap}.${P}-vs{font-size:44px}.${P}-ctl{flex-direction:row;flex-wrap:wrap;justify-content:center}}
+@media (max-width:860px){.${P}-panel{overflow-y:auto;grid-template-rows:repeat(3,max-content)}.${P}-main{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content}.${P}-mid{flex-direction:row;flex-wrap:wrap}.${P}-vs{font-size:44px}.${P}-ctl{flex-direction:row;flex-wrap:wrap;justify-content:center}}
+@media (max-width:860px) and (orientation:portrait){.${P}-mid{order:3;position:sticky;bottom:0;z-index:2;gap:10px;padding:8px 0 10px;background:linear-gradient(transparent,rgba(5,4,10,.94) 28%)}.${P}-vs{font-size:30px}.${P}-mid .${P}-hint{display:none}}
+@media (orientation:landscape) and (max-width:960px) and (max-height:500px){.${P}-panel{overflow-y:auto;grid-template-rows:repeat(3,max-content);gap:6px;padding-top:8px}.${P}-main{grid-template-columns:minmax(0,1fr) 128px minmax(0,1fr)}.${P}-mid{flex-direction:column;flex-wrap:nowrap;position:sticky;top:0;align-self:start;gap:8px;padding-top:4px}.${P}-vs{font-size:38px}.${P}-fight>span{font-size:20px;padding:10px 14px 8px}.${P}-mid .${P}-hint{display:none}.${P}-side{padding:7px 8px;gap:6px}.${P}-pick{padding:6px 8px}.${P}-badge{width:36px;height:36px}.${P}-mode>span{padding:5px 9px 4px;font-size:12.5px}.${P}-sub{min-height:0}}
+@media (pointer:coarse){.${P}-keys{display:none}.${P}-panel{padding-bottom:12px}}
 @media (prefers-reduced-motion:reduce){.${P}-fight>span{animation:none!important}}
 `;
 
@@ -330,6 +335,8 @@
     if (html !== undefined) e.innerHTML = html;
     return e;
   }
+  // 有牌桌引擎就只更新有變的地方（選角、切模式不會整塊閃一下）
+  const setHtml = (e, html) => { if (root && root.OverdriveJuice) root.OverdriveJuice.morph(e, html); else e.innerHTML = html; };
   const kbd = k => `<span class="${P}-kbd">${k}</span>`;
   const RANDOM_SVG = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="8" width="48" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="5"/><text x="32" y="46" text-anchor="middle" font-size="38" font-weight="900" fill="currentColor" font-family="system-ui">?</text></svg>';
 
@@ -395,6 +402,8 @@
     S.rootEl = rootEl; S.panel = panel; S.trans = trans;
     S.els = { modes, sub, sides: { L: sideL, R: sideR }, ctl, hint, fight };
 
+    if (root && root.OverdriveJuice) { root.OverdriveJuice.background(rootEl, 'lobby'); root.OverdriveJuice.tilt(panel); }
+
     // 滑鼠：事件委派（只在大廳內部，不碰主頁其他元素）
     panel.addEventListener('click', onClick);
   }
@@ -430,7 +439,7 @@
       const slot = `${side}${i}`, idx = S.sel[side][i], a = ARCH[idx];
       const on = i === act;
       const label = slotName(side, i), ctl = slotCtl(side, i);
-      html += `<div class="${P}-pick${on ? ` ${P}-on` : ''}" data-pick="${slot}" style="--c:${a ? a.color : '#e8e8ef'};--odss-acc:${a ? a.accent : '#fff'}">
+      html += `<div class="${P}-pick${on ? ` ${P}-on` : ''}" data-pick="${slot}" data-key="${a ? a.id : 'RANDOM'}" data-tilt="6" style="--c:${a ? a.color : '#e8e8ef'};--odss-acc:${a ? a.accent : '#fff'}">
         <div class="${P}-badge">${a ? a.svg : RANDOM_SVG}</div>
         <div class="${P}-pinfo">
           <div class="${P}-ptop">${label}${ctl !== label ? ` <i>${ctl}</i>` : ''}
@@ -441,7 +450,7 @@
         </div>
       </div>`;
     }
-    sec.querySelector(`.${P}-picks`).innerHTML = html;
+    setHtml(sec.querySelector(`.${P}-picks`), html);
 
     // 5×2 一鍵頭像選擇格（點一下直接選中目前槽位，2v2 點選後自動跳下一槽）
     const curIdx = S.sel[side][act];
@@ -455,7 +464,7 @@
         <span class="${P}-clbl">${a.zh}</span>
       </button>`;
     }
-    sec.querySelector(`.${P}-grid`).innerHTML = ghtml;
+    setHtml(sec.querySelector(`.${P}-grid`), ghtml);
   }
 
   function render() {
@@ -468,6 +477,8 @@
         DIFFS.map(d => `<button type="button" tabindex="-1" class="${P}-btn ${P}-pill${S.cfg.aiDifficulty === d.id ? ` ${P}-on` : ''}" data-diff="${d.id}">${d.zh}</button>`).join('');
     } else if (mode === 'training') {
       sub.innerHTML = `訓練熱鍵：${kbd('R')} 重置　${kbd('T')} 生牆　${kbd('Tab')} 假人　${kbd('F2')} 調參`;
+    } else if (mode === 'casino') {
+      sub.innerHTML = `<span style="color:#ffd400;font-weight:900">🎰 地下五戰巡迴</span>　Lv1→Lv5 肉鴿進化・看盤下注・盤中黑哨・按 ${kbd('Space')} 隨時掀桌接管！`;
     } else {
       sub.innerHTML = `1P ${kbd('A')}${kbd('D')} 換角　｜　2P ${kbd('←')}${kbd('→')} 換角　｜　按 ${kbd('Enter')} / ${kbd('Space')} 直接開打`;
     }
@@ -598,6 +609,7 @@
     if (k === 'Digit3' || k === 'Numpad9') return setMode('vs_2p');
     if (k === 'Digit4') return setMode('watch');
     if (k === 'Digit5') return setMode('team_2v2');
+    if (k === 'Digit6') return setMode('casino');
     if (k === 'KeyQ') return cycleMode(-1);
     if (k === 'KeyE') return cycleMode(1);
     const hasDiff = S.cfg.mode === 'vs_ai' || S.cfg.mode === 'watch' || S.cfg.mode === 'team_2v2';
@@ -722,7 +734,8 @@
     } catch { /* 安靜略過 */ }
   }
 
-  const API = { init, show, hide, destroy, getConfig, isVisible, ARCHETYPE_TO_CHAR, ARCHETYPES: ARCH_IDS.slice() };
+  const ART = Object.fromEntries(ARCH.map(a => [a.id, { svg: a.svg, color: a.color, zh: a.zh }]));
+  const API = { init, show, hide, destroy, getConfig, isVisible, ART, ARCHETYPE_TO_CHAR, ARCHETYPES: ARCH_IDS.slice() };
   if (root) root.OverdriveSelectScreen = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : null);

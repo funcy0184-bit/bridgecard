@@ -1732,6 +1732,11 @@
       grow(x, y, Math.max(rx, ry) + 10);
       ellipse.call(c, x, y, rx, ry, ...rest);
     };
+    const fillRect = c.fillRect;
+    c.fillRect = function (x, y, w, h) {
+      for (const px of [x, x + w]) for (const py of [y, y + h]) grow(px, py, 2);
+      fillRect.call(c, x, y, w, h);
+    };
     for (const name of ['fillText', 'strokeText']) {
       const native = c[name];
       c[name] = function (text, x, y) {

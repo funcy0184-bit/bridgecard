@@ -20,7 +20,7 @@ class PrismSystem {
     this.lastStealT = -9;
   }
 
-  cfg() { return this.g.tune.characters.prism.ability; }
+  cfg(f) { return getAbilityConfig(f, 'prism', this.g); }
   static isPrism(f) { return !!f && (f.charId === 'prism' || f.archetype === 'PRISM'); }
 
   reset() {
@@ -35,7 +35,7 @@ class PrismSystem {
   // ---------- 架鏡 ----------
   // dirY < 0（上）＝45° 上折鏡；dirY > 0（下）＝45° 下折鏡；其他＝垂直鏡
   placeMirror(f, dirY = 0) {
-    const C = this.cfg(), fc = f.facing || 1;
+    const C = this.cfg(f), fc = f.facing || 1;
     const kind = dirY < 0 ? 'up' : dirY > 0 ? 'down' : 'v';
     let nx, ny;
     if (kind === 'up') { nx = -fc / Math.SQRT2; ny = -1 / Math.SQRT2; }
@@ -48,7 +48,7 @@ class PrismSystem {
     const dot = vin.x * nx + vin.y * ny;
     const chev = { x: vin.x - 2 * dot * nx, y: vin.y - 2 * dot * ny };
     const m = {
-      id: this.nextId++, owner: f, kind,
+      id: this.nextId++, owner: f, cfg: C, kind,
       cx, cy, nx, ny, tx: -ny, ty: nx,
       half: C.lengthPx / 2, thick: C.thickPx,
       life: C.prismDurationSec, max: C.prismDurationSec,
@@ -81,7 +81,7 @@ class PrismSystem {
 
   // ---------- 碎鏡爆裂（Shatter Nova） ----------
   shatterNova(f) {
-    const g = this.g, C = this.cfg(), o = f.opp, R = C.prismShatterRadius;
+    const g = this.g, C = this.cfg(f), o = f.opp, R = C.prismShatterRadius;
     const mine = this.mirrors.filter(m => m.owner === f);
     if (!mine.length) return 0;
     let hitOpp = false;
@@ -134,7 +134,7 @@ class PrismSystem {
   }
 
   update(dt) {
-    const g = this.g, C = this.cfg();
+    const g = this.g;
     if (this.chainT > 0) { this.chainT -= dt; if (this.chainT <= 0) this.chainN = 0; }
     for (let i = this.mirrors.length - 1; i >= 0; i--) {
       const m = this.mirrors[i];
@@ -150,6 +150,7 @@ class PrismSystem {
       if (st.t <= 0 || !tgt || tgt.ko) { this.steer.splice(i, 1); continue; }
       const sp = Math.hypot(e.vx, e.vy);
       if (sp < 1) continue;
+      const C = this.cfg(st.owner);
       const cur = Math.atan2(e.vy, e.vx);
       const des = Math.atan2((tgt.y - 44) - e.y, tgt.x - e.x);
       const turn = clamp(normAng(des - cur), -C.steerRadPerSec * dt, C.steerRadPerSec * dt);
@@ -163,6 +164,7 @@ class PrismSystem {
       const o = f.opp;
       if (o && !o.ko && f.state === 'dodge' && overlap(f.body(), o.hurtbox())) {
         f.prismStrikeT = 0;
+        const C = this.cfg(f);
         const sp = Math.hypot(f.vx, f.vy) || 1;
         g.applyHit(f, o, {
           dmg: C.dashStrikeDmg, kb: C.dashStrikeKb, dirX: f.vx / sp, dirY: f.vy / sp - 0.2,
@@ -257,7 +259,7 @@ class PrismSystem {
   }
 
   tryBounce(e, m, kind) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(m.owner || m);
     const now = g.time;
     const last = m.lastBounce.get(e);
     if (last !== undefined && now - last < C.perEntityCdSec) return false;
@@ -368,7 +370,7 @@ class PrismSystem {
   }
 
   refractFX(m, x, y, vx, vy, sp, fighter, selfDash) {
-    const g = this.g, C = this.cfg();
+    const g = this.g, C = this.cfg(m.owner || m);
     const n = Math.hypot(vx, vy) || 1, dx = vx / n, dy = vy / n;
     g.impactVfx?.onElement('prism', x, y, vx, vy);
     m.pulse = 0.18;
@@ -405,11 +407,12 @@ class PrismSystem {
   draw(ctx) {
     const g = this.g, T = g.time;
     for (const m of this.mirrors) {
+      const C = this.cfg(m.owner || m);
       const col = m.owner.ch.color, edge = m.owner.ch.color2 || '#a78bfa';
-      const fade = m.life < this.cfg().blinkSec ? (Math.sin(T * 26) > 0 ? 0.35 : 0.85) : 1;
+      const fade = m.life < C.blinkSec ? (Math.sin(T * 26) > 0 ? 0.35 : 0.85) : 1;
       const own = m.owner;
       const charging = own && own.state === 'chargeSkill' && PrismSystem.isPrism(own);
-      const ready = charging && (own.chargeT || 0) >= this.cfg().shatterHoldSec;
+      const ready = charging && (own.chargeT || 0) >= C.shatterHoldSec;
       const jx = charging ? rnd(-1, 1) * (ready ? 2.6 : 1.0) : 0, jy = charging ? rnd(-1, 1) * (ready ? 2.6 : 1.0) : 0;
       const ang = Math.atan2(m.ty, m.tx);
       ctx.save();

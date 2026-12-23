@@ -386,7 +386,7 @@
       const pillars = (g.abilities && g.abilities.pillars) || [];
       const under = pillars.find(p => p.owner === f && Math.abs(f.x - p.x) <= p.w * 0.65 && Math.abs(f.y - p.topY) <= 18);
       if (!under) return false;
-      const M = g.tune.movement;
+      const M = (typeof getFighterConfig === 'function' ? getFighterConfig(f, g) : g.tune).movement;
       f.vy = -M.jumpSpeed * C.catapultJumpMult;
       f.onGround = false;
       f.setState('air');

@@ -401,7 +401,7 @@
     const R = typeof Renderer === 'function' ? Renderer : root.Renderer;
     if (F && F.prototype) {
       wrap(F.prototype, 'update', orig => function (dt) {
-        const T = this.g && this.g.tune;
+        const T = this.resolvedConfig || (typeof getFighterConfig === 'function' ? getFighterConfig(this, this.g) : (this.g && this.g.tune));
         const mv = on('moveFeel') && T && T.movement && T.physics ? movementFor(archOf(this), T.movement, T.physics) : null;
         if (!mv) return orig.call(this, dt);
         const M0 = T.movement, P0 = T.physics;

@@ -71,8 +71,9 @@ class AIController {
     const dx = o.x - f.x, dy = o.y - f.y, dist = Math.hypot(dx, dy);
     const toward = dx >= 0 ? 1 : -1;
 
+    const fRC = getFighterConfig(f, this.g);
     // 被打飛一段時間後：自然受身並視距反擊
-    if (f.state === 'launched' && f.launchT >= this.g.tune.input.autoTechDelaySec + 0.08 && this.thinkT <= 0) {
+    if (f.state === 'launched' && f.launchT >= fRC.input.autoTechDelaySec + 0.08 && this.thinkT <= 0) {
       this._tap('defend');
       this.thinkT = 0.25;
       return;
@@ -120,7 +121,7 @@ class AIController {
     const diffAggro = diff === 'hard' ? 1.28 : diff === 'easy' ? 0.72 : 1.0;
     const diffThink = diff === 'hard' ? 0.68 : diff === 'easy' ? 1.55 : 1.0;
     const diffFeint = diff === 'hard' ? 0.03 : diff === 'easy' ? 0.22 : 0.08;
-    const dur = Math.max(30, (this.g.tune && this.g.tune.combat && this.g.tune.combat.matchDurationSec) || 120);
+    const dur = Math.max(30, (fRC.combat && fRC.combat.matchDurationSec) || 120);
     const isFlow = (this.g.matchElapsed || 0) >= dur - 30;
     const aggroMul = (this.style === 'aggro' ? 1.2 : this.style === 'tactician' ? 0.92 : 1.0) * diffAggro * (isFlow ? 1.32 : 1.0);
     this.thinkT = rnd(0.22, 0.42) * diffThink * (isFlow ? 0.78 : 1.0);
@@ -152,9 +153,10 @@ class AIController {
     }
 
     // 查克拉檢查與斷肢狀態感知（氣力不足時不空按術，斷肢時提高格擋再生意願）
-    const CK = this.g.tune && this.g.tune.combat && this.g.tune.combat.chakra;
+    const CK = fRC.combat && fRC.combat.chakra;
+    const infCk = getLiveConfigFlag(f, this.g, 'combat.chakra.trainingInfiniteChakra', CK && CK.trainingInfiniteChakra);
     const hasSkillChakra = !CK
-      || (this.g.playMode === 'practice' && CK.trainingInfiniteChakra)
+      || (this.g.playMode === 'practice' && infCk)
       || (f.chakra ?? 100) >= (CK.skillCost || 35)
       || (this.g.stasis && this.g.stasis.locks && this.g.stasis.locks.has(f))
       || (this.g.anchor && this.g.anchor.hasActive && this.g.anchor.hasActive(f));
@@ -173,14 +175,15 @@ class AIController {
     if (hasSkillChakra) {
     if (f.charId === 'hyakki' && this.g.abilities) {
       const nearM = this.g.abilities.findNearestShikigami(f, f.x, f.y - 40, 155);
-      if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && Math.random() < 0.42) {
+      // 僅在敵人遠距浮空時偶爾把小鬼當飛彈丟，平時跟小鬼一起貼身圍毆
+      if (nearM && !nearM.isGiant && nearM.aiState !== 'missile' && dist > 260 && o.launched && Math.random() < 0.14) {
         this.dx = toward; this._tap('interact');
         this._recordPlan('minionThrow'); this.planT = 0.25;
         return;
       }
       const slots = this.g.abilities.usedSlots(f);
       // 場上已有式神：主動下達上/下/後+K 戰術號令（俯衝包夾／回防護主／繞背破防）
-      if (f.skillCd <= 0 && slots >= 2 && !this._wasRecent('skill') && Math.random() < 0.42 * aggroMul) {
+      if (f.skillCd <= 0 && slots >= 2 && dist < 280 && !this._wasRecent('skill') && Math.random() < 0.34 * aggroMul) {
         if (o.state === 'block' || o.state === 'blockstun') { this.dx = -f.facing; this.dy = 0; }
         else if (dist < 130) { this.dx = 0; this.dy = 1; }
         else { this.dx = 0; this.dy = -1; }
@@ -188,19 +191,20 @@ class AIController {
         this._recordPlan('skill'); this.planT = 0.28;
         return;
       }
-      if (f.skillCd <= 0 && slots < 2 && !this._wasRecent('chargeK') && Math.random() < 0.55) {
+      if (f.skillCd <= 0 && slots < 2 && !this._wasRecent('chargeK') && Math.random() < 0.44) {
         this._recordPlan('chargeK'); this.planT = rnd(0.24, 0.78);
         this._set('skill', true);
         return;
       }
     } else if (f.charId === 'earthking' && f.skillCd <= 0 && !this._wasRecent('skill')) {
       const orbitN = this.g.abilities && this.g.abilities.getOrbitRocks ? this.g.abilities.getOrbitRocks(f).length : 0;
-      if (orbitN < 3 && Math.random() < 0.58 * aggroMul) {
+      if (orbitN < 3 && Math.random() < 0.48 * aggroMul) {
         this._tap('skill');
         this._recordPlan('skill'); this.planT = 0.22;
         return;
       }
-      if (orbitN >= 3 && dist < 380 && Math.random() < 0.55) {
+      // 只有敵人浮空或近中距破綻才齊射，避免遠遠一直丟石頭
+      if (orbitN >= 3 && dist < 240 && (o.launched || o.hitstun > 0) && Math.random() < 0.26) {
         this._recordPlan('chargeK'); this.planT = 0.36;
         this._set('skill', true);
         return;
@@ -386,21 +390,18 @@ class AIController {
       return;
     }
 
-    // 中遠距離：空中追擊、利用建築／屋頂高地、術式牽制或高速突襲
+    // 中遠距離：優先貼近肉搏、空中追擊或高速突襲（禁止遠距離原地狂按 K 亂丟投射物！）
     if (dist > 140) {
       const r = Math.random();
-      if (o.launched && dist < 620 && r < 0.62) {
+      if (o.launched && dist < 620 && r < 0.65) {
         this.dx = toward; this._tap('attack');
         this._recordPlan('chase'); this.planT = 0.24;
-      } else if (f.skillCd <= 0 && !this._wasRecent('chargeK') && r < 0.30) {
-        this._recordPlan('chargeK'); this.planT = rnd(0.30, 0.92);
-        this._set('skill', true);
-      } else if (f.dodgeCd <= 0 && r < 0.48 * aggroMul && !this._wasRecent('rush')) {
+      } else if (f.dodgeCd <= 0 && r < 0.52 * aggroMul && !this._wasRecent('rush')) {
         this.dx = toward; this._tap('dash');
         this._recordPlan('rush'); this.planT = 0.22;
       } else {
         this.dx = toward;
-        this._recordPlan('approach'); this.planT = rnd(0.24, 0.42);
+        this._recordPlan('approach'); this.planT = rnd(0.24, 0.40);
         // 利用建築與屋頂：若前方有牆或敵人在高處，主動起跳躍上
         const wallAhead = this.g.world.solidAt(f.x + toward * 36, f.y - 24);
         if (f.onGround && (dy < -95 || wallAhead) && Math.random() < 0.62) this._tap('jump');
@@ -408,20 +409,20 @@ class AIController {
       return;
     }
 
-    // 近距離交鋒：避免連續重複同一行為，retreatStreak >= 1 時強制回身進攻
+    // 近距離交鋒：以拳腳連段與蓄力重拳為主，需有查克拉才偶爾穿插術式（崩壞者不原地丟碎石）
     const r = Math.random();
-    if (r < 0.46 * aggroMul) {
+    if (r < 0.54 * aggroMul) {
       this.dx = toward; this._tap('attack');
       this._recordPlan('combo'); this.planT = 0.16;
-    } else if (r < 0.68 && !this._wasRecent('chargeJ')) {
-      this._recordPlan('chargeJ'); this.planT = rnd(0.32, 0.95);
+    } else if (r < 0.78 && !this._wasRecent('chargeJ')) {
+      this._recordPlan('chargeJ'); this.planT = rnd(0.28, 0.78);
       this._set('attack', true);
-    } else if (r < 0.84 && f.skillCd <= 0 && !this._wasRecent('skill')) {
+    } else if (r < 0.88 && hasSkillChakra && f.charId !== 'breaker' && f.skillCd <= 0 && !this._wasRecent('skill')) {
       this._tap('skill');
       this._recordPlan('skill'); this.planT = 0.28;
     } else if (this.retreatStreak < 1) {
       this.dx = -toward;
-      this._recordPlan('retreat'); this.planT = rnd(0.18, 0.32);
+      this._recordPlan('retreat'); this.planT = rnd(0.16, 0.28);
     } else {
       this.dx = toward; this._tap('attack');
       this._recordPlan('combo'); this.planT = 0.18;

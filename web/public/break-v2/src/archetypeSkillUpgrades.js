@@ -129,13 +129,13 @@
       });
       // EARTH 覺醒：衛星石上限 6、齊射貫穿＋連環引爆
       wrap(A, 'spawnOrbitRock', function ([owner]) {
-        const ER = g.tune.characters.earthking.ability.earthRocks;
-        if (!on(owner, 'EARTH') || !U.isFlow()) return null;
-        const keep = { v: ER.maxHoverRocks };
+        const ER = typeof getAbilityConfig === 'function' ? getAbilityConfig(owner, 'earth', g).earthRocks : g.tune.characters.earthking.ability.earthRocks;
+        if (!on(owner, 'EARTH') || !U.isFlow() || !ER) return null;
+        const keep = { obj: ER, v: ER.maxHoverRocks };
         ER.maxHoverRocks = Math.max(keep.v || 4, config.earth.flowMaxRocks);
         return ctx(keep);
       }, function (res, args, keep) {
-        if (keep) g.tune.characters.earthking.ability.earthRocks.maxHoverRocks = keep.v;
+        if (keep && keep.obj) keep.obj.maxHoverRocks = keep.v;
       });
       wrap(A, 'fireAllOrbitRocks', null, function (n, [owner]) {
         if (!n || !on(owner, 'EARTH')) return;
@@ -158,7 +158,7 @@
         }, function (n, [f], spots) {
           if (!n || !on(f, 'PRISM')) return;
           if (U.isFlow()) {
-            const R = this.cfg().prismShatterRadius || 200;
+            const R = this.cfg(f).prismShatterRadius || 200;
             for (const s of spots) U.fields.push({ x: s.x, y: s.y, r: R, t: config.prism.flowFieldSec, owner: f, boosted: new Set() });
             U.mark(f, 'prism_afterimage_field', config.prism.flowFieldSec, true);
           } else U.mark(f, 'prism_nova', 0.3);
@@ -248,7 +248,7 @@
       const g = this.g, A = g.abilities;
       // ---- EARTH：上＋術＝防空尖岩傘；下＋術＝連環地刺波 ----
       if (on(f, 'EARTH')) {
-        const ER = g.tune.characters.earthking.ability.earthRocks;
+        const ER = typeof getAbilityConfig === 'function' ? getAbilityConfig(f, 'earth', g).earthRocks : g.tune.characters.earthking.ability.earthRocks;
         const hold = f.skillHoldT || f.chargeT || 0;
         const rocks = A.getOrbitRocks(f);
         const dy = dirY || f.kPressDirY || 0;
@@ -432,7 +432,7 @@
     // 熱機／覺醒時進入蓄力：覺醒直接從高階起跳
     onEnterCharge(f, kind) {
       if (!on(f, 'OVERCHARGE') || !this.isFlow() || (kind !== 'attack' && kind !== 'skill')) return;
-      const BK = this.g.tune.characters.breaker.allKeyCharge;
+      const BK = typeof getAbilityConfig === 'function' ? getAbilityConfig(f, 'allKeyCharge', this.g) : this.g.tune.characters.breaker.allKeyCharge;
       const maxSec = kind === 'attack' ? BK.jMaxSec : BK.kMaxSec;
       if (!(maxSec > 0)) return;
       f.chargeT = Math.max(f.chargeT || 0, maxSec * config.overcharge.flowStartCharge + 1e-6);
@@ -750,8 +750,8 @@
         }
         const nearWall = [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]].some(([dx, dy]) => w.solidAt(rec.x + dx, rec.y + dy));
         if (nearWall && !(owner._upRefillCd > this.time)) {
-          const ER = g.tune.characters.earthking.ability.earthRocks;
-          const cap = flow ? config.earth.flowMaxRocks : Math.max(1, Math.round(ER.maxHoverRocks || 4));
+          const ER = typeof getAbilityConfig === 'function' ? getAbilityConfig(owner, 'earth', g).earthRocks : g.tune.characters.earthking.ability.earthRocks;
+          const cap = flow ? config.earth.flowMaxRocks : Math.max(1, Math.round((ER && ER.maxHoverRocks) || 4));
           if (A.getOrbitRocks(owner).length < cap) {
             owner._upRefillCd = this.time + C.refillCdSec;
             A.spawnOrbitRock(owner);
@@ -892,8 +892,8 @@
         case 'OVERCHARGE': charge = f.charging && f.charging() ? cl(f.chargeU || 0, 0, 1) : cl((f.thermalT || 0) / 2.8, 0, 1); break;
         case 'EARTH': {
           orbit = A.getOrbitRocks(f).length;
-          const ER = g.tune.characters.earthking.ability.earthRocks;
-          charge = cl(orbit / (flow ? config.earth.flowMaxRocks : (ER.maxHoverRocks || 4)), 0, 1);
+          const ER = typeof getAbilityConfig === 'function' ? getAbilityConfig(f, 'earth', g).earthRocks : g.tune.characters.earthking.ability.earthRocks;
+          charge = cl(orbit / (flow ? config.earth.flowMaxRocks : ((ER && ER.maxHoverRocks) || 4)), 0, 1);
           break;
         }
         case 'PRISM': orbit = g.prism ? g.prism.mirrors.filter(m => m.owner === f).length : 0; charge = cl(orbit / 3, 0, 1); break;
@@ -918,7 +918,8 @@
         }
         case 'STASIS': {
           const lk = g.stasis && g.stasis.locks.get(f);
-          const pierce = (g.tune.characters.stasis && g.tune.characters.stasis.ability && g.tune.characters.stasis.ability.stasisPierceThresholdHits) || 5;
+          const stCfg = typeof getAbilityConfig === 'function' ? getAbilityConfig(f, 'stasis', g) : (g.tune.characters.stasis && g.tune.characters.stasis.ability);
+          const pierce = (stCfg && stCfg.stasisPierceThresholdHits) || 5;
           charge = lk ? cl(lk.hits / pierce, 0, 1) : 0;
           orbit = (lk ? 1 : 0) + (g.stasis && g.stasis.traps.has(f) ? 1 : 0);
           break;
@@ -1257,7 +1258,7 @@
           return this.rubbleGauntlet(f, o, rocks);
         }
         const back = o && dirX && sg(dirX) === -sg(o.x - f.x || f.facing);
-        const ER = g.tune.characters.earthking && g.tune.characters.earthking.ability.earthRocks;
+        const ER = typeof getAbilityConfig === 'function' ? getAbilityConfig(f, 'earth', g).earthRocks : (g.tune.characters.earthking && g.tune.characters.earthking.ability.earthRocks);
         if (o && back && !dy && rocks.length >= C.clampMinRocks && hold < ((ER && ER.barrageChargeSec) || 0.3)
           && Math.hypot(o.x - f.x, o.y - f.y) <= C.clampRange && !((this.clampCd.get(f) || 0) > 0)) {
           return this.orbitClamp(f, o, rocks);
@@ -1502,7 +1503,7 @@
       r.vx = 0; r.vy = C.stepRockSpeed;
       r.dmg = 40; r.kb = 900; r.life = 1.0; r.pierce = 2; r.isOverloaded = false;
       if (!flow && A._redistributeOrbitAngles) A._redistributeOrbitAngles(f);
-      const M = g.tune.movement;
+      const M = (typeof getFighterConfig === 'function' ? getFighterConfig(f, g) : g.tune).movement;
       f.vy = -M.jumpSpeed * C.stepJumpMult;
       f.onGround = false;
       if (f.setState) f.setState('air');
@@ -1771,8 +1772,9 @@
       if (def && (def.state === 'block' || def.state === 'blockstun') && !h.isSkill && !h.guardBreak) {
         const st = g.limbState && g.limbState[def.idx];
         if (st && st.lost > 0) {
-          const CB = g.tune.combat;
-          const win = Math.max(g.tune.input.parryWindowSec || 0.14, (CB.parryRegenWindowMs || 110) / 1000);
+          const defRC = typeof getFighterConfig === 'function' ? getFighterConfig(def, g) : g.tune;
+          const CB = defRC.combat;
+          const win = Math.max((defRC.input && defRC.input.parryWindowSec) || 0.14, (CB.parryRegenWindowMs || 110) / 1000);
           const since = g.time - def.blockStart;
           if (since > win && since <= win + C.parryBonusSec) {
             ctxOut = { def, shift: since - win + 1e-4, blockStart: def.blockStart };
