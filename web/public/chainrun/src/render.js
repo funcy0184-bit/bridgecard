@@ -1,7 +1,8 @@
 // 畫面：世界先畫在低解析像素畫布，再用 WebGL 放大、疊光暈。沒有 WebGL 就用一般畫布，一樣能玩
 import { clamp, lerp, rng } from "./base.js";
-import { ZONES, LAYERW, BAYER, canvas, zoneSteps, chainTex, ringTex, orbTex, barrelTex, lightTex, TILEH } from "./art.js";
+import { ZONES, LAYERW, BAYER, canvas, zoneSteps, chainTex, orbTex, barrelTex, lightTex, TILEH } from "./art.js";
 import { M, HALF, T } from "./tune.js";
+import { BEAM } from "./level.js";
 import { Foe } from "./actor.js";
 export const ZLEN = 600;
 const VS = "attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}";
@@ -49,7 +50,7 @@ export class Renderer {
   frame(dt, s, hero, fx, cam, o) {
     this.t = (this.t || 0) + dt; this.warm(1); const g = this.g, E = this.e, W = this.vw / cam.z / 2, H = this.vh / cam.z / 2, ox = (cam.x + fx.ox) / 2, oy = (cam.y + fx.oy) / 2; this.ix = Math.floor(ox); this.iy = Math.floor(oy); this.w = Math.min(this.bw, Math.ceil(W) + 2); this.h = Math.min(this.bh, Math.ceil(H) + 2);
     g.imageSmoothingEnabled = false; E.globalCompositeOperation = "source-over"; E.fillStyle = "#000"; E.fillRect(0, 0, this.w, this.h); E.globalCompositeOperation = "lighter";
-    this.back(s, cam); this.roofs(s); this.things(s, o); this.people(s, hero, dt); this.chain(s, hero, o); this.hero(s, hero); this.particles(fx); this.tide(s); this.streak(s, dt); this.post(W, H, ox - this.ix, oy - this.iy, s, fx);
+    this.back(s, cam); this.girders(s); this.roofs(s); this.things(s, o); this.people(s, hero, dt); this.chain(s, hero, o); this.hero(s, hero); this.aim(s, o); this.particles(fx); this.tide(s); this.streak(s, dt); this.post(W, H, ox - this.ix, oy - this.iy, s, fx);
   }
   back(s, cam) {
     const g = this.g, m = s.x / M, i = Math.floor(m / ZLEN) % 4, k = clamp((m % ZLEN) / 45, 0, 1), first = m < ZLEN; if (k < 1 && !first) this.layers(this.zone((i + 3) % 4), 1, cam); this.layers(this.zone(i), first ? 1 : k, cam); g.globalAlpha = 1; this.fog = k < 1 && !first ? this.zones[k < .5 ? (i + 3) % 4 : i].z.fog : this.zones[i].z.fog;
@@ -59,6 +60,19 @@ export class Renderer {
     const mx = Math.round(w * .68 - (this.ix * .012) % 60), my = Math.round(h * (this.tall ? .3 : .34)); g.drawImage(A.moon, mx - 64, my - 64); if (a > .5) { this.e.globalAlpha = .16 * a; this.e.drawImage(lightTex(z.moon[0]), mx - 110, my - 110, 220, 220); this.e.globalAlpha = 1; }
     for (const [img, k, off, col] of [[A.far, .07, 0, z.far], [A.works, .19, 40, A.cw], [A.near, .4, 128, A.cn]]) { const y = Math.round(h * .86 + off - (mid - 520) / 2 * k) - img.height, x0 = -Math.floor(((this.ix * k) % LAYERW + LAYERW) % LAYERW); for (let x = x0; x < w; x += LAYERW) g.drawImage(img, x, y); g.fillStyle = col; if (y + img.height < h) g.fillRect(0, y + img.height, w, h - y - img.height); }
   }
+  girders(s) { // 上空的鋼樑，用鏈子吊著
+    const g = this.g, E = this.e, w = this.w; for (const b of s.level.beams) {
+      const x = this.X(b.x), n = b.w / 64, y = this.Y(b.y - BEAM); if (x > w + 40 || x + n * 32 < -40 || y > this.h) continue; const A = this.zone(Math.max(0, Math.floor(b.x / M / ZLEN)) % 4), z = A.z;
+      for (let i = 0; i <= n; i += Math.max(2, Math.round(n / 3))) { const cx = x + Math.min(n * 32 - 7, 4 + i * 32); g.drawImage(chainTex, cx, y - 640); } for (let i = 0; i < n; i++) { const bx = x + i * 32; if (bx > -32 && bx < w) g.drawImage(A.beam, bx, y); }
+      g.fillStyle = z.wall[0]; g.fillRect(x - 1, y, 1, 20); g.fillRect(x + n * 32, y, 1, 20); g.fillStyle = z.wall[4]; g.fillRect(x, y, 2, 19); g.fillRect(x + n * 32 - 2, y, 2, 19); E.fillStyle = "#49ffe1"; E.globalAlpha = .3; E.fillRect(x, y + 18, n * 32, 2); E.globalAlpha = 1;
+    }
+  }
+  aim(s, o) { // 瞄準線：滑鼠指哪裡，鎖鏈就射哪裡，盡頭的框就是會勾到的點
+    const E = this.e, t = this.t, mark = (x, y, col, r) => { const X = this.X(x), Y = this.Y(y); E.fillStyle = col; for (const a of [-1, 1]) for (const b of [-1, 1]) { E.fillRect(X + a * r - (a > 0 ? 4 : 0), Y + b * r, 5, 1); E.fillRect(X + a * r, Y + b * r - (b > 0 ? 4 : 0), 1, 5); } E.fillRect(X - 1, Y - 1, 2, 2); };
+    if (o.guide) { const r = 15 + Math.round(Math.sin(t * 9) * 3); mark(o.guide.x, o.guide.y, "#fff1c5", r); mark(o.guide.x, o.guide.y, "#49ffe1", r + 5); this.glow(o.guide.x, o.guide.y, 110, "#49ffe1", .6 + Math.sin(t * 9) * .2); this.dots(s.x, s.y - 20, o.guide.x, o.guide.y, "#49ffe1", .8); }
+    const q = o.look; if (!q || s.dead || s.state === "swing" || s.state === "shoot" || s.state === "zip") return; const no = q.k === "none" || q.k === "roof" || q.k === "wall" && q.d >= T.wall, col = no ? "#8fa3c8" : q.k === "foe" || q.k === "barrel" ? "#ff8a5a" : "#49ffe1"; this.dots(s.x, s.y - 20, q.x, q.y, col, no ? .25 : .5); if (!no) mark(q.x, q.y, col, 9 + Math.round(Math.sin(t * 7)));
+  }
+  dots(x0, y0, x1, y1, col, a) { const E = this.e, d = Math.hypot(x1 - x0, y1 - y0), n = d / 22 | 0, f = this.t * 3 % 1; E.fillStyle = col; for (let i = 2; i < n; i++) { const k = (i + f) / n; if (k > 1) break; E.globalAlpha = a * (.4 + .6 * k); E.fillRect(this.X(x0 + (x1 - x0) * k), this.Y(y0 + (y1 - y0) * k), 2, 2); } E.globalAlpha = 1; }
   roofs(s) {
     const g = this.g, w = this.w, h = this.h;
     for (const r of s.level.roofs) {
@@ -73,8 +87,6 @@ export class Renderer {
   things(s, o) {
     const g = this.g, E = this.e, L = s.level, t = this.t, inX = x => x > -30 && x < this.w + 30;
     if (o.best > 30) { const x = this.X(o.best * M); if (inX(x)) { const r = L.under(o.best * M), y = this.Y(r ? r.top : 600); g.fillStyle = "#0a1020"; g.fillRect(x - 1, y - 70, 4, 70); g.fillStyle = "#fff1c5"; g.fillRect(x, y - 70, 2, 70); for (let i = 0; i < 26; i++) { g.fillStyle = i & 4 ? "#ff702e" : "#fff1c5"; g.fillRect(x + 2 + i, y - 69 + Math.round(Math.sin(i * .4 - t * 7) * 2), 1, 15); } this.glow(o.best * M, (r ? r.top : 600) - 120, 60, "#ff702e", .5); } } // 最遠紀錄的旗子
-    for (const q of L.rings) { const x = this.X(q.x), y = this.Y(q.y); if (!inX(x)) continue; g.drawImage(chainTex, x - 2, y - 9 - 640); g.drawImage(ringTex[q.used ? 1 : 0], x - 9, y - 9); if (!q.used) this.glow(q.x, q.y, 44, "#49ffe1", .42 + Math.sin(t * 4 + q.x) * .08); }
-    const q = !s.dead && (s.ring || s.target()); if (q && !o.demo) { const X = this.X(q.x), Y = this.Y(q.y), r = 14 + Math.round(Math.sin(t * 9) * 1.3), on = s.ring === q; E.fillStyle = on ? "#fff1c5" : "#49ffe1"; for (const a of [-1, 1]) for (const b of [-1, 1]) { E.fillRect(X + a * r - (a > 0 ? 4 : 0), Y + b * r, 5, 1); E.fillRect(X + a * r, Y + b * r - (b > 0 ? 4 : 0), 1, 5); } }
     for (const b of L.orbs) { const x = this.X(b.x), y = this.Y(b.y + Math.sin(t * 4 + b.x * .02) * 4); if (!inX(x)) continue; g.drawImage(orbTex, x - 4, y - 4); this.glow(b.x, b.y, 18, "#49ffe1", .5); }
     for (const b of L.barrels) { const x = this.X(b.x); if (inX(x)) { g.drawImage(barrelTex, x - 9, this.Y(b.top) - 25); this.glow(b.x, b.top - 26, 40, "#ff702e", .4 + Math.sin(t * 8) * .1); } }
   }
@@ -88,7 +100,7 @@ export class Renderer {
     }
   }
   chain(s, hero, o) {
-    if (s.state !== "swing" && s.state !== "shoot" && s.state !== "miss") return; const g = this.g, E = this.e, P = hero.pts, hx = s.state === "miss" ? P[12] + 190 * Math.sin(Math.min(1, s.missT / .16) * Math.PI) : s.hx, hy = s.state === "miss" ? P[13] - 170 * Math.sin(Math.min(1, s.missT / .16) * Math.PI) : s.hy;
+    if (!["swing", "shoot", "zip", "back"].includes(s.state)) return; const g = this.g, E = this.e, P = hero.pts, bk = s.state === "back" ? clamp(s.backT / .14, 0, 1) : 1, hx = lerp(P[12], s.hx, bk), hy = lerp(P[13], s.hy, bk); if (s.state === "back" && bk < .1) return;
     const ax = P[12], ay = P[13], dx = hx - ax, dy = hy - ay, d = Math.hypot(dx, dy) || 1, slack = s.state === "swing" ? clamp((s.len - Math.hypot(s.hx - s.x, s.hy - s.y)) * .5, 0, 60) : 0, wave = s.state === "shoot" ? 9 : 0, hot = o.window ? "#ffd36b" : "#49ffe1", n = Math.ceil(d / 9);
     for (let i = 0; i <= n; i++) { const k = i / n, sag = Math.sin(k * Math.PI), wv = Math.sin(k * 14 - this.t * 60) * wave * sag, x = this.X(ax + dx * k - dy / d * wv), y = this.Y(ay + dy * k + slack * sag + dx / d * wv), odd = i & 1; g.fillStyle = "#08101c"; g.fillRect(x - 3, y - 3, 6, 6); g.fillStyle = o.window ? odd ? "#ffe9a8" : "#d9962e" : odd ? "#8fc4d0" : "#3d6b82"; g.fillRect(x - 2, y - 2, 4, 4); if (odd) { g.fillStyle = "#08101c"; g.fillRect(x - 1, y - 1, 2, 2); } E.globalAlpha = (o.window ? .6 : .4) + (((i * 9 - this.t * 420) % 90 + 90) % 90 < 16 ? .45 : 0); E.fillStyle = hot; E.fillRect(x - 1, y - 1, 2, 2); } E.globalAlpha = 1;
     this.glow(hx, hy, 40, hot, .8); if (o.window) this.glow(s.x, s.y, 80, "#ffd36b", .16);

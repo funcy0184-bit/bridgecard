@@ -64,13 +64,14 @@ export function zoneSteps(i, bw, bh, o) {
   const z = o.z = ZONES[i]; o.tiles = [[], [], []]; o.decor = [];
   return [
     () => { const s = sky(z, bh), c = o.sky = canvas(bw, bh), g = c.getContext("2d"); g.fillStyle = g.createPattern(s, "repeat"); g.fillRect(0, 0, bw, bh); },
-    () => { o.moon = moon(z); o.cap = cap(z); }, () => { o.far = far(z); }, () => { o.cw = mix(z.works, z.sky[2], .3); o.works = works({ ...z, works: o.cw }); }, () => { o.cn = mix(z.near, z.sky[2], .38); o.near = near({ ...z, near: o.cn, lit: mix(z.lit, z.near, .5) }); },
+    () => { o.moon = moon(z); o.cap = cap(z); o.beam = beamTile(z); }, () => { o.far = far(z); }, () => { o.cw = mix(z.works, z.sky[2], .3); o.works = works({ ...z, works: o.cw }); }, () => { o.cn = mix(z.near, z.sky[2], .38); o.near = near({ ...z, near: o.cn, lit: mix(z.lit, z.near, .5) }); },
     ...[0, 1, 2].flatMap(k => [0, 1, 2, 3].map(v => () => { o.tiles[k][v] = tile(z, k, v); })), ...[0, 1, 2, 3, 4].map(k => () => { o.decor[k] = decor(z, k); }),
   ];
 }
+// 上空的鋼樑：下緣那條青光＝勾得住的地方
+export const beamTile = z => paint(32, 20, [...z.wall, "#1d6f74", "#49ffe1"], (x, y) => { if (y === 0) return 4; if (y < 3) return 3; if (y === 3) return 0; if (y === 19) return 6; if (y === 18) return 5; if (y > 14) return y === 15 ? 4 : x % 16 === 8 && y === 16 ? 4 : 2; if (x % 32 < 2) return 3; const k = (x + (y - 4) * 1.45) % 32, j = (x - (y - 4) * 1.45 + 64) % 32; return Math.abs(k - 16) < 1.6 || Math.abs(j - 16) < 1.6 ? 3 : -1; });
 // ---- 共用小物 ----
 export const chainTex = paint(5, 640, ["#0a1020", "#2a3966", "#5a74ac"], (x, y) => { const k = y % 10; if (k < 6) return x === 0 || x === 4 ? (k === 0 || k === 5 ? -1 : 1) : k === 0 || k === 5 ? 1 : x === 2 ? -1 : (x === 1 ? 2 : 0); return x === 2 ? 2 : x === 1 ? 0 : -1; });
-export const ringTex = [0, 1].map(u => paint(19, 19, u ? ["#0a1020", "#2b3250", "#3d4668"] : ["#0a1020", "#2f7f86", "#49ffe1", "#d6fff8"], (x, y) => { const d = Math.hypot(x - 9, y - 9); if (d > 9.3 || d < 4) return -1; if (d > 8.2 || d < 5) return 0; return x + y < 13 && !u ? 3 : x + y < 19 ? 2 : 1; }));
 export const orbTex = paint(9, 9, ["#17706e", "#49ffe1", "#fff"], (x, y) => { const d = Math.abs(x - 4) + Math.abs(y - 4); return d > 4 ? -1 : d === 4 ? 0 : d < 2 ? 2 : 1; });
 export const barrelTex = paint(19, 25, ["#1d0912", "#4a1220", "#8a2030", "#d23c3a", "#ff8a4a", "#fff1c5"], (x, y) => { if ((x === 0 || x === 18) && (y < 2 || y > 22)) return -1; if (x === 0 || x === 18 || y === 0 || y === 24) return 0; if (y % 8 === 0) return 4; if (Math.abs(x - 9) + Math.abs(y - 12) < 5) return 5 - (Math.abs(x - 9) < 1 && y < 14 ? 5 : 0); return x < 4 ? 4 : x < 8 ? 3 : x < 13 ? 3 : 2; });
 const lights = {};

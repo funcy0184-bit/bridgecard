@@ -22,7 +22,7 @@ export class Hero {
     let lw = on ? .16 + clamp((vx - 300) / 1300, 0, 1) * .5 : sw ? clamp(-s.ang * .55 + .1, -.75, .6) : clamp(.25 + s.vy / 2600, -.35, .8); if (s.wall) lw = -.1;
     this.lw = lerp(this.lw, lw, E(.05));
     if (this.flipV) { this.flip += h / .46 * this.flipV; if (this.flip >= 1) { this.flip = 0; this.flipV = 0; } }
-    let armR = null, armL = null; if (sw || s.state === "shoot") { const a = Math.atan2(s.hy - (y - 26), s.hx - x); armR = { a, e: .98 }; if (sw) armL = { a: a + .12, e: .8 }; } else if (!on && !this.flipV) armL = { a: -2.5 + Math.sin(s.t * 9) * .3, e: .9 };
+    let armR = null, armL = null; if (sw || s.state === "shoot" || s.state === "zip") { const a = Math.atan2(s.hy - (y - 26), s.hx - x); armR = { a, e: .98 }; if (sw) armL = { a: a + .12, e: .8 }; } else if (!on && !this.flipV) armL = { a: -2.5 + Math.sin(s.t * 9) * .3, e: .9 };
     pose(this.tmp, { x: 0, y: 0, s: 1, f: 1, uf: 1, ph: this.ph, run, stride, md: 1, air: !on, vy: sw ? 200 : s.vy, lw: this.lw, crouch: clamp(this.cr + (this.flipV ? .9 : 0), 0, 1), armL, armR, t: s.t });
     if (sw) for (const [i, k] of [[7, .5], [8, 1], [9, .35], [10, .8]]) { this.tmp[i * 2] -= clamp(s.tv / 1200, -1, 1) * 17 * k; this.tmp[i * 2 + 1] -= Math.abs(clamp(s.tv / 1200, -1, 1)) * 6 * k; } // 腿被慣性拖在後面
     const kl = E(.024), ka = E(armR ? .01 : .035), fy = HALF + 1, fl = this.flip * Math.PI * 2 * (1), ca = Math.cos(fl), sa = Math.sin(fl);
