@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>CHAINRUN 鎖鏈狂奔</title>
+<meta name="claude:search" content="CHAINRUN is a one-button endless runner in dark pixel art. A caped stick figure sprints to the right across rooftops; hold to throw a chain onto a ring and swing, release to fly, and keep the momentum going for distance. Perfectly timed releases chain into combos. Works with mouse, keyboard or touch. Also called a grappling hook runner or rope swing game.">
+<meta name="description" content="火柴人一直往右衝，按住勾住鎖鏈往前盪，放開就飛出去。抓準時機，慣性越滾越大。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#11142e">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="title">
+<canvas id="cv" aria-label="遊戲畫面"></canvas>
+<div id="hud" aria-live="off">
+  <div id="dist"><b id="m">0</b><i>公尺</i></div><div id="best"></div>
+  <div id="combo"></div><div id="say"></div><div id="hint" hidden></div>
+  <div id="orb"><i></i><b></b></div><div id="warn" hidden>後面追上來了！</div>
+</div>
+<section id="intro">
+  <h1>CHAINRUN</h1><h2>鎖鏈狂奔</h2>
+  <ul><li><b>按住</b>勾住鎖鏈，往前盪</li><li><b>放開</b>飛出去，鎖鏈變金色時放最快</li></ul>
+  <p id="go">點一下開跑</p><p id="rec"></p>
+</section>
+<section id="over" hidden><p id="why"></p><div id="om"><b></b><i>公尺</i></div><p id="on"></p><ul id="os"></ul><p id="again">點一下再跑一次</p></section>
+<div id="pause" hidden><b>暫停中</b><span>點一下繼續</span></div>
+<div id="sys"><a id="home" href="/" aria-label="回蟲洞遊樂場" hidden>‹ 大廳</a><button id="mu" aria-label="聲音">♪</button><button id="pz" aria-label="暫停">Ⅱ</button></div>
+<noscript>這款遊戲需要開啟 JavaScript。</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
