@@ -209,17 +209,17 @@ export const WORLDS = {
     },
     palette: [INK, "#4a3a6c", "#7a5f96", "#ffe6b0", "#ffc49a", "#49ffe1"],
     // k＝盪到哪（-1 最左、1 最右）：身體順著鎖鏈斜，圍巾和腿被慣性拖在後面
-    hero: (k, v) => piece(64, 60, [INK, "#1c2747", "#49ffe1", "#fff1c5", "#ef3154"], 0, c => {
+    hero: (k, v) => piece(92, 64, [INK, "#1c2747", "#49ffe1", "#fff1c5", "#ef3154"], 0, c => {
       const line = (col, lw, ...q) => { c.strokeStyle = col; c.lineWidth = lw; c.lineCap = c.lineJoin = "round"; c.beginPath(); q.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); };
-      c.translate(30, 8); c.rotate(-k * .42); const d = -v * 6, far = g => { line(g ? "#49ffe1" : INK, 3 + g, [-1, 19], [-8 + d * .4, 24], [-13 + d * .6, 21]); line(g ? "#49ffe1" : INK, 3.6 + g, [-2, 30], [-8 + d * .5, 36], [-15 + d * .9, 40]); }, near = (col, g) => { line(col, 5.4 + g, [0, 19], [-2, 30]); line(col, 3.6 + g, [-2, 30], [6 + d * .3, 34], [4 + d * .8, 43]); line(col, 3 + g, [1, 0], [3, 9], [1, 19]); oval(c, col, -5, 12, 4.8 + g / 2); poly(c, col, -4, 7 - g / 2, -17 - g, 5 - g / 2, -9 - g / 2, 14 + g / 2); };
+      c.translate(46, 10); c.rotate(-k * .42); const d = -v * 6, far = g => { line(g ? "#49ffe1" : INK, 3 + g, [-1, 19], [-8 + d * .4, 24], [-13 + d * .6, 21]); line(g ? "#49ffe1" : INK, 3.6 + g, [-2, 30], [-8 + d * .5, 36], [-15 + d * .9, 40]); }, near = (col, g) => { line(col, 5.4 + g, [0, 19], [-2, 30]); line(col, 3.6 + g, [-2, 30], [6 + d * .3, 34], [4 + d * .8, 43]); line(col, 3 + g, [1, 0], [3, 9], [1, 19]); oval(c, col, -5, 12, 4.8 + g / 2); poly(c, col, -4, 7 - g / 2, -17 - g, 5 - g / 2, -9 - g / 2, 14 + g / 2); };
       line("#ef3154", 4, [-3, 18], [-11 + d, 19], [-18 + d * 1.5, 15 + Math.abs(d) * .5], [-25 + d * 1.7, 19]); far(2.4); far(0); near("#49ffe1", 2.4); near(INK, 0); box(c, "#49ffe1", -4, 11, 3, 2); box(c, "#fff1c5", -1, 21, 2, 2);
     }),
     live(c, t) {
       this.poses ??= Array.from({ length: 9 }, (_, i) => [1, -1].map(v => this.hero(i / 4 - 1, v * Math.sqrt(1 - (i / 4 - 1) ** 2))));
-      const w = t * 2.3, k = Math.sin(w), a = k * .7, L = 40, at = (q, l) => [60 + Math.sin(q) * l, 13 + Math.cos(q) * l], [x, y] = at(a, L);
-      for (let i = 9; i > 0; i--) { const [u, v] = at(Math.sin(w - i * .07) * .7, L + 20); box(c, i > 5 ? "#ff7ab0" : "#ffe6b0", u, v, i > 5 ? 1 : 2, i > 5 ? 1 : 2); }
+      const w = t * 2.3, k = Math.sin(w), a = k * .64, L = 40, at = (q, l) => [60 + Math.sin(q) * l, 13 + Math.cos(q) * l], [x, y] = at(a, L);
+      for (let i = 9; i > 0; i--) { const [u, v] = at(Math.sin(w - i * .07) * .64, L + 20); box(c, i > 5 ? "#ff7ab0" : "#ffe6b0", u, v, i > 5 ? 1 : 2, i > 5 ? 1 : 2); }
       const link = (s, col) => { for (let i = 0; i <= 10; i++) { const [u, v] = at(a, L * i / 10); box(c, col ?? (i % 2 ? "#fff1c5" : "#49ffe1"), u - s / 2, v - s / 2, s, s); } }; link(4, INK); link(2);
-      c.drawImage(this.poses[Math.round((k + 1) * 4)][Math.cos(w) > 0 ? 0 : 1], Math.round(x - 30), Math.round(y - 8)); box(c, "#fff1c5", 58, 11, 4, 4); box(c, "#49ffe1", 59, 12, 2, 2);
+      c.drawImage(this.poses[Math.round((k + 1) * 4)][Math.cos(w) > 0 ? 0 : 1], Math.round(x - 46), Math.round(y - 10)); box(c, "#fff1c5", 58, 11, 4, 4); box(c, "#49ffe1", 59, 12, 2, 2);
     },
   },
   // 還沒開的門：滿滿雜訊
