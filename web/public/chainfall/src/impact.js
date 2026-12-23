@@ -16,7 +16,7 @@ export const KINDS = {
 };
 export class ImpactFeedback {
   constructor() { this.reset(); }
-  reset() { this.left = 0; this.cd = 0; this.used = 0; this.amp = 0; this.dur = 1; this.t = 1; this.dx = 1; this.dy = 0; this.w = 0; this.tired = 0; this.pairs = new Map(); this.ox = this.oy = 0; this.ca = 0; this.energy = 0; this.hits = 0; }
+  reset() { this.left = 0; this.cd = 0; this.clock = 0; this.log = []; this.amp = 0; this.dur = 1; this.t = 1; this.dx = 1; this.dy = 0; this.w = 0; this.tired = 0; this.pairs = new Map(); this.ox = this.oy = 0; this.ca = 0; this.energy = 0; this.hits = 0; }
   // 同一對東西短時間內只算一次；回 false 表示這次不用再噴特效
   fresh(key, gap = .14) { const l = this.pairs.get(key); if (l !== undefined && G.time - l < gap && G.time >= l) return false; if (this.pairs.size > 240) this.pairs.clear(); this.pairs.set(key, G.time); return true; }
   // k 強度約 0.3～1.4；second＝連鎖裡的次要碰撞：不頓幀、震動減半
@@ -29,10 +29,10 @@ export class ImpactFeedback {
     if (q.wave && !second && k > .6) G.fx.shock(x, y, q.wave * k);
     if (q.lines && Q().fx) { G.fx.speedLines(Math.atan2(ny, nx)); this.ca = Math.max(this.ca, .6); }
   }
-  stop(ms) { // 不累加：還在冷卻就跳過，而且一秒內總共最多停 110ms
+  stop(ms) { // 不累加：還在冷卻就跳過，而且任何 1.2 秒內加起來最多停 115ms
     const t = ms / 1000 * T.hitstop; if (!T.fbStop || !T.fbAll || t < .004 || this.cd > 0 || this.left > 0) return;
-    const v = Math.min(t, .065 * Math.max(1, T.hitstop), .11 - this.used); if (v < .006) return;
-    this.left = v; this.used += v; this.cd = v + T.stopCd;
+    this.log = this.log.filter(q => this.clock - q[0] < 1.2); const used = this.log.reduce((s, q) => s + q[1], 0), v = Math.min(t, .065 * Math.max(1, T.hitstop), .115 - used); if (v < .006) return;
+    this.left = v; this.log.push([this.clock, v]); this.cd = v + T.stopCd;
   }
   take(dt) { const v = Math.min(this.left, dt); this.left -= v; this.spent = (this.spent || 0) + v; return v; } // 這一格要扣掉多少時間：14ms 就扣 14ms，低幀率時不會變成停一整格
   shake(px, ms, dx, dy, kind) { // 只留最強的那一個，不疊加
@@ -45,7 +45,7 @@ export class ImpactFeedback {
   env() { const k = 1 - this.t / this.dur; return k > 0 ? k * k : 0; }
   update(dt) { // 用真實時間跑，頓幀時也會收
     if (this.cd > 0) this.cd -= dt;
-    this.used = Math.max(0, this.used - dt * .11); this.tired = Math.max(0, this.tired - dt * 1.6); this.ca = Math.max(0, this.ca - dt * 5); this.energy = Math.max(0, this.energy - dt * 1.4);
+    this.clock += dt; this.tired = Math.max(0, this.tired - dt * 1.6); this.ca = Math.max(0, this.ca - dt * 5); this.energy = Math.max(0, this.energy - dt * 1.4);
     this.t += dt; const a = this.amp * this.env();
     if (a > .04) { const m = Math.cos(this.t * 105), n = Math.sin(this.t * 71 + this.w) * .3; this.ox = a * (this.dx * m - this.dy * n); this.oy = a * (this.dy * m + this.dx * n); } // 平滑曲線，不是每格亂數
     else this.ox = this.oy = this.amp = 0;

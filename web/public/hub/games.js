@@ -9,5 +9,6 @@ export const GAMES = [
   { id: "fist", name: "拳刃交鋒", href: "/fist/", world: "arena", meta: "猜拳格鬥・單人／同機／連線", ring: ["#2446b8", "#38a7ff", "#c9f6ff"] },
   { id: "shuo", name: "梭了啦！這局賭什麼？", href: "/bridge/?play=shuo", world: "stake", meta: "九墩心理戰・兩人連線", ring: ["#8c1236", "#f23a55", "#ffd36b"] },
   { id: "break", name: "斷界之拳", href: "/break/", world: "tower", meta: "異能格鬥・單人", ring: ["#5a2a9c", "#b45cff", "#ffc4f2"], badge: "初代" },
+  { id: "chainfall", name: "CHAINFALL", href: "/chainfall/", world: "forge", meta: "鎖鏈甩人・單人", ring: ["#1b4a78", "#49ffe1", "#fff1c5"], badge: "試玩" },
   { id: "next", name: "下一個世界", world: "static", meta: "訊號不穩，還沒開門", ring: ["#38406e", "#6d7bb0", "#c3cdf2"] },
 ];

@@ -31,10 +31,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 #tip h1 { margin: 0 0 4px; font: 900 italic clamp(34px, 6vw, 62px)/1 "Arial Black", Impact, system-ui, sans-serif; letter-spacing: 2px; color: var(--cream); text-shadow: 3px 3px 0 var(--crim), 6px 6px 0 var(--ink); }
 #tip p { margin: 0; } #tip b { color: var(--soul); } #tip .mb { display: none; }
 #tip.bye { opacity: 0; transform: translateY(20px); }
-.phone #tip { bottom: auto; top: calc(14px + var(--t)); font-size: 13px; } .phone #tip .pc { display: none; } .phone #tip .mb { display: block; } .phone #tip h1 { font-size: 30px; }
-#sys { position: absolute; right: calc(16px + var(--r)); top: calc(14px + var(--t)); display: flex; gap: 8px; }
+.phone #tip { bottom: auto; top: calc(66px + var(--t)); left: 50%; right: auto; width: min(430px, 56vw); transform: translateX(-50%); padding: 0; font-size: 13px; } .phone #tip.bye { transform: translate(-50%, 20px); } .phone #tip .pc { display: none; } .phone #tip .mb { display: block; } .phone #tip h1 { font-size: 30px; }
+#sys { z-index: 10; position: absolute; right: calc(16px + var(--r)); top: calc(14px + var(--t)); display: flex; gap: 8px; }
 #sys button { width: 40px; height: 40px; font-size: 19px; background: #10162bcc; border: 2px solid #3a4a70; color: #a9b8dc; padding: 0; }
-#sys button:hover { border-color: var(--soul); color: var(--soul); }
+#sys a { height: 40px; padding: 0 12px; display: grid; place-items: center; background: #10162bcc; border: 2px solid #3a4a70; color: #a9b8dc; text-decoration: none; white-space: nowrap; } #sys a:focus-visible { outline: 2px solid var(--soul); outline-offset: 2px; }
+#sys a:hover, #sys button:hover { border-color: var(--soul); color: var(--soul); }
 #pause, #turn { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; background: #0b0c16c7; text-align: center; font-size: 17px; z-index: 5; } #pause b, #turn b { font-size: 34px; }
 #turn { background: var(--ink); z-index: 9; } #turn i { width: 46px; height: 78px; border: 4px solid var(--soul); animation: turn 2s infinite ease-in-out; margin-bottom: 14px; } @keyframes turn { 0%, 25% { transform: none; } 60%, 100% { transform: rotate(90deg); } }
 #boot { position: absolute; inset: 0; display: grid; place-content: center; background: var(--ink); z-index: 10; }

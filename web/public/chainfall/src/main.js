@@ -6,6 +6,7 @@ try {
   const g = new Game({ cv: $("cv"), hud: $("hud"), touch: $("touch"), dbg: $("dbg"), pause: $("pause") });
   $("gear").onclick = () => { G.debug.toggle(); $("gear").blur(); };
   $("pause").addEventListener("pointerdown", () => { G.audio.start(); g.pause(false); });
+  $("home").hidden = !location.pathname.startsWith("/chainfall"); // 放在自己網站上才有大廳可以回
   const full = $("full"), root = document.documentElement;
   if (root.requestFullscreen) full.onclick = async () => { full.blur(); try { document.fullscreenElement ? await document.exitFullscreen() : await root.requestFullscreen(); await screen.orientation?.lock?.("landscape"); } catch { /* 有些瀏覽器不給全螢幕或鎖方向 */ } }; else full.hidden = true;
   const turn = () => { g.portrait = innerHeight > innerWidth && matchMedia("(pointer: coarse)").matches; $("turn").hidden = !g.portrait; }; turn(); addEventListener("resize", turn);

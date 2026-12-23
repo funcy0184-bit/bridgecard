@@ -11,6 +11,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mod = (v, m) => ((v % m)
 const memo = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* 無痕模式 */ } } };
 const INK = "#120a30", W = 120, H = 140, CX = 60, CY = 52, RX = 29, RY = 40, N = GAMES.length;
 const stage = $("stage"), enter = $("enter"), dock = $("dock"), frame = $("frame");
+dock.style.setProperty("--n", N); // 窄手機：有幾扇門就分幾格，全部看得到
 
 // ================= 島：四層疊起來，各層跟著手指移動的量不同，門裡就有深度 =================
 function island([mid, light, dark], seed) {
