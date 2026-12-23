@@ -12,6 +12,7 @@ export const MASK = { PLAYER: SOLID, ENEMY: SOLID, SOLID: 0xffff, GHOST: C.STATI
 // 薄平台只接得住從上面掉下來的東西；被鎖鏈甩著的人直接穿過去，才不會卡在頭頂
 function through(o, s, body) {
   if (s.kind !== "static" || !s.oneWay || o.walker?.()) return false;
+  if (s.rail) return true; // 步道在熔爐後面那一側，只有走路的人踩得到
   if (o.state === "grab" || o.state === "impale" || G.chain?.tgt === o) return true;
   return body.getLinearVelocity().y < -20 || body.getPosition().y > s.top + 4;
 }
@@ -50,7 +51,7 @@ export class PhysicsWorld {
     const up = aw ? m.normal.y : -m.normal.y; // 指向踩踏面的方向
     const v = WB.getLinearVelocity(), ov = OB.getLinearVelocity(), rel = v.y - ov.y;
     const top = c.getManifold().pointCount > 1 ? Math.min(m.points[0].y, m.points[1].y) : m.points[0].y; // 第二點沒用到時會是 (0,0)
-    if (up < .6 || rel < -30 || W.dropT > 0 || W.footY() > top + Math.max(9, rel * .03)) c.setEnabled(false);
+    if (up < .6 || rel < -30 || W.dropT > 0 && !O.rail || W.footY() > top + Math.max(9, rel * .03)) c.setEnabled(false);
   }
   step(h) {
     const g = this.w.getGravity();

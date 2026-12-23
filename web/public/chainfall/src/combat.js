@@ -12,7 +12,7 @@ export class Combat {
   hurt(e, dmg, vx, vy, o = {}) {
     if (e.gone || !e.body) return;
     const res = 1 - T.kbResist, m = 1 / Math.pow(e.massF * T.enemyMass, .55); vx *= res * m; vy *= res * m;
-    e.flash = .09; e.hp -= Math.min(dmg, HURT_CAP);
+    e.flash = .09; e.hp -= Math.min(dmg, HURT_CAP); if (G.chain.tgt === e) G.chain.daze(dmg);
     vx *= T.knock; vy *= T.knock; const f = Math.hypot(vx, vy); if (f > T.maxVel) { vx *= T.maxVel / f; vy *= T.maxVel / f; }
     if (o.force || f > 620 || e.dead || e.hp <= 0) { if (e.state === "pinned") e.dropPin(); e.fall(); if (f) { e.hitT = .12; e.addVel(vx, vy); const q = e.body.getLinearVelocity(), cap = T.popCap * (o.lift || 1); if (q.y < -cap) e.setVel(q.x, -cap); /* 往上飛有上限：打得遠，但不會被打成彈跳球 */ e.chest.setAngularVelocity(clamp(e.chest.getAngularVelocity() + clamp(vx / 220, -6, 6), -14, 14)); e.hot = 1.2; e.t = 0; e.still = 0; if (o.src) e.src = o.src; } }
     else { e.state = "stagger"; e.t = 0; e.atk = 0; e.f = -sgn(vx || 1); addVel(e.body, vx, vy * .4); }

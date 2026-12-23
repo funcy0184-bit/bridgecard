@@ -86,6 +86,7 @@ export class DestructionSystem {
     if (p.dead || amt <= 0) return false;
     const before = p.stage;
     p.hp -= amt / T.durability;
+    if (!T.collapse && p.type !== "block") p.hp = Math.max(p.hp, p.max * .3); // 樓只會裂，不會塌：牆永遠在，永遠勾得到
     p.shake = Math.min(1, p.shake + amt / 60);
     G.fx.crumbs(x, y, clamp(amt / 9, 2, 14) | 0, vx * .25, vy * .25);
     if (p.hp <= 0) { this.shatter(p, vx, vy); return true; }
