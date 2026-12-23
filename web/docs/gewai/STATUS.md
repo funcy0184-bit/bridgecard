@@ -7,6 +7,7 @@
 - 給 AI 的擴充手冊：`public/gewai/AGENTS.md`（網站上也讀得到 `/gewai/AGENTS.md`，可以直接把網址丟給任何 AI）
 - 世界規則：`public/gewai/docs/RULES.md`；現有內容：`public/gewai/docs/CATALOG.md`（自動產生）；玩家模式企劃：`docs/gewai/GAMEPLAY.md`
 - **V0.2 續作交接包（已整理完成，供下一個 AI 直接接手）**：
+  - **QA 實測 Bug 清單（14 項）＋輕量版《缺氧》中心向外探索＋簡化 5 元素＋天氣／文案／氛圍升級**：`docs/gewai/QA-AND-VISION-V02.md`
   - 總藍圖與分期任務：`docs/gewai/HANDOFF-V02.md`
   - 全 21 隻生物習性／動作／喜惡／個性／征服方式＋Boss 提案：`docs/gewai/CREATURES-ROSTER.md`
   - 玩家開局 SOP（含現況試玩 SOP）與製作人修改器（Cheat）規格：`docs/gewai/PLAYER-SOP.md`

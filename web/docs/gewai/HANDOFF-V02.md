@@ -2,11 +2,14 @@
 
 > **致下一個接手的 AI**：製作人已實測線上 V0.1 開發者雛形（`https://bridgecard.funcy0184.workers.dev/gewai/`），肯定目前的像素美學、物理沙盒底層與 JSON 資料驅動架構，但明確指出核心方向要升級為**「有明確引導、有沉浸感、像《幻獸帕魯》／寶可夢（含百變怪生態感）一樣能觀察、征服、養成各種生物，並收集牠們去打倒更大生物」**的 2D 遊戲。
 >
-> **開始寫任何程式碼之前，請先完整閱讀這四份文件：**
+> **開始寫任何程式碼之前，請先完整閱讀這五份文件：**
 > 1. 原有世界鐵律：`web/public/gewai/docs/RULES.md` 與 `web/public/gewai/AGENTS.md`
-> 2. 本文件（總藍圖、世界重構、縮放規格、養成系統、開發順序）：`web/docs/gewai/HANDOFF-V02.md`
-> 3. 全 21 種生物習性／動作／喜惡／個性／征服方式＋Boss 提案：`web/docs/gewai/CREATURES-ROSTER.md`
-> 4. 玩家開局前 5 分鐘 SOP 與製作人修改器（Cheat）規格：`web/docs/gewai/PLAYER-SOP.md`
+> 2. **最新實測 Bug 清單＋輕量版《缺氧》中心向外宏大探索＋簡化 5 元素＋天氣／文案／氛圍升級（最高優先對齊）**：`web/docs/gewai/QA-AND-VISION-V02.md`
+> 3. 本文件（總藍圖、廢除倒頭界、縮放規格、養成系統、開發順序）：`web/docs/gewai/HANDOFF-V02.md`
+> 4. 全 21 種生物習性／動作／喜惡／個性／征服方式＋Boss 提案：`web/docs/gewai/CREATURES-ROSTER.md`
+> 5. 玩家開局前 5 分鐘 SOP 與製作人修改器（Cheat）規格：`web/docs/gewai/PLAYER-SOP.md`
+>
+> > ⚠️ **方向更新註記**：本文件與 `QA-AND-VISION-V02.md` 有細節差異時，一律以 `QA-AND-VISION-V02.md` 為準（包含：**元素由 10 種簡化為 5 核心自然元素**、**地圖由橫向扁平紙條升級為「中心營地＋待修飛船」四向立體迷霧探索**、以及 **14 項實測 Bug 修復**）。
 
 ---
 
