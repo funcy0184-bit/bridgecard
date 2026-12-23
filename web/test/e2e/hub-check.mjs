@@ -20,6 +20,8 @@ await Promise.all([
         return { over: document.documentElement.scrollWidth - innerWidth, out: ["logo", "name", "prev", "enter", "next"].filter(out), blank: [...document.querySelectorAll(".gate > canvas:nth-of-type(2)")].filter(c => !c.getContext("2d").getImageData(60, 8, 1, 1).data[3]).length, gates: document.querySelectorAll(".gate").length };
       });
       ok(r.over <= 0 && !r.out.length && !r.blank && r.gates === GAMES.length && !p.errs.length, `${w}×${h}：${r.gates} 座島都有畫出來、按鈕和標題都在畫面內、沒有錯誤 ${r.out} ${p.errs}`);
+      const dock = await p.evaluate(() => [...document.querySelectorAll("#dock button")].filter(b => { const q = b.getBoundingClientRect(); return q.left < -1 || q.right > innerWidth + 1; }).length + (document.getElementById("dock").scrollWidth > document.getElementById("dock").clientWidth ? 1 : 0));
+      ok(!dock, `${w}×${h}：下面那排小門全部看得到，不用捲`);
       await p.context().close();
     }
   })(),

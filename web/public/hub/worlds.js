@@ -155,6 +155,45 @@ export const WORLDS = {
       drift(c, t, ["#8d7cc0", "#ffc4f2"], [[36, 60, 4], [82, 62, 5], [50, 67, 3], [70, 66, 4], [90, 30, 4], [26, 34, 3]]);
     },
   },
+  // CHAINFALL：黃昏的鑄魂工廠，披風火柴人站在門口甩巨錘
+  forge: {
+    top: ["#4a5a86", "#8ea0c8", "#2b3859"],
+    inside: () => piece(64, 86, [INK, "#141b34", "#2b2f66", "#6b3a78", "#c9566a", "#ff9a5c", "#ffd9a0", "#fff1c5"], 40, c => {
+      sky(c, "#141b34", "#2b2f66", "#6b3a78", "#c9566a", "#ff9a5c");
+      // 當月亮用的大齒輪
+      c.fillStyle = "#ffd9a0"; for (let i = 0; i < 12; i++) { c.save(); c.translate(38, 32); c.rotate(i * Math.PI / 6); c.fillRect(-3, -23, 6, 8); c.restore(); }
+      oval(c, "#ffd9a0", 38, 32, 19); oval(c, "#fff1c5", 35, 29, 13); oval(c, "#6b3a78", 38, 32, 4);
+      // 煙囪和廠房
+      for (const [x, y, w] of [[4, 44, 7], [15, 52, 6], [52, 40, 8]]) { box(c, "#2b2f66", x, y, w, 46); box(c, "#141b34", x + w - 3, y, 3, 46); box(c, "#ff9a5c", x - 1, y, w + 2, 2); }
+      poly(c, "#2b2f66", 0, 66, 12, 60, 12, 66, 24, 60, 24, 66, 36, 60, 36, 66, 48, 60, 48, 66, 64, 58, 64, 86, 0, 86); box(c, "#141b34", 0, 74, 64, 12);
+      for (const x of [5, 17, 29, 41, 53]) box(c, "#ffd9a0", x, 69, 3, 3);
+    }),
+    front: c => {
+      // 左邊的吊環柱、右邊的鐵砧
+      box(c, INK, 10, 56, 5, 42); box(c, "#8ea0c8", 11, 57, 3, 40); box(c, INK, 10, 54, 17, 5); box(c, "#8ea0c8", 11, 55, 15, 2);
+      for (const y of [59, 63]) { box(c, INK, 22, y, 4, 4); box(c, "#8ea0c8", 23, y, 2, 3); }
+      oval(c, INK, 24, 71, 6); oval(c, "#49ffe1", 24, 71, 5); oval(c, INK, 24, 71, 2.6);
+      poly(c, INK, 88, 88, 113, 88, 113, 95, 106, 97, 109, 105, 92, 105, 95, 97, 88, 94); poly(c, "#4a5a86", 90, 90, 111, 90, 111, 94, 104, 96, 107, 103, 94, 103, 97, 96, 90, 93); box(c, "#8ea0c8", 90, 90, 21, 2); box(c, "#ff9a5c", 98, 87, 7, 3);
+    },
+    palette: [INK, "#4a5a86", "#8ea0c8", "#49ffe1", "#ff9a5c"],
+    // 披風火柴人：先畫一圈魂火色的邊，再疊上黑色身體
+    hero: k => piece(48, 48, [INK, "#1c2747", "#49ffe1", "#fff1c5", "#ef3154"], 0, c => {
+      const w = [0, 2, 3, 1][k], line = (col, lw, ...q) => { c.strokeStyle = col; c.lineWidth = lw; c.lineCap = c.lineJoin = "round"; c.beginPath(); q.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); };
+      const body = (col, g) => { line(col, 4 + g, [26, 30], [20, 38], [18, 45]); line(col, 4 + g, [26, 30], [31, 37], [33, 45]); line(col, 6 + g, [25, 18], [26, 30]); line(col, 4 + g, [25, 19], [31, 15], [35, 9]); line(col, 4 + g, [25, 19], [19, 24], [23, 28]); c.fillStyle = col; const e = g / 2; oval(c, col, 26, 11, 6 + e, 6.4 + e); poly(c, col, 27, 4.4 - e, 13 - e * 1.6, 3 - e, 20.4 - e, 15 + e, 27, 15); };
+      const cape = (col, e) => poly(c, col, 26 + e, 16 - e, 21, 15 - e, 8 - e, 20 + w - e, 2 - e, 31 + w + e, 9, 29 + w + e, 11, 35 + w + e, 17 + e, 30 + e, 24 + e, 28 + e);
+      cape("#49ffe1", 1.4); body("#49ffe1", 3); cape("#ef3154", 0); body(INK, 0); box(c, "#49ffe1", 27, 9, 2, 2); box(c, "#49ffe1", 30, 9, 1, 2); box(c, "#fff1c5", 25, 21, 2, 2);
+    }),
+    hammer: a => piece(34, 34, [INK, "#4a5a86", "#8ea0c8", "#fff1c5", "#ff702e"], 0, c => { c.translate(17, 17); c.rotate(a); box(c, INK, -15, -3, 18, 6); box(c, "#8ea0c8", -14, -2, 16, 3); box(c, INK, -4, -12, 17, 24); box(c, "#4a5a86", -2, -10, 13, 20); box(c, "#8ea0c8", -2, -10, 13, 4); box(c, "#ff702e", 2, -3, 5, 6); box(c, "#fff1c5", 9, -10, 2, 20); }),
+    live(c, t) {
+      this.heroes ??= [0, 1, 2, 3].map(this.hero); this.hammers ??= Array.from({ length: 24 }, (_, i) => this.hammer(i * Math.PI / 12));
+      const a = t * 3.1, hx = 71, hy = 64, at = (q, k = 1) => [60 + 41 * k * Math.cos(q), 57 + 31 * k * Math.sin(q)], [x, y] = at(a);
+      for (let i = 16; i > 0; i--) { const [u, v] = at(a - i * .075), s = i > 11 ? 1 : i > 5 ? 2 : 4; box(c, i > 8 ? "#49ffe1" : "#fff1c5", u - s / 2, v - s / 2, s, s); }
+      c.drawImage(this.heroes[Math.floor(t * 7) % 4], 36, 55);
+      const n = 11, link = (s, col) => { for (let i = 0; i < n; i++) { const u = i / n, [bx, by] = at(a - .5 * (1 - u), u), k = 1 - u; box(c, col ?? (i % 2 ? "#fff1c5" : "#49ffe1"), bx * u + hx * k - s / 2, by * u + hy * k - s / 2, s, s); } };
+      link(4, INK); link(2); c.drawImage(this.hammers[(Math.round(a / (Math.PI / 12)) % 24 + 24) % 24], Math.round(x - 17), Math.round(y - 17));
+      if (Math.sin(a) > .55 && Math.cos(a) > -.2) for (let i = 0; i < 5; i++) box(c, i % 2 ? "#ff702e" : "#fff1c5", x + 6 + i * 3 - (i & 1) * 9, y + 6 - (i * 5 + t * 40) % 16, 2, 2);
+    },
+  },
   // 還沒開的門：滿滿雜訊
   static: {
     top: ["#4b557f", "#7885b5", "#2f3659"],

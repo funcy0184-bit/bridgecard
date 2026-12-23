@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>CHAINFALL</title>
+<meta name="claude:search" content="CHAINFALL is a 2D side-scrolling physics combat sandbox in dark pixel art. You play a caped stick figure whose only weapon is a chain: hook enemies and swing them into each other, or hook a hammer, axe or shield, fight through its combo until it cracks, throw it and grab the next one. Works with mouse and keyboard or touch, and has a live tuning panel. Also called a ragdoll brawler or chain-swinging action game.">
+<meta name="description" content="披風火柴人、一條鎖鏈、一個人打一群。勾住敵人甩出去，搶武器打連招，用壞了就丟出去爆掉。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0B0C16">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="cv" aria-label="遊戲畫面"></canvas>
+<div id="hud"></div>
+<div id="touch" hidden></div>
+<div id="tip">
+  <h1>CHAINFALL</h1>
+  <p class="pc"><b>右鍵</b>勾人、勾武器，往上指就勾建築盪過去　<b>左鍵</b>連招，按住自動接　拿著武器時<b>點一下右鍵</b>丟出去<br><b>A D</b> 走　<b>空白</b> 跳　<b>Shift</b> 衝刺　<b>1 2 3</b> 叫出錘、斧、盾</p>
+  <p class="mb">左半邊拖曳走路　<b>鎖鏈</b>拖曳勾人、勾武器，往上推就勾建築　<b>攻</b>連招，按住自動接　拿著武器時點一下<b>鎖鏈</b>丟出去</p>
+</div>
+<div id="sys"><a id="home" href="/" aria-label="回蟲洞遊樂場" hidden>‹ 大廳</a><button id="full" aria-label="全螢幕">⛶</button><button id="gear" aria-label="手感調整面板">⚙</button></div>
+<aside id="dbg" hidden></aside>
+<div id="pause" hidden><b>暫停中</b><span>點一下繼續</span></div>
+<div id="turn" hidden><i></i><b>把手機轉橫</b><span>鎖鏈需要一點揮舞空間</span></div>
+<div id="boot">鑄魂工廠點火中…</div>
+<noscript>這款遊戲需要開啟 JavaScript。</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
