@@ -74,8 +74,8 @@ export function installLevelGates(g) {
     wrap(f, 'releaseSkill', function (orig, a) {
       if (!locked(this, 'canUseSkill')) return orig.apply(this, a);
       const [u, dirX, dirY] = a, heavy = typeof CombatDirector !== 'undefined' && CombatDirector.pickHeavyMove(this, dirY);
-      this.skillCd = 0.55;
-      if (heavy) this.startMove(heavy, Math.min(u || 0, 0.6), dirX, dirY, false);
+      this.skillCd = 1.1;
+      if (heavy) this.startMove(heavy, Math.min(u || 0, 0.3), dirX, dirY, false);
       else this.setState(this.onGround ? 'idle' : 'air');
       return { kind: 'barehand' };
     });

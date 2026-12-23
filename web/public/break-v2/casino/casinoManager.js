@@ -67,6 +67,11 @@ function scoreFighterBuild(build, tuningData) {
 
   const lv = clamp(Number(build && build.level) || 1, 1, 5);
   let score = lv * 1.0;
+  const T = tuningData && tuningData.skills;
+  if (T && build && build.skills) {
+    const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
+    score = 1 + sum(build.skills) * T.ratingPer + sum(build.elements) * tuningData.elements.ratingPer;
+  }
   const cards = Array.isArray(build && build.cards) ? build.cards : [];
   for (let i = 0; i < cards.length; i++) {
     const id = typeof cards[i] === 'string' ? cards[i] : (cards[i] && cards[i].id);
@@ -149,7 +154,40 @@ function rollOpponentStats(archetype, points, tuningData, rng) {
   return out;
 }
 
-function generateOpponentForRound(roundIndex, playerArchetype, tuningData, rng) {
+// 對手也是一招一招學：先學本命招，再隨機挑買得起的
+function rollOpponentSkills(build, points, tuningData, rng) {
+  const tree = tuningData.skills.trees[build.archetype], els = Object.keys(tuningData.elements.list);
+  build.skills = Object.fromEntries(tree.map(s => [s.id, 0]));
+  build.elements = Object.fromEntries(els.map(id => [id, 0]));
+  build.equip = [null, null];
+  for (let guard = 0; points > 0 && guard < 60; guard++) {
+    const opts = learnOptions(build, tuningData).filter(o => o.cost <= points && !(o.kind === 'element' && !build.elements[o.id] && els.filter(e => build.elements[e]).length >= 2));
+    if (!opts.length) break;
+    const o = opts[Math.floor(rng() * opts.length)];
+    points -= o.cost;
+    learn(build, o.kind, o.id);
+  }
+}
+
+// 現在能學、能升的東西和價錢
+export function learnOptions(build, tuningData) {
+  const T = tuningData.skills, out = [];
+  const tree = T.trees[build.archetype], core = tree[0].id;
+  for (const s of tree) {
+    const n = build.skills[s.id];
+    if (n < 3 && (s.id === core || build.skills[core]) && (!s.need || build.skills[s.need])) out.push({ kind: 'skill', id: s.id, cost: T.cost[n] });
+  }
+  if (build.skills[core]) for (const id of Object.keys(build.elements)) if (build.elements[id] < 3) out.push({ kind: 'element', id, cost: tuningData.elements.cost[build.elements[id]] });
+  return out;
+}
+
+function learn(build, kind, id) {
+  if (kind === 'skill') { build.skills[id] += 1; return; }
+  build.elements[id] += 1;
+  if (build.elements[id] === 1) { const i = build.equip.indexOf(null); if (i >= 0) build.equip[i] = id; }   // 新元素先裝進空格
+}
+
+function generateOpponentForRound(roundIndex, playerArchetype, tuningData, rng, tree = false) {
   const econ = (tuningData && tuningData.casinoEconomy) || {};
   const schedules = econ.roundSchedules || [
     { round: 1, label: 'R1・街頭熱身賽', opponentLevelMin: 1, opponentLevelMax: 2, opponentCardsMin: 0, opponentCardsMax: 0, forceGraft: false },
@@ -199,6 +237,7 @@ function generateOpponentForRound(roundIndex, playerArchetype, tuningData, rng) 
   const build = { archetype, charId, level, cards };
   const pts = tuningData && tuningData.training && tuningData.training.opponentPoints;
   if (pts) build.stats = rollOpponentStats(archetype, pts[Math.min(roundIndex, pts.length) - 1] || 0, tuningData, rng);
+  if (tree) rollOpponentSkills(build, tuningData.skills.opponentPoints[Math.min(roundIndex, 5) - 1] || 0, tuningData, rng);
   const C = tuningData && tuningData.crew;
   if (C) {
     const n = C.opponent[Math.min(roundIndex, C.opponent.length) - 1] || 0, ids = Object.keys(C.types);
@@ -291,6 +330,7 @@ export class CasinoManager {
     this.lastSettlement = null;
     this.draftChoices = [];
     this.statPoints = 0;
+    this.skillPoints = 0;
     this.history = [];
     return this.getSnapshot();
   }
@@ -314,6 +354,7 @@ export class CasinoManager {
     };
     // 從零開始：四項素質全 0。直接指定高等級開局（測試、展示）就當正規選手
     if (this.tuningData.training && startLevel === 1) { this.p1Build.stats = normalizeStats({}, this.tuningData); this.p1Build.crew = []; }
+    if (config.skillTree && this.tuningData.skills) Object.assign(this.p1Build, { skills: {}, elements: {}, equip: [null, null] });
     this.roundIndex = 1;
     this._prepareMatch(config.opponentBuild || null);
     return this.getSnapshot();
@@ -341,7 +382,7 @@ export class CasinoManager {
       this.currentSchedule = deepClone(scheds[Math.min(Math.max(0, this.roundIndex - 1), Math.max(0, scheds.length - 1))] || { round: this.roundIndex });
       this.p2Build = deepClone(forcedOpponentBuild);
     } else {
-      const gen = generateOpponentForRound(this.roundIndex, this.p1Build.archetype, this.tuningData, this.rng);
+      const gen = generateOpponentForRound(this.roundIndex, this.p1Build.archetype, this.tuningData, this.rng, !!this.p1Build.skills);
       this.currentSchedule = gen.schedule;
       this.p2Build = gen.build;
     }
@@ -923,6 +964,8 @@ export class CasinoManager {
     this.state = CASINO_STATES.DRAFT;
     const T = this.tuningData.training;
     if (T && this.p1Build.stats) this.statPoints += T.pointsPerRound + (this.lastSettlement.mainResult === 'win' ? T.winBonus : 0);
+    const K = this.tuningData.skills;
+    if (K && this.p1Build.skills) this.skillPoints += K.pointsPerRound + (this.lastSettlement.mainResult === 'win' ? K.winBonus : 0);
     this.draftChoices = generateDraftChoices(this.p1Build, this.roundIndex, this.tuningData, this.rng);
     return {
       ok: true,
@@ -930,6 +973,28 @@ export class CasinoManager {
       choices: deepClone(this.draftChoices),
       slotUsage: this.p1Resolved ? deepClone(this.p1Resolved.slotUsage) : null,
     };
+  }
+
+  // ── 學招、升階、裝元素 ──
+  learnOptions() { return this.p1Build && this.p1Build.skills ? learnOptions(this.p1Build, this.tuningData) : []; }
+
+  learnSkill(kind, id) {
+    if (this.state !== CASINO_STATES.DRAFT || !this.p1Build || !this.p1Build.skills) return { ok: false, reason: 'INVALID_STATE' };
+    const o = this.learnOptions().find(x => x.kind === kind && x.id === id);
+    if (!o) return { ok: false, reason: 'LOCKED' };
+    if (o.cost > this.skillPoints) return { ok: false, reason: 'NO_POINTS' };
+    this.skillPoints -= o.cost;
+    learn(this.p1Build, kind, id);
+    return { ok: true, kind, id, rank: this.p1Build[kind === 'skill' ? 'skills' : 'elements'][id], left: this.skillPoints };
+  }
+
+  /** 換元素：slot 0＝拳頭、1＝重擊與術式。同一種不能裝兩格，會自動對調 */
+  equipElement(slot, id) {
+    const b = this.p1Build;
+    if (this.state !== CASINO_STATES.DRAFT || !b || !b.equip || (slot !== 0 && slot !== 1) || !(b.elements[id] > 0)) return { ok: false, reason: 'INVALID' };
+    if (b.equip[1 - slot] === id) b.equip[1 - slot] = b.equip[slot];
+    b.equip[slot] = id;
+    return { ok: true, equip: b.equip.slice() };
   }
 
   // ── 請小弟 ──
@@ -1033,6 +1098,8 @@ export class CasinoManager {
       interventions,
       draftChoices: deepClone(this.draftChoices),
       statPoints: this.statPoints,
+      skillPoints: this.skillPoints,
+      learnable: this.state === CASINO_STATES.DRAFT ? this.learnOptions() : [],
       hireCosts: this.tuningData.crew ? Object.fromEntries(Object.keys(this.tuningData.crew.types).map(id => [id, this.hireCost(id)])) : {},
       lastSettlement: deepClone(this.lastSettlement),
       historyCount: this.history.length,

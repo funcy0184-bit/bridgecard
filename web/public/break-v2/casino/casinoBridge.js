@@ -8,6 +8,7 @@
 import { CasinoManager, CASINO_STATES, loadCasinoRecords } from './casinoManager.js';
 import { setDefaultLv5Config } from './roguelikeDraft.js';
 import { GraftCompanions } from './graftCompanions.js';
+import { ElementSystem } from './elements.js';
 import { GhostForms } from './ghostForms.js';
 import { Recovery } from './recovery.js';
 import { CrewSystem } from './crew.js';
@@ -91,6 +92,8 @@ class CasinoBridge {
         onAcceptLoan: penId => this._acceptLoan(penId),
         onProceed: () => this._proceedAfterSettlement(),
         onTrain: id => { const r = this.casino ? this.casino.allocateStat(id) : null; if (r && r.ok) this._renderUI(); return r; },
+        onLearn: (kind, id) => { const r = this.casino ? this.casino.learnSkill(kind, id) : null; if (r && r.ok) this._renderUI(); return r; },
+        onEquip: (slot, id) => { const r = this.casino ? this.casino.equipElement(slot, id) : null; if (r && r.ok) this._renderUI(); return r; },
         onHire: id => { const r = this.casino ? this.casino.hireCrew(id) : null; if (r && r.ok) this._renderUI(); return r; },
         onDoubleUp: () => { const r = this.casino ? this.casino.doubleUp() : null; if (r && r.ok) this._renderUI(); return r; },
         onPickCard: cardId => this._pickDraftCard(cardId),
@@ -132,7 +135,7 @@ class CasinoBridge {
     if (g.selectScreen && g.selectScreen.hide) g.selectScreen.hide();
 
     const startArch = mapToCoreArchetype(config.p1Archetype || (g.currentConfig && g.currentConfig.p1Archetype));
-    this.casino.startRun({ archetype: startArch, startLevel: 1 });
+    this.casino.startRun({ archetype: startArch, startLevel: 1, skillTree: true });
     this._attachLiveKeys();
     this._renderUI();
     return true;
@@ -157,14 +160,14 @@ class CasinoBridge {
 
   _switchArchetype(arch) {
     if (!this.casino || this.casino.state !== CASINO_STATES.PRE_MATCH || this.casino.roundIndex !== 1) return;
-    this.casino.startRun({ archetype: mapToCoreArchetype(arch), startLevel: 1 });
+    this.casino.startRun({ archetype: mapToCoreArchetype(arch), startLevel: 1, skillTree: true });
     this._renderUI();
   }
 
   _restartRun() {
     if (!this.casino) return;
     const prevArch = (this.casino.p1Build && this.casino.p1Build.archetype) || 'OVERCHARGE';
-    this.casino.startRun({ archetype: prevArch, startLevel: 1 });
+    this.casino.startRun({ archetype: prevArch, startLevel: 1, skillTree: true });
     this._renderUI();
   }
 
@@ -263,6 +266,7 @@ class CasinoBridge {
     this.ghosts?.stop(g);
     this.recovery?.stop(g);
     this.crew?.stop(g);
+    this.elements?.stop(g);
     for (const f of (g.fighterPool || g.fighters || [])) {
       f.activeModifiers = [];
       f.resolvedConfig = null;
@@ -314,6 +318,7 @@ class CasinoBridge {
     const builds = [this.casino.p1Build, this.casino.p2Build];
     (this.recovery = new Recovery()).start(g);
     (this.ghosts = new GhostForms()).start(g, builds);
+    (this.elements = new ElementSystem()).start(g, builds, this.tuning.elements);
     (this.crew = new CrewSystem()).start(g, builds, this.tuning.crew ? this.tuning.crew.types : {});
     clearLevelGates(g);
     installLevelGates(g);
@@ -633,6 +638,7 @@ class CasinoBridge {
       this.recovery?.step(g, dt);
       this.ghosts?.step(g, dt);
       this.crew?.step(g, dt);
+      this.elements?.step(g, dt);
       this.grafts?.step(g, realDt * (g.battleTimeScale || 1));
     }
 

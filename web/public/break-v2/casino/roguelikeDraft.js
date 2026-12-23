@@ -375,7 +375,37 @@ function normalizeBuild(fighterBuild, tuningData) {
   // 鍛鍊素質只有賭場巡迴賽會帶；沒帶就是正規選手，數值跟一般模式完全一樣
   if (fighterBuild && fighterBuild.stats) build.stats = normalizeStats(fighterBuild.stats, tuningData);
   if (fighterBuild && Array.isArray(fighterBuild.crew)) build.crew = fighterBuild.crew.slice();
+  // 招式樹模式：帶了 skills 就不看等級表，每一招各自解鎖、各自升階
+  if (fighterBuild && fighterBuild.skills && tuningData && tuningData.skills) {
+    build.skills = {};
+    for (const s of tuningData.skills.trees[archetype] || []) build.skills[s.id] = clampRank(fighterBuild.skills[s.id]);
+    build.elements = {};
+    for (const id of Object.keys(tuningData.elements.list)) build.elements[id] = clampRank(fighterBuild.elements && fighterBuild.elements[id]);
+    build.equip = [0, 1].map(i => { const id = fighterBuild.equip && fighterBuild.equip[i]; return id && build.elements[id] ? id : null; });
+    const total = Object.values(build.skills).reduce((a, b) => a + b, 0);
+    build.level = 1 + Math.min(4, Math.floor(total / 3));
+  }
   return build;
+}
+
+const clampRank = v => Math.max(0, Math.min(3, Math.round(Number(v) || 0)));
+
+// 招式樹 → 解鎖旗標＋數值：沒學的套 locked，學了的套目前那一階
+export function skillEffects(build, tuningData) {
+  const flags = {}, mods = [];
+  for (const s of tuningData.skills.trees[build.archetype] || []) {
+    const n = build.skills[s.id] || 0;
+    s.flags.forEach((list, i) => list.forEach(f => { flags[f] = !!flags[f] || n > i; }));
+    for (const m of (n ? s.ranks[n - 1] : s.locked) || []) mods.push(deepClone(m));
+  }
+  // 每學一階都長功力，本命招另外加成，學招一定比不學強
+  const P = tuningData.skills.power, total = [...Object.values(build.skills), ...Object.values(build.elements || {})].reduce((a, b) => a + b, 0);
+  if (total) {
+    const coreRank = build.skills[(tuningData.skills.trees[build.archetype][0] || {}).id] || 0, core = coreRank > 0 ? 1 : 0;
+    if (coreRank) mods.push({ path: 'combat.chakra.start', op: 'add', value: P.startChakra[coreRank - 1] });   // 開場就放得出第一招
+    mods.push({ path: 'char.powerMult', op: 'mul', value: 1 + P.core * core + P.dmgPer * total }, { path: 'combat.hp', op: 'mul', value: 1 + P.core * core + P.hpPer * total });
+  }
+  return { flags, mods };
 }
 
 export function normalizeStats(stats, tuningData) {
@@ -411,7 +441,7 @@ function computeAiCapabilities(archetype, charId, level, resolvedConfig, feature
     charId,
     level,
     maxHp: combat.hp || 1450,
-    canUseSkill: level >= 2,   // Lv1 還沒覺醒：只有拳腳
+    canUseSkill: 'canUseSkill' in flags ? flags.canUseSkill : level >= 2,   // 還沒覺醒：只有拳腳
     skillCost: chakra.skillCost ?? 35,
     // SUMMONER capabilities
     maxSummons: archetype === 'SUMMONER'
@@ -501,7 +531,10 @@ export function buildFighterFromState(fighterBuild, tuningData, baseResolver = n
   if (!curve || !curve.levels || !curve.levels[String(build.level)]) {
     throw new Error(`Unsupported archetype/level: ${build.archetype} Lv${build.level}`);
   }
-  const levelInfo = curve.levels[String(build.level)];
+  const tree = build.skills ? skillEffects(build, tuningData) : null;
+  const levelInfo = tree
+    ? { title: `Lv${build.level}・${tuningData.skills.titles[build.level - 1]}`, summary: '', modifiers: tree.mods.map(m => Object.assign(m, { path: expandPath(m.path, build.charId) })), featureFlags: tree.flags }
+    : curve.levels[String(build.level)];
   const cardMap = getCardMap(tuningData);
   const limits = getSlotLimits(tuningData);
 
@@ -626,7 +659,7 @@ export function buildFighterFromState(fighterBuild, tuningData, baseResolver = n
 function isCardEligible(card, build, tuningData, cardMap) {
   if (!card || !card.id) return false;
   if (card.category === 'archetype_upgrade') {
-    return build.level < 5 && card.archetype === build.archetype;
+    return !build.skills && build.level < 5 && card.archetype === build.archetype;
   }
   if (build.cards.includes(card.id)) return false;
   if (Array.isArray(card.excludeArchetypes) && card.excludeArchetypes.includes(build.archetype)) {
@@ -681,7 +714,7 @@ export function generateDraftChoices(fighterBuild, roundIndex = 1, tuningData, r
   const chosenIds = new Set();
 
   // 1. Guaranteed archetype upgrade card when level < 5
-  if (build.level < 5) {
+  if (build.level < 5 && !build.skills) {
     const upg = tuningData.draftPool.find(c => isCardEligible(c, build, tuningData, cardMap) && c.category === 'archetype_upgrade');
     if (upg) {
       const nextLv = build.level + 1;
@@ -814,6 +847,8 @@ export function applyDraftChoice(fighterBuild, cardId, tuningData, baseResolver 
   };
   if (prevBuild.stats) nextBuild.stats = Object.assign({}, prevBuild.stats);
   if (prevBuild.crew) nextBuild.crew = prevBuild.crew.slice();
+  for (const k of ['skills', 'elements']) if (prevBuild[k]) nextBuild[k] = Object.assign({}, prevBuild[k]);
+  if (prevBuild.equip) nextBuild.equip = prevBuild.equip.slice();
 
   if (card.category === 'archetype_upgrade') {
     nextBuild.level = Math.min(5, prevBuild.level + (card.levelDelta || 1));
