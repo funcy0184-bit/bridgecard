@@ -146,3 +146,13 @@ describe("地下賭場｜嫁接卡真的有效果", () => {
     expect(g.abilities.pillars.length).toBe(0);
   });
 });
+
+describe("地下賭場｜手機接管", () => {
+  it("交回 AI 時收起觸控鍵並放開按住的方向；沒開觸控鍵就不動", async () => {
+    const { OverdriveCasinoBridge } = await import("../public/break-v2/casino/casinoBridge.js");
+    const b = Object.create(Object.getPrototypeOf(OverdriveCasinoBridge.getInstance()));
+    const calls = [], pad = { active: true, releaseAll: () => calls.push("release"), show: v => calls.push(v) };
+    b._hidePad({ pad }); expect(calls).toEqual(["release", false]);
+    pad.active = false; b._hidePad({ pad }); b._hidePad({}); expect(calls).toHaveLength(2);
+  });
+});

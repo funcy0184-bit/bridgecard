@@ -136,6 +136,28 @@ const CSS = `
 .${P}-ddiff{margin-top:auto;padding-top:8px;border-top:1px dashed rgba(255,255,255,.22);font-size:11.5px;color:#fde68a;line-height:1.45}
 .${P}-loanbox{background:rgba(127,29,29,.42);border:2px solid #ef4444;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 @media (max-width:860px){.${P}-vsgrid,.${P}-wagerbox,.${P}-draftgrid{grid-template-columns:1fr}}
+@media (orientation:landscape) and (min-width:600px) and (max-width:860px){.${P}-vsgrid{grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr)}.${P}-wagerbox{grid-template-columns:1fr 1fr}.${P}-draftgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+
+/* 手機：資訊移到血條下方、按鈕縮成底部一條，中間戰場留給打架 */
+@media (pointer:coarse),(max-width:860px),(max-height:500px){
+.${P}-key{display:none}
+.${P}-screen{padding:10px 12px;gap:8px}
+.${P}-foot:has([data-act="lock-and-fight"]){position:sticky;bottom:-10px;z-index:2;padding:8px 0;background:linear-gradient(transparent,rgba(5,4,10,.95) 25%)}
+.${P}-live{left:6px;right:6px;bottom:max(6px,env(safe-area-inset-bottom));flex-wrap:nowrap;gap:5px}
+.${P}-lgrp{padding:4px 5px;gap:4px;box-shadow:none;border-width:1px}
+.${P}-lgrp:first-child{position:fixed;top:50px;left:50%;transform:translateX(-50%);flex-wrap:nowrap;white-space:nowrap;width:max-content}
+.${P}-lstat{font-size:10.5px;gap:6px}
+.${P}-lgrp:nth-child(2){flex:1 1 auto;min-width:0}
+.${P}-lgrp:nth-child(2) .${P}-btn{min-height:38px}
+.${P}-ivbtn{flex:1 1 56px;min-width:0;min-height:40px;padding:4px 3px;font-size:10.5px}
+.${P}-takebtn{padding:7px 10px;font-size:13px;min-height:44px}
+.${P}-humanlive .${P}-lgrp:nth-child(2){display:none}
+.${P}-humanlive .${P}-lgrp:last-child{position:fixed;top:86px;left:50%;transform:translateX(-50%);flex-wrap:nowrap;white-space:nowrap;width:max-content}
+}
+@media (max-width:600px) and (orientation:portrait){
+.${P}-live{flex-direction:column;align-items:stretch}.${P}-takebtn{width:100%}
+.${P}-lgrp:first-child{top:122px}.${P}-humanlive .${P}-lgrp:last-child{top:160px}
+}
 `;
 
 function esc(s) {
@@ -400,7 +422,7 @@ export class CasinoOverlayUI {
       const cdTxt = iv.cooldownRemaining > 0 ? `CD ${Math.ceil(iv.cooldownRemaining)}s` : `${iv.cost} 幣`;
       const dis = isHuman || !iv.ready ? 'disabled' : '';
       return `<button type="button" class="${P}-ivbtn" data-iv="${esc(iv.id)}" ${dis} title="${esc(iv.name)}">
-        <span>[${esc(iv.hotkey)}] ${esc(iv.shortName)}</span>
+        <span><i class="${P}-key">[${esc(iv.hotkey)}] </i>${esc(iv.shortName)}</span>
         <small>${esc(cdTxt)}</small>
       </button>`;
     }).join('');
@@ -412,13 +434,14 @@ export class CasinoOverlayUI {
     const rightControls = isHuman
       ? `<span class="${P}-humanpill">🎮 玩家親征中 (${fmtOdds(effOdds)})</span>
          <button type="button" class="${P}-btn ${P}-ghost" data-act="release-ai" ${toggleCd > 0 ? 'disabled' : ''}>
-           [F5] 交回 AI${toggleCd > 0 ? ` (${toggleCd.toFixed(1)}s)` : ''}
+           <i class="${P}-key">[F5] </i>交回 AI${toggleCd > 0 ? ` (${toggleCd.toFixed(1)}s)` : ''}
          </button>`
       : `<button type="button" class="${P}-takebtn${preview.isClutch ? ` ${P}-clutch` : ''}" data-act="takeover" ${toggleCd > 0 ? 'disabled' : ''}>
-           <span>⚡ [SPACE] 掀桌接管!</span>
+           <span>⚡ <i class="${P}-key">[SPACE] </i>掀桌接管!</span>
            <small>${esc(preview.label)} → ${fmtOdds(preview.effectiveOdds)}${preview.isClutch ? ` +${preview.winBonus}小費` : ''}</small>
          </button>`;
 
+    this.liveEl.classList?.toggle(`${P}-humanlive`, isHuman);
     this.liveEl.innerHTML = `
       <div class="${P}-lgrp">
         <div class="${P}-lstat">
@@ -428,10 +451,10 @@ export class CasinoOverlayUI {
           ${snap.liveTopUp ? `<span>追單 +${snap.liveTopUp.amount}@${fmtOdds(snap.liveTopUp.odds)}</span>` : ''}
           ${parlayBadge}
         </div>
-        <button type="button" class="${P}-btn ${P}-ghost" data-act="exit-lobby" style="padding:4px 9px;font-size:11px">Esc 退出</button>
+        <button type="button" class="${P}-btn ${P}-ghost" data-act="exit-lobby" style="padding:4px 9px;font-size:11px"><i class="${P}-key">Esc </i>退出</button>
       </div>
       <div class="${P}-lgrp${isHuman ? ` ${P}-dim` : ''}">
-        <button type="button" class="${P}-btn" data-act="speed" style="padding:5px 10px;font-size:11.5px">[Tab] ${watchSpeed.toFixed(1)}x</button>
+        <button type="button" class="${P}-btn" data-act="speed" style="padding:5px 10px;font-size:11.5px"><i class="${P}-key">[Tab] </i>${watchSpeed.toFixed(1)}x</button>
         ${canTopUp ? `<button type="button" class="${P}-btn ${P}-on" data-act="topup" style="padding:5px 10px;font-size:11.5px">滾球追單 +100 @${fmtOdds(curTopOdds)}</button>` : ''}
         ${ivBtns}
       </div>

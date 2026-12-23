@@ -222,6 +222,13 @@ class CasinoBridge {
     }
   }
 
+  // 收起觸控鍵並放開所有按住的方向，不然手指還壓著時換手會卡鍵
+  _hidePad(g) {
+    if (!g.pad?.active) return;
+    g.pad.releaseAll();
+    g.pad.show(false);
+  }
+
   // 賭場的等級弱化、詞條與借款懲罰只屬於賭場，離場時拿掉，不能帶進其他模式
   _clearFighterBuilds(g) {
     for (const f of (g.fighterPool || g.fighters || [])) {
@@ -327,7 +334,7 @@ class CasinoBridge {
     g.paused = true; // 0.35s 漫畫定格演出（走 realDt，不干擾 Hitstop）
     const sub = res.isClutch
       ? `絕境逆轉 1.0x 不扣賠率！獲勝再拿 +${res.winBonus} 籌碼`
-      : `賠率鎖定 ${res.effectiveOdds.toFixed(2)}x（WASD + J/K/L/Shift/E 親征！）`;
+      : `賠率鎖定 ${res.effectiveOdds.toFixed(2)}x（${g.pad?.on ? '搖桿＋攻／術／防' : 'WASD + J/K/L/Shift/E'} 親征！）`;
     this.ui?.showTakeoverSplash(res.bannerText || 'PLAYER TAKEOVER!', sub, res.isClutch, Math.round((res.freezeSec || 0.35) * 1000) + 50);
     this._renderUI();
   }
@@ -339,6 +346,7 @@ class CasinoBridge {
     if (!res.ok || res.alreadyAI) return;
     this.casino.takeover.flushInputs(g, 0);
     g.casinoHumanP1 = false;
+    this._hidePad(g);
     g.input.capture = false;
     g.paused = false;
     g.setBattleTimeScale(this.watchSpeed);
@@ -566,6 +574,7 @@ class CasinoBridge {
       if (fr.justEnded) {
         g.casinoHumanP1 = true;
         g.input.capture = true;
+        g.pad?.show(true); // 觸控裝置才會真的顯示
         g.paused = false;
         this.ui?.hideTakeoverSplash();
         if (g.canvas) g.canvas.focus();
@@ -603,6 +612,7 @@ class CasinoBridge {
     this._clearMatchEffects(g);
     g.paused = true;
     g.casinoHumanP1 = false;
+    this._hidePad(g);
     g.input.capture = false;
     g.setBattleTimeScale(1.0);
 
