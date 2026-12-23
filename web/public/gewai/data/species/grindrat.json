@@ -1,0 +1,72 @@
+{
+  "id": "grindrat",
+  "name": "班味鼠",
+  "kind": "creature",
+  "rarity": 1,
+  "text": "身上有一股洗不掉的味道。白天排成一排走來走去，看起來很忙，其實是在找咖啡。下班時間到了牠會更忙。",
+  "joke": "班味、打工仔。",
+  "elements": [ "machine", "meme" ],
+  "tags": [ "worker", "tiny", "loud" ],
+  "body": { "mass": 0.8, "density": 0.9, "bounce": 0.1, "friction": 0.8 },
+  "move": { "type": "walk", "speed": 52, "jump": 140 },
+  "sprite": {
+    "palette": { "g": "#9a9390", "p": "#e3a7a0", "u": "#5f5866", "n": "#e08a86", "w": "#eef0f2", "r": "#c33b3b", "k": "#4b3a2e", "d": "#37405a", "E": "#1f1c26" },
+    "frames": [
+      [
+        "..gg......gg....",
+        ".gppg....gppg...",
+        ".gppggggggppg...",
+        "..gggggggggg....",
+        "..ggEugggEuggn..",
+        "..gguugggguuggnn",
+        "...ggggggggggg..",
+        "....wwwrwww.....",
+        "...gwwwrwwwg....",
+        "...gwwrrrwwgkkk.",
+        "....wwwrwww.kkk.",
+        "....ddddddd.kkk.",
+        "....dd...dd....."
+      ],
+      [
+        "..gg......gg....",
+        ".gppg....gppg...",
+        ".gppggggggppg...",
+        "..gggggggggg....",
+        "..ggEugggEuggn..",
+        "..gguugggguuggnn",
+        "...ggggggggggg..",
+        "....wwwrwww.....",
+        "...gwwwrwwwgkkk.",
+        "...gwwrrrwwgkkk.",
+        "....wwwrwww.kkk.",
+        "....ddddddd.....",
+        "......ddd......."
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "conbini", "overtime" ], "pop": [ 3, 8 ] },
+  "diet": [ "tag:drink", "cell:coffee", "cell:paper", "cell:dust", "cell:berry" ],
+  "fear": [ "id:burnout" ],
+  "brain": [
+    { "when": [ "near:id:burnout" ], "do": "flee", "with": { "from": "id:burnout" } },
+    { "when": [ "has:hyped" ], "do": "sprint" },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "day", "chance:0.5" ], "do": "school" },
+    { "when": [ "night", "chance:0.3" ], "do": "sprint" },
+    { "when": [ "always" ], "do": "wander", "with": { "pace": 1.2, "range": 200 } }
+  ],
+  "voice": { "wave": "square", "base": 880, "shape": [ 0, 0, 3, 0 ], "speed": 0.045 },
+  "lines": {
+    "idle": [ "收到", "我再看一下", "這個急嗎" ],
+    "happy": [ "今天準時走！" ],
+    "hungry": [ "還沒吃午餐" ],
+    "sleep": [ "…已讀…" ],
+    "grab": [ "我在開會" ],
+    "pet": [ "可以請假嗎" ],
+    "land": [ "職災" ],
+    "scared": [ "又要改版？！" ]
+  },
+  "discover": { "hint": "咖啡放在水泥地上，十秒內就會有人來上班。", "cells": { "concrete": 40 }, "near": [ "id:coffee" ] },
+  "skill": { "name": "趕工", "text": "把一件要做很久的事，用很差的心情快速做完。" }
+}

@@ -1,0 +1,57 @@
+{
+  "id": "capybuddha",
+  "name": "佛系豚",
+  "kind": "creature",
+  "rarity": 2,
+  "text": "情緒穩定的天花板。周圍再吵牠都只是閉著眼睛。所有小動物最後都會坐到牠頭上，牠從來沒有同意過，也沒有反對過。",
+  "joke": "水豚情緒穩定。",
+  "elements": [ "water", "earth" ],
+  "tags": [ "calm", "big", "soft", "lazy", "heavy", "warm" ],
+  "body": { "mass": 5, "density": 0.85, "bounce": 0.05, "friction": 0.95 },
+  "move": { "type": "walk", "speed": 16, "jump": 90 },
+  "sprite": {
+    "palette": { "y": "#f3b13c", "l": "#5d9c46", "b": "#a9744c", "s": "#8a5b3a", "n": "#54372a", "d": "#6b4630", "E": "#3a261c" },
+    "frames": [
+      [
+        "................yy....",
+        "...............yyyl...",
+        "............bbbyyybb..",
+        "...........bbbbbbbbbb.",
+        "..bbbbbbbbbbbbbbEEbbbb",
+        ".bbbbbbbbbbbbbbbbbbbbn",
+        "bbbbbbbbbbbbbbbbbbbbnn",
+        "bbbbbbbbbbbbbbbbbbbbbb",
+        "bbbbbbbbbbbbbbbbsssss.",
+        "bbbbbbbbbbbbbbbbs.....",
+        "bbbbbbbbbbbbbbbbb.....",
+        ".ssbbbbbbbbbbbss......",
+        "..dd.dd...dd.dd.......",
+        "..dd.dd...dd.dd......."
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "alley", "overtime" ], "pop": [ 1, 3 ] },
+  "diet": [ "cell:grass", "cell:leaf", "cell:berry" ],
+  "aura": [ { "type": "calm", "radius": 70, "power": 1 } ],
+  "brain": [
+    { "when": [ "starving" ], "do": "forage" },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry", "chance:0.6" ], "do": "forage" },
+    { "when": [ "near:cell:water", "chance:0.4" ], "do": "idle" },
+    { "when": [ "chance:0.35" ], "do": "wander", "with": { "pace": 0.7 } },
+    { "when": [ "always" ], "do": "idle" }
+  ],
+  "voice": { "wave": "sine", "base": 196, "shape": [ 0, -2 ], "speed": 0.18 },
+  "lines": {
+    "idle": [ "嗯。", "都好。" ],
+    "happy": [ "嗯。（很開心）" ],
+    "hungry": [ "…草。" ],
+    "sleep": [ "…" ],
+    "grab": [ "好。" ],
+    "pet": [ "嗯～" ],
+    "land": [ "沒事。" ],
+    "scared": [ "喔。" ]
+  },
+  "discover": { "hint": "有水，旁邊又燙燙的地方。牠聞得到溫泉。", "cells": { "water": 80, "lava": 12 } },
+  "skill": { "name": "佛光普照", "text": "讓一整區安靜下來，暴走的格靈會冷靜。" }
+}

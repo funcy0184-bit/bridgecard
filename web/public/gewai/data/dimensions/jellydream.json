@@ -1,0 +1,21 @@
+{
+  "id": "jellydream", "name": "軟糖夢", "order": 4,
+  "text": "整個宇宙都是 Q 的。摔下去會彈回來，彈回來會睡著，睡著會夢到這裡。",
+  "law": "沒有硬著陸這種事。",
+  "size": [2400, 320],
+  "gravity": [0, 0.5], "drag": 0.03, "bounce": 0.45, "timeScale": 0.9, "night": "never", "islands": { "every": 110, "w": [22, 56], "top": "cloud", "body": "cloud" },
+  "sky": { "day": ["#b9a3ea", "#ffd3e0"], "dusk": ["#b9a3ea", "#ffd3e0"], "night": ["#6d5aa8", "#c78fc0"] },
+  "music": { "root": 261.6, "scale": [0, 4, 7, 11, 12, 16], "wave": "sine", "bpm": 60 },
+  "biomes": [
+    { "id": "jellyhill", "name": "果凍丘", "tufts": { "cells": ["candy"], "chance": 0.12 }, "props": [["boingshroom", 2], ["boba", 1]], "text": "山是會抖的。站在上面講話，聲音也是 Q 的。", "width": 1.1, "surface": 0.56, "amp": 34, "freq": 0.016,
+      "top": "jelly", "topDepth": 16, "sub": "candy", "subDepth": 8, "deep": "jelly", "caves": 0.35, "ores": [{ "cell": "syrup", "rate": 0.5, "size": 6 }, { "cell": "candy", "rate": 0.5, "size": 5 }],
+      "ponds": { "cell": "syrup", "every": 170, "chance": 0.8, "w": 28, "d": 9 },
+      "features": [{ "stamp": "candycane", "every": 54, "chance": 0.8 }, { "stamp": "bigshroom", "every": 120, "chance": 0.6 }], "ridge": ["#d9a0d6", "#f2bcd8"] },
+    { "id": "pillowcloud", "name": "枕頭雲", "tufts": { "cells": ["cloud"], "chance": 0.2 }, "props": [["boba", 1], ["cardbox", 1]], "text": "另一面永遠是涼的。", "width": 1, "surface": 0.5, "amp": 20, "freq": 0.02,
+      "top": "cloud", "topDepth": 24, "sub": "cloth", "subDepth": 4, "deep": "cloud", "caves": 0.5, "ores": [{ "cell": "candy", "rate": 0.3, "size": 4 }],
+      "features": [{ "stamp": "pillow", "every": 70, "chance": 0.85 }, { "stamp": "candycane", "every": 110, "chance": 0.5 }], "ridge": ["#cdb6ec", "#e6d2f4"] },
+    { "id": "alarmvalley", "name": "鬧鐘谷", "tufts": { "cells": ["candy"], "chance": 0.06 }, "props": [["coffee", 1], ["fan", 1]], "text": "夢的邊界。再往前走就會醒，所以大家都停在這裡。", "width": 0.9, "surface": 0.6, "amp": 26, "freq": 0.015,
+      "top": "jelly", "topDepth": 6, "sub": "metal", "subDepth": 5, "deep": "jelly", "caves": 0.3, "ores": [{ "cell": "syrup", "rate": 0.4, "size": 5 }],
+      "features": [{ "stamp": "clocktower", "every": 130, "chance": 0.9 }, { "stamp": "pillow", "every": 90, "chance": 0.5 }], "ridge": ["#e09fb8", "#f4c0c8"] }
+  ]
+}

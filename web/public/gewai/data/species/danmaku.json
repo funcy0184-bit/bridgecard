@@ -1,0 +1,61 @@
+{
+  "id": "danmaku",
+  "name": "彈幕魚",
+  "kind": "creature",
+  "rarity": 1,
+  "text": "成群結隊從右邊游到左邊，身上寫著字。單獨一隻的時候很害羞，超過五隻就會開始刷屏。",
+  "joke": "彈幕文化。",
+  "elements": [ "meme", "water" ],
+  "tags": [ "aquatic", "fishy", "tiny", "loud", "trendy", "edible" ],
+  "body": { "mass": 0.3, "density": 1, "bounce": 0.2, "friction": 0.4 },
+  "move": { "type": "swim", "speed": 66, "jump": 130 },
+  "sprite": {
+    "anim": "sway",
+    "palette": { "y": "#fff4d0", "k": "#d94f70", "t": "#f39ab0", "s": "#e8c9a0", "E": "#2c2a3a" },
+    "frames": [
+      [
+        "...yyyyyyyy...",
+        "t.yyyyyyyyyy..",
+        "ttyykykkyyEyy.",
+        "ttyyyyyyyyyyyy",
+        "ttyykkykyyyyy.",
+        "t.yyyyyyyyyy..",
+        "...yyysyyy....",
+        "......ss......"
+      ],
+      [
+        "...yyyyyyyy...",
+        ".tyyyyyyyyyy..",
+        ".tyykykkyyEyy.",
+        ".tyyyyyyyyyyyy",
+        ".tyykkykyyyyy.",
+        ".tyyyyyyyyyy..",
+        "...yyysyyy....",
+        "......ss......"
+      ]
+    ]
+  },
+  "home": { "dim": "buffer", "biomes": [ "barrage", "reef" ], "pop": [ 6, 14 ] },
+  "diet": [ "cell:dust", "cell:coral" ],
+  "fear": [ "tag:predator" ],
+  "brain": [
+    { "when": [ "near:tag:predator" ], "do": "flee", "with": { "from": "tag:predator" } },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "chance:0.8" ], "do": "school" },
+    { "when": [ "always" ], "do": "wander", "with": { "range": 240 } }
+  ],
+  "voice": { "wave": "square", "base": 1046, "shape": [ 0, 0, 0 ], "speed": 0.035 },
+  "lines": {
+    "idle": [ "666", "前方高能", "哈哈哈哈哈", "簽到", "67" ],
+    "happy": [ "awsl", "神回覆！" ],
+    "hungry": [ "有人在嗎" ],
+    "sleep": [ "下播了" ],
+    "grab": [ "主播看我！" ],
+    "pet": [ "+1", "+1 +1" ],
+    "land": [ "痛痛痛" ],
+    "scared": [ "護體！護體！" ]
+  },
+  "discover": { "hint": "水裡撒一把像素塵，字就會自己游過來。", "cells": { "water": 200, "dust": 12 } },
+  "skill": { "name": "刷屏", "text": "一大群一起衝，把對手的視線整個蓋掉。" }
+}

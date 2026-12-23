@@ -1,0 +1,49 @@
+{
+  "id": "blackholecan",
+  "name": "黑洞罐頭",
+  "kind": "object",
+  "rarity": 4,
+  "text": "保存期限：無限。開罐後請站遠一點，並且不要對著它許願。",
+  "joke": "黑洞也可以是伴手禮。",
+  "elements": [ "void" ],
+  "tags": [ "container", "magnetic", "heavy", "metal" ],
+  "body": { "mass": 6, "density": 3, "bounce": 0, "friction": 1 },
+  "move": { "type": "still", "speed": 0, "jump": 0 },
+  "sprite": {
+    "palette": { "k": "#17141f", "p": "#7a5bd0", "m": "#c3ccd6", "r": "#5b46a0", "s": "#8792a0" },
+    "frames": [
+      [
+        "...kkkkkk...",
+        "..kkpppkkk..",
+        ".kkppkkppkk.",
+        "..kkkpppkk..",
+        ".mmmmmmmmmm.",
+        "mmmmmmmmmmmm",
+        "mrrrrrrrrrrm",
+        "mrrkkrrkkrrm",
+        "mrkrrkkrrkrm",
+        "mrrkkrrkkrrm",
+        "mrrrrrrrrrrm",
+        "mmmmmmmmmmmm",
+        ".ssssssssss."
+      ],
+      [
+        "...kkkkkk...",
+        "..kkkppkkk..",
+        ".kpkkkkkkpk.",
+        "..kppkkppk..",
+        ".mmmmmmmmmm.",
+        "mmmmmmmmmmmm",
+        "mrrrrrrrrrrm",
+        "mrrkkrrkkrrm",
+        "mrkrrkkrrkrm",
+        "mrrkkrrkkrrm",
+        "mrrrrrrrrrrm",
+        "mmmmmmmmmmmm",
+        ".ssssssssss."
+      ]
+    ]
+  },
+  "aura": [ { "type": "pull", "radius": 110, "power": 1.4 } ],
+  "voice": { "wave": "sine", "base": 60, "shape": [ 0, -5 ], "speed": 0.2 }
+}

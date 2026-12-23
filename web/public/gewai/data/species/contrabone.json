@@ -1,0 +1,76 @@
+{
+  "id": "contrabone",
+  "name": "反骨仔",
+  "kind": "spirit",
+  "rarity": 3,
+  "text": "帽子反著戴，路倒著走，叫牠過來牠就走開。想要牠靠近，最好的方法是假裝沒看到牠。",
+  "joke": "反骨。",
+  "elements": [ "earth", "void" ],
+  "tags": [ "scary", "fragile", "ghost", "light" ],
+  "body": { "mass": 0.9, "density": 1.4, "bounce": 0.25, "friction": 0.7, "gravity": 1 },
+  "move": { "type": "walk", "speed": 46, "jump": 190 },
+  "sprite": {
+    "palette": { "c": "#3f7fd0", "w": "#f1ecdf", "n": "#a99f8a", "k": "#3a3440", "E": "#2c2a3a" },
+    "frames": [
+      [
+        "...cccccc.....",
+        "..cccccccc....",
+        "ccccwwwwwww...",
+        "...wwwwwwwww..",
+        "...wwEEwwEEw..",
+        "...wwEEwwEEw..",
+        "...wwwwnwwww..",
+        "....wkwkwkw...",
+        "......ww......",
+        "...wwwwwwww...",
+        "..w.wwwwww.w..",
+        "..w..wwww..w..",
+        "..w.wwwwww.w..",
+        "......ww......",
+        "....ww..ww....",
+        "....ww..ww...."
+      ],
+      [
+        "...cccccc.....",
+        "..cccccccc....",
+        "ccccwwwwwww...",
+        "...wwwwwwwww..",
+        "...wwEEwwEEw..",
+        "...wwEEwwEEw..",
+        "...wwwwnwwww..",
+        "....wkwkwkw...",
+        "......ww......",
+        "...wwwwwwww...",
+        "..w.wwwwww..w.",
+        ".w...wwww...w.",
+        "....wwwwww....",
+        "......ww......",
+        "...ww....ww...",
+        "..ww......ww.."
+      ]
+    ]
+  },
+  "home": { "dim": "flipside", "biomes": [ "hangtown" ], "pop": [ 2, 4 ] },
+  "diet": [ "cell:dust", "cell:stone", "cell:crystal" ],
+  "brain": [
+    { "when": [ "watched" ], "do": "flee", "with": { "from": "any" } },
+    { "when": [ "tired" ], "do": "bounce" },
+    { "when": [ "starving" ], "do": "forage" },
+    { "when": [ "night", "chance:0.5" ], "do": "sing" },
+    { "when": [ "crowded" ], "do": "sprint" },
+    { "when": [ "always" ], "do": "wander", "with": { "pace": 1.1 } }
+  ],
+  "voice": { "wave": "square", "base": 294, "shape": [ 7, 4, 0 ], "speed": 0.07 },
+  "lines": {
+    "idle": [ "不要", "你說東我偏往西" ],
+    "happy": [ "普通啦" ],
+    "hungry": [ "我才不餓" ],
+    "sleep": [ "我沒有睡" ],
+    "grab": [ "放手！（不要放）" ],
+    "pet": [ "走開（尾椎在搖）" ],
+    "land": [ "一點都不痛" ],
+    "scared": [ "誰怕誰" ]
+  },
+  "discover": { "hint": "越想找牠越找不到。放一堆石頭，然後看別的地方。", "cells": { "stone": 160 }, "dim": "flipside" },
+  "skill": { "name": "唱反調", "text": "讓一個規則短暫失效，例如「水會往下流」。" }
+}

@@ -1,0 +1,58 @@
+{
+  "id": "tomorrowcamel",
+  "name": "明天駝",
+  "kind": "creature",
+  "rarity": 2,
+  "text": "背上掛著一本日曆，每天都停在今天。整個白天都在說「明天一定」，到了黃昏才忽然想起死線，開始全力衝刺。",
+  "joke": "拖延症、死線戰士。",
+  "elements": [ "earth", "meme" ],
+  "tags": [ "lazy", "big", "heavy", "calm" ],
+  "body": { "mass": 4, "density": 0.95, "bounce": 0.05, "friction": 0.9 },
+  "move": { "type": "walk", "speed": 22, "jump": 120 },
+  "sprite": {
+    "palette": { "c": "#d9a860", "s": "#b98645", "n": "#7a5330", "r": "#c8433a", "w": "#fdf8ec", "d": "#8a6034", "E": "#33251a" },
+    "frames": [
+      [
+        "................ccc...",
+        "......cc.......ccccc..",
+        ".....cccc......cEcccc.",
+        "....cccccc.....cccccn.",
+        "...cccccccc....ccccss.",
+        "..cccccccccc...ccc....",
+        ".cccccccccccc.cccc....",
+        ".ccccrrrrccccccccc....",
+        "ccccrwwwwrccccccc.....",
+        "ccccrwrwwrcccccc......",
+        "ccccrwwwwrccccc.......",
+        ".ccccrrrrcccccs.......",
+        "..ssssssssssss........",
+        "..cc.cc...cc.cc.......",
+        "..cc.cc...cc.cc.......",
+        "..dd.dd...dd.dd......."
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "deadline" ], "pop": [ 2, 4 ] },
+  "diet": [ "cell:leaf", "cell:berry", "cell:dust" ],
+  "brain": [
+    { "when": [ "dusk" ], "do": "sprint", "with": { "pace": 3 } },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "starving" ], "do": "forage" },
+    { "when": [ "hungry", "chance:0.3" ], "do": "forage" },
+    { "when": [ "day", "chance:0.75" ], "do": "idle" },
+    { "when": [ "always" ], "do": "wander", "with": { "pace": 0.5 } }
+  ],
+  "voice": { "wave": "sawtooth", "base": 147, "shape": [ 0, -3, -5 ], "speed": 0.16 },
+  "lines": {
+    "idle": [ "明天一定", "先看完這集", "還有時間啦" ],
+    "happy": [ "今天先慶祝明天會做完" ],
+    "hungry": [ "晚點再吃" ],
+    "sleep": [ "五分鐘就好" ],
+    "grab": [ "我明天再掙扎" ],
+    "pet": [ "你有空？我也很有空" ],
+    "land": [ "痛，明天會更痛" ],
+    "scared": [ "死線不是下禮拜嗎！" ]
+  },
+  "discover": { "hint": "沙漠裡種點綠的，黃昏時站在旁邊等。", "cells": { "sand": 140, "leaf": 10 } },
+  "skill": { "name": "死線爆發", "text": "儲存一整天的力氣，在最後十秒一次用完。" }
+}

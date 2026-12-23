@@ -1,6 +1,6 @@
 // 每座島：門裡的世界 inside（64×86）、島面顏色 top、前景擺設 front（畫在門前面）、會動的 live(ctx, t)
 // front／live 的座標是整張島圖 120×140：門的中心 (60, 52)、地面 y≈100
-import { box, dice, oval, piece, poly, sky } from "./pixel.js";
+import { box, canvas, dice, oval, piece, poly, sky } from "./pixel.js";
 const INK = "#120a30";
 
 const SUITS = {
@@ -220,6 +220,28 @@ export const WORLDS = {
       for (let i = 9; i > 0; i--) { const [u, v] = at(Math.sin(w - i * .07) * .64, L + 20); box(c, i > 5 ? "#ff7ab0" : "#ffe6b0", u, v, i > 5 ? 1 : 2, i > 5 ? 1 : 2); }
       const link = (s, col) => { for (let i = 0; i <= 10; i++) { const [u, v] = at(a, L * i / 10); box(c, col ?? (i % 2 ? "#fff1c5" : "#49ffe1"), u - s / 2, v - s / 2, s, s); } }; link(4, INK); link(2);
       c.drawImage(this.poses[Math.round((k + 1) * 4)][Math.cos(w) > 0 ? 0 : 1], Math.round(x - 46), Math.round(y - 10)); box(c, "#fff1c5", 58, 11, 4, 4); box(c, "#49ffe1", 59, 12, 2, 2);
+    },
+  },
+  // 格外：草地上一扇門，門裡是稿紙格子；糰糰從格子裡跳出來，壞點在旁邊閃
+  gewai: {
+    top: ["#5aa845", "#a5db69", "#8a5a3c"],
+    inside: () => piece(64, 86, [INK, "#7cc4ee", "#b9e4f2", "#a9d3bb", "#f7f9f4", "#8fbf9a"], 0, c => {
+      sky(c, "#7cc4ee", "#b9e4f2", "#f7f9f4"); oval(c, "#8fbf9a", 14, 80, 26, 18); oval(c, "#a9d3bb", 52, 84, 28, 24);
+      for (let i = 0; i < 64; i += 10) box(c, "#a9d3bb", i, 0, 1, 86); for (let i = 4; i < 86; i += 10) box(c, "#a9d3bb", 0, i, 64, 1);
+    }),
+    front: c => {
+      // 左邊一棵果樹、右邊彈彈菇、地上小草
+      box(c, INK, 14, 70, 7, 30); box(c, "#8b5e3b", 15, 70, 5, 29); oval(c, INK, 17, 62, 14, 13); oval(c, "#4d9b4b", 17, 62, 13, 12); oval(c, "#82c866", 14, 57, 7, 5); for (const [x, y] of [[9, 63], [18, 55], [24, 65], [15, 69]]) box(c, "#e2453f", x, y, 3, 3);
+      box(c, INK, 96, 88, 10, 14); box(c, "#f1dfc4", 97, 88, 8, 13); oval(c, INK, 101, 86, 12, 9); oval(c, "#e2453f", 101, 85, 11, 8); box(c, INK, 88, 88, 26, 2); for (const [x, y] of [[94, 80], [103, 82], [98, 85]]) box(c, "#fff6ea", x, y, 3, 2); box(c, INK, 98, 93, 1, 3); box(c, INK, 103, 93, 1, 3);
+      for (const [x, y] of [[32, 99], [40, 103], [77, 103], [86, 100]]) { box(c, "#82c866", x, y - 4, 1, 4); box(c, "#4d9b4b", x + 2, y - 3, 1, 3); }
+    },
+    palette: [INK, "#8b5e3b", "#4d9b4b", "#82c866", "#e2453f", "#f1dfc4", "#fff6ea"],
+    art: rows => { const P = { w: "#fff6ea", r: "#d8483f", R: "#b5372f", h: "#fbe9d2", b: "#fdfaf4", s: "#d5dcea", p: "#f7b3b0", m: "#c46a6a", E: "#2c2a3a", k: "#0d0b14", c: "#36d6c3", v: "#e8579a" }, c = canvas(rows[0].length + 2, rows.length + 2), x = c.getContext("2d"); rows.forEach((r, j) => [...r].forEach((q, i) => { if (P[q]) box(x, INK, i, j, 3, 3); })); rows.forEach((r, j) => [...r].forEach((q, i) => { if (P[q]) box(x, P[q], i + 1, j + 1, 1, 1); })); return c; },
+    live(c, t) {
+      this.mochi ??= this.art(["......ww........", ".....wwww.......", "....rrrrrr......", "...rrRrrRrrr....", "..rrRrrRrrRrr...", "..hhhhhhhhhhh...", ".bbbbbbbbbbbbb..", ".bbbbbbbbbbbbbb.", "bbbbbbEbbbbEbbb.", "bbbbbbEbbbbEbbbb", "bbbbpbbbmmbbpbbb", "sbbbbbbbbbbbbbbs", ".ssbbbbbbbbbbss.", "...ssssssssss..."]); this.dead ??= this.art([".kkkk.", "kkkkkk", "kkwkkk", "kkkkkk", ".kkkk."]);
+      // 蹦過門檻：在空中拉長、落地壓扁
+      const u = t * .8 % 1, hop = Math.abs(Math.sin(u * Math.PI)), flat = hop < .16 ? 1 - hop / .16 : 0, W = 40 + flat * 7 | 0, H = 35 - flat * 7 | 0, x = 60 - W / 2, y = 101 - H - hop * 30; oval(c, "rgba(18,10,48,.35)", 60, 101, 17 - hop * 6, 3); c.imageSmoothingEnabled = false; c.drawImage(this.mochi, Math.round(x), Math.round(y), W, H);
+      const a = Math.sin(t * 1.7) * 3, k = Math.floor(t * 5) % 3; c.drawImage(this.dead, 84, Math.round(30 + a), 14, 12); for (const [i, col] of [[0, "#e2453f"], [1, "#5cc98c"], [2, "#4697de"]]) box(c, col, 80 + i * 8 + (i === k ? 2 : 0), Math.round(27 + a + (i === k ? 18 : 0)), 3, 2);
     },
   },
   // 還沒開的門：滿滿雜訊

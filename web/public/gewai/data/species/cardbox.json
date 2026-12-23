@@ -1,0 +1,31 @@
+{
+  "id": "cardbox",
+  "name": "紙箱",
+  "kind": "object",
+  "rarity": 1,
+  "text": "貓的房子、鬼的套房、小孩的太空船。拆封後價值立刻翻倍。",
+  "joke": "貓只要箱子。",
+  "elements": [ "plant", "earth" ],
+  "tags": [ "container", "light" ],
+  "body": { "mass": 0.7, "density": 0.4, "bounce": 0.1, "friction": 0.8 },
+  "move": { "type": "still", "speed": 0, "jump": 0 },
+  "sprite": {
+    "palette": { "b": "#dcb27a", "d": "#7d5832", "c": "#c99a5e", "t": "#efdcae", "k": "#8a6236", "s": "#ad8049" },
+    "frames": [
+      [
+        "bb..............bb",
+        ".bbb..........bbb.",
+        "..bbddddddddddbb..",
+        "..cccccctttccccc..",
+        "..cccccctttccccc..",
+        "..cccccccccccccc..",
+        "..ckccckcccccccc..",
+        "..cckkkccccccccc..",
+        "..cccccccccccccc..",
+        "..ssssssssssssss..",
+        "..ssssssssssssss.."
+      ]
+    ]
+  },
+  "voice": { "wave": "noise", "base": 300, "shape": [ 0 ], "speed": 0.06 }
+}

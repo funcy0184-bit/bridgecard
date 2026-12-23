@@ -1,0 +1,57 @@
+{
+  "id": "hasbeen",
+  "name": "過氣仔",
+  "kind": "spirit",
+  "rarity": 2,
+  "text": "墨鏡是當年紅的時候戴上的，現在拿不下來。只要有人記得牠的梗，牠就會重新上色，再紅三十秒。",
+  "joke": "老梗、過氣網紅。",
+  "elements": [ "meme", "void" ],
+  "tags": [ "stale", "round", "fragile" ],
+  "body": { "mass": 1, "density": 0.9, "bounce": 0.3, "friction": 0.7 },
+  "move": { "type": "walk", "speed": 20, "jump": 120 },
+  "sprite": {
+    "palette": { "y": "#d8cf9f", "s": "#a8a07a", "w": "#efeedd", "k": "#2c2a3a", "d": "#8d8666" },
+    "frames": [
+      [
+        "....yyyyyy....",
+        "..yyyyyyyyyy..",
+        ".yyyyyyyyyyww.",
+        ".yyyyyyyyyyyw.",
+        "kkkkkkkkkkkkkk",
+        "ykwkkkykwkkkyy",
+        "yykkkyyykkkyyy",
+        "yyyyyyyyyyyyyy",
+        "yyykyyyyyyyyyy",
+        ".yyykkkkkkyyy.",
+        ".yyyyyyyyyyys.",
+        "..yyyyyyyyss..",
+        "....ssssss....",
+        "....dd..dd....",
+        "...ddd..ddd..."
+      ]
+    ]
+  },
+  "home": { "dim": "void404", "biomes": [ "memegrave" ], "pop": [ 2, 5 ] },
+  "diet": [ "cell:dust", "cell:glitch", "cell:paper" ],
+  "brain": [
+    { "when": [ "has:viral" ], "do": "sprint", "with": { "pace": 2 } },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "watched" ], "do": "bounce" },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "near:tag:trendy" ], "do": "approach", "with": { "to": "tag:trendy" } },
+    { "when": [ "always" ], "do": "wander", "with": { "pace": 0.7 } }
+  ],
+  "voice": { "wave": "square", "base": 262, "shape": [ 0, 4, 7, 4, 0 ], "speed": 0.1 },
+  "lines": {
+    "idle": [ "是在哈囉", "像極了愛情", "我覺得不行" ],
+    "happy": [ "我又紅了！" ],
+    "hungry": [ "給我一點流量" ],
+    "sleep": [ "沉到第 47 頁" ],
+    "grab": [ "簽名要排隊" ],
+    "pet": [ "你還記得我？" ],
+    "land": [ "掉出熱搜" ],
+    "scared": [ "不要考古我" ]
+  },
+  "discover": { "hint": "404 界的墓園。對著墓碑講一個很老的笑話。", "cells": { "dust": 14 }, "dim": "void404" },
+  "skill": { "name": "懷舊濾鏡", "text": "讓一隻格靈暫時回到最風光的狀態。" }
+}

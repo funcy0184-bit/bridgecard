@@ -1,0 +1,48 @@
+{
+  "id": "campfire",
+  "name": "營火",
+  "kind": "object",
+  "rarity": 1,
+  "text": "大家會自動圍過來坐好，然後開始聊人生。",
+  "joke": "營火晚會。",
+  "elements": [ "fire" ],
+  "tags": [ "warm", "lamp" ],
+  "body": { "mass": 3, "density": 1.5, "bounce": 0, "friction": 1 },
+  "move": { "type": "still", "speed": 0, "jump": 0 },
+  "sprite": {
+    "anim": "flicker",
+    "palette": { "y": "#ffe07a", "o": "#f58a2a", "w": "#fff8d8", "b": "#8b5e3b", "d": "#5f3f28" },
+    "frames": [
+      [
+        "......y.......",
+        ".....yy.......",
+        "....oyyo......",
+        "...ooyyoo.....",
+        "...oyyyyoo....",
+        "..ooywwyoo....",
+        "..oyywwyyo....",
+        "..ooywwyoo....",
+        "...ooyyoo.....",
+        ".bbbbbbbbbbb..",
+        "bbddbbbbddbbb.",
+        "..bb......bb.."
+      ],
+      [
+        "..............",
+        ".......y......",
+        "......yy......",
+        "....oyyyo.....",
+        "...ooyyyoo....",
+        "..oyywwyoo....",
+        "..ooywwyyo....",
+        "..oyywwyoo....",
+        "...ooyyoo.....",
+        ".bbbbbbbbbbb..",
+        "bbddbbbbddbbb.",
+        "..bb......bb.."
+      ]
+    ]
+  },
+  "aura": [ { "type": "heat", "radius": 60, "power": 1 } ],
+  "voice": { "wave": "noise", "base": 200, "shape": [ 0 ], "speed": 0.1 }
+}

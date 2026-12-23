@@ -1,0 +1,56 @@
+{
+  "id": "mochi",
+  "name": "糰糰",
+  "kind": "creature",
+  "rarity": 1,
+  "text": "冬天限定的圓形生物，戴著奶奶織的毛帽。靠近熱的東西會膨起來，靠近另一隻糰糰會黏住三秒，雙方都假裝沒事。",
+  "joke": "湯圓＋烤麻糬。開發組的吉祥物。",
+  "elements": [ "frost", "earth" ],
+  "tags": [ "soft", "round", "cute", "cold", "sticky", "edible" ],
+  "body": { "mass": 1.2, "density": 0.8, "bounce": 0.35, "friction": 0.7 },
+  "move": { "type": "hop", "speed": 34, "jump": 135 },
+  "sprite": {
+    "palette": { "w": "#fff6ea", "r": "#d8483f", "R": "#b5372f", "h": "#fbe9d2", "b": "#fdfaf4", "s": "#d5dcea", "p": "#f7b3b0", "m": "#c46a6a", "E": "#2c2a3a" },
+    "frames": [
+      [
+        "......ww........",
+        ".....wwww.......",
+        "....rrrrrr......",
+        "...rrRrrRrrr....",
+        "..rrRrrRrrRrr...",
+        "..hhhhhhhhhhh...",
+        ".bbbbbbbbbbbbb..",
+        ".bbbbbbbbbbbbbb.",
+        "bbbbbbEbbbbEbbb.",
+        "bbbbbbEbbbbEbbbb",
+        "bbbbpbbbmmbbpbbb",
+        "sbbbbbbbbbbbbbbs",
+        ".ssbbbbbbbbbbss.",
+        "...ssssssssss..."
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "laundrypeak", "alley" ], "pop": [ 3, 7 ] },
+  "diet": [ "cell:snow", "cell:berry", "tag:sweet" ],
+  "brain": [
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "near:tag:warm" ], "do": "approach", "with": { "to": "tag:warm", "stop": 20 } },
+    { "when": [ "lonely", "chance:0.5" ], "do": "approach", "with": { "to": "self" } },
+    { "when": [ "happy", "chance:0.3" ], "do": "bounce" },
+    { "when": [ "always" ], "do": "wander" }
+  ],
+  "voice": { "wave": "triangle", "base": 660, "shape": [ 0, 4, 7 ], "speed": 0.07 },
+  "lines": {
+    "idle": [ "今天也很圓", "帽子是奶奶織的" ],
+    "happy": [ "膨起來了", "嘿嘿" ],
+    "hungry": [ "想吃甜的" ],
+    "sleep": [ "呼…" ],
+    "grab": [ "要捏扁了啦" ],
+    "pet": [ "再捏一下" ],
+    "land": [ "啪嘰" ],
+    "scared": [ "我不好吃！" ]
+  },
+  "discover": { "hint": "雪地上點一堆火，等一個圓圓的影子。", "cells": { "snow": 60 }, "near": [ "tag:warm" ] },
+  "skill": { "name": "黏一下", "text": "把兩樣東西暫時黏在一起，拿來搭橋很好用。" }
+}

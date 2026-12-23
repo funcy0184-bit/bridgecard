@@ -1,0 +1,73 @@
+{
+  "id": "lanternfox",
+  "name": "燈籠狐",
+  "kind": "spirit",
+  "rarity": 3,
+  "text": "尾巴提著一盞燈，走在前面帶路。跟著牠走一定會到某個地方，只是不一定是你想去的地方。",
+  "joke": "狐火、提燈。",
+  "elements": [ "fire", "spirit" ],
+  "tags": [ "lamp", "warm", "fluffy", "cute" ],
+  "body": { "mass": 1.4, "density": 0.7, "bounce": 0.1, "friction": 0.8 },
+  "move": { "type": "walk", "speed": 48, "jump": 210 },
+  "sprite": {
+    "palette": { "f": "#ee8f4a", "w": "#fff1dc", "n": "#4a2a24", "s": "#c56a30", "r": "#d8402f", "y": "#ffd772", "d": "#5b3226", "E": "#2c1c18" },
+    "frames": [
+      [
+        "..............f..f..",
+        ".............ff.fff.",
+        ".rrr.........ffffff.",
+        "yyyyy........fEffff.",
+        "rrrrr.......ffffffwn",
+        "ryyyr.......fffffww.",
+        "rryrr..ffffffffwww..",
+        "ryyyr.ffffffffffw...",
+        "rrrrrfffffffffff....",
+        "yyyyyfffffffffff....",
+        ".yyy.ffffffffffs....",
+        ".....fffsssffffs....",
+        ".....ff.ff..ff.ff...",
+        ".....ff.ff..ff.ff...",
+        ".....dd.dd..dd.dd..."
+      ],
+      [
+        "..............f..f..",
+        ".............ff.fff.",
+        ".............ffffff.",
+        ".rrr.........fEffff.",
+        "yyyyy.......ffffffwn",
+        "rrrrr.......fffffww.",
+        "ryyyr..ffffffffwww..",
+        "rryrr.ffffffffffw...",
+        "ryyyrfffffffffff....",
+        "rrrrrfffffffffff....",
+        "yyyyyffffffffffs....",
+        ".yyy.fffsssffffs....",
+        "......ffff..ffff....",
+        ".......ff....ff.....",
+        ".......dd....dd....."
+      ]
+    ]
+  },
+  "home": { "dim": "midnight", "biomes": [ "lanternriver", "temple" ], "pop": [ 2, 4 ] },
+  "diet": [ "cell:paper", "cell:berry", "cell:leaf" ],
+  "aura": [ { "type": "heat", "radius": 44, "power": 1 } ],
+  "brain": [
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "near:tag:ghost", "chance:0.4" ], "do": "approach", "with": { "to": "tag:ghost", "stop": 26 } },
+    { "when": [ "always" ], "do": "wander", "with": { "pace": 1, "range": 260 } }
+  ],
+  "voice": { "wave": "triangle", "base": 740, "shape": [ 0, 7, 5 ], "speed": 0.08 },
+  "lines": {
+    "idle": [ "跟我來", "前面有光" ],
+    "happy": [ "咯咯" ],
+    "hungry": [ "燈油要沒了" ],
+    "sleep": [ "（燈轉小了）" ],
+    "grab": [ "燈會倒！" ],
+    "pet": [ "再近一點" ],
+    "land": [ "燈沒熄" ],
+    "scared": [ "吹！" ]
+  },
+  "discover": { "hint": "夜裡掛起燈籠，會有另一盞自己走過來。", "cells": { "lantern": 10 }, "time": "night" },
+  "skill": { "name": "引路", "text": "遠征時照亮迷霧，看得比較遠。" }
+}

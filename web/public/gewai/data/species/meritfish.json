@@ -1,0 +1,54 @@
+{
+  "id": "meritfish",
+  "name": "功德魚",
+  "kind": "spirit",
+  "rarity": 3,
+  "text": "在空氣裡游泳的木魚。輕輕敲一下就會「叩」一聲，功德加一。沒有人知道功德可以換什麼，但大家都在敲。",
+  "joke": "電子木魚，功德 +1。",
+  "elements": [ "spirit", "plant" ],
+  "tags": [ "calm", "fishy", "flying", "quiet", "round" ],
+  "body": { "mass": 1.2, "density": 0.6, "bounce": 0.2, "friction": 0.6 },
+  "move": { "type": "float", "speed": 20, "jump": 80 },
+  "sprite": {
+    "anim": "float",
+    "palette": { "w": "#a8492f", "y": "#e8b04a", "k": "#4a1c14", "s": "#7f3322", "E": "#fff1c5" },
+    "frames": [
+      [
+        "......wwwwww......",
+        "....wwwwwwwwww....",
+        "w..wwywwwwwwwww...",
+        "ww.wyywwwwwwEwww..",
+        "wwwwwywwwwwwwwwww.",
+        "wwwwywwwwwwwwwwwww",
+        "wwwwyywwkkkkkkkkk.",
+        "ww.wwywwwwwwwwww..",
+        "w..wwwwwwwwwwww...",
+        "....ssssssssss....",
+        "......ssssss......"
+      ]
+    ]
+  },
+  "home": { "dim": "midnight", "biomes": [ "temple" ], "pop": [ 1, 3 ] },
+  "diet": [ "cell:paper", "cell:leaf" ],
+  "aura": [ { "type": "calm", "radius": 60, "power": 1 } ],
+  "onPet": [ { "do": "count", "id": "功德", "value": 1 }, { "do": "sound", "id": "wood" } ],
+  "brain": [
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "chance:0.25" ], "do": "sing" },
+    { "when": [ "always" ], "do": "wander", "with": { "pace": 0.8 } }
+  ],
+  "voice": { "wave": "triangle", "base": 165, "shape": [ 0 ], "speed": 0.12 },
+  "lines": {
+    "idle": [ "叩", "放下", "功德 +1" ],
+    "happy": [ "善哉" ],
+    "hungry": [ "粗茶淡飯" ],
+    "sleep": [ "禪定" ],
+    "grab": [ "施主請自重" ],
+    "pet": [ "功德 +1" ],
+    "land": [ "叩咚" ],
+    "scared": [ "阿彌陀佛！" ]
+  },
+  "discover": { "hint": "子時的廟口，有紙錢、有樹葉、心要靜。", "cells": { "paper": 12, "leaf": 8 }, "time": "night" },
+  "skill": { "name": "敲一下", "text": "清掉全隊的負面狀態，附贈功德。" }
+}

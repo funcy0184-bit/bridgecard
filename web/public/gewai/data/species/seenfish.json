@@ -1,0 +1,63 @@
+{
+  "id": "seenfish",
+  "name": "已讀魚",
+  "kind": "creature",
+  "rarity": 1,
+  "text": "會游到你面前，看你一眼，身上的兩個勾勾變藍，然後游走。沒有人收過牠的回覆。",
+  "joke": "已讀不回。",
+  "elements": [ "water", "spirit" ],
+  "tags": [ "aquatic", "fishy", "quiet", "edible" ],
+  "body": { "mass": 0.8, "density": 1, "bounce": 0.2, "friction": 0.4 },
+  "move": { "type": "swim", "speed": 44, "jump": 150 },
+  "sprite": {
+    "anim": "sway",
+    "palette": { "b": "#7fa8c9", "w": "#2f7be0", "s": "#5f86a8", "n": "#46657f", "E": "#1f2433" },
+    "frames": [
+      [
+        ".......bb.......",
+        "b....bbbbbbb....",
+        "bb.bbbbbbbbbbb..",
+        "bbbbbbwbbwbbEbb.",
+        "bbbwbwbwbwbbbbbb",
+        "bbbbwbbwbbbbbnn.",
+        "bb.bbbbbbbbbbb..",
+        "b....sssssss....",
+        ".......ss......."
+      ],
+      [
+        ".......bb.......",
+        ".b...bbbbbbb....",
+        ".bbbbbbbbbbbbb..",
+        ".bbbbbwbbwbbEbb.",
+        ".bbwbwbwbwbbbbbb",
+        ".bbbwbbwbbbbbnn.",
+        ".bbbbbbbbbbbbb..",
+        ".b...sssssss....",
+        ".......ss......."
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "seensea" ], "pop": [ 3, 8 ] },
+  "diet": [ "cell:coral", "cell:dust" ],
+  "fear": [ "tag:predator" ],
+  "brain": [
+    { "when": [ "watched", "chance:0.6" ], "do": "idle" },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "chance:0.3" ], "do": "school" },
+    { "when": [ "always" ], "do": "wander", "with": { "range": 200 } }
+  ],
+  "voice": { "wave": "triangle", "base": 587, "shape": [ 0, -12 ], "speed": 0.05 },
+  "lines": {
+    "idle": [ "已讀", "…", "（對方正在輸入）" ],
+    "happy": [ "已讀 ❤" ],
+    "hungry": [ "已讀菜單" ],
+    "sleep": [ "離線" ],
+    "grab": [ "封鎖你" ],
+    "pet": [ "已讀這個撫摸" ],
+    "land": [ "啪" ],
+    "scared": [ "退出群組" ]
+  },
+  "discover": { "hint": "一片夠深的水，加上一點珊瑚。不要主動傳訊息給牠。", "cells": { "water": 200, "coral": 8 } },
+  "skill": { "name": "偷看", "text": "先探一眼未知區域，對方不會知道你來過。" }
+}

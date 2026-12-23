@@ -1,0 +1,9 @@
+{
+  "soft": "軟的，可以躺", "heavy": "重的，會壓到人", "light": "輕的，風一吹就走", "fragile": "易碎，玻璃心也算",
+  "edible": "可以吃（後果自負）", "drink": "可以喝", "sweet": "甜的", "warm": "會散發熱", "cold": "會散發冷",
+  "cute": "可愛，無法反駁", "scary": "有點可怕", "loud": "很吵", "quiet": "很安靜", "calm": "情緒穩定",
+  "sticky": "黏黏的", "bouncy": "會彈", "round": "圓的，會滾", "fluffy": "毛茸茸", "metal": "金屬材質", "magnetic": "有吸力",
+  "worker": "在上班", "lazy": "在躺平", "tiny": "很小隻", "big": "很大隻", "ghost": "不完全在這個世界",
+  "container": "可以裝東西", "lamp": "會發光", "trendy": "正在紅", "stale": "已經過氣", "portal": "通往別的維度",
+  "aquatic": "水裡的", "fishy": "魚類，貓會看它一眼", "flying": "會飛", "toy": "玩具、道具", "predator": "會打獵"
+}

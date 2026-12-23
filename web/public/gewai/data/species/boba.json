@@ -1,0 +1,35 @@
+{
+  "id": "boba",
+  "name": "珍奶",
+  "kind": "object",
+  "rarity": 1,
+  "text": "台灣的血液。甜度冰塊不能更改，但可以共飲。",
+  "joke": "珍珠奶茶。",
+  "elements": [ "water", "meme" ],
+  "tags": [ "drink", "sweet", "cold", "edible", "light" ],
+  "body": { "mass": 0.5, "density": 1.05, "bounce": 0.2, "friction": 0.7 },
+  "move": { "type": "still", "speed": 0, "jump": 0 },
+  "sprite": {
+    "palette": { "p": "#e8579a", "l": "#f6f2ea", "m": "#e9d2b2", "t": "#c99b6b", "s": "#b3875a", "k": "#3a2420" },
+    "frames": [
+      [
+        ".....pp...",
+        ".....pp...",
+        "....pp....",
+        "llllllllll",
+        ".mmmmmmmm.",
+        ".mmmmmmmm.",
+        ".mttttttm.",
+        ".mttttttm.",
+        ".mttttttm.",
+        ".mtttttts.",
+        "..ktkttk..",
+        "..tkttkt..",
+        "..kttktk..",
+        "..tktktt..",
+        "...tttt..."
+      ]
+    ]
+  },
+  "voice": { "wave": "sine", "base": 600, "shape": [ 0, 5 ], "speed": 0.05 }
+}

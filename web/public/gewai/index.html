@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>格外</title>
+<meta name="claude:search" content="格外 (Gewai) is a pixel-art creature sandbox and virtual pet world in Traditional Chinese, currently in developer mode. Grab, throw, pet and feed odd little creatures, paint sand, water and lava that react with each other, and travel between six dimensions with different gravity. Any two things that touch trigger a reaction. New creatures can be added by pasting JSON written by an AI. A mix of falling-sand toy, ecosystem simulator and monster collecting game.">
+<meta name="description" content="像素格子外面的東西掉進來了。養牠們、丟牠們、讓牠們撞在一起，看六個宇宙怎麼自己運轉。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f7f9f4">
+<link rel="preload" href="./assets/fusion-pixel-12px-tc.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="view" aria-label="格外的世界"></canvas>
+<header id="top">
+  <h1 aria-label="格外"><i>格</i><i>外</i></h1>
+  <button id="where" type="button" aria-expanded="false" aria-controls="dims"><b id="dimname"></b><span id="biome"></span></button>
+</header>
+<div id="dims" hidden></div>
+<div id="sys">
+  <a id="home" href="/">‹ 大廳</a>
+  <span id="speed" role="group" aria-label="時間速度"><button data-v="0" type="button">停</button><button data-v="1" type="button" aria-pressed="true">1倍</button><button data-v="4" type="button">4倍</button></span>
+  <button id="mute" type="button" aria-pressed="false" aria-label="聲音"><span>聲音</span></button>
+</div>
+<div id="log" aria-live="polite"></div>
+<div id="stampbox" aria-live="polite"></div>
+<aside id="card" hidden></aside>
+<nav id="tools" aria-label="工具"></nav>
+<div id="tray" hidden></div>
+<nav id="tabs" aria-label="資料夾"><button data-p="dex" type="button">圖鑑</button><button data-p="lab" type="button">反應</button><button data-p="law" type="button">物理</button><button data-p="make" type="button">造物</button></nav>
+<section id="drawer" hidden><button id="shut" type="button" aria-label="關閉">關閉</button><div id="page"></div></section>
+<div id="mapbar"><canvas id="map" aria-hidden="true"></canvas><i id="lens"></i></div>
+<div id="boot"><p><i>格</i><i>外</i></p><progress id="bar" max="1" value="0"></progress><span id="boott">正在把格子畫好</span></div>
+<noscript>這個世界要開 JavaScript 才會動。</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

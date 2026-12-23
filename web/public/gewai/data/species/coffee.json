@@ -1,0 +1,46 @@
+{
+  "id": "coffee",
+  "name": "續命咖啡",
+  "kind": "object",
+  "rarity": 1,
+  "text": "不是飲料，是燃料。",
+  "joke": "上班族的血條。",
+  "elements": [ "volt", "water" ],
+  "tags": [ "drink", "warm", "edible" ],
+  "body": { "mass": 0.6, "density": 1.1, "bounce": 0.1, "friction": 0.8 },
+  "move": { "type": "still", "speed": 0, "jump": 0 },
+  "sprite": {
+    "palette": { "v": "#e9f0f4aa", "w": "#fbfaf4", "k": "#5a351f", "r": "#e0574f", "s": "#cfcabb" },
+    "frames": [
+      [
+        "...v..v......",
+        "....v..v.....",
+        "...v..v......",
+        "wwwwwwwwww...",
+        "wkkkkkkkkwww.",
+        "wwwwwwwwww.ww",
+        "wwwwwwwwww..w",
+        "wwrrwrrwww.ww",
+        "wwrrrrrwwwww.",
+        "wwwrrrwwww...",
+        "wwwwrwwwww...",
+        ".ssssssss...."
+      ],
+      [
+        "....v..v.....",
+        "...v..v......",
+        "....v..v.....",
+        "wwwwwwwwww...",
+        "wkkkkkkkkwww.",
+        "wwwwwwwwww.ww",
+        "wwwwwwwwww..w",
+        "wwrrwrrwww.ww",
+        "wwrrrrrwwwww.",
+        "wwwrrrwwww...",
+        "wwwwrwwwww...",
+        ".ssssssss...."
+      ]
+    ]
+  },
+  "voice": { "wave": "triangle", "base": 350, "shape": [ 0, 3 ], "speed": 0.06 }
+}

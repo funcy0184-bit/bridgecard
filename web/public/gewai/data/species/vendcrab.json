@@ -1,0 +1,56 @@
+{
+  "id": "vendcrab",
+  "name": "投幣蟹",
+  "kind": "creature",
+  "rarity": 2,
+  "text": "寄居蟹的房價太高，牠找了一台沒人要的販賣機住進去。你給牠亮晶晶的東西，牠會掉一罐飲料給你，有時候會卡住，要拍一下。",
+  "joke": "台灣巷口的販賣機、房價。",
+  "elements": [ "machine", "water" ],
+  "tags": [ "metal", "container", "heavy", "drink", "lamp" ],
+  "body": { "mass": 4.5, "density": 1.6, "bounce": 0.05, "friction": 0.9 },
+  "move": { "type": "walk", "speed": 18, "jump": 90 },
+  "sprite": {
+    "palette": { "m": "#d43d3d", "l": "#eaf4f7", "r": "#e2574c", "b": "#4a8fe0", "g": "#5aa845", "y": "#f2c14e", "p": "#e8579a", "c": "#8f2a2e", "k": "#33262c", "o": "#ef8a4e", "s": "#c86a36", "E": "#2c1c18" },
+    "frames": [
+      [
+        "....mmmmmmmmmmmm....",
+        "....mllllllllccm....",
+        "....mlrlblglyccm....",
+        "....mlrlblglylcm....",
+        "....mllllllllccm....",
+        "....mlglrlblpccm....",
+        "....mlglrlblplcm....",
+        "....mllllllllccm....",
+        "....mmmmmmmmmmmm....",
+        ".oo.mkkkkkkkkkkm.oo.",
+        "oooommmmmmmmmmmmoooo",
+        "oo.oooooooooooooo.oo",
+        ".ooooooEoooooEooooo.",
+        "..oooooooooooooooo..",
+        "..o.o.oossssoo.o.o..",
+        ".o.o..o......o..o.o."
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "conbini", "seensea" ], "pop": [ 1, 3 ] },
+  "diet": [ "cell:crystal", "cell:dust", "cell:coral", "cell:berry" ],
+  "brain": [
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "happy", "chance:0.12" ], "do": "emit", "with": { "cell": "coffee", "rate": 3 } },
+    { "when": [ "always" ], "do": "wander", "with": { "pace": 0.8 } }
+  ],
+  "voice": { "wave": "square", "base": 440, "shape": [ 0, 7, 12 ], "speed": 0.06 },
+  "lines": {
+    "idle": [ "請投幣", "找零中", "售完" ],
+    "happy": [ "恭喜中獎，再來一罐" ],
+    "hungry": [ "庫存不足" ],
+    "sleep": [ "省電模式" ],
+    "grab": [ "請勿搖晃機台" ],
+    "pet": [ "請輕拍，不要重拍" ],
+    "land": [ "哐啷" ],
+    "scared": [ "防盜警報！" ]
+  },
+  "discover": { "hint": "亮亮的招牌底下放一點水晶，牠會來收錢。", "cells": { "neon": 6, "crystal": 3 } },
+  "skill": { "name": "掉一罐", "text": "每隔一陣子提供一杯飲料，隊伍體力回復。" }
+}

@@ -12,3 +12,7 @@
 - 美術 PNG 有任何更新：把 `config.js` 的 `ASSET_VERSION` 改成新值（預載網址帶 `?v=`，避免瀏覽器吃舊圖），並跑 `node web/scripts/fist-art-check.mjs`
 - 缺美術圖時不要寫死導致 404：選配圖靠 `CONFIG.ART_PACKS` 開關，缺圖走程式繪製。
 - 測試原則：不刪既有測試、不放寬斷言、沒跑的不能說通過、真機驗收不能用模擬取代。
+
+## 《格外》（web/public/gewai/）
+- 要加生物、物品、反應、維度，先讀 `web/public/gewai/AGENTS.md`；世界規則在 `web/public/gewai/docs/RULES.md`。加內容只改 `data/`，不用動引擎。
+- 改完一定要跑 `cd web && node scripts/gewai.mjs`（檢查＋更新目錄）和 `npx vitest run test/gewai-rules.test.mjs`，並更新 `web/docs/gewai/STATUS.md`。

@@ -1,0 +1,56 @@
+{
+  "id": "fan",
+  "name": "電風扇",
+  "kind": "object",
+  "rarity": 1,
+  "text": "對著牠講話會變機器人。放在被單鬼旁邊會有好事發生。",
+  "joke": "啊～～～～（電扇音）。",
+  "elements": [ "volt", "machine" ],
+  "tags": [ "metal", "loud" ],
+  "body": { "mass": 2, "density": 1.8, "bounce": 0.05, "friction": 0.9 },
+  "move": { "type": "still", "speed": 0, "jump": 0 },
+  "sprite": {
+    "anim": "none",
+    "palette": { "c": "#9aa7b4", "w": "#eaf1f5", "b": "#5b9bd5", "r": "#e0574f", "g": "#76828e" },
+    "frames": [
+      [
+        "....cccccc....",
+        "..ccwwwwwwcc..",
+        ".cwwbbwwwwwwc.",
+        ".cwbbbbwwbwwc.",
+        "cwwwbbbwbbbwwc",
+        "cwwwwbrrbbbwwc",
+        "cwwwwwrrwwwwwc",
+        "cwwwbbbwwwwwwc",
+        ".cwwbbbwwwwwc.",
+        ".cwwwbwwwwwwc.",
+        "..ccwwwwwwcc..",
+        "....cccccc....",
+        "......gg......",
+        "......gg......",
+        "....gggggg....",
+        "...gggggggg..."
+      ],
+      [
+        "....cccccc....",
+        "..ccwwwwwwcc..",
+        ".cwwwwwwbbwwc.",
+        ".cwwbwwbbbbwc.",
+        "cwwbbbwbbbwwwc",
+        "cwwbbbrrbwwwwc",
+        "cwwwwwrrwwwwwc",
+        "cwwwwwwbbbwwwc",
+        ".cwwwwwbbbwwc.",
+        ".cwwwwwwbwwwc.",
+        "..ccwwwwwwcc..",
+        "....cccccc....",
+        "......gg......",
+        "......gg......",
+        "....gggggg....",
+        "...gggggggg..."
+      ]
+    ]
+  },
+  "aura": [ { "type": "push", "radius": 90, "power": 1.2 } ],
+  "voice": { "wave": "sawtooth", "base": 90, "shape": [ 0, 0 ], "speed": 0.1 }
+}

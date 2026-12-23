@@ -1,0 +1,108 @@
+// 進入點：讀資料、開宇宙、處理手指和滑鼠、每一格呼叫世界和畫面。
+import { CELL } from "./cells.js";
+import { addSpecies, buildDB } from "./db.js";
+import { loadRaw } from "./load.js";
+import { minimap, Renderer } from "./render.js";
+import { clamp } from "./rng.js";
+import { $, makeUI, store } from "./ui.js";
+import { validateSpecies } from "./validate.js";
+import { Universe } from "./world.js";
+import * as audio from "./audio.js";
+
+$("home").hidden = !location.pathname.startsWith("/gewai"); // 放在自己網站上才有大廳可以回
+const fail = t => { $("boott").textContent = t; };
+
+async function boot() {
+  const raw = await loadRaw(async p => { const r = await fetch(`./${p}`); if (!r.ok) throw new Error(p); return r.json(); }, (n, t) => { $("bar").value = n / t; }).catch(e => { fail(location.protocol === "file:" ? "直接點開檔案讀不到資料，請在 web 資料夾執行 npm run dev" : `資料讀不到（${e.message}），重新整理試試`); throw e; });
+  const db = buildDB(raw); await Promise.race([document.fonts.load('24px GewaiPixel', "格外").catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+  for (const s of Object.values(store.get("custom", {}))) if (!validateSpecies(s, db, { existing: false }).errors.length) addSpecies(db, s);
+  const uni = new Universe(db, 1), R = new Renderer($("view"), db), cam = { x: 0, y: 0, vx: 0, vy: 0 };
+  const app = window.__gewai = { db, uni, R, cam, W: null, speed: 1, follow: null, picked: null }; const ui = app.ui = makeUI(app);
+
+  // ---- 鏡頭 ----
+  const autoZoom = () => innerWidth < 760 || innerHeight < 480 ? 2 : innerWidth > 1900 ? 4 : 3; R.zoom = autoZoom();
+  function fit() { const dpr = Math.min(3, devicePixelRatio || 1); R.resize(innerWidth, innerHeight, dpr); hold(); }
+  function hold() { const W = app.W; if (!W) return; const vw = innerWidth / R.zoom, vh = innerHeight / R.zoom, pad = innerWidth < 760 ? 90 : 26; cam.x = clamp(cam.x, 0, Math.max(0, W.pw - vw)); cam.y = vh > W.ph + pad ? (W.ph - vh) / 2 : clamp(cam.y, 0, W.ph - vh + pad); }
+  const look = (x, y) => { cam.x = x - innerWidth / R.zoom / 2; cam.y = y - innerHeight / R.zoom / 2; cam.vx = cam.vy = 0; hold(); };
+  const world = (x, y) => ({ x: cam.x + x / R.zoom, y: cam.y + y / R.zoom });
+  addEventListener("resize", () => { R.zoom = autoZoom(); fit(); });
+  function zoom(k, px = innerWidth / 2, py = innerHeight / 2) { const z = clamp(R.zoom + k, 1, 6); if (z === R.zoom) return; const p = world(px, py); R.zoom = z; fit(); cam.x = p.x - px / z; cam.y = p.y - py / z; hold(); }
+
+  app.travel = (id, at) => {
+    const W = app.W = uni.enter(id); if (!W) return; app.follow = null; app.pick(null); $("dimname").textContent = W.dim.name; audio.setDim(W.dim); R.ridge = null; R.bubbles = []; R.fxs = [];
+    const b = W.cells.spans.find(s => s.b.id === at) ?? W.cells.spans[W.dim.id === "ingrid" ? 1 : 0], cx = (b.x0 + (b.x1 - b.x0) * 0.5) | 0, p = W.spot({ box: { w: 8, h: 8 }, move: {}, body: {}, kind: "object" }, cx); W.view.w = innerWidth / R.zoom; W.view.h = innerHeight / R.zoom;
+    // 開場站在這個生態系最熱鬧的地方；地面放在畫面偏下（倒頭界就偏上）
+    const live = W.ents.filter(e => W.biomeAt(e.x) === b.b && !e.sp.tags.includes("portal")), score = e => live.filter(o => Math.abs(o.x - e.x) < 220).length + (e.sp.kind === "object" ? 0 : 0.5), star = live.sort((q, r) => score(r) - score(q))[0], sx = star?.x ?? cx * CELL, g = W.spot({ box: { w: 8, h: 8 }, move: {}, body: {}, kind: "object" }, sx / CELL), up = Math.sign(W.dim.gravity[1]) || 1; look(sx, (g?.y ?? W.ph / 2) - up * innerHeight / R.zoom * (W.dim.id === "buffer" ? 0.26 : 0.14)); mapAt = 0; ui.stamp(W.dim.name, W.dim.text); if (ui.page === "law") ui.open("law");
+  };
+  app.pick = e => { app.picked = e; if (!e) app.follow = null; ui.card(e); };
+  const center = () => world(document.body.classList.contains("open") && innerWidth > 760 ? innerWidth * 0.3 : innerWidth / 2, innerHeight * (document.body.classList.contains("open") && innerWidth <= 760 ? 0.18 : 0.35));
+  app.call = id => { const p = center(), W = app.W, sp = db.species[id]; let y = p.y; const e = W.spawn(sp, p.x + (Math.random() - 0.5) * 30, y); if (!e) { ui.log("太擠了，先收走幾隻"); return; } e.age = 60; W.fx("star", e.x, e.y, 6); W.sound("chime", e.x, e.y); W.voice(e); app.pick(e); };
+  app.smash = (a, b) => { const p = center(), W = app.W, A = W.spawn(a, p.x - 24, p.y), B = W.spawn(b, p.x + 24, p.y); if (!A || !B) return ui.log("太擠了，先收走幾隻"); for (const [e, s] of [[A, 1], [B, -1]]) { e.age = 60; e.vx = s * 130; e.quiet = 0; } A.hunger = B.hunger = 80; setTimeout(() => { if (!A.dead && !B.dead && !A.met.size) { B.x = A.x + (A.w + B.w) / 2 - 2; B.y = A.y; } }, 700); app.pick(A); };
+  app.rain = n => { const p = center(), S = Object.values(db.species).filter(s => s.id !== "deadpixel"); for (let i = 0; i < n; i++) app.W.spawn(S[Math.random() * S.length | 0], p.x + (Math.random() - 0.5) * 260, Math.max(20, p.y - 60 - Math.random() * 60)); };
+  app.clear = () => { const V = app.W.view; for (const e of app.W.ents.slice()) if (e.x > V.x && e.x < V.x + V.w && e.y > V.y && e.y < V.y + V.h) { app.W.fx("pixel", e.x, e.y, 4); app.W.remove(e); } app.pick(null); };
+  app.birth = (s, live) => { const old = db.species[s.id], n = addSpecies(db, structuredClone(s)); n.rev = (old?.rev ?? 0) + 1; for (const W of Object.values(uni.worlds)) for (const e of W.ents) if (e.sp.id === s.id) { e.sp = n; e.setScale(e.scale); e.act = null; } if (live) { ui.sp = s.id; ui.tray(); ui.stamp(`${s.name}誕生`, "從格子外面掉進來了"); } return n; };
+
+  // ---- 手指與滑鼠 ----
+  const V = $("view"), P = new Map(); let act = null, pinch = null;
+  const hit = p => { let best = null, bd = 1e9; const pad = matchMedia("(pointer: coarse)").matches ? 9 : 4; for (const e of app.W.ents) if (Math.abs(p.x - e.x) < e.w / 2 + pad && Math.abs(p.y - e.y) < e.h / 2 + pad) { const d = Math.hypot(p.x - e.x, p.y - e.y) + (e.sp.kind === "object" ? 5 : 0); if (d < bd) { bd = d; best = e; } } return best; };
+  V.addEventListener("pointerdown", ev => {
+    audio.start(); $("dims").hidden = true; V.setPointerCapture(ev.pointerId); P.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); const p = world(ev.clientX, ev.clientY), W = app.W; W.cursor = p;
+    if (P.size === 2) { drop(); const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; act = null; return; }
+    act = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false, cx: cam.x, cy: cam.y, lx: ev.clientX, ly: ev.clientY, lt: ev.timeStamp };
+    if (ui.tool === "hand" && ev.button !== 1) { const e = hit(p); if (e) { act.e = e; e.held = true; e.pull = { x: p.x, y: p.y }; act.dx = e.x - p.x; act.dy = e.y - p.y; e.pull = { x: e.x, y: e.y }; if (e.asleep) e.asleep = false; V.classList.add("hold"); } else act.pan = true; }
+    else if (ui.tool === "hand" || ev.button === 1) act.pan = true;
+    else if (ui.tool === "put") act.put = true;
+    else { const e = ui.tool === "erase" && hit(p); if (e) { W.fx("pixel", e.x, e.y, 10); W.sound("pop", e.x, e.y); W.remove(e); if (app.picked === e) app.pick(null); act = null; } else act.brush = true; }
+  });
+  function drop() { if (act?.e) { act.e.held = false; act.e.pull = null; act.e.next = 0; } V.classList.remove("hold"); }
+  V.addEventListener("pointermove", ev => {
+    const p = world(ev.clientX, ev.clientY); if (app.W) app.W.cursor = p; app.mouse = ev.pointerType === "mouse" ? p : null; if (P.has(ev.pointerId)) P.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinch && P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; cam.x -= (x - pinch.x) / R.zoom; cam.y -= (y - pinch.y) / R.zoom; pinch.x = x; pinch.y = y; if (d > pinch.d * 1.35) { zoom(1, x, y); pinch.d = d; } else if (d < pinch.d / 1.35) { zoom(-1, x, y); pinch.d = d; } hold(); return; }
+    if (!act || ev.pointerId !== act.id) return; const mx = ev.clientX - act.x, my = ev.clientY - act.y; if (Math.hypot(mx, my) > 6) act.moved = true;
+    if (act.pan && act.moved) { app.follow = null; cam.x = act.cx - mx / R.zoom; cam.y = act.cy - my / R.zoom; const dt = Math.max(8, ev.timeStamp - act.lt) / 1000; cam.vx = -(ev.clientX - act.lx) / R.zoom / dt; cam.vy = -(ev.clientY - act.ly) / R.zoom / dt; act.lx = ev.clientX; act.ly = ev.clientY; act.lt = ev.timeStamp; hold(); }
+    if (act.e && act.moved) { act.e.pull = { x: p.x + act.dx * 0.4, y: p.y + act.dy * 0.4 }; if (!act.said) { act.said = true; act.e.sayT = 0; app.W.say(act.e, act.e.sp.lines.grab); } }
+  });
+  const end = ev => {
+    P.delete(ev.pointerId); if (P.size < 2) pinch = null; if (!act || ev.pointerId !== act.id) return; const a = act, W = app.W, p = world(ev.clientX, ev.clientY); drop(); act = null; if (ev.type === "pointercancel") return;
+    if (a.e) { const e = a.e; if (!a.moved) { if (e.sp.tags.includes("portal")) { const D = Object.keys(db.dims).filter(k => k !== W.dim.id); W.sound("whoosh", e.x, e.y); flushEvents(); app.travel(D[Math.random() * D.length | 0]); return; } W.pet(e); app.pick(e); } else { const v = Math.hypot(e.vx, e.vy); if (v > 640) { e.vx *= 640 / v; e.vy *= 640 / v; } if (v > 200) W.sound("whoosh", e.x, e.y, 0.5); } return; }
+    if (a.put) { const e = W.spawn(ui.sp, p.x, p.y); if (!e) ui.log("太擠了，先收走幾隻"); else { e.age = 60; W.fx("star", p.x, p.y, 4); W.voice(e); if (db.species[ui.sp].kind !== "object") W.say(e, e.sp.lines.happy, 0.5); } return; }
+    if (a.pan && !a.moved) { cam.vx = cam.vy = 0; app.pick(null); } else if (a.pan && ev.timeStamp - a.lt > 70) cam.vx = cam.vy = 0;
+  };
+  V.addEventListener("pointerup", end); V.addEventListener("pointercancel", end); V.addEventListener("pointerleave", () => { app.mouse = null; if (!act && app.W) app.W.cursor = null; });
+  V.addEventListener("wheel", ev => { ev.preventDefault(); if (ev.ctrlKey || ev.metaKey) { wheelZ += ev.deltaY; if (Math.abs(wheelZ) > 60) { zoom(-Math.sign(wheelZ), ev.clientX, ev.clientY); wheelZ = 0; } return; } app.follow = null; cam.x += (ev.shiftKey ? ev.deltaY : ev.deltaX) / R.zoom; cam.y += ev.shiftKey ? 0 : ev.deltaY / R.zoom; hold(); }, { passive: false }); let wheelZ = 0;
+  const keys = new Set(), typing = e => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  addEventListener("keydown", ev => { if (typing(ev) || ev.ctrlKey || ev.metaKey || ev.altKey) return; const k = ev.key.toLowerCase(); if (/^arrow/.test(k)) ev.preventDefault(); keys.add(k); if ("1234".includes(k)) ui.setTool(["hand", "paint", "put", "erase"][k - 1]); else if (k === " " && ev.target.tagName !== "BUTTON") { ev.preventDefault(); setSpeed(app.speed ? 0 : 1); } else if (k === "=" || k === "+") zoom(1); else if (k === "-") zoom(-1); else if (k === "escape") { ui.open(null); app.pick(null); $("dims").hidden = true; } });
+  addEventListener("keyup", ev => keys.delete(ev.key.toLowerCase())); addEventListener("blur", () => { keys.clear(); drop(); act = null; P.clear(); });
+  const M = $("mapbar"), jump = ev => { const r = $("map").getBoundingClientRect(); app.follow = null; look((ev.clientX - r.left) / r.width * app.W.pw, clamp((ev.clientY - r.top) / r.height, 0, 1) * app.W.ph); }; M.addEventListener("pointerdown", ev => { M.setPointerCapture(ev.pointerId); jump(ev); }); M.addEventListener("pointermove", ev => { if (ev.buttons) jump(ev); });
+  const setSpeed = v => { app.speed = v; for (const b of $("speed").children) b.setAttribute("aria-pressed", +b.dataset.v === v); }; for (const b of $("speed").children) b.addEventListener("click", () => setSpeed(+b.dataset.v));
+  const setMute = m => { audio.start(); audio.mute(m); store.set("mute", m); $("mute").setAttribute("aria-pressed", !m); }; $("mute").addEventListener("click", () => setMute($("mute").getAttribute("aria-pressed") === "true")); $("mute").setAttribute("aria-pressed", !store.get("mute", false)); audio.mute(store.get("mute", false));
+
+  // ---- 事件：世界說發生了什麼，這裡決定怎麼呈現 ----
+  function flushEvents() {
+    const W = app.W, vw = R.vw, near = (x, y) => { const d = Math.max(Math.abs(x - cam.x - vw / 2) / vw, Math.abs(y - cam.y - R.vh / 2) / R.vh); return clamp(1.5 - d * 1.9, 0, 1); }, pan = x => (x - cam.x - vw / 2) / vw * 1.4;
+    for (const v of W.events) switch (v.type) {
+      case "fx": if (near(v.x, v.y)) R.fx(v.id, v.x, v.y, v.n); break; case "cell": if (near(v.x, v.y)) R.cell(v.m, v.x, v.y, v.n); break;
+      case "sound": audio.play(v.id, near(v.x, v.y) * v.vol, pan(v.x)); break; case "voice": audio.voice(v.e.sp, near(v.e.x, v.e.y) * 0.8, pan(v.e.x), v.step, 2 - Math.min(1.3, v.e.scale)); break;
+      case "say": if (near(v.e.x, v.e.y) > 0.4) R.say(v.e, v.text); break; case "log": ui.log(v.text); break;
+      case "meet": if (near(v.a.x, v.a.y) > 0.3) { if (v.first && v.layer !== "diet") ui.stamp(v.name, `${v.text}　${ui.foundCount()}/${ui.total}`); else ui.log(`${v.a.sp.name} × ${v.b.sp.name}：${v.name}`); } break;
+    } W.events.length = 0;
+  }
+  // ---- 每一格 ----
+  const colors = Uint32Array.from(db.mats, m => { const c = parseInt(m.colors[0].slice(1), 16); return (0xff000000 | (c & 255) << 16 | c & 0xff00 | c >> 16) >>> 0; }); let last = performance.now(), acc = 0, mapAt = 0, slow = 0;
+  function tick(now) {
+    requestAnimationFrame(tick); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (document.hidden) return; const W = app.W;
+    const kx = (keys.has("arrowright") || keys.has("d")) - (keys.has("arrowleft") || keys.has("a")), ky = (keys.has("arrowdown") || keys.has("s")) - (keys.has("arrowup") || keys.has("w")); if (kx || ky) { app.follow = null; cam.x += kx * 420 * dt; cam.y += ky * 320 * dt; hold(); }
+    if (!act?.pan && (cam.vx || cam.vy)) { cam.x += cam.vx * dt; cam.y += cam.vy * dt; cam.vx *= Math.exp(-dt * 5); cam.vy *= Math.exp(-dt * 5); if (Math.abs(cam.vx) + Math.abs(cam.vy) < 4) cam.vx = cam.vy = 0; hold(); }
+    if (app.follow && !app.follow.dead) { const f = app.follow, k = 1 - Math.exp(-dt * 4); cam.x += (f.x - innerWidth / R.zoom / 2 - cam.x) * k; cam.y += (f.y - innerHeight / R.zoom / 2 - cam.y) * k; hold(); }
+    if (act?.brush && W.cursor) { const x = W.cursor.x / CELL | 0, y = W.cursor.y / CELL | 0, r = ui.size, m = ui.tool === "erase" ? 0 : db.matId[ui.mat], loose = m && db.M.state[m] !== 1; const pr = act.last ?? { x, y }, n = Math.max(1, Math.ceil(Math.hypot(x - pr.x, y - pr.y) / Math.max(1, r))); for (let q = 1; q <= n; q++) { const px = Math.round(pr.x + (x - pr.x) * q / n), py = Math.round(pr.y + (y - pr.y) * q / n); if (loose) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (i * i + j * j <= r * r + 1 && Math.random() < 0.35 && W.cells.get(px + i, py + j) === 0) W.cells.set(px + i, py + j, m); } else W.cells.dig2(px, py, r, m); } act.last = { x, y }; }
+    // 世界用固定步長跑；電腦太慢就少跑幾步，不要越積越多
+    acc += dt * app.speed; let n = 0; const t0 = performance.now(); while (acc >= 1 / 60 && n < 12) { W.step(1 / 60); acc -= 1 / 60; n++; if (performance.now() - t0 > 24) { acc = 0; break; } }
+    flushEvents(); if (app.W !== W) return;
+    const m = app.mouse; R.frame(W, cam, dt, { picked: app.picked, brush: m && (ui.tool === "paint" || ui.tool === "erase") ? { ...m, r: ui.size } : null, ghost: m && ui.tool === "put" ? { ...m, sp: db.species[ui.sp] } : null });
+    if ((slow += dt) > 0.25) { slow = 0; if (app.picked) { if (app.picked.dead) app.pick(null); else ui.card(app.picked); } const b = W.biomeAt(cam.x + R.vw / 2); if ($("biome").textContent !== b.name) $("biome").textContent = b.name; audio.tick(W.dark); }
+    if ((mapAt -= dt) <= 0) { mapAt = 3; minimap(W, $("map"), colors); M.style.backgroundColor = W.dim.sky[W.dark > 0.4 ? "night" : "day"][1]; } const L = $("lens"), r = $("map"), kw = r.clientWidth / W.pw, kh = r.clientHeight / W.ph; L.style.cssText = `left:${Math.max(0, cam.x * kw)}px;top:${Math.max(0, cam.y * kh)}px;width:${innerWidth / R.zoom * kw}px;height:${Math.min(r.clientHeight, innerHeight / R.zoom * kh)}px`;
+  }
+  fit(); const hash = location.hash.slice(1); app.travel(db.dims[hash] ? hash : "ingrid"); $("boot").classList.add("done"); setTimeout(() => $("boot").remove(), 400); requestAnimationFrame(tick);
+  if (!store.get("met", false)) { store.set("met", true); setTimeout(() => { ui.log("拖著格靈可以抓起來丟，點一下是摸摸"); ui.log("右邊「造物」可以叫 AI 幫你生新的"); }, 3600); }
+}
+boot();

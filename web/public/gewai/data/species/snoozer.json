@@ -1,0 +1,58 @@
+{
+  "id": "snoozer",
+  "name": "再五分",
+  "kind": "creature",
+  "rarity": 2,
+  "text": "每隔一段時間就會響，把整區都叫醒，自己再睡回去。摸牠的頭等於按貪睡，牠會很感謝你，其他生物也會。",
+  "joke": "鬧鐘貪睡鍵。",
+  "elements": [ "machine", "volt" ],
+  "tags": [ "loud", "round", "metal", "fragile" ],
+  "body": { "mass": 1.4, "density": 1.2, "bounce": 0.45, "friction": 0.6 },
+  "move": { "type": "hop", "speed": 28, "jump": 150 },
+  "sprite": {
+    "palette": { "r": "#e0574f", "k": "#4a4654", "w": "#fdf8ee", "E": "#2c2a3a" },
+    "frames": [
+      [
+        "..rr........rr..",
+        ".rrrr..kk..rrrr.",
+        ".rrrr.kkkk.rrrr.",
+        "..rr.rrrrrr.rr..",
+        "....rrwwwwrr....",
+        "...rwwwwwwwwr...",
+        "..rwwwwwwwwwwr..",
+        "..rwEEwwwwEEwr..",
+        ".rwwwwwkwwwwwwr.",
+        ".rwwwwwkwwwwwwr.",
+        ".rwwwwwkkkwwwwr.",
+        "..rwwwwwwwwwwr..",
+        "..rwwwwwwwwwwr..",
+        "...rrwwwwwwrr...",
+        "....rrrrrrrr....",
+        "...kk......kk...",
+        "..kk........kk.."
+      ]
+    ]
+  },
+  "home": { "dim": "jellydream", "biomes": [ "alarmvalley", "pillowcloud" ], "pop": [ 1, 3 ] },
+  "diet": [ "cell:syrup", "cell:cloud", "cell:candy" ],
+  "brain": [
+    { "when": [ "chance:0.12" ], "do": "ring", "with": { "radius": 110 } },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "chance:0.4" ], "do": "sleep" },
+    { "when": [ "always" ], "do": "wander" }
+  ],
+  "voice": { "wave": "square", "base": 1175, "shape": [ 0, 0, 0, 0 ], "speed": 0.05 },
+  "lines": {
+    "idle": [ "再五分…", "現在才七點" ],
+    "happy": [ "今天放假！" ],
+    "hungry": [ "沒電了" ],
+    "sleep": [ "五分鐘就好" ],
+    "grab": [ "我要響囉" ],
+    "pet": [ "貪睡已啟動" ],
+    "land": [ "叮噹" ],
+    "scared": [ "鈴鈴鈴鈴鈴！" ]
+  },
+  "discover": { "hint": "雲塊上放一點糖漿，隔天早上會準時出現。", "cells": { "cloud": 60, "syrup": 10 } },
+  "skill": { "name": "起床號", "text": "叫醒全隊，體力沒了也能再動一次。" }
+}

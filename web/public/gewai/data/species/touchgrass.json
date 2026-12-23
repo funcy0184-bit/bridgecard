@@ -1,0 +1,56 @@
+{
+  "id": "touchgrass",
+  "name": "碰草羊",
+  "kind": "creature",
+  "rarity": 1,
+  "text": "身上長的不是毛，是草。走過的地方會變綠。看到有人一直盯著螢幕，牠會慢慢靠過去，用頭頂你的手。",
+  "joke": "touch grass，去碰草。",
+  "elements": [ "plant" ],
+  "tags": [ "fluffy", "soft", "calm", "cute" ],
+  "body": { "mass": 2.2, "density": 0.7, "bounce": 0.15, "friction": 0.9 },
+  "move": { "type": "walk", "speed": 24, "jump": 120 },
+  "sprite": {
+    "palette": { "g": "#6fb54c", "l": "#a5db69", "s": "#4c8d3c", "h": "#efe3cf", "n": "#d79b8d", "d": "#6a5648", "E": "#2c2a3a" },
+    "frames": [
+      [
+        "......lgglg.......",
+        "....gglgggglg.....",
+        "..ggglggglggglhh..",
+        ".gglggggggglghhhh.",
+        ".gggglggglgghhEhh.",
+        "gglggggggggghhhhhh",
+        "ggggglggglgghhhhhh",
+        ".gglggggggggghhnh.",
+        ".gggglggglggg.hh..",
+        "..ggggggggggg.....",
+        "...sssssssss......",
+        "...hh.hh.hh.......",
+        "...hh.hh.hh.......",
+        "...dd.dd.dd......."
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "alley" ], "pop": [ 3, 7 ] },
+  "diet": [ "cell:grass", "cell:leaf" ],
+  "trail": { "cell": "grass", "chance": 0.06 },
+  "brain": [
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "near:elem:meme", "chance:0.5" ], "do": "approach", "with": { "to": "elem:meme" } },
+    { "when": [ "watched", "chance:0.5" ], "do": "idle" },
+    { "when": [ "always" ], "do": "wander" }
+  ],
+  "voice": { "wave": "sawtooth", "base": 330, "shape": [ 0, -1, 0, -1, -2 ], "speed": 0.05 },
+  "lines": {
+    "idle": [ "咩。去曬太陽", "螢幕使用時間 9 小時？" ],
+    "happy": [ "咩哈" ],
+    "hungry": [ "咩…草呢" ],
+    "sleep": [ "咩zzz" ],
+    "grab": [ "咩！" ],
+    "pet": [ "你碰到草了，恭喜" ],
+    "land": [ "咩噗" ],
+    "scared": [ "不要割我" ]
+  },
+  "discover": { "hint": "把一塊地種滿草，然後安靜一下。", "cells": { "grass": 90 } },
+  "skill": { "name": "綠化", "text": "腳下的土長出草，荒地也能救回來。" }
+}

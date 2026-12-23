@@ -1,0 +1,57 @@
+{
+  "id": "gummybear",
+  "name": "Q熊",
+  "kind": "creature",
+  "rarity": 1,
+  "text": "透明的，看得到中午吃什麼。被咬一口會再長回來，所以牠完全不怕，還會主動問你要不要嚐嚐看。",
+  "joke": "Q 彈是台灣人的最高評價。",
+  "elements": [ "plant", "water" ],
+  "tags": [ "sweet", "soft", "bouncy", "cute", "edible", "sticky" ],
+  "body": { "mass": 1, "density": 0.9, "bounce": 0.75, "friction": 0.8 },
+  "move": { "type": "hop", "speed": 38, "jump": 190 },
+  "sprite": {
+    "palette": { "g": "#f0565fdd", "l": "#ffb3b0", "s": "#c23a4cdd", "k": "#7c2034", "E": "#4a1626" },
+    "frames": [
+      [
+        "..gg......gg..",
+        ".glgg....gggg.",
+        ".gggggggggggg.",
+        "..gglggggggg..",
+        "..glgggggggg..",
+        "..ggEggggEgg..",
+        "..ggggkkgggg..",
+        "...gggggggg...",
+        "..gggggggggg..",
+        ".ggglgggggggg.",
+        "gggglggggggggg",
+        "gg.glggggggsgg",
+        "...ggggggggs..",
+        "..gggggggggss.",
+        "..gggg..gggss.",
+        "..ggs....gss.."
+      ]
+    ]
+  },
+  "home": { "dim": "jellydream", "biomes": [ "jellyhill", "pillowcloud" ], "pop": [ 4, 9 ] },
+  "diet": [ "cell:candy", "cell:syrup", "cell:berry" ],
+  "brain": [
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "happy", "chance:0.5" ], "do": "bounce" },
+    { "when": [ "lonely" ], "do": "approach", "with": { "to": "tag:cute" } },
+    { "when": [ "always" ], "do": "wander" }
+  ],
+  "voice": { "wave": "triangle", "base": 784, "shape": [ 0, 5, 0, 5 ], "speed": 0.06 },
+  "lines": {
+    "idle": [ "Q 嗎？", "要嚐嚐看嗎" ],
+    "happy": [ "Q彈Q彈" ],
+    "hungry": [ "吃甜的長大甜" ],
+    "sleep": [ "定型中" ],
+    "grab": [ "會拉長～" ],
+    "pet": [ "黏手喔" ],
+    "land": [ "ㄉㄨㄞ" ],
+    "scared": [ "不要一次吃完" ]
+  },
+  "discover": { "hint": "果凍丘上放糖，放越多來越多。", "cells": { "jelly": 80, "candy": 10 } },
+  "skill": { "name": "ㄉㄨㄞ一下", "text": "變成彈簧床，讓夥伴跳到高處。" }
+}

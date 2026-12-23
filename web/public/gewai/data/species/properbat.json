@@ -1,0 +1,67 @@
+{
+  "id": "properbat",
+  "name": "正經蝠",
+  "kind": "creature",
+  "rarity": 2,
+  "text": "戴眼鏡、打領結。全世界的蝙蝠都倒著睡，只有牠住在倒過來的世界，所以看起來最正經。帶牠回格內，牠會往天上掉。",
+  "joke": "重力方向是相對的。",
+  "elements": [ "plant", "spirit" ],
+  "tags": [ "flying", "quiet", "light" ],
+  "body": { "mass": 0.6, "density": 0.5, "bounce": 0.1, "friction": 0.6, "gravity": -1 },
+  "move": { "type": "fly", "speed": 58, "jump": 100 },
+  "sprite": {
+    "anim": "float",
+    "palette": { "p": "#6a5a80", "v": "#8f78a8", "g": "#cfe8f2", "w": "#f2ecf6", "r": "#d8483f", "s": "#524463", "d": "#3a3048", "E": "#fdf6d8" },
+    "frames": [
+      [
+        "......p......p......",
+        "......pp....pp......",
+        "v.....pppppppp.....v",
+        "vv...ppEgppEgpp...vv",
+        "vvv..pppppppppp..vvv",
+        "vvvvvpppwwwwpppvvvvv",
+        "vvvvvvpprrrrppvvvvvv",
+        ".vvvvvppprrpppvvvvv.",
+        "..vv.vppppppppv.vv..",
+        "...v..pppppppp..v...",
+        ".......ssssss.......",
+        ".......d....d......."
+      ],
+      [
+        "......p......p......",
+        "......pp....pp......",
+        "......pppppppp......",
+        ".....ppEgppEgpp.....",
+        ".....pppppppppp.....",
+        "...vvpppwwwwpppvv...",
+        ".vvvvvpprrrrppvvvvv.",
+        "vvvvvvppprrpppvvvvvv",
+        "vvvv.vppppppppv.vvvv",
+        "vv....pppppppp....vv",
+        "v......ssssss......v",
+        ".......d....d......."
+      ]
+    ]
+  },
+  "home": { "dim": "flipside", "biomes": [ "hangtown", "rootgarden" ], "pop": [ 2, 5 ] },
+  "diet": [ "cell:berry", "cell:leaf", "cell:shroom" ],
+  "brain": [
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "near:tag:loud" ], "do": "flee", "with": { "from": "tag:loud" } },
+    { "when": [ "always" ], "do": "wander", "with": { "range": 200 } }
+  ],
+  "voice": { "wave": "triangle", "base": 1318, "shape": [ 0, 3, 0 ], "speed": 0.05 },
+  "lines": {
+    "idle": [ "我這邊才是上面", "請坐正" ],
+    "happy": [ "勉強及格" ],
+    "hungry": [ "用餐時間" ],
+    "sleep": [ "（站著睡）" ],
+    "grab": [ "請放尊重" ],
+    "pet": [ "領結歪了" ],
+    "land": [ "失禮了" ],
+    "scared": [ "成何體統！" ]
+  },
+  "discover": { "hint": "重力往上的地方，找一棵結果的樹。", "cells": { "leaf": 40, "berry": 3 }, "dim": "flipside" },
+  "skill": { "name": "翻轉", "text": "把一小塊地方的重力倒過來。" }
+}

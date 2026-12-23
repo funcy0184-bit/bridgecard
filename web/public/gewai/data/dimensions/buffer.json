@@ -1,0 +1,20 @@
+{
+  "id": "buffer", "name": "緩衝海", "order": 2,
+  "text": "所有沒載完的東西都沉在這裡。整個宇宙都是水，連時間都比較慢。",
+  "law": "快到了。永遠都是快到了。",
+  "size": [2400, 320],
+  "gravity": [0, 0.35], "drag": 0.6, "bounce": 0, "timeScale": 0.85, "night": "never",
+  "sky": { "day": ["#1b5f86", "#4fb3bf"], "dusk": ["#1b5f86", "#4fb3bf"], "night": ["#0d2f4c", "#1d6078"] },
+  "music": { "root": 174.6, "scale": [0, 3, 5, 7, 10, 12], "wave": "sine", "bpm": 54 },
+  "biomes": [
+    { "id": "reef", "name": "載入珊瑚礁", "tufts": { "cells": ["coral"], "chance": 0.3 }, "props": [["boba", 1]], "text": "珊瑚從下往上長，像一條很慢的進度條。", "width": 1, "surface": 0.68, "amp": 22, "freq": 0.016, "sea": { "cell": "water", "level": 0.06 },
+      "top": "sand", "topDepth": 7, "sub": "stone", "subDepth": 10, "deep": "stone", "caves": 0.3, "ores": [{ "cell": "crystal", "rate": 0.4, "size": 4 }],
+      "features": [{ "stamp": "coral", "every": 20, "chance": 0.85 }, { "stamp": "loadingbar", "every": 150, "chance": 0.8 }], "ridge": ["#2b7f96", "#3f9aa8"] },
+    { "id": "trench", "name": "99% 海溝", "tufts": { "cells": ["crystal"], "chance": 0.06 }, "props": [["blackholecan", 1], ["obeysnack", 1]], "text": "最後 1% 一直在最底下，沒有人看過。", "width": 0.9, "surface": 0.86, "amp": 12, "freq": 0.02, "sea": { "cell": "water", "level": 0.06 },
+      "top": "stone", "topDepth": 6, "sub": "metal", "subDepth": 5, "deep": "stone", "caves": 0.2, "ores": [{ "cell": "crystal", "rate": 0.9, "size": 5 }],
+      "features": [{ "stamp": "serverrack", "every": 60, "chance": 0.8 }, { "stamp": "coral", "every": 44, "chance": 0.6 }], "ridge": ["#174f6c", "#22677f"] },
+    { "id": "barrage", "name": "彈幕洋流", "tufts": { "cells": ["coral"], "chance": 0.22 }, "props": [], "text": "字從右邊漂到左邊，看久了會暈。", "width": 1.1, "surface": 0.74, "amp": 28, "freq": 0.012, "sea": { "cell": "water", "level": 0.06 },
+      "top": "sand", "topDepth": 9, "sub": "soil", "subDepth": 8, "deep": "stone", "caves": 0.25, "ores": [{ "cell": "neon", "rate": 0.3, "size": 3 }],
+      "features": [{ "stamp": "coral", "every": 30, "chance": 0.8 }, { "stamp": "seensign", "every": 180, "chance": 0.6 }], "weather": { "cell": "dust", "rate": 0.6 }, "ridge": ["#38708c", "#5494a4"] }
+  ]
+}

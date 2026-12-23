@@ -1,0 +1,77 @@
+{
+  "id": "sheetghost",
+  "name": "被單鬼",
+  "kind": "spirit",
+  "rarity": 1,
+  "text": "曬衣繩上忘記收的那條被單，過了七天就會長出眼睛。怕下雨，濕了就掉下來變回普通被單。",
+  "joke": "床單鬼，最沒有殺傷力的鬼。",
+  "elements": [ "spirit", "frost" ],
+  "tags": [ "ghost", "light", "soft", "quiet", "cute", "flying" ],
+  "body": { "mass": 0.4, "density": 0.3, "bounce": 0.2, "friction": 0.5 },
+  "move": { "type": "float", "speed": 26, "jump": 100 },
+  "sprite": {
+    "anim": "float",
+    "palette": { "p": "#c98a4b", "w": "#f4f2f8", "b": "#9fc1e6", "s": "#c9c8dc", "E": "#2c2a3a" },
+    "frames": [
+      [
+        "....p......p...",
+        "....p......p...",
+        "...wwwwwwwww...",
+        "..wwwwwwwwwww..",
+        ".wwwwwwwwwwwww.",
+        ".wwwEEwwwEEwww.",
+        ".wwwEEwwwEEwww.",
+        ".wwwwwwwwwwwww.",
+        ".wbwwbwwbwwbww.",
+        ".wwwwwwwwwwwww.",
+        ".wwbwwbwwbwwbw.",
+        "wwwwwwwwwwwwwww",
+        "wwwwwwwwwwwwwww",
+        "wwsswwwsswwwssw",
+        "ws..www..www..s",
+        "....ww...ww...."
+      ],
+      [
+        "....p......p...",
+        "....p......p...",
+        "...wwwwwwwww...",
+        "..wwwwwwwwwww..",
+        ".wwwwwwwwwwwww.",
+        ".wwwEEwwwEEwww.",
+        ".wwwEEwwwEEwww.",
+        ".wwwwwwwwwwwww.",
+        ".wbwwbwwbwwbww.",
+        ".wwwwwwwwwwwww.",
+        ".wwbwwbwwbwwbw.",
+        "wwwwwwwwwwwwwww",
+        "wwwwwwwwwwwwwww",
+        "wsswwwsswwwssww",
+        "s..www..www..ww",
+        "...ww...ww....w"
+      ]
+    ]
+  },
+  "home": { "dim": "ingrid", "biomes": [ "laundrypeak" ], "pop": [ 2, 5 ] },
+  "diet": [ "cell:cloth", "cell:cloud", "cell:snow" ],
+  "fear": [ "tag:scary" ],
+  "brain": [
+    { "when": [ "near:tag:scary" ], "do": "flee", "with": { "from": "tag:scary" } },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "near:tag:lamp", "chance:0.4" ], "do": "orbit", "with": { "around": "tag:lamp", "r": 46 } },
+    { "when": [ "always" ], "do": "wander", "with": { "range": 180 } }
+  ],
+  "voice": { "wave": "sine", "base": 523, "shape": [ 0, 2, 5, 2 ], "speed": 0.1 },
+  "lines": {
+    "idle": [ "布～", "有太陽的味道嗎" ],
+    "happy": [ "剛洗好！" ],
+    "hungry": [ "想吃柔軟精" ],
+    "sleep": [ "（折起來了）" ],
+    "grab": [ "會皺！" ],
+    "pet": [ "軟嗎？" ],
+    "land": [ "飄…啪" ],
+    "scared": [ "鬼啊！" ]
+  },
+  "discover": { "hint": "電線上掛一塊布，下雪的天氣最好。", "cells": { "cloth": 20, "snow": 20 } },
+  "skill": { "name": "滑翔", "text": "張開四個角，從高的地方慢慢飄到遠的地方。" }
+}

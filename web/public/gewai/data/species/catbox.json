@@ -1,0 +1,56 @@
+{
+  "id": "catbox",
+  "name": "薛貓",
+  "kind": "creature",
+  "rarity": 4,
+  "text": "在你打開之前，牠同時在睡覺和拆你家。打開之後，牠確定在睡覺，家也確定被拆了。",
+  "joke": "薛丁格的貓。",
+  "elements": [ "void", "volt" ],
+  "tags": [ "cute", "fluffy", "container", "predator", "lazy" ],
+  "body": { "mass": 1.8, "density": 0.7, "bounce": 0.1, "friction": 0.85 },
+  "move": { "type": "walk", "speed": 30, "jump": 220 },
+  "sprite": {
+    "palette": { "k": "#3a3546", "p": "#e8a0a8", "b": "#d9a566", "c": "#c48f52", "t": "#f2dcae", "s": "#a3733e", "E": "#ffe45c" },
+    "frames": [
+      [
+        "....k......k......",
+        "...kkk....kkk.....",
+        "...kkkkkkkkkk.....",
+        "...kkEkkkkEkk.....",
+        "...kkkkppkkkk.....",
+        ".bbbbbbbbbbbbbbbb.",
+        "bbbbbbbbbbbbbbbbbb",
+        ".cccccccccccccccc.",
+        ".cccccttttccccccck",
+        ".cccccttttccccccck",
+        ".ccccccccccccccc.k",
+        ".ccccccccccccccckk",
+        ".cccccccccccccccc.",
+        ".ssssssssssssssss."
+      ]
+    ]
+  },
+  "home": { "dim": "void404", "biomes": [ "lostpage", "memegrave" ], "pop": [ 1, 2 ] },
+  "diet": [ "tag:fishy", "cell:glitch", "cell:dust" ],
+  "brain": [
+    { "when": [ "near:id:cardbox" ], "do": "perch", "with": { "on": "id:cardbox" } },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "!watched", "chance:0.2" ], "do": "blink" },
+    { "when": [ "chance:0.5" ], "do": "sleep" },
+    { "when": [ "night", "chance:0.4" ], "do": "sprint" },
+    { "when": [ "always" ], "do": "wander" }
+  ],
+  "voice": { "wave": "sawtooth", "base": 698, "shape": [ 0, 5, 3, -4 ], "speed": 0.07 },
+  "lines": {
+    "idle": [ "喵／不喵", "你先觀測" ],
+    "happy": [ "呼嚕／呼嚕" ],
+    "hungry": [ "碗是空的，也不是空的" ],
+    "sleep": [ "機率雲" ],
+    "grab": [ "坍縮了啦" ],
+    "pet": [ "可以／不可以" ],
+    "land": [ "四腳朝下" ],
+    "scared": [ "波函數炸毛" ]
+  },
+  "discover": { "hint": "放一個空紙箱在有雜訊的地方，不要打開看。", "near": [ "id:cardbox" ], "cells": { "glitch": 2 } },
+  "skill": { "name": "疊加", "text": "同時派到兩個地方，打開來才知道牠在哪。" }
+}

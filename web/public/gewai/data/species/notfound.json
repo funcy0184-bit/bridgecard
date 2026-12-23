@@ -1,0 +1,56 @@
+{
+  "id": "notfound",
+  "name": "找不到",
+  "kind": "spirit",
+  "rarity": 4,
+  "text": "半邊身體的圖片遺失了。你看著牠的時候牠不會動，你一轉開視線，牠就在別的地方。其實牠也在找自己的另一半。",
+  "joke": "404 Not Found、缺圖的紫黑格。",
+  "elements": [ "void", "spirit" ],
+  "tags": [ "ghost", "scary", "quiet", "flying" ],
+  "body": { "mass": 0.5, "density": 0.6, "bounce": 0, "friction": 0.2, "phase": true },
+  "move": { "type": "float", "speed": 34, "jump": 80 },
+  "sprite": {
+    "anim": "float",
+    "palette": { "v": "#e9e6f2", "m": "#e23ad4", "k": "#1c1a22", "w": "#b9b2cc", "E": "#2c2a3a" },
+    "frames": [
+      [
+        "....vvvvmm....",
+        "..vvvvvvmmkk..",
+        ".vvvvvvvkkmmk.",
+        ".vvvvvvvkkmmk.",
+        "vvvEEvvvmmEEmk",
+        "vvvEEvvvmmEEmk",
+        "vvvvvvvvkkmmkm",
+        "vvvvvwwvkkmmkm",
+        "vvvvvwwvmmkkmk",
+        "vvvvvvvvmmkkmk",
+        "vvvvvvvvkkmmkm",
+        "vvvvvvvvkkmmkm",
+        "vv.vv.vvmm.kk.",
+        "v...v..vm...k."
+      ]
+    ]
+  },
+  "home": { "dim": "void404", "biomes": [ "lostpage" ], "pop": [ 2, 4 ] },
+  "diet": [ "cell:glitch", "cell:nullblock", "tag:stale" ],
+  "brain": [
+    { "when": [ "watched" ], "do": "idle" },
+    { "when": [ "hungry" ], "do": "forage" },
+    { "when": [ "chance:0.25" ], "do": "blink", "with": { "range": 140 } },
+    { "when": [ "tired" ], "do": "sleep" },
+    { "when": [ "always" ], "do": "wander", "with": { "range": 220 } }
+  ],
+  "voice": { "wave": "noise", "base": 220, "shape": [ 0, -5, 3 ], "speed": 0.09 },
+  "lines": {
+    "idle": [ "找不到這句台詞", "undefined" ],
+    "happy": [ "找到了！…沒有" ],
+    "hungry": [ "資源不存在" ],
+    "sleep": [ "null" ],
+    "grab": [ "你抓到的不是我" ],
+    "pet": [ "此頁面有感覺" ],
+    "land": [ "…" ],
+    "scared": [ "403 禁止進入" ]
+  },
+  "discover": { "hint": "缺圖的方塊旁邊，不要一直盯著看。", "cells": { "nullblock": 30, "glitch": 3 } },
+  "skill": { "name": "重新導向", "text": "把兩個地方的入口對調。" }
+}
