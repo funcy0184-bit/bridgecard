@@ -469,13 +469,40 @@ export class CasinoOverlayUI {
       <div class="${P}-finfo">
         <div class="${P}-fname"><b>${m.zh}</b><span class="${P}-lv">Lv.${build.level}</span></div>
         <p>${esc(info ? info.title.replace(/^Lv\d+・/, '') : '')}</p>
-        <div class="${P}-minis">${this._cardPillsHtml(build.cards)}</div>
+        ${this._statsHtml(build.stats)}
+        <div class="${P}-minis">${build.cards.length || !build.stats ? this._cardPillsHtml(build.cards) : ''}</div>
         ${extra}
       </div>
       <button type="button" class="${P}-pickside" data-side="${side}" aria-pressed="${on}">
         <span>${on ? '押這邊' : side === 'p1' ? '改押紅方' : '改押藍方'}</span><b>×${Number(odds).toFixed(2)}</b>
       </button>
     </article>`;
+  }
+
+  // 素質條：四項各 10 格，5 和 10 是突破點
+  _statsHtml(stats) {
+    const T = this._tuning && this._tuning.training;
+    if (!T || !stats) return '';
+    return `<div class="${P}-stats">${Object.keys(T.stats).map(id => `<span class="${id}" title="${esc(T.stats[id].name)} ${stats[id]}：${esc(T.stats[id].hint)}"><i>${esc(T.stats[id].name)}</i><u style="--v:${stats[id] / T.max}"></u><b>${stats[id]}</b></span>`).join('')}</div>`;
+  }
+
+  // 抽卡畫面的鍛鍊台
+  _trainHtml(snap) {
+    const T = this._tuning && this._tuning.training, st = snap.p1Build && snap.p1Build.stats;
+    if (!T || !st) return '';
+    const left = snap.statPoints || 0;
+    return `<section class="${P}-gym${left ? ' ready' : ''}">
+      <div class="${P}-gymhd"><small>鍛鍊點</small><b data-count="${left}" data-count-key="stat">${left}</b></div>
+      ${Object.keys(T.stats).map((id, i) => {
+        const s = T.stats[id], n = st[id], next = s.perks.find(p => n < p.at), last = s.perks.filter(p => n >= p.at).pop();
+        let pips = '';
+        for (let k = 1; k <= T.max; k++) pips += `<i class="${k <= n ? 'on' : ''}${s.perks.some(p => p.at === k) ? ' key' : ''}"></i>`;
+        return `<button type="button" class="${P}-stat ${id}" data-stat="${id}" ${left && n < T.max ? '' : 'disabled'} aria-label="${esc(s.name)} 加一點，目前 ${n}">
+          <span><strong>${esc(s.name)}</strong><i class="${P}-key">${'QWER'[i]}</i><b>${n}</b></span>
+          <span class="${P}-pips">${pips}</span>
+          <small>${next ? `練到 ${next.at}「${esc(next.name)}」${esc(next.desc)}` : `「${esc(last.name)}」${esc(last.desc)}`}</small></button>`;
+      }).join('')}
+    </section>`;
   }
 
   // 桌上的籌碼堆：由大到小疊，最多 10 枚
@@ -628,12 +655,13 @@ export class CasinoOverlayUI {
     this._tone('draft');
     this._paint(`
       <header class="${P}-bar">
-        <div class="${P}-ttl"><h2>抽一張，帶進第 ${snap.roundIndex + 1} 戰</h2>${this._roundsHtml(snap)}</div>
+        <div class="${P}-ttl"><h2>練一練，再抽一張</h2>${this._roundsHtml(snap)}</div>
         ${this._bankHtml(snap.chips)}
         <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
       </header>
+      ${this._trainHtml(snap)}
       <section class="${P}-hand">${cards}</section>
-      <footer class="${P}-owned"><div>${this._cardPillsHtml(p1.cards)}</div><p>嫁接 ${slot.graftUsed}/${slot.graftMax}，詞條 ${slot.modUsed}/${slot.modMax}。滿了會換掉最舊的那張。</p></footer>`, `draft${snap.roundIndex}`);
+      <footer class="${P}-owned"><div>${this._cardPillsHtml(p1.cards)}</div><p>${snap.statPoints ? `還有 ${snap.statPoints} 點沒練，可以留到下一輪。` : ''}嫁接 ${slot.graftUsed}/${slot.graftMax}，詞條 ${slot.modUsed}/${slot.modMax}。滿了會換掉最舊的那張。</p></footer>`, `draft${snap.roundIndex}`);
   }
 
   _renderEnd(snap, records) {
@@ -673,6 +701,15 @@ export class CasinoOverlayUI {
       this.form.side = sideBtn.dataset.side;
       this.errorMsg = '';
       if (this.cb.onRefresh) this.cb.onRefresh();
+      return;
+    }
+
+    const statBtn = t.closest('[data-stat]');
+    if (statBtn) {
+      const r = this.cb.onTrain && this.cb.onTrain(statBtn.dataset.stat);
+      if (!r || !r.ok) { juice()?.shake(statBtn); return; }
+      this.sfx.sfxTally(r.value, true, 0);
+      if (r.perk) { this.sfx.sfxWin(); juice()?.pop(statBtn, 1.14); } else juice()?.pop(statBtn.querySelector('b'), 1.5);
       return;
     }
 
@@ -816,6 +853,12 @@ export class CasinoOverlayUI {
           const idx = Number(k.slice(-1)) - 1;
           const cards = this.screenEl && this.screenEl.querySelectorAll('[data-draft]');
           if (cards && cards[idx]) cards[idx].click();
+        }
+        const si = ['KeyQ', 'KeyW', 'KeyE', 'KeyR'].indexOf(k);
+        if (si >= 0) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.screenEl?.querySelectorAll('[data-stat]')[si]?.click();
         }
         return;
       }

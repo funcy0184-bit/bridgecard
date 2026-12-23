@@ -23,8 +23,8 @@
       "en": "SUMMONER",
       "levels": {
         "1": {
-          "title": "Lv1・見習喚影",
-          "summary": "單隻慢速影獸干擾，專注基本拳腳破牆立回。",
+          "title": "Lv1・街頭素人",
+          "summary": "還沒覺醒：沒有術式也沒有流派被動，只能靠拳腳、格擋和抓摔。",
           "modifiers": [
             { "path": "combat.hp", "op": "mul", "value": 0.85 },
             { "path": "characters.hyakki.ability.maxActive", "op": "set", "value": 1 },
@@ -145,8 +145,8 @@
       "en": "OVERCHARGE",
       "levels": {
         "1": {
-          "title": "Lv1・重拳破牆菜鳥",
-          "summary": "蓄力偏慢，無熱機慣性與保齡球反震，靠扎實拳腳拆牆。",
+          "title": "Lv1・街頭素人",
+          "summary": "還沒覺醒：沒有術式也沒有流派被動，只能靠拳腳、格擋和抓摔。",
           "modifiers": [
             { "path": "combat.hp", "op": "mul", "value": 0.85 },
             { "path": "charge.maxTimeSec", "op": "set", "value": 2.05 },
@@ -273,8 +273,8 @@
       "en": "EARTH",
       "levels": {
         "1": {
-          "title": "Lv1・單石砸射學徒",
-          "summary": "衛星石上限 2 顆，僅限普攻單顆砸射，無推土機岩板與破土共振。",
+          "title": "Lv1・街頭素人",
+          "summary": "還沒覺醒：沒有術式也沒有流派被動，只能靠拳腳、格擋和抓摔。",
           "modifiers": [
             { "path": "combat.hp", "op": "mul", "value": 0.85 },
             { "path": "characters.earthking.ability.earthRocks.maxHoverRocks", "op": "set", "value": 2 },
@@ -396,8 +396,8 @@
       "en": "PRISM",
       "levels": {
         "1": {
-          "title": "Lv1・單面折光學徒",
-          "summary": "鏡面上限 1 面、折射 1.15x，關閉智慧修正與碎鏡爆裂。",
+          "title": "Lv1・街頭素人",
+          "summary": "還沒覺醒：沒有術式也沒有流派被動，只能靠拳腳、格擋和抓摔。",
           "modifiers": [
             { "path": "combat.hp", "op": "mul", "value": 0.85 },
             { "path": "characters.prism.ability.prismMaxCount", "op": "set", "value": 1 },
@@ -883,6 +883,66 @@
       }
     }
   ],
+  "training": {
+    "max": 10,
+    "pointsPerRound": 4,
+    "winBonus": 1,
+    "ratingPerPoint": 0.2,
+    "opponentPoints": [0, 4, 8, 13, 18],
+    "stats": {
+      "pow": {
+        "name": "力量", "hint": "傷害、擊飛、拆牆",
+        "scale": [
+          { "path": "char.powerMult", "op": "mul", "base": 0.7, "per": 0.1 },
+          { "path": "char.kbMult", "op": "mul", "base": 0.76, "per": 0.07 },
+          { "path": "char.destructMult", "op": "mul", "base": 0.5, "per": 0.13 }
+        ],
+        "perks": [
+          { "at": 5, "name": "鐵拳", "desc": "三連拳最後一下擊飛 +40%", "modifiers": [{ "path": "combat.combo.j3PushKb", "op": "mul", "value": 1.4 }] },
+          { "at": 10, "name": "鬼手", "desc": "拆牆力道翻倍、傷害再 +12%", "modifiers": [{ "path": "char.destructMult", "op": "mul", "value": 2 }, { "path": "char.powerMult", "op": "mul", "value": 1.12 }] }
+        ]
+      },
+      "body": {
+        "name": "體格", "hint": "血量",
+        "scale": [{ "path": "combat.hp", "op": "mul", "base": 0.68, "per": 0.092 }],
+        "perks": [
+          { "at": 5, "name": "硬骨", "desc": "格擋削血減半、更不容易被推開", "modifiers": [{ "path": "combat.guardChip", "op": "mul", "value": 0.5 }, { "path": "combat.guardPush", "op": "mul", "value": 0.6 }] },
+          { "at": 10, "name": "不死身", "desc": "脫戰回血快 3 倍，而且更早開始", "modifiers": [{ "path": "combat.regen.regenRatePerSec", "op": "mul", "value": 3 }, { "path": "combat.regen.regenDelaySec", "op": "mul", "value": 0.4 }] }
+        ]
+      },
+      "agi": {
+        "name": "身法", "hint": "出拳、跑步、閃避速度，輕拳更痛",
+        "scale": [
+          { "path": "combat.attackSpeed", "op": "set", "base": 0.86, "per": 0.065 },
+          { "path": "combat.baseLightDmg", "op": "mul", "base": 0.95, "per": 0.075 },
+          { "path": "char.powerMult", "op": "mul", "base": 0.95, "per": 0.05 },
+          { "path": "movement.runSpeed", "op": "mul", "base": 0.86, "per": 0.04 },
+          { "path": "movement.dodgeSpeed", "op": "mul", "base": 0.88, "per": 0.035 },
+          { "path": "movement.dodgeCooldownSec", "op": "mul", "base": 1.35, "per": -0.08 }
+        ],
+        "perks": [
+          { "at": 5, "name": "殘影", "desc": "閃避無敵時間 +60%", "modifiers": [{ "path": "movement.dodgeInvulnSec", "op": "mul", "value": 1.6 }] },
+          { "at": 10, "name": "鬼步", "desc": "跳更高、出拳再快 15%", "modifiers": [{ "path": "movement.jumpSpeed", "op": "mul", "value": 1.18 }, { "path": "movement.airJumpSpeed", "op": "mul", "value": 1.18 }, { "path": "combat.attackSpeed", "op": "mul", "value": 1.15 }] }
+        ]
+      },
+      "chi": {
+        "name": "氣", "hint": "術式消耗、回氣、蓄力與重擊",
+        "scale": [
+          { "path": "combat.chakra.skillCost", "op": "mul", "base": 1.15, "per": -0.055 },
+          { "path": "combat.chakra.holdSkillCost", "op": "mul", "base": 1.15, "per": -0.055 },
+          { "path": "combat.chakra.start", "op": "add", "base": 0, "per": 6 },
+          { "path": "combat.chakra.jabHitGain", "op": "add", "base": 1, "per": 0.9 },
+          { "path": "charge.maxTimeSec", "op": "mul", "base": 1.15, "per": -0.05 },
+          { "path": "combat.baseHeavyDmg", "op": "mul", "base": 0.9, "per": 0.09 },
+          { "path": "char.powerMult", "op": "mul", "base": 0.95, "per": 0.05 }
+        ],
+        "perks": [
+          { "at": 5, "name": "拳拳生氣", "desc": "每一拳多回 5 點查克拉", "modifiers": [{ "path": "combat.chakra.jabHitGain", "op": "add", "value": 5 }] },
+          { "at": 10, "name": "鬼氣纏身", "desc": "開場滿查克拉、術式消耗再砍半", "modifiers": [{ "path": "combat.chakra.start", "op": "set", "value": 100 }, { "path": "combat.chakra.skillCost", "op": "mul", "value": 0.5 }, { "path": "combat.chakra.holdSkillCost", "op": "mul", "value": 0.5 }] }
+        ]
+      }
+    }
+  },
   "casinoEconomy": {
     "startingChips": 1000,
     "minBet": 50,
@@ -931,7 +991,7 @@
       "PRISM":      { "SUMMONER": 0.25, "OVERCHARGE": -0.10, "EARTH": -0.14, "PRISM":  0.00 }
     },
     "roundSchedules": [
-      { "round": 1, "label": "R1・街頭熱身賽", "opponentLevelMin": 1, "opponentLevelMax": 2, "opponentCardsMin": 0, "opponentCardsMax": 0, "forceGraft": false },
+      { "round": 1, "label": "R1・街頭熱身賽", "opponentLevelMin": 1, "opponentLevelMax": 1, "opponentCardsMin": 0, "opponentCardsMax": 0, "forceGraft": false },
       { "round": 2, "label": "R2・拆遷混戰",   "opponentLevelMin": 2, "opponentLevelMax": 3, "opponentCardsMin": 1, "opponentCardsMax": 1, "forceGraft": false },
       { "round": 3, "label": "R3・菁英血戰",   "opponentLevelMin": 3, "opponentLevelMax": 3, "opponentCardsMin": 1, "opponentCardsMax": 1, "forceGraft": false },
       { "round": 4, "label": "R4・黑市縫合賽", "opponentLevelMin": 3, "opponentLevelMax": 4, "opponentCardsMin": 1, "opponentCardsMax": 2, "forceGraft": true },

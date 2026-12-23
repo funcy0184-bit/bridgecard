@@ -10,6 +10,7 @@
 
 import {
   buildFighterFromState,
+  normalizeStats,
   generateDraftChoices,
   applyDraftChoice,
 } from './roguelikeDraft.js';
@@ -72,6 +73,9 @@ function scoreFighterBuild(build, tuningData) {
     const rarity = rarityMap.get(id) || 'common';
     score += bonusMap[rarity] ?? 0.3;
   }
+  // 鍛鍊素質也算戰力（沒帶素質的正規選手不加分）
+  const per = (tuningData && tuningData.training && tuningData.training.ratingPerPoint) || 0;
+  for (const v of Object.values((build && build.stats) || {})) score += (Number(v) || 0) * per;
   return score;
 }
 
@@ -129,6 +133,20 @@ function pickFeaturedSideBets(tuningData, rng) {
   return out;
 }
 
+// 對手的素質：依流派有偏好，其餘隨機，總點數看第幾戰
+const OPPONENT_FOCUS = { SUMMONER: 'chi', OVERCHARGE: 'pow', EARTH: 'body', PRISM: 'agi' };
+function rollOpponentStats(archetype, points, tuningData, rng) {
+  const T = tuningData && tuningData.training;
+  if (!T) return null;
+  const ids = Object.keys(T.stats), out = Object.fromEntries(ids.map(id => [id, 0]));
+  for (let i = 0; i < Math.min(points, ids.length * T.max); i++) {
+    const open = ids.filter(id => out[id] < T.max), fav = OPPONENT_FOCUS[archetype];
+    const id = open.includes(fav) && rng() < 0.3 ? fav : open[Math.floor(rng() * open.length)];
+    out[id] += 1;
+  }
+  return out;
+}
+
 function generateOpponentForRound(roundIndex, playerArchetype, tuningData, rng) {
   const econ = (tuningData && tuningData.casinoEconomy) || {};
   const schedules = econ.roundSchedules || [
@@ -176,10 +194,10 @@ function generateOpponentForRound(roundIndex, playerArchetype, tuningData, rng) 
     if (picked && picked.id && !cards.includes(picked.id)) cards.push(picked.id);
   }
 
-  return {
-    schedule: deepClone(sched),
-    build: { archetype, charId, level, cards },
-  };
+  const build = { archetype, charId, level, cards };
+  const pts = tuningData && tuningData.training && tuningData.training.opponentPoints;
+  if (pts) build.stats = rollOpponentStats(archetype, pts[Math.min(roundIndex, pts.length) - 1] || 0, tuningData, rng);
+  return { schedule: deepClone(sched), build };
 }
 
 export function loadCasinoRecords() {
@@ -265,6 +283,7 @@ export class CasinoManager {
     this.activeMatchPenalties = [];
     this.lastSettlement = null;
     this.draftChoices = [];
+    this.statPoints = 0;
     this.history = [];
     return this.getSnapshot();
   }
@@ -286,6 +305,8 @@ export class CasinoManager {
       level: startLevel,
       cards: initialCards,
     };
+    // 從零開始：四項素質全 0。直接指定高等級開局（測試、展示）就當正規選手
+    if (this.tuningData.training && startLevel === 1) this.p1Build.stats = normalizeStats({}, this.tuningData);
     this.roundIndex = 1;
     this._prepareMatch(config.opponentBuild || null);
     return this.getSnapshot();
@@ -861,6 +882,8 @@ export class CasinoManager {
       return { ok: true, state: this.state, chips: this.chips, history: deepClone(this.history), records: loadCasinoRecords() };
     }
     this.state = CASINO_STATES.DRAFT;
+    const T = this.tuningData.training;
+    if (T && this.p1Build.stats) this.statPoints += T.pointsPerRound + (this.lastSettlement.mainResult === 'win' ? T.winBonus : 0);
     this.draftChoices = generateDraftChoices(this.p1Build, this.roundIndex, this.tuningData, this.rng);
     return {
       ok: true,
@@ -868,6 +891,18 @@ export class CasinoManager {
       choices: deepClone(this.draftChoices),
       slotUsage: this.p1Resolved ? deepClone(this.p1Resolved.slotUsage) : null,
     };
+  }
+
+  /** 鍛鍊：抽卡階段把點數加到素質上，沒用完可以留到下一輪 */
+  allocateStat(id) {
+    const T = this.tuningData.training, st = this.p1Build && this.p1Build.stats;
+    if (this.state !== CASINO_STATES.DRAFT || !T || !st || !(id in st)) return { ok: false, reason: 'INVALID_STATE' };
+    if (this.statPoints <= 0) return { ok: false, reason: 'NO_POINTS' };
+    if (st[id] >= T.max) return { ok: false, reason: 'STAT_MAXED' };
+    st[id] += 1;
+    this.statPoints -= 1;
+    const perk = T.stats[id].perks.find(p => p.at === st[id]) || null;
+    return { ok: true, id, value: st[id], left: this.statPoints, perk: perk ? { name: perk.name, desc: perk.desc } : null };
   }
 
   /**
@@ -924,6 +959,7 @@ export class CasinoManager {
       takeoverState: this.takeover.getSnapshot(currentMatchTime),
       interventions,
       draftChoices: deepClone(this.draftChoices),
+      statPoints: this.statPoints,
       lastSettlement: deepClone(this.lastSettlement),
       historyCount: this.history.length,
     };

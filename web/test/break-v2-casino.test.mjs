@@ -274,3 +274,73 @@ describe("牌桌介面", () => {
     expect(readFileSync(new URL("ui/pixel-tc.LICENSE.txt", base), "utf8")).toContain("SIL OPEN FONT LICENSE");
   });
 });
+
+describe("地下賭場｜從零養成", () => {
+  const load = async () => {
+    const M = await import("../public/break-v2/casino/casinoManager.js"), D = await import("../public/break-v2/casino/roguelikeDraft.js");
+    const tuning = JSON.parse(readFileSync(new URL("tuning.json", dir), "utf8"));
+    const base = JSON.parse(readFileSync(new URL("../config/tuning.json", dir), "utf8"));
+    return { ...M, ...D, tuning, resolver: { baseConfig: base, resolveFighterConfig: null } };
+  };
+  const zero = { pow: 0, body: 0, agi: 0, chi: 0 }, full = { pow: 10, body: 10, agi: 10, chi: 10 };
+
+  it("開局兩邊都是 Lv1、素質全 0，而且沒有術式", async () => {
+    const { CasinoManager, tuning, resolver } = await load();
+    const m = new CasinoManager(tuning, { baseResolver: resolver });
+    for (const archetype of tuning.coreArchetypes) {
+      m.startRun({ archetype, startLevel: 1 });
+      for (const [b, r] of [[m.p1Build, m.p1Resolved], [m.p2Build, m.p2Resolved]]) {
+        expect(b.level).toBe(1); expect(b.stats).toEqual(zero); expect(r.aiCapabilities.canUseSkill).toBe(false);
+      }
+    }
+  });
+
+  it("素人比正常角色弱、練滿比正常角色強；沒帶素質就跟正常角色一模一樣", async () => {
+    const { buildFighterFromState, tuning, resolver } = await load();
+    const get = stats => buildFighterFromState({ archetype: "PRISM", level: 5, cards: [], ...(stats ? { stats } : {}) }, tuning, resolver).resolvedConfig;
+    const lo = get(zero), mid = get(null), hi = get(full);
+    expect(mid.combat.hp).toBe(resolver.baseConfig.combat.hp); expect(mid.combat.attackSpeed).toBeUndefined();
+    for (const f of [c => c.combat.hp, c => c.characters.prism.powerMult, c => c.movement.runSpeed, c => -c.combat.chakra.skillCost]) {
+      expect(f(lo)).toBeLessThan(f(mid)); expect(f(mid)).toBeLessThan(f(hi));
+    }
+    expect(lo.combat.attackSpeed).toBeLessThan(1); expect(hi.combat.attackSpeed).toBeGreaterThan(1.5);
+  });
+
+  it("打完才有鍛鍊點，押中多一點；花完不能再加、每項最多 10、抽卡後素質會帶走", async () => {
+    const { CasinoManager, tuning, resolver } = await load();
+    const m = new CasinoManager(tuning, { baseResolver: resolver });
+    m.startRun({ archetype: "EARTH", startLevel: 1 });
+    expect(m.allocateStat("pow").ok).toBe(false);
+    m.placeWager({ side: "p1", amount: 100 }); m.startLiveMatch(); m.settleMatch({ winner: "p1" }); m.proceedAfterSettlement();
+    expect(m.statPoints).toBe(5);
+    let perk; for (let i = 0; i < 5; i++) perk = m.allocateStat("pow").perk;
+    expect(perk.name).toBe("鐵拳"); expect(m.allocateStat("pow").reason).toBe("NO_POINTS");
+    m.statPoints = 9; for (let i = 0; i < 5; i++) m.allocateStat("pow"); expect(m.allocateStat("pow").reason).toBe("STAT_MAXED");
+    expect(m.allocateStat("nope").ok).toBe(false);
+    m.selectDraftCard(m.draftChoices[0].id);
+    expect(m.p1Build.stats).toEqual({ ...zero, pow: 10 }); expect(m.statPoints).toBe(4);
+    expect(Object.values(m.p2Build.stats).reduce((a, b) => a + b)).toBe(tuning.training.opponentPoints[1]);
+    m.resetRun(); expect(m.statPoints).toBe(0);
+  });
+
+  it("素質高的那邊賠率低", async () => {
+    const { computeOdds, tuning } = await load();
+    const b = stats => ({ archetype: "PRISM", level: 3, cards: [], stats });
+    const o = computeOdds(b(full), b(zero), tuning); expect(o.p1).toBeLessThan(o.p2);
+  });
+
+  it("Lv1 按術不會放招也不花查克拉；抓摔只有普通版，流派身分會還回來", async () => {
+    const { installLevelGates } = await import("../public/break-v2/casino/levelGates.js");
+    const g = bootSim(), a = g.fighters[0]; g.fighterPool = g.fighters;
+    installLevelGates(g);
+    a.setChar("earthking"); a.reset(172 * 16, 1); a.chakra = 50;
+    a.aiCapabilities = { archetype: "EARTH", canUseSkill: false };
+    expect(a.releaseSkill(1, 1, 0).kind).toBe("barehand");
+    expect([a.chakra, g.abilities.projectiles.length, g.abilities.pillars.length]).toEqual([50, 0, 0]);
+    g.fighters[1].x = a.x + 40; g.fighters[1].y = a.y;
+    g.abilities.throwInteract(a, 0.5, 1, 0);
+    expect(g.abilities.projectiles.length).toBe(0); expect(a.charId).toBe("earthking");
+    a.aiCapabilities = null; a.skillCd = 0; a.releaseSkill(0, 1, 0);
+    expect(g.abilities.projectiles.length).toBeGreaterThan(0);
+  });
+});

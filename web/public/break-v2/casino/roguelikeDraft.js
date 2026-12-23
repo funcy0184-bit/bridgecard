@@ -366,12 +366,33 @@ function normalizeBuild(fighterBuild, tuningData) {
     const id = typeof entry === 'string' ? entry : (entry && entry.id);
     if (id && !cards.includes(id)) cards.push(id);
   }
-  return {
+  const build = {
     archetype,
     charId: resolveCharId(archetype, tuningData),
     level,
     cards,
   };
+  // 鍛鍊素質只有賭場巡迴賽會帶；沒帶就是正規選手，數值跟一般模式完全一樣
+  if (fighterBuild && fighterBuild.stats) build.stats = normalizeStats(fighterBuild.stats, tuningData);
+  return build;
+}
+
+export function normalizeStats(stats, tuningData) {
+  const T = (tuningData && tuningData.training) || { stats: {}, max: 10 }, out = {};
+  for (const id of Object.keys(T.stats)) out[id] = Math.max(0, Math.min(T.max, Math.round(Number(stats && stats[id]) || 0)));
+  return out;
+}
+
+// 素質 → 數值修正：每點線性成長，練到 5／10 再加突破
+export function statModifiers(stats, tuningData) {
+  const T = tuningData && tuningData.training, mods = [];
+  if (!T || !stats) return mods;
+  for (const id of Object.keys(T.stats)) {
+    const n = stats[id] || 0;
+    for (const s of T.stats[id].scale) mods.push({ path: s.path, op: s.op, value: Math.round((s.base + s.per * n) * 1000) / 1000 });
+    for (const p of T.stats[id].perks) if (n >= p.at) for (const m of p.modifiers) mods.push(deepClone(m));
+  }
+  return mods;
 }
 
 function computeAiCapabilities(archetype, charId, level, resolvedConfig, featureFlags, slotOverrides, capabilityGrants) {
@@ -389,6 +410,7 @@ function computeAiCapabilities(archetype, charId, level, resolvedConfig, feature
     charId,
     level,
     maxHp: combat.hp || 1450,
+    canUseSkill: level >= 2,   // Lv1 還沒覺醒：只有拳腳
     skillCost: chakra.skillCost ?? 35,
     // SUMMONER capabilities
     maxSummons: archetype === 'SUMMONER'
@@ -487,6 +509,11 @@ export function buildFighterFromState(fighterBuild, tuningData, baseResolver = n
   const levelMods = Array.isArray(levelInfo.modifiers) ? levelInfo.modifiers : [];
   for (let i = 0; i < levelMods.length; i++) {
     combinedModifiers.push(deepClone(levelMods[i]));
+  }
+
+  for (const mod of statModifiers(build.stats, tuningData)) {
+    mod.path = expandPath(mod.path, build.charId);
+    combinedModifiers.push(mod);
   }
 
   const slotOverrides = {};
@@ -784,6 +811,7 @@ export function applyDraftChoice(fighterBuild, cardId, tuningData, baseResolver 
     level: prevBuild.level,
     cards: prevBuild.cards.slice(),
   };
+  if (prevBuild.stats) nextBuild.stats = Object.assign({}, prevBuild.stats);
 
   if (card.category === 'archetype_upgrade') {
     nextBuild.level = Math.min(5, prevBuild.level + (card.levelDelta || 1));

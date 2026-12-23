@@ -1183,7 +1183,7 @@ class Fighter {
     if (!m) { this.setState(this.onGround ? 'idle' : 'air'); return; }
     const g = this.g, RC = this.cfg(), d = m.d, C = RC.combat.combo;
     const jWin = (C && C.jComboWindowSec) || RC.combat.comboWindowSec;
-    m.t += dt;
+    m.t += dt * (RC.combat.attackSpeed || 1);   // 賭場「身法」素質會調，一般模式沒有這個值
     if (!m.activeOn && m.t >= d.st) {
       m.activeOn = true;
       this.onMoveActive(m);

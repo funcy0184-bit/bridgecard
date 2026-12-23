@@ -59,7 +59,26 @@ export function installLevelGates(g) {
     for (const s of this.prevMinions) if (locked(s.owner, 'canDeathGrudgeChakra')) this.prevMinions.delete(s);
     return orig.apply(this, a);
   });
+  // Lv1 沒有流派：格擋與抓摔都是最普通的版本
+  wrap(g, 'applyArchetypeParryBonus', function (orig, a) { return locked(a[0], 'canUseSkill') ? undefined : orig.apply(this, a); });
+  wrap(g.abilities, 'throwInteract', function (orig, a) {
+    const f = a[0];
+    if (!locked(f, 'canUseSkill')) return orig.apply(this, a);
+    const id = f.charId, own = Object.prototype.hasOwnProperty.call(f, 'archetype'), arch = f.archetype;
+    f.charId = 'nobody'; f.archetype = 'NONE';
+    try { return orig.apply(this, a); } finally { f.charId = id; if (own) f.archetype = arch; else delete f.archetype; }
+  });
   for (const f of g.fighterPool || []) {
+    wrap(f, 'isOvercharge', function (orig, a) { return locked(this, 'canUseSkill') ? false : orig.apply(this, a); });
+    // 還沒覺醒：按術就是用力揮一記重拳，不花查克拉
+    wrap(f, 'releaseSkill', function (orig, a) {
+      if (!locked(this, 'canUseSkill')) return orig.apply(this, a);
+      const [u, dirX, dirY] = a, heavy = typeof CombatDirector !== 'undefined' && CombatDirector.pickHeavyMove(this, dirY);
+      this.skillCd = 0.55;
+      if (heavy) this.startMove(heavy, Math.min(u || 0, 0.6), dirX, dirY, false);
+      else this.setState(this.onGround ? 'idle' : 'air');
+      return { kind: 'barehand' };
+    });
     wrap(f, 'triggerThermalMomentum', function (orig, a) { return locked(this, 'canThermalMomentum') ? undefined : orig.apply(this, a); });
     wrap(f, 'releaseIronWave', function (orig, a) { return locked(this, 'canIronWave') ? undefined : orig.apply(this, a); });
     wrap(f, 'hasLightArmor', function (orig, a) { return locked(this, 'canLightArmor') ? false : orig.apply(this, a); });
@@ -71,6 +90,7 @@ export function stepLevelGates(g) {
   installLevelGates(g);
   for (const f of g.fighters || []) {
     if (!f.aiCapabilities) continue;
+    if (locked(f, 'canUseSkill')) { f.thermalT = 0; if (f.chakra < 45) f.chakra = 45; }   // 查克拉還沒用處，電腦也不必停下來聚氣
     if (locked(f, 'canThermalMomentum') && f.thermalT > 0) f.thermalT = 0;
     if (isArch(f, 'OVERCHARGE') && locked(f, 'canThermalCancel')) f._upSlideCd = 1;
     if (isArch(f, 'SUMMONER') && locked(f, 'canCrossPincer')) f._upWarpCd = 1;

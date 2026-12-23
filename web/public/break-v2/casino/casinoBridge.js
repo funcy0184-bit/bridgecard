@@ -87,6 +87,7 @@ class CasinoBridge {
         onLiveTopUp: amt => this._placeLiveTopUp(amt),
         onAcceptLoan: penId => this._acceptLoan(penId),
         onProceed: () => this._proceedAfterSettlement(),
+        onTrain: id => { const r = this.casino ? this.casino.allocateStat(id) : null; if (r && r.ok) this._renderUI(); return r; },
         onPickCard: cardId => this._pickDraftCard(cardId),
         onRestart: () => this._restartRun(),
         onExitLobby: () => this.exitToLobby(),
@@ -221,6 +222,21 @@ class CasinoBridge {
         guardHeavyCount: 0,
       };
     }
+  }
+
+  // 素質練得越高，身上的氣越重：8 點開始冒光，14 點以上變成黑紫色的鬼氣
+  _stepAura(g, dt) {
+    if (g.mode !== 'fight' || !g.particles) return;
+    const builds = [this.casino.p1Build, this.casino.p2Build];
+    (g.fighters || []).slice(0, 2).forEach((f, i) => {
+      const total = Object.values((builds[i] && builds[i].stats) || {}).reduce((a, b) => a + b, 0);
+      if (total < 8 || f.ko) return;
+      const ghost = total >= 14;
+      for (let n = Math.random() < dt * (ghost ? 34 : 14) ? 1 : 0; n > 0; n--) {
+        const col = ghost ? (Math.random() < 0.55 ? '#7b2ff2' : '#1a0f2e') : f.ch.color2 || f.ch.color;
+        g.particles.spawn(3, f.x + (Math.random() - 0.5) * 46, f.y - Math.random() * 84, (Math.random() - 0.5) * 26 - f.vx * 0.05, -70 - Math.random() * (ghost ? 130 : 70), ghost ? 0.62 : 0.42, ghost ? 5 : 3, col);
+      }
+    });
   }
 
   // 收起觸控鍵並放開所有按住的方向，不然手指還壓著時換手會卡鍵
@@ -593,6 +609,7 @@ class CasinoBridge {
     if (!g.paused) {
       this._stepEnvironmentalEffects(g, realDt * (g.battleTimeScale || 1));
       stepLevelGates(g);
+      this._stepAura(g, realDt * (g.battleTimeScale || 1));
       this.grafts?.step(g, realDt * (g.battleTimeScale || 1));
     }
 
