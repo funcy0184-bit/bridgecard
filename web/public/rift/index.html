@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>裂地亂鬥 RIFT BRAWL</title>
+<meta name="description" content="手機橫拿的術式格鬥：左手搖桿、右手攻防術氣四顆鍵。點按連擊、按住蓄力、彈反、焰霜雷相剋，把對手打穿地形轟出場外。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#160b38">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="menu">
+<canvas id="cv" aria-label="戰鬥畫面"></canvas>
+
+<div id="play">
+  <div id="zone" aria-label="移動搖桿區：按住拖曳"></div>
+  <div id="stick" aria-hidden="true"><i></i></div>
+  <div id="btns">
+    <button class="btn" id="b-atk" data-b="atk" aria-label="攻：點連擊，按住蓄力"><i class="ring"></i><i class="cd"></i><b>攻</b><small>點連擊<br>按住蓄力</small></button>
+    <button class="btn" id="b-def" data-b="def" aria-label="防：點彈反，按住格擋"><i class="ring"></i><i class="cd"></i><b>防</b><small>點彈反<br>按住擋</small></button>
+    <button class="btn" id="b-tec" data-b="tec" aria-label="術：點術式，按住強化"><i class="ring"></i><i class="cd"></i><b>術</b><small>點術式<br>按住強化</small></button>
+    <button class="btn" id="b-qi" data-b="qi" aria-label="氣：點爆氣，按住聚氣"><i class="ring"></i><i class="cd"></i><b>氣</b><small>點爆氣<br>按住聚氣</small></button>
+  </div>
+</div>
+
+<div id="hud">
+  <div class="card" id="c0"><span class="el"></span><div class="pct"><b>0</b><i>%</i></div><div class="side"><span class="nm">1P</span><span class="stocks"></span><span class="bar mana"><i></i></span><span class="bar qi"><i></i></span></div></div>
+  <div class="card" id="c1"><span class="el"></span><div class="pct"><b>0</b><i>%</i></div><div class="side"><span class="nm">CPU</span><span class="stocks"></span><span class="bar mana"><i></i></span><span class="bar qi"><i></i></span></div></div>
+  <button id="pz" aria-label="暫停">Ⅱ</button>
+  <div id="banner" aria-live="polite"></div>
+  <div id="toast"></div>
+  <div id="coach" hidden><p class="l">左邊任意處<b>拖曳</b>移動<br>往上推＝跳・快推兩下＝衝刺</p><p class="r">先狂按<b>攻</b>就能打<br>打飛後再按攻＝追擊</p></div>
+</div>
+
+<section id="title" class="screen">
+  <div class="brand">
+    <a id="home" href="/">‹ 大廳</a>
+    <h1>裂地亂鬥</h1>
+    <h2>RIFT BRAWL・術式格鬥</h2>
+    <button id="go">開打</button>
+    <button id="howto" class="link">招式表</button>
+    <p class="kb">鍵盤：WASD 移動・J 攻 K 防 L 術 I 氣</p>
+  </div>
+  <div class="pick">
+    <p class="lb">選你的術式</p>
+    <div class="els">
+      <button data-el="fire"><b>焰</b><span>火球・爆炎</span><small>剋 霜</small></button>
+      <button data-el="ice"><b>霜</b><span>冰刺・冰牆</span><small>剋 雷</small></button>
+      <button data-el="volt"><b>雷</b><span>閃身・落雷</span><small>剋 焰</small></button>
+    </div>
+    <p class="lb">對手</p>
+    <div class="lvs"><button data-lv="dummy">木樁</button><button data-lv="easy">簡單</button><button data-lv="normal">普通</button><button data-lv="hard">困難</button></div>
+  </div>
+</section>
+
+<section id="pause" class="screen" hidden>
+  <h3>暫停</h3>
+  <div class="col"><button id="resume">繼續</button><button id="pmoves" class="sub">招式表</button><button id="restart" class="sub">重新開始</button><button id="tomenu" class="sub">回選單</button></div>
+  <p class="meta"><button id="mute" class="link">聲音：開</button>　<span id="qual"></span></p>
+</section>
+
+<section id="moves" class="screen" hidden>
+  <h3>招式表</h3>
+  <div class="mv">
+    <dl><dt>搖桿</dt><dd>拖曳移動・<b>往上推</b>跳（回中間再推＝二段跳）・<b>同方向快推兩下</b>衝刺・<b>往下</b>快速落下／從浮台跳下</dd></dl>
+    <dl><dt class="atk">攻</dt><dd><b>點</b>連擊（連點自動接三段）・<b>按住</b>蓄力重擊，越久越痛，放開時搖桿往哪就往哪打飛<br><b>上＋攻</b>上勾拳・<b>下＋攻</b>掃腿・<b>空中下＋攻</b>下踩震地・<b>衝刺中按攻</b>衝刺踢・<b>打飛後再按攻</b>高速追擊</dd></dl>
+    <dl><dt class="def">防</dt><dd><b>點</b>彈反：抓準對手出手的瞬間，成功震暈對手、把飛行道具反彈回去・<b>按住</b>格擋：擋太多會破防</dd></dl>
+    <dl><dt class="tec">術</dt><dd><b>點</b>術式（搖桿瞄八個方向）・<b>按住</b>強化術式・<b>氣滿</b>時術鍵變金色「極」，<b>按住</b>放終極術式<br>焰：火球／大爆炎　霜：冰刺（會減速）／冰牆　雷：閃身突進／延遲落雷</dd></dl>
+    <dl><dt class="qi">氣</dt><dd><b>點</b>爆氣：震開身邊的人，被連段時也能用來脫身（花 30 氣）・<b>按住</b>聚氣：站著不動，術力回很快</dd></dl>
+    <dl><dt>相剋</dt><dd>焰剋霜、霜剋雷、雷剋焰：剋制時術式傷害 ×1.4，飛行道具對撞剋的一方贏</dd></dl>
+    <dl><dt>地形</dt><dd>攻擊和術式會打碎地形；被高速打飛撞到牆會撞碎或反彈；碎掉的土石 12 秒後長回來。打出場外＝KO，三條命打完就輸</dd></dl>
+  </div>
+  <button id="mclose">知道了</button>
+</section>
+
+<section id="result" class="screen" hidden>
+  <h3 id="rt">勝利！</h3>
+  <p id="rs"></p>
+  <ul id="rstats"></ul>
+  <div class="row"><button id="again">再一場</button><button id="change" class="sub">換角色</button><a href="/" class="sub btnlike">回大廳</a></div>
+</section>
+
+<div id="rotate"><div class="phone"></div><p>把手機轉成橫的</p><small>這款要橫著拿：左手移動、右手出招</small></div>
+<noscript>這款遊戲需要開啟 JavaScript。</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

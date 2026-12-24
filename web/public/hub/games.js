@@ -12,5 +12,6 @@ export const GAMES = [
   { id: "chainfall", name: "CHAINFALL", href: "/chainfall/", world: "forge", meta: "鎖鏈甩人・單人", ring: ["#1b4a78", "#49ffe1", "#fff1c5"], badge: "試玩" },
   { id: "chainrun", name: "CHAINRUN", href: "/chainrun/", world: "skyline", meta: "盪鎖鏈往前衝・單人", ring: ["#7a2a6a", "#ff7ab0", "#ffe6b0"], badge: "試玩" },
   { id: "gewai", name: "格外", href: "/gewai/", world: "gewai", meta: "守營地動作・單人", ring: ["#1f6b48", "#5cc98c", "#f4f9ef"], badge: "開發中" },
+  { id: "rift", name: "裂地亂鬥", href: "/rift/", world: "rift", meta: "術式格鬥・手機橫拿・單人", ring: ["#5a2a8a", "#ff5a1f", "#ffe6c8"], badge: "原型" },
   { id: "next", name: "下一個世界", world: "static", meta: "訊號不穩，還沒開門", ring: ["#38406e", "#6d7bb0", "#c3cdf2"] },
 ];

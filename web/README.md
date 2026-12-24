@@ -11,6 +11,7 @@
 | `/break-v2/`、`/break/` | 斷界之拳 V2、初代 |
 | `/chainrun/` | 《CHAINRUN 鎖鏈狂奔》點哪裡鎖鏈就射哪裡的跑酷（試玩中，首頁有門；進度見 `docs/chainrun/STATUS.md`） |
 | `/chainfall/` | 《CHAINFALL》物理沙盒（試玩中，首頁有門；進度見 `docs/chainfall/STATUS.md`） |
+| `/rift/` | 《裂地亂鬥》手機橫拿的術式格鬥：左手浮動搖桿、右手攻防術氣四顆鍵，焰霜雷相剋、地形可破壞（原型，首頁有門；進度見 `docs/rift/STATUS.md`） |
 | `/gewai/` | 《格外》像素生態沙盒，養格靈、玩反應、逛五個宇宙（開發中，首頁有門；進度見 `docs/gewai/STATUS.md`，加生物看 `public/gewai/AGENTS.md`） |
 
 **多開一扇門**：遊戲放進 `public/<名字>/`，在 `public/hub/games.js` 加一筆；想要專屬的島就在 `public/hub/worlds.js` 畫一座（不畫會用通用的星空島）。遊戲裡記得放一個 `<a href="/">← 回蟲洞遊樂場</a>`。改完跑 `node test/e2e/hub-check.mjs`。

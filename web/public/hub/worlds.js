@@ -244,6 +244,34 @@ export const WORLDS = {
       const a = Math.sin(t * 1.7) * 3, k = Math.floor(t * 5) % 3; c.drawImage(this.dead, 84, Math.round(30 + a), 14, 12); for (const [i, col] of [[0, "#e2453f"], [1, "#5cc98c"], [2, "#4697de"]]) box(c, col, 80 + i * 8 + (i === k ? 2 : 0), Math.round(27 + a + (i === k ? 18 : 0)), 3, 2);
     },
   },
+  // 裂地亂鬥：裂開的紫夜空，門裡是被炸出洞的地層；門前一火一冰兩個小人對打，碎石浮在兩邊
+  rift: {
+    top: ["#6b4a8f", "#a988d0", "#3b2a5e"],
+    inside: () => piece(64, 86, [INK, "#160b38", "#4a2470", "#c2507a", "#ffe6c8", "#7a4a2a", "#5d6478", "#5fbf4a"], 30, c => {
+      sky(c, "#160b38", "#4a2470", "#c2507a"); oval(c, "#ffe6c8", 46, 20, 7);
+      c.strokeStyle = "#ffe6c8"; c.lineWidth = 1; c.beginPath(); c.moveTo(6, 6); c.lineTo(16, 18); c.lineTo(12, 26); c.lineTo(22, 36); c.stroke();
+      box(c, "#5fbf4a", 0, 56, 64, 3); box(c, "#7a4a2a", 0, 59, 64, 10); box(c, "#5d6478", 0, 69, 64, 17);
+      poly(c, "#160b38", 22, 56, 42, 56, 37, 74, 27, 74);
+    }),
+    front: c => rubble(c, ["#5d6478", "#9aa3ba"], [[6, 70, 6], [109, 66, 5], [14, 84, 4], [100, 82, 4]]),
+    palette: [INK, "#5d6478", "#9aa3ba", "#ff5a1f", "#ffd34a", "#38b6ff", "#e8fbff", "#f4dcc8"],
+    live: (c, t) => {
+      drift(c, t, ["#7a4a2a", "#9a6238"], [[16, 34, 5], [102, 28, 4], [22, 52, 3]]);
+      const f = Math.floor(t * 5) % 5, hit = f === 2;
+      const man = (x, col, hi, face, punch, hurt) => {
+        const y = 101, k = hurt ? -face : 0;
+        box(c, INK, x - 4 + k, y - 21, 8, 8); box(c, "#f4dcc8", x - 3 + k, y - 20, 6, 6); box(c, col, x - 3 + k, y - 20, 6, 2); box(c, INK, x + face * 2 + k - (face < 0 ? 1 : 0), y - 17, 1, 2);
+        box(c, INK, x - 2, y - 13, 5, 9); box(c, col, x - 1, y - 13, 3, 8);
+        box(c, INK, x - 4, y - 5, 4, 6); box(c, INK, x + 1, y - 5, 4, 6); box(c, col, x - 3, y - 4, 2, 4); box(c, col, x + 2, y - 4, 2, 4);
+        const ax = face > 0 ? x + 1 : x - (punch ? 10 : 4), aw = punch ? 10 : 4;
+        box(c, INK, ax, y - 12, aw, 4); box(c, hi, ax + 1, y - 11, aw - 2, 2);
+      };
+      man(42, "#ff5a1f", "#ffd34a", 1, f === 1 || f === 2, false);
+      man(78, "#38b6ff", "#e8fbff", -1, f === 4, hit);
+      if (hit) { box(c, "#fff6df", 60, 84, 2, 10); box(c, "#fff6df", 56, 88, 10, 2); box(c, "#ffd34a", 58, 86, 6, 6); }
+      if (f === 4) for (let i = 0; i < 3; i++) box(c, "#bff4ff", 52 + i * 4, 86 + (i % 2) * 3, 2, 2);
+    },
+  },
   // 還沒開的門：滿滿雜訊
   static: {
     top: ["#4b557f", "#7885b5", "#2f3659"],
