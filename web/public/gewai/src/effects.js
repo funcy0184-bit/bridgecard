@@ -7,9 +7,9 @@ export function applyStatus(W, e, id, sec) {
   if (e.sp.kind === "object" && !["burning", "wet", "charged", "frozen"].includes(id)) return;
   if (e.st.zen && ["burning", "viral", "hyped"].includes(id)) return;
   if (id === "burning" && (e.st.wet || e.sp.elements[0] === "fire")) return;
-  if (id === "wet") { delete e.st.burning; if (e.sp.move.type === "swim" || e.sp.elements.includes("water")) return; }
+  if (id === "wet") { delete e.st.burning; if (e.sp.move.type === "swim" || (e.sp.elements.includes("water") && !e.sp.tags.includes("cold"))) return; }
   if (id === "zen") { delete e.st.hyped; delete e.st.burning; delete e.st.viral; }
-  if (id === "frozen" && e.sp.elements.includes("frost")) sec *= 0.4;
+  if (id === "frozen" && e.sp.tags.includes("cold")) sec *= 0.4;
   e.st[id] = Math.max(e.st[id] ?? 0, sec);
 }
 
@@ -30,7 +30,6 @@ const DO = {
   follow: (W, f, e, o) => { if (o && e.sp.kind !== "object") { e.follow = o; e.followT = f.sec; } },
   warp: (W, f, e) => W.warp(e),
   dig: (W, f, e) => { W.cells.dig((e.x + e.dx * (e.hw + 4)) / CELL | 0, (e.y + e.dy * (e.hh + 4)) / CELL | 0, f.r); },
-  energyTouch: () => {},
 };
 // 這幾個是「一次性」的，不分 a、b
 const ONCE = {
@@ -45,7 +44,7 @@ function shove(W, a, b, v) {
   if (!b) return; const d = Math.hypot(a.x - b.x, a.y - b.y) || 1, ux = (a.x - b.x) / d, uy = (a.y - b.y) / d, t = a.sp.body.mass + b.sp.body.mass;
   for (const [e, s, m] of [[a, 1, b.sp.body.mass], [b, -1, a.sp.body.mass]]) if (!e.held) { const k = v * s * clamp(2 * m / t, 0.2, 1.8); e.vx += ux * k; e.vy += uy * k - Math.abs(k) * 0.35 * e.dy; e.vx -= Math.abs(k) * 0.35 * e.dx; e.grounded = false; }
 }
-export const IMPLEMENTED = new Set([...Object.keys(DO).filter(k => k !== "energyTouch"), ...Object.keys(ONCE)]);
+export const IMPLEMENTED = new Set([...Object.keys(DO), ...Object.keys(ONCE)]);
 
 export function run(W, effects, a, b = null) {
   const x = b ? (a.x + b.x) / 2 : a.x, y = b ? (a.y + b.y) / 2 : a.y;

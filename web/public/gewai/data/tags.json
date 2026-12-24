@@ -5,5 +5,6 @@
   "sticky": "黏黏的", "bouncy": "會彈", "round": "圓的，會滾", "fluffy": "毛茸茸", "metal": "金屬材質", "magnetic": "有吸力",
   "worker": "在上班", "lazy": "在躺平", "tiny": "很小隻", "big": "很大隻", "ghost": "不完全在這個世界",
   "container": "可以裝東西", "lamp": "會發光", "trendy": "正在紅", "stale": "已經過氣", "portal": "通往別的維度",
-  "aquatic": "水裡的", "fishy": "魚類，貓會看它一眼", "flying": "會飛", "toy": "玩具、道具", "predator": "會打獵"
+  "aquatic": "水裡的", "fishy": "魚類，貓會看它一眼", "flying": "會飛", "toy": "玩具、道具", "predator": "會打獵",
+  "machine": "機械，會當機", "meme": "本身就是梗", "odd": "格子外面來的怪東西"
 }

@@ -14,7 +14,7 @@ export const CONDITIONS = {
   always: "永遠成立", hungry: "飽足低於 45", starving: "飽足低於 12", tired: "體力低於 25", lonely: "附近 90px 沒有任何夥伴",
   happy: "心情高於 70", sad: "心情低於 30", night: "晚上", day: "白天", dusk: "黃昏", inWater: "泡在液體裡", onGround: "站在地上",
   watched: "游標在 60px 內看著牠", crowded: "附近超過 5 個夥伴", "near:<選擇器>": "80px 內有符合的東西，例如 near:tag:warm",
-  "has:<狀態>": "身上有某個狀態，例如 has:wet", "chance:<0~1>": "擲骰子，例如 chance:0.2", "biome:<id>": "目前在某個生態系", "dim:<id>": "目前在某個維度",
+  "has:<狀態>": "身上有某個狀態，例如 has:wet", "chance:<0~1>": "擲骰子，例如 chance:0.2", "biome:<id>": "目前在某個生態系", "dim:<id>": "目前在某個維度", rain: "正在下雨", covered: "頭上有東西擋著", asleep: "睡著了", "doing:<行為>": "正在做某個行為，例如 doing:ring",
 };
 
 // brain 裡 do 可以用的行為
@@ -36,6 +36,7 @@ export const VERBS = {
   ring: { name: "大吵", text: "大吵大鬧，把周圍的都吵醒", params: { radius: "px，預設 90" } },
   emit: { name: "掉東西", text: "從身上掉出材質", params: { cell: "材質 id", rate: "每秒幾格，預設 4" }, need: ["cell"] },
   dig: { name: "挖洞", text: "往下挖", params: {} },
+  shelter: { name: "躲雨", text: "跑到最近的屋簷或樹下待著", params: {} },
   deliver: { name: "外送", text: "撿起吃的，送給附近肚子餓的", params: {} },
 };
 
@@ -82,5 +83,7 @@ export const AURAS = {
 export const FX = ["heart", "note", "star", "smoke", "zap", "snow", "zzz", "pixel", "coin", "sweat", "anger", "question", "leaf", "ghost"];
 export const SOUNDS = ["pop", "sizzle", "zap", "chime", "boing", "splash", "glitch", "thud", "coin", "ding", "whoosh", "crunch", "wood", "alarm", "sad"];
 export const WAVES = ["square", "triangle", "sawtooth", "sine", "noise"];
-export const LINES = { idle: "沒事的時候", happy: "心情很好", hungry: "肚子餓", sleep: "睡著", grab: "被抓起來", pet: "被摸", land: "摔到地上", scared: "嚇到" };
-export const SELECTORS = { "id:<id>": "指定某一種", "tag:<標籤>": "有這個標籤的", "elem:<元素>": "有這個元素的", "kind:<種類>": "生物／靈體／物件", "cell:<材質>": "地形材質（diet、near 可用）", self: "同類", any: "任何東西" };
+export const LINES = { idle: "沒事的時候", happy: "心情很好", hungry: "肚子餓", sleep: "睡著", grab: "被抓起來", pet: "被摸", land: "摔到地上", scared: "嚇到", shy: "還不熟的時候", warm: "開始熟了（好奇以上）", buddy: "已經是夥伴", trip: "跟著你走進沒去過的地方" };
+export const TAME = { pet: "摸 count 次，可以加 when 限定時機", feed: "吃到 target（選擇器或 any）", react: "發生某個反應，key 寫 pair:甲+乙 或 tag:反應名", when: "when 全部成立，累積 sec 秒", watch: "點著牠看 sec 秒", ignore: "不點牠、游標也離開牠 sec 秒", follow: "用跟拍跟著牠 sec 秒", deliver: "看牠送成 count 次外送" };
+export const SKILL_TO = { one: "最近的一個對象", others: "附近不是夥伴的", party: "全隊", self: "自己" };
+export const SELECTORS = { "id:<id>": "指定某一種", "tag:<標籤>": "有這個標籤的", "elem:<元素>": "有這個元素的", "kind:<種類>": "生物／靈體／物件", "cell:<材質>": "地形材質（diet、near 可用）", self: "同類", any: "任何東西", cursor: "玩家的游標或手指，只能用在 flee 的 from" };

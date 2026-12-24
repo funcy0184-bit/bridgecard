@@ -1,16 +1,16 @@
 {
   "id": "void404", "name": "404 界", "order": 5,
   "text": "被刪掉的網頁、講爛的梗、傳不出去的檔案，最後都會漂到這裡。",
-  "law": "上下左右由宇宙心情決定，大約每 40 秒重新整理一次。",
+  "law": "東西會突然不見，過一下又在別的地方出現。",
   "size": [2000, 320],
-  "gravity": [0, 1], "rotate": 40, "drag": 0.02, "bounce": 0.1, "timeScale": 1, "night": "never", "shatter": 0.55,
-  "sky": { "day": ["#2a2740", "#5c4a72"], "dusk": ["#2a2740", "#5c4a72"], "night": ["#2a2740", "#5c4a72"] },
+  "gravity": [0, 1], "drag": 0.02, "bounce": 0.1, "timeScale": 1, "night": "never", "shatter": 0.55,
+  "sky": {"day": ["#0b0624", "#d02a94"], "dusk": ["#0b0624", "#d02a94"], "night": ["#0b0624", "#d02a94"]},
   "music": { "root": 155.6, "scale": [0, 1, 6, 7, 11, 12], "wave": "square", "bpm": 48 },
   "biomes": [
-    { "id": "lostpage", "name": "遺失網頁", "props": [["cardbox", 2], ["obeysnack", 1]], "text": "這裡本來有一整頁的內容。", "width": 1, "surface": 0.55, "amp": 18, "freq": 0.02,
+    { "id": "lostpage", "scenery": "ruins", "name": "遺失網頁", "props": [["cardbox", 2], ["obeysnack", 1]], "text": "這裡本來有一整頁的內容。", "width": 1, "surface": 0.55, "amp": 18, "freq": 0.02,
       "top": "nullblock", "topDepth": 5, "sub": "stone", "subDepth": 12, "deep": "metal", "caves": 0.6, "ores": [{ "cell": "nullblock", "rate": 1, "size": 6 }, { "cell": "crystal", "rate": 0.5, "size": 4 }, { "cell": "screen", "rate": 0.3, "size": 3 }],
       "features": [{ "stamp": "window404", "every": 84, "chance": 0.85 }, { "stamp": "serverrack", "every": 110, "chance": 0.6 }], "weather": { "cell": "glitch", "rate": 1.2 }, "ridge": ["#4b3f63", "#6a5880"] },
-    { "id": "memegrave", "name": "過氣墳場", "tufts": { "cells": ["leaf", "dust"], "chance": 0.12 }, "props": [["blackholecan", 1], ["pineapple", 1]], "text": "每塊墓碑都寫著同一句話：「當年真的很好笑。」", "width": 1, "surface": 0.52, "amp": 12, "freq": 0.012,
+    { "id": "memegrave", "scenery": "ruins", "name": "過氣墳場", "tufts": { "cells": ["leaf", "dust"], "chance": 0.12 }, "props": [["blackholecan", 1], ["pineapple", 1]], "text": "每塊墓碑都寫著同一句話：「當年真的很好笑。」", "width": 1, "surface": 0.52, "amp": 12, "freq": 0.012,
       "top": "ash", "topDepth": 3, "sub": "soil", "subDepth": 16, "deep": "stone", "caves": 0.45, "ores": [{ "cell": "dust", "rate": 0.8, "size": 5 }, { "cell": "nullblock", "rate": 0.4, "size": 4 }],
       "features": [{ "stamp": "tombstone", "every": 30, "chance": 0.8 }, { "stamp": "lamppost", "every": 130, "chance": 0.6 }], "weather": { "cell": "dust", "rate": 0.5 }, "ridge": ["#504766", "#72638a"] }
   ]

@@ -6,7 +6,7 @@
 
 - 世界由一格一格的**材質**組成（沙會堆、水會流、岩漿碰水變石頭），上面住著**格靈**。
 - **格靈＝一切會被丟進世界的東西**：生物、靈體、物品、現象。全部是同一種 JSON，差別只在有沒有腦。
-- 每隻格靈都有**元素**（1～2 個）和**標籤**。兩樣東西碰在一起，系統依序找：食物鏈 → 專屬彩蛋 → 標籤反應 → 元素反應。元素表 55 格全滿，所以**任何兩樣東西一定有反應**，新來的也不用另外寫。
+- 每隻格靈都有**元素**（1～2 個）和**標籤**。兩樣東西碰在一起，系統依序找：食物鏈 → 專屬彩蛋 → 標籤反應 → 元素反應。元素表 15 格全滿，所以**任何兩樣東西一定有反應**，新來的也不用另外寫。
 - 行為、條件、效果都是**固定詞彙**，拿來組合就好。詞彙表在這份文件下半段。
 
 所以新增一隻格靈，只要寫**一個檔案**。
@@ -20,6 +20,7 @@
 | 加一類東西的反應 | `data/interactions.json` 的 `tags`，新標籤加在 `data/tags.json` | 不用 |
 | 加生態系、改地形、放建築 | `data/dimensions/<id>.json`、`data/stamps.json` | 不用 |
 | 加一個新維度 | 新的 `data/dimensions/<id>.json` | 不用 |
+| 加守關的大傢伙 | `data/bosses/<id>.json`，圖用 `web/scripts/gewai-art/big.py` 畫 | 不用 |
 | 加材質、材質反應 | `data/materials.json`、`data/reactions.json` | 不用 |
 | 加元素 | `data/elements.json`，**並且補滿**它跟每個元素的反應 | 不用 |
 | 加新的行為、條件、效果 | `src/vocab.js` 寫說明，`src/brain.js` 或 `src/effects.js` 寫實作 | 要 |
@@ -35,6 +36,18 @@
 5. **梗要溫柔。** 台灣口吻，好笑但不嘲笑弱勢。不用真人、真實品牌、政治人物，也不用別人的角色。
 6. **圖要原創**，用文字格子畫。不要貼外部圖片或音檔。
 7. **改完一定要跑檢查**（見下面），沒跑就不要說完成。不要為了通過而刪測試或放寬檢查。
+
+## 守關的大傢伙
+
+一個檔案一隻，引擎是 `src/boss.js`。流程固定：走近 → 磨掉護盾 → 牠愣住 11 秒 → 安撫失控條 → 縮成小隻入隊，交出飛船零件。
+
+- `dim`、`biome`、`at`：站在哪個生態系的哪個位置（0～1）。`sway` 讓牠上下漂。
+- `keys`：`[選擇器, 削多少護盾, 發生時說的話]`。至少三種，而且**輪到這隻時玩家去得了的地方**要找得到。
+- `breaks`：哪些格靈的招式能打斷蓄力。`hits`：丟什麼物件有用（負數是幫倒忙）。`cells`：潑什麼材質有用。
+- `moves`：`warn` 蓄力秒數（至少 1.8）、`r` 紅圈半徑（0 是只對自己）、`energy` 扣體力、`effects` 用效果詞彙表、`push`、`heal`（補護盾）、`cells`、`self: "blink"`。
+- `part`：零件名字和 `box`（`shipfixed` 飛船圖裡歸它管的那一塊）。`opens`：打開哪些維度。`small`：縮小後變成誰。
+- 圖要 `frames`、`poses.warn`、`poses.down`，三種一樣大，最大 128×128，像素大小跟一般格靈一樣，不要把小隻放大。
+- 牠們不壞，只是過不去。台詞和結局都要溫柔，沒有血、沒有懲罰。
 
 ## 新增一隻格靈
 
@@ -64,8 +77,8 @@
   "rarity": 3,
   "text": "住在電梯裡的靈體。門快關上的時候會幫你按住，但每次都會多停一層沒有人的樓。",
   "joke": "電梯在沒人按的樓層打開。",
-  "elements": ["machine", "spirit"],
-  "tags": ["quiet", "container", "metal", "scary"],
+  "elements": ["volt", "spirit"],
+  "tags": ["quiet", "container", "metal", "scary", "machine"],
   "body": { "mass": 3, "density": 1.4, "bounce": 0.05, "friction": 0.9, "gravity": 1 },
   "move": { "type": "walk", "speed": 20, "jump": 160 },
   "sprite": {
@@ -99,6 +112,10 @@
   ],
   "voice": { "wave": "sine", "base": 660, "shape": [0, -4], "speed": 0.16 },
   "lines": {
+    "shy": ["您要到幾樓"],
+    "warm": ["今天也是十三樓嗎"],
+    "buddy": ["你去哪，我就停哪"],
+    "trip": ["這一層我沒來過"],
     "idle": ["電梯上樓", "請往裡面站"],
     "happy": ["今天沒有超載"],
     "hungry": ["需要保養"],
@@ -109,7 +126,17 @@
     "scared": ["緊急停止！"]
   },
   "discover": { "hint": "半夜的加班大樓，走廊盡頭那道光。", "cells": { "concrete": 60, "metal": 20 }, "time": "night" },
-  "skill": { "name": "幫你按住", "text": "讓一道快關上的門多開三秒。" }
+  "personality": "安靜、守時，其實很怕寂寞",
+  "likes": ["tag:worker", "cell:metal"],
+  "dislikes": ["tag:loud"],
+  "tame": [
+    { "type": "watch", "sec": 3, "label": "點著牠，陪牠等 3 秒" },
+    { "type": "feed", "target": "cell:metal", "label": "等牠吃一點鐵板" },
+    { "type": "pet", "count": 1, "when": ["night"], "label": "晚上輕輕按一下牠" }
+  ],
+  "produce": { "cell": "metal", "n": 3, "every": 90 },
+  "teach": ["metal"],
+  "skill": { "name": "幫你按住", "text": "讓一個對象停住三秒。", "cool": 14, "to": "one", "radius": 240, "rage": 25, "effects": [{ "do": "status", "id": "frozen", "sec": 3 }] }
 }
 ```
 
@@ -138,15 +165,24 @@
 | `voice` | | 叫聲：`base` 音高 Hz、`shape` 每個音差幾個半音、`speed` 每個音幾秒 |
 | `lines` | 建議 | 每句 24 字以內 |
 | `discover` | 建議 | 棲地條件。鏡頭裡同時滿足就會被吸引來：`cells` 材質數量、`near` 附近要有誰、`time`、`dim`，以及給玩家的 `hint` |
-| `skill` | | 玩家模式借用的能力，目前只顯示文字 |
+| `asCell` | | 物件專用。讓吃某種材質的格靈也肯吃這個物件，例如果子寫 `berry` |
+| `personality` | 建議 | 一句話個性，30 字以內 |
+| `likes`、`dislikes` | 建議 | 選擇器或條件。遇到喜歡的加好感，遇到討厭的扣 |
+| `tame` | 建議 | 收服步驟，最多 4 步，每步要有給玩家看的 `label`。順序不限，全部做到就收服。沒寫就用一般好感 |
+| `produce` | | 留在營地時帶回來的東西：`cell` 或 `id` 或 `count`，加 `every` 秒數 |
+| `teach` | | 收服後教玩家會畫的材質 |
+| `skill` | 建議 | `name`、`text`。加上 `cool`（秒）、`to`、`effects` 就能真的按出來；`rage` 對暴走的有效；另有 `reveal` 掀霧、`turn` 改地形、`gift` 送東西 |
+| `sprite.poses` | | 特別動作：`{ "名字": { "when": [條件], "rows": [...] } }`，大小跟 frames 一樣 |
 
 ### 像素圖怎麼畫
 
 - 一個字元一個像素，`.` 是透明，其他字元對應 `palette`。每一列要一樣長。
-- 寬 12～22、高 10～18 最剛好。**面向右邊**，往左走會自動翻面。
+- 寬 18～36、高 14～34 最剛好，**要有真的四肢、頭、尾巴**，不要一團圓。**面向右邊**，往左走會自動翻面。
 - 眼睛用代號 `E`，直的 2 格最好看，引擎會自動眨眼和閉眼睡覺。
-- 同一個顏色準備亮、中、暗三階，光從左上來。**不要畫黑框**，外框會自動加。
-- 1 張圖就會動（呼吸、壓扁、彈跳都是自動的）。想要更好就給 2～3 張同尺寸的 `frames`。
+- 同一個顏色準備亮、中、暗三階，光從左上來。**純色塊，不要畫雜點**。**不要畫黑框**，遊戲裡沒有描邊，上緣亮邊和底部陰影會照現在的光自動加。所以剪影要好認，顏色不要太接近紫黑。
+- `frames` 是站著（1 張就好，會自動呼吸），`walk` 是走路循環（建議 6 張，同尺寸），走多快就播多快。會飛會游的把整個循環放在 `frames`。
+- 代號 `G` 是**發光**：不受環境光影響，暗處還會帶光暈。每隻最多一兩個地方，例如肚子裡的火、燈籠、招牌。
+- 現有 21 隻的動作是用 `web/scripts/gewai-art/rig.py` 的骨架算出來的，要大改可以從那裡改。
 - `anim`：`float` 上下飄、`sway` 左右擺、`none` 不要自動動作。
 
 ## 新增反應
@@ -164,8 +200,10 @@
 
 照抄一個現有的 `data/dimensions/*.json` 來改。重點欄位：
 
-- `gravity: [x, y]`、`bounce`、`drag`、`timeScale`、`rotate`（幾秒換一次重力方向）、`flip`（整張上下顛倒，重力也要改成負的）、`islands`（浮島）、`shatter`（切塊亂放）
+- `gravity: [x, y]`、`bounce`、`drag`、`timeScale`、`islands`（浮島）、`shatter`（切塊亂放）
 - 每個 biome：`surface` 地面高度（0 最上面、1 最下面）、`amp` 起伏、`top`／`sub`／`deep` 三層材質、`caves`、`ores`、`ponds`、`sea`、`features`（樹 `tree` 或建築 `stamp`）、`tufts`（地上小草）、`weather`（天上掉什麼）、`props`（預設放幾個物件）
+- 想做立體的大地圖：`layers` 是地底各層（`depth` 從地面往下幾格、`caves`、`flood` 整層淹水、`pool` 積水、`ores` 每種 `n` 團、`guests` 住在那層的格靈），`shafts` 是直井的位置（0～1），`camp` 是營地。照抄 `ingrid.json` 最快。
+- **重力一律朝下**（`[0, 正數]`）。整張顛倒或一直換方向實測會頭暈，引擎的 `flip`、`rotate` 只留給實驗，測試會擋。想要怪重力，用浮力、彈性、浮島來做。
 - 新維度要回答一個問題：**這裡的物理定律跟別的地方差在哪？** 沒有差別就做成生態系就好。
 
 建築畫在 `data/stamps.json`，也是文字格子。`layer: "back"` 是背景、走得過去，`solid` 列出哪些字要變成可以站的實體。
@@ -193,16 +231,11 @@
 
 **元素 elements**
 
-- `fire`（焰）：熱血、衝動、容易炎上。
-- `water`（潮）：流動、溫柔、有時候很水。
-- `plant`（芽）：會長、會蔓延、會勸你去碰草。
-- `earth`（岩）：穩、重、情緒像石頭一樣穩定。
-- `volt`（電）：快、麻、過載就跳電。
-- `frost`（霜）：冷靜、冷場、冷笑話。
-- `spirit`（靈）：看不見的比較多，看得見的比較吵。
-- `machine`（械）：照規則運作，直到它不想。
-- `meme`（梗）：靠注意力維生，爆紅與過氣只差三天。
-- `void`（虛）：格子外面的東西。沒有就是它的有。
+- `fire`（暖）：溫暖、照明、融冰，容易熱血過頭。
+- `water`（水）：流動、降溫、滅火，冷起來會結冰。
+- `plant`（芽）：草和土。會長、很穩，專門勸你慢一點。
+- `volt`（電）：電和機械。快、麻，會啟動也會當機。
+- `spirit`（靈）：飄的、怪的、好笑的，都算在這裡。
 
 **標籤 tags**
 
@@ -241,6 +274,9 @@
 - `flying`：會飛
 - `toy`：玩具、道具
 - `predator`：會打獵
+- `machine`：機械，會當機
+- `meme`：本身就是梗
+- `odd`：格子外面來的怪東西
 
 **選擇器（diet、fear、near、to、from… 都用這套）**
 
@@ -251,6 +287,7 @@
 - `cell:<材質>`：地形材質（diet、near 可用）
 - `self`：同類
 - `any`：任何東西
+- `cursor`：玩家的游標或手指，只能用在 flee 的 from
 
 **條件 brain[].when**
 
@@ -273,6 +310,10 @@
 - `chance:<0~1>`：擲骰子，例如 chance:0.2
 - `biome:<id>`：目前在某個生態系
 - `dim:<id>`：目前在某個維度
+- `rain`：正在下雨
+- `covered`：頭上有東西擋著
+- `asleep`：睡著了
+- `doing:<行為>`：正在做某個行為，例如 doing:ring
 
 **行為 brain[].do**
 
@@ -293,6 +334,7 @@
 - `ring`：大吵大鬧，把周圍的都吵醒。`radius` px，預設 90
 - `emit`：從身上掉出材質。`cell`（必填） 材質 id；`rate` 每秒幾格，預設 4
 - `dig`：往下挖
+- `shelter`：跑到最近的屋簷或樹下待著
 - `deliver`：撿起吃的，送給附近肚子餓的
 
 **效果 effects／onPet**
@@ -355,6 +397,28 @@
 - `pet`：被摸
 - `land`：摔到地上
 - `scared`：嚇到
+- `shy`：還不熟的時候
+- `warm`：開始熟了（好奇以上）
+- `buddy`：已經是夥伴
+- `trip`：跟著你走進沒去過的地方
+
+**收服步驟 tame[].type**
+
+- `pet`：摸 count 次，可以加 when 限定時機
+- `feed`：吃到 target（選擇器或 any）
+- `react`：發生某個反應，key 寫 pair:甲+乙 或 tag:反應名
+- `when`：when 全部成立，累積 sec 秒
+- `watch`：點著牠看 sec 秒
+- `ignore`：不點牠、游標也離開牠 sec 秒
+- `follow`：用跟拍跟著牠 sec 秒
+- `deliver`：看牠送成 count 次外送
+
+**招式對象 skill.to**
+
+- `one`：最近的一個對象
+- `others`：附近不是夥伴的
+- `party`：全隊
+- `self`：自己
 
 **小圖示 fx**：`heart` `note` `star` `smoke` `zap` `snow` `zzz` `pixel` `coin` `sweat` `anger` `question` `leaf` `ghost`
 
@@ -364,5 +428,5 @@
 
 **材質 cell**：`air`空氣、`soil`泥土、`grass`草皮、`stone`石頭、`concrete`水泥、`brick`磚、`sand`沙、`water`水、`ice`冰、`snow`雪、`lava`岩漿、`wood`木頭、`plank`木板、`leaf`葉子、`berry`果子、`fire`火、`smoke`煙、`steam`蒸氣、`ash`灰、`dust`像素塵、`metal`鐵板、`glass`玻璃、`neon`霓虹、`screen`螢幕、`cloth`布、`cable`電線、`jelly`果凍、`candy`糖、`syrup`糖漿、`cloud`雲塊、`crystal`水晶、`glitch`雜訊、`nullblock`缺圖方塊、`coral`珊瑚、`shroom`菇肉、`paper`金紙、`lantern`燈籠、`spark`電花、`coffee`咖啡
 
-**維度與生態系**：`ingrid`格內（`laundrypeak`曬衣雪山、`alley`巷口草原、`conbini`便利森林、`deadline`明天沙漠、`overtime`加班火山、`seensea`已讀海）；`buffer`緩衝海（`reef`載入珊瑚礁、`trench`99% 海溝、`barrage`彈幕洋流）；`flipside`倒頭界（`hangtown`倒掛城、`rootgarden`天花板花園）；`jellydream`軟糖夢（`jellyhill`果凍丘、`pillowcloud`枕頭雲、`alarmvalley`鬧鐘谷）；`void404`404 界（`lostpage`遺失網頁、`memegrave`過氣墳場）；`midnight`子時（`temple`廟口、`lanternriver`燈籠河）
+**維度與生態系**：`ingrid`格內（`seensea`已讀海、`laundrypeak`曬衣雪山、`alley`巷口草原、`conbini`便利森林、`deadline`明天沙漠、`overtime`加班火山）；`buffer`緩衝海（`reef`載入珊瑚礁、`trench`99% 海溝、`barrage`彈幕洋流）；`jellydream`軟糖夢（`jellyhill`果凍丘、`pillowcloud`枕頭雲、`skycanopy`高空樹冠、`alarmvalley`鬧鐘谷）；`void404`404 界（`lostpage`遺失網頁、`memegrave`過氣墳場）；`midnight`子時（`temple`廟口、`oldalley`廟後古巷、`lanternriver`燈籠河）
 <!-- 詞彙表結束 -->

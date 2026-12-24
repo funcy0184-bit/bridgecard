@@ -37,7 +37,7 @@ export function physics(W, e, dt) {
   if (!e.held && !st.frozen) {
     if ((isFlyer(e) || swim) && !e.asleep) { const k = 1 - Math.exp(-dt * (swim ? 3.5 : 3)); e.vx += (ctl.x - e.vx) * k; e.vy += (ctl.y - e.vy) * k; }
     else if (ctl.lat || e.grounded) {
-      const grip = e.grounded ? clamp(e.fric * 14, 0.7, 14) : 2.2, k = 1 - Math.exp(-dt * grip), v = horiz ? e.vy : e.vx, n = v + (ctl.lat * (e.sub > 0.4 ? 0.6 : 1) + (e.on ? lat({ x: e.on.vx, y: e.on.vy }) : 0) - v) * k;
+      const grip = e.grounded ? clamp(e.fric * (e.sp.move.type === "roll" ? 3 : 14), 0.7, 14) : 2.2, k = 1 - Math.exp(-dt * grip), v = horiz ? e.vy : e.vx, n = v + (ctl.lat * (e.sub > 0.4 ? 0.6 : 1) + (e.on ? lat({ x: e.on.vx, y: e.on.vy }) : 0) - v) * k;
       if (horiz) e.vy = n; else e.vx = n;
     }
     if (ctl.jump && (e.grounded || e.sub > 0.4)) { const j = ctl.jump * (e.sub > 0.4 ? 0.7 : 1); if (horiz) e.vx = -dx * j; else e.vy = -dy * j; e.grounded = false; e.on = null; e.squash = -0.25; }
@@ -58,7 +58,7 @@ export function physics(W, e, dt) {
     else { slide(W, e, horiz ? my : mx, !horiz, dx, dy); fall(W, e, horiz ? mx : my, horiz, sign); }
   }
   if (e.squash) { e.squash *= Math.exp(-dt * 9); if (Math.abs(e.squash) < 0.01) e.squash = 0; }
-  // 傾斜角：順著重力站好（倒頭界會頭下腳上）
+  // 傾斜角：順著重力站好（重力往上時會頭下腳上）
   const want = Math.atan2(-dx, dy); let d = want - e.rot; d = Math.atan2(Math.sin(d), Math.cos(d)); e.rot += d * (1 - Math.exp(-dt * 10));
 }
 

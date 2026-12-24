@@ -1,12 +1,7 @@
 {
-  "fire":    { "name": "焰", "color": "#f2603c", "text": "熱血、衝動、容易炎上。" },
-  "water":   { "name": "潮", "color": "#3f8fe0", "text": "流動、溫柔、有時候很水。" },
-  "plant":   { "name": "芽", "color": "#4faa4a", "text": "會長、會蔓延、會勸你去碰草。" },
-  "earth":   { "name": "岩", "color": "#a9794a", "text": "穩、重、情緒像石頭一樣穩定。" },
-  "volt":    { "name": "電", "color": "#f0b429", "text": "快、麻、過載就跳電。" },
-  "frost":   { "name": "霜", "color": "#79c8d8", "text": "冷靜、冷場、冷笑話。" },
-  "spirit":  { "name": "靈", "color": "#9a86d4", "text": "看不見的比較多，看得見的比較吵。" },
-  "machine": { "name": "械", "color": "#7e8b96", "text": "照規則運作，直到它不想。" },
-  "meme":    { "name": "梗", "color": "#e8579a", "text": "靠注意力維生，爆紅與過氣只差三天。" },
-  "void":    { "name": "虛", "color": "#3b3550", "text": "格子外面的東西。沒有就是它的有。" }
+  "fire":   { "name": "暖", "color": "#f2603c", "text": "溫暖、照明、融冰，容易熱血過頭。" },
+  "water":  { "name": "水", "color": "#3f8fe0", "text": "流動、降溫、滅火，冷起來會結冰。" },
+  "plant":  { "name": "芽", "color": "#4faa4a", "text": "草和土。會長、很穩，專門勸你慢一點。" },
+  "volt":   { "name": "電", "color": "#f0b429", "text": "電和機械。快、麻，會啟動也會當機。" },
+  "spirit": { "name": "靈", "color": "#9a86d4", "text": "飄的、怪的、好笑的，都算在這裡。" }
 }

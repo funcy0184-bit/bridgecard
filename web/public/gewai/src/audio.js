@@ -6,6 +6,14 @@ export function start() {
   ac = new A(); const lim = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? 0.5 : 0; out.connect(lim).connect(ac.destination); music = ac.createGain(); music.gain.value = 0.16; music.connect(out);
   noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
+// 環境音：一段雜訊過三種濾波器，變成風、雨、水聲；營火的劈啪和晚上的蟲叫是一顆一顆撒的
+let amb = null;
+export function ambient(v) {
+  if (!ac || !out) return; if (!amb) { amb = {}; for (const [k, type, f, q] of [["wind", "lowpass", 320, 0.6], ["rain", "highpass", 2600, 0.3], ["water", "lowpass", 620, 1.4]]) { const s = ac.createBufferSource(), F = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; s.playbackRate.value = k === "water" ? 0.6 : 1; F.type = type; F.frequency.value = f; F.Q.value = q; g.gain.value = 0; s.connect(F).connect(g).connect(out); s.start(); amb[k] = g; } }
+  const t = ac.currentTime, sway = 0.7 + Math.sin(t * 0.4) * 0.3; for (const [k, m] of [["wind", 0.05 * sway], ["rain", 0.07], ["water", 0.06]]) amb[k].gain.setTargetAtTime((v[k] ?? 0) * m, t, 0.8);
+  if (Math.random() < (v.fire ?? 0) * 0.6) tone({ wave: "noise", f: 1400 + Math.random() * 2200, to: 500, len: 0.03, vol: 0.09 * v.fire });
+  if (Math.random() < (v.bugs ?? 0) * 0.22) { const f = 3600 + Math.random() * 900, p = Math.random() * 1.6 - 0.8; for (let i = 0; i < 4; i++) tone({ wave: "sine", f, t: i * 0.055, len: 0.035, vol: 0.018, pan: p }); }
+}
 export function mute(m) { on = !m; if (out) out.gain.linearRampToValueAtTime(on ? 0.5 : 0, ac.currentTime + 0.1); }
 export function setDim(d) { dim = d; step = 0; }
 function tone({ wave = "square", f = 440, to = f, t = 0, len = 0.1, vol = 0.2, pan = 0, dest = out, attack = 0.004 }) {

@@ -2,114 +2,83 @@
 
 由 `node scripts/gewai.mjs` 從 `data/` 產生。想知道「現在有什麼」看這份，想知道「怎麼加」看 [AGENTS.md](../AGENTS.md)。
 
-## 格靈 31 種
+## 格靈 32 種
 
 | id | 名字 | 種類 | 元素 | 標籤 | 住在 | 吃什麼 | 被誰吃 |
 |---|---|---|---|---|---|---|---|
-| blackholecan | 黑洞罐頭 | 物件 | 虛 | container magnetic heavy metal | 到處 | — | — |
-| boba | 珍奶 | 物件 | 潮・梗 | drink sweet cold edible light | 到處 | — | 班味鼠、糰糰 |
+| blackholecan | 黑洞罐頭 | 物件 | 靈 | container magnetic heavy metal odd | 到處 | — | — |
+| boba | 珍奶 | 物件 | 水・靈 | drink sweet cold edible light meme | 到處 | — | 班味鼠、糰糰 |
 | boingshroom | 彈彈菇 | 物件 | 芽 | bouncy soft round | 到處 | — | — |
-| buffering | 載入母 | 生物 | 電・潮 | aquatic lamp soft light | 緩衝海：載入珊瑚礁、99% 海溝 | 珊瑚、電花、彈幕魚 | — |
-| burnout | 爆肝龍 | 生物 | 焰 | scary warm lamp predator loud | 格內：加班火山 | 岩漿、灰、班味鼠 | — |
-| campfire | 營火 | 物件 | 焰 | warm lamp | 到處 | — | — |
-| capybuddha | 佛系豚 | 生物 | 潮・岩 | calm big soft lazy heavy warm | 格內：巷口草原、加班火山 | 草皮、葉子、果子 | — |
-| cardbox | 紙箱 | 物件 | 芽・岩 | container light | 到處 | — | — |
-| catbox | 薛貓 | 生物 | 虛・電 | cute fluffy container predator lazy | 404 界：遺失網頁、過氣墳場 | #fishy、雜訊、像素塵 | — |
-| coffee | 續命咖啡 | 物件 | 電・潮 | drink warm edible | 到處 | — | 班味鼠 |
-| contrabone | 反骨仔 | 靈體 | 岩・虛 | scary fragile ghost light | 倒頭界：倒掛城 | 像素塵、石頭、水晶 | — |
-| danmaku | 彈幕魚 | 生物 | 梗・潮 | aquatic fishy tiny loud trendy edible | 緩衝海：彈幕洋流、載入珊瑚礁 | 像素塵、珊瑚 | 載入母、薛貓 |
-| deadpixel | 壞點 | 物件 | 虛 | portal tiny | 到處 | — | — |
-| fan | 電風扇 | 物件 | 電・械 | metal loud | 到處 | — | — |
-| grindrat | 班味鼠 | 生物 | 械・梗 | worker tiny loud | 格內：便利森林、加班火山 | #drink、咖啡、金紙、像素塵、果子 | 爆肝龍 |
-| gummybear | Q熊 | 生物 | 芽・潮 | sweet soft bouncy cute edible sticky | 軟糖夢：果凍丘、枕頭雲 | 糖、糖漿、果子 | 糰糰 |
-| hasbeen | 過氣仔 | 靈體 | 梗・虛 | stale round fragile | 404 界：過氣墳場 | 像素塵、雜訊、金紙 | 找不到 |
-| lanternfox | 燈籠狐 | 靈體 | 焰・靈 | lamp warm fluffy cute | 子時：燈籠河、廟口 | 金紙、果子、葉子 | — |
+| buffering | 載入母 | 生物 | 電・水 | aquatic lamp soft light | 緩衝海：載入珊瑚礁、99% 海溝 | 珊瑚、電花、彈幕魚 | — |
+| burnout | 爆肝龍 | 生物 | 暖 | scary warm lamp predator loud | 格內：加班火山 | 岩漿、灰、班味鼠 | — |
+| campfire | 營火 | 物件 | 暖 | warm lamp | 到處 | — | — |
+| capybuddha | 佛系豚 | 生物 | 水・芽 | calm big soft lazy heavy warm | 格內：巷口草原、加班火山 | 草皮、葉子、果子 | — |
+| cardbox | 紙箱 | 物件 | 芽 | container light | 到處 | — | — |
+| catbox | 薛貓 | 生物 | 靈・電 | cute fluffy container predator lazy odd | 404 界：遺失網頁、過氣墳場 | #fishy、雜訊、像素塵 | — |
+| coffee | 續命咖啡 | 物件 | 電・水 | drink warm edible | 到處 | — | 班味鼠 |
+| contrabone | 反骨仔 | 靈體 | 芽・靈 | scary fragile ghost light odd | 子時：廟後古巷 | 像素塵、石頭、水晶 | — |
+| danmaku | 彈幕魚 | 生物 | 靈・水 | aquatic fishy tiny loud trendy edible meme | 緩衝海：彈幕洋流、載入珊瑚礁 | 像素塵、珊瑚 | 載入母、薛貓 |
+| deadpixel | 壞點 | 物件 | 靈 | portal tiny odd | 到處 | — | — |
+| fan | 電風扇 | 物件 | 電 | metal loud machine | 到處 | — | — |
+| fruit | 果子 | 物件 | 芽 | edible sweet light round | 到處 | — | 糰糰 |
+| grindrat | 班味鼠 | 生物 | 電・靈 | worker tiny loud machine meme | 格內：便利森林、加班火山 | #drink、咖啡、金紙、像素塵、果子 | 爆肝龍 |
+| gummybear | Q熊 | 生物 | 芽・水 | sweet soft bouncy cute edible sticky | 軟糖夢：果凍丘、枕頭雲 | 糖、糖漿、果子 | 糰糰 |
+| hasbeen | 過氣仔 | 靈體 | 靈 | stale round fragile meme odd | 404 界：過氣墳場 | 像素塵、雜訊、金紙 | 找不到 |
+| lanternfox | 燈籠狐 | 靈體 | 暖・靈 | lamp warm fluffy cute | 子時：燈籠河、廟口 | 金紙、果子、葉子 | — |
 | meritfish | 功德魚 | 靈體 | 靈・芽 | calm fishy flying quiet round | 子時：廟口 | 金紙、葉子 | 薛貓 |
-| mochi | 糰糰 | 生物 | 霜・岩 | soft round cute cold sticky edible | 格內：曬衣雪山、巷口草原 | 雪、果子、#sweet | — |
-| notfound | 找不到 | 靈體 | 虛・靈 | ghost scary quiet flying | 404 界：遺失網頁 | 雜訊、缺圖方塊、#stale | — |
-| obeysnack | 聽話餅 | 物件 | 械・靈 | edible light cute | 到處 | — | — |
-| pineapple | 旺來 | 物件 | 芽・梗 | sweet edible | 到處 | — | 糰糰 |
-| properbat | 正經蝠 | 生物 | 芽・靈 | flying quiet light | 倒頭界：倒掛城、天花板花園 | 果子、葉子、菇肉 | — |
-| seenfish | 已讀魚 | 生物 | 潮・靈 | aquatic fishy quiet edible | 格內：已讀海 | 珊瑚、像素塵 | 薛貓 |
-| sheetghost | 被單鬼 | 靈體 | 靈・霜 | ghost light soft quiet cute flying | 格內：曬衣雪山 | 布、雲塊、雪 | — |
-| snoozer | 再五分 | 生物 | 械・電 | loud round metal fragile | 軟糖夢：鬧鐘谷、枕頭雲 | 糖漿、雲塊、糖 | — |
-| soulcourier | 陰間外送 | 靈體 | 靈・械 | ghost worker container flying | 子時：廟口、燈籠河 | 金紙 | — |
-| tomorrowcamel | 明天駝 | 生物 | 岩・梗 | lazy big heavy calm | 格內：明天沙漠 | 葉子、果子、像素塵 | — |
-| touchgrass | 碰草羊 | 生物 | 芽 | fluffy soft calm cute | 格內：巷口草原 | 草皮、葉子 | — |
-| vendcrab | 投幣蟹 | 生物 | 械・潮 | metal container heavy drink lamp | 格內：便利森林、已讀海 | 水晶、像素塵、珊瑚、果子 | 班味鼠 |
+| mochi | 糰糰 | 生物 | 水・芽 | soft round cute cold sticky edible | 格內：曬衣雪山、巷口草原 | 雪、果子、#sweet | — |
+| notfound | 找不到 | 靈體 | 靈 | ghost scary quiet flying odd | 404 界：遺失網頁 | 雜訊、缺圖方塊、#stale | — |
+| obeysnack | 聽話餅 | 物件 | 電・靈 | edible light cute machine | 到處 | — | — |
+| pineapple | 旺來 | 物件 | 芽・靈 | sweet edible meme | 到處 | — | 糰糰 |
+| properbat | 正經蝠 | 生物 | 芽・靈 | flying quiet light | 軟糖夢：高空樹冠 | 果子、葉子、菇肉 | — |
+| seenfish | 已讀魚 | 生物 | 水・靈 | aquatic fishy quiet edible | 格內：已讀海 | 珊瑚、像素塵 | 薛貓 |
+| sheetghost | 被單鬼 | 靈體 | 靈・水 | ghost light soft quiet cute flying cold | 格內：曬衣雪山 | 布、雲塊、雪 | — |
+| snoozer | 再五分 | 生物 | 電 | loud round metal fragile machine | 軟糖夢：鬧鐘谷、枕頭雲 | 糖漿、雲塊、糖 | — |
+| soulcourier | 陰間外送 | 靈體 | 靈・電 | ghost worker container flying machine | 子時：廟口、燈籠河 | 金紙 | — |
+| tomorrowcamel | 明天駝 | 生物 | 芽・靈 | lazy big heavy calm meme | 格內：明天沙漠 | 葉子、果子、像素塵 | — |
+| touchgrass | 碰草羊 | 生物 | 芽 | fluffy soft calm cute | 格內：巷口草原 | 草皮、葉子、果子 | — |
+| vendcrab | 投幣蟹 | 生物 | 電・水 | metal container heavy drink lamp machine | 格內：便利森林、已讀海 | 水晶、像素塵、珊瑚、果子 | 班味鼠 |
 
-## 維度 6 個、生態系 18 個
+## 維度 5 個、生態系 18 個
 
 | 維度 | 定律 | 重力 [x, y] | 彈性加成 | 生態系（id） |
 |---|---|---|---|---|
-| 格內 `ingrid` | 萬物往下掉，所以大家才需要彼此接住。 | [0,1] | 0 | 曬衣雪山（laundrypeak）、巷口草原（alley）、便利森林（conbini）、明天沙漠（deadline）、加班火山（overtime）、已讀海（seensea） |
+| 格內 `ingrid` | 萬物往下掉，所以大家才需要彼此接住。 | [0,1] | 0 | 已讀海（seensea）、曬衣雪山（laundrypeak）、巷口草原（alley）、便利森林（conbini）、明天沙漠（deadline）、加班火山（overtime） |
 | 緩衝海 `buffer` | 快到了。永遠都是快到了。 | [0,0.35] | 0 | 載入珊瑚礁（reef）、99% 海溝（trench）、彈幕洋流（barrage） |
-| 倒頭界 `flipside` | 重力往上。掉進天空裡也算是一種自由。 | [0,-0.85] | 0 | 倒掛城（hangtown）、天花板花園（rootgarden） |
-| 軟糖夢 `jellydream` | 沒有硬著陸這種事。 | [0,0.5] | 0.45 | 果凍丘（jellyhill）、枕頭雲（pillowcloud）、鬧鐘谷（alarmvalley） |
-| 404 界 `void404` | 上下左右由宇宙心情決定，大約每 40 秒重新整理一次。 | [0,1]，每 40 秒換方向 | 0.1 | 遺失網頁（lostpage）、過氣墳場（memegrave） |
-| 子時 `midnight` | 輕一點，不要吵到不在的人。 | [0,0.7] | 0 | 廟口（temple）、燈籠河（lanternriver） |
+| 軟糖夢 `jellydream` | 沒有硬著陸這種事。 | [0,0.5] | 0.45 | 果凍丘（jellyhill）、枕頭雲（pillowcloud）、高空樹冠（skycanopy）、鬧鐘谷（alarmvalley） |
+| 404 界 `void404` | 東西會突然不見，過一下又在別的地方出現。 | [0,1] | 0.1 | 遺失網頁（lostpage）、過氣墳場（memegrave） |
+| 子時 `midnight` | 輕一點，不要吵到不在的人。 | [0,0.7] | 0 | 廟口（temple）、廟後古巷（oldalley）、燈籠河（lanternriver） |
 
-## 元素反應 55 種（10 個元素兩兩全滿）
+## 守關的大傢伙 4 隻
+
+| id | 名字 | 在哪 | 磨護盾 | 打斷蓄力 | 給什麼 | 打開 |
+|---|---|---|---|---|---|---|
+| overlord | 加班巨龍王 | 格內：加班火山 | 佛系豚 45、功德魚 40、糰糰 26、碰草羊 24、水系 24 | 佛系豚、碰草羊、功德魚 | 推進燃料 | 緩衝海 |
+| whale | 深海已讀巨鯨 | 緩衝海：99% 海溝 | 彈幕魚 42、載入母 40、電系 26、糰糰 20、#loud 24 | 彈幕魚、載入母、電系 | 星星羅盤 | 軟糖夢 |
+| tower | 巨型貪睡鐘樓王 | 軟糖夢：鬧鐘谷 | 明天駝 50、Q熊 40、再五分 40、糰糰 20、班味鼠 26、#calm 20 | Q熊、再五分、明天駝 | 飛船翼 | 子時、404 界 |
+| colossus | 404 系統崩潰巨像 | 404 界：遺失網頁 | 反骨仔 50、找不到 42、薛貓 38、正經蝠 26、糰糰 18、#calm 20 | 反骨仔、找不到、薛貓 | 導航核心 | 全部材質 |
+
+## 元素反應 15 種（5 個元素兩兩全滿）
 
 | 組合 | 反應 | 說明 |
 |---|---|---|
-| 焰 × 焰 | 越燒越旺 | 兩團火見面，溫度直接翻倍。 |
-| 焰 × 潮 | 蒸氣相遇 | 水火不容，但很適合開三溫暖。 |
-| 焰 × 芽 | 芭比Q了 | 植物表示它不是食材。 |
-| 焰 × 岩 | 窯烤 | 石頭被烤得外酥內燙。 |
-| 焰 × 電 | 過載跳電 | 延長線上不要插這麼多東西。 |
-| 焰 × 霜 | 三溫暖 | 冷熱交替，兩邊都覺得自己被療癒。 |
-| 焰 × 靈 | 點一盞燈 | 靈體終於看清楚自己長怎樣。 |
-| 焰 × 械 | CPU 燒了 | 想太多，風扇狂轉。 |
-| 焰 × 梗 | 炎上 | 留言區已經控制不住了。 |
-| 焰 × 虛 | 冷掉的熱血 | 三分鐘熱度剛好用完。 |
-| 潮 × 潮 | 匯流 | 水往低處流，朋友往水邊聚。 |
-| 潮 × 芽 | 澆水 | 最樸實無華的愛。 |
-| 潮 × 岩 | 和稀泥 | 兩邊都說「沒關係啦」。 |
-| 潮 × 電 | 電到發麻 | 浴室不要用吹風機。 |
-| 潮 × 霜 | 速凍 | 話講到一半就結冰。 |
-| 潮 × 靈 | 魂都濕了 | 靈體吸飽水，飄不起來。 |
-| 潮 × 械 | 泡水機 | 快，放進米缸。 |
-| 潮 × 梗 | 灌水 | 讚數很漂亮，但都是買的。 |
-| 潮 × 虛 | 漏到別的維度 | 水位少了一點，沒人知道去哪了。 |
+| 暖 × 暖 | 越燒越旺 | 兩團火見面，溫度直接翻倍。 |
+| 暖 × 水 | 蒸氣相遇 | 水火不容，但很適合開三溫暖。 |
+| 暖 × 芽 | 芭比Q了 | 植物表示它不是食材。 |
+| 暖 × 電 | 過載跳電 | 延長線上不要插這麼多東西。 |
+| 暖 × 靈 | 點一盞燈 | 靈體終於看清楚自己長怎樣。 |
+| 水 × 水 | 匯流 | 水往低處流，朋友往水邊聚。 |
+| 水 × 芽 | 澆水 | 最樸實無華的愛。 |
+| 水 × 電 | 電到發麻 | 浴室不要用吹風機。 |
+| 水 × 靈 | 魂都濕了 | 靈體吸飽水，飄不起來。 |
 | 芽 × 芽 | 互相種草 | 購物車又多了三樣東西。 |
-| 芽 × 岩 | 扎根 | 找到可以待很久的地方。 |
 | 芽 × 電 | 電音草原 | 根本來跳舞的。 |
-| 芽 × 霜 | 凍齡 | 保鮮效果出乎意料。 |
 | 芽 × 靈 | 樹洞告解 | 講完心裡舒服多了。 |
-| 芽 × 械 | 綠能合約 | 一個光合作用，一個付電費。 |
-| 芽 × 梗 | 去碰草 | 把手機放下，呼吸。 |
-| 芽 × 虛 | 找不到根目錄 | 根往下長，長到沒有的地方去。 |
-| 岩 × 岩 | 硬碰硬 | 沒有人要先讓。 |
-| 岩 × 電 | 接地氣 | 電流進地裡，整個人都平靜了。 |
-| 岩 × 霜 | 先冬眠再說 | 明年春天再聯絡。 |
-| 岩 × 靈 | 土地公關照 | 這塊地有人罩。 |
-| 岩 × 械 | 挖礦 | 顯卡和地皮都在發熱。 |
-| 岩 × 梗 | 老梗出土 | 考古隊挖到一張 2012 年的長輩圖。 |
-| 岩 × 虛 | 地基掏空 | 腳下忽然少了一塊。 |
 | 電 × 電 | 互相充電 | 誰也沒有比較滿，但都很開心。 |
-| 電 × 霜 | 超導 | 電阻歸零，整隻浮起來。 |
 | 電 × 靈 | 靈異訊號 | 收音機自己轉到沒有的頻道。 |
-| 電 × 械 | 充飽 100% | 看到綠色電池，安全感回來了。 |
-| 電 × 梗 | 全網觸電 | 三秒內被轉傳到長輩群組。 |
-| 電 × 虛 | 訊號不良 | 喂？喂？你有聽到嗎？ |
-| 霜 × 霜 | 冷場 | 有人講了冷笑話，兩邊都結霜。 |
-| 霜 × 靈 | 背脊發涼 | 明明沒開冷氣。 |
-| 霜 × 械 | 散熱成功 | 溫度降下來，效能回來了。 |
-| 霜 × 梗 | 冷笑話 | 全場安靜三秒。 |
-| 霜 × 虛 | 絕對零度 | 時間停了一下，沒人發現。 |
 | 靈 × 靈 | 通靈群組 | 已有 99+ 則未讀訊息。 |
-| 靈 × 械 | 附身開機 | 沒插電，但它亮了。 |
-| 靈 × 梗 | 賽博功德 | 按讚也算一種修行。 |
-| 靈 × 虛 | 裂縫探頭 | 那邊也有人在看這邊。 |
-| 械 × 械 | 藍牙配對成功 | 難得一次就連上。 |
-| 械 × 梗 | AI 生成 | 看起來很像，但手指有六根。 |
-| 械 × 虛 | 藍屏 | 您的格靈發生問題，需要重新啟動。 |
-| 梗 × 梗 | 撞梗 | 兩個人同時講出一樣的笑話，只有一個會紅。 |
-| 梗 × 虛 | 過氣 | 昨天還是全網最紅。 |
-| 虛 × 虛 | 無中生有 | 沒有加沒有，等於有。 |
 
-## 標籤反應 22 種
+## 標籤反應 44 種
 
 | a | b | 反應 | 說明 |
 |---|---|---|---|
@@ -135,6 +104,28 @@
 | tag:predator | tag:fishy | 我沒有在看牠 | 眼神騙不了人。 |
 | tag:sweet | tag:tiny | 螞蟻人 | 一天不吃甜的就沒電。 |
 | tag:quiet | tag:loud | 請降低音量 | 圖書館眼神。 |
+| elem:fire | tag:meme | 炎上 | 留言區已經控制不住了。 |
+| elem:fire | tag:machine | CPU 燒了 | 想太多，風扇狂轉。 |
+| elem:plant | tag:meme | 去碰草 | 把手機放下，呼吸。 |
+| tag:cold | tag:meme | 冷笑話 | 全場安靜三秒。 |
+| tag:machine | tag:odd | 藍屏 | 您的格靈發生問題，需要重新啟動。 |
+| tag:machine | tag:meme | AI 生成 | 看起來很像，但手指有六根。 |
+| tag:meme | tag:odd | 過氣 | 昨天還是全網最紅。 |
+| tag:meme | tag:meme | 撞梗 | 兩個人同時講出一樣的笑話，只有一個會紅。 |
+| tag:machine | tag:machine | 藍牙配對成功 | 難得一次就連上。 |
+| elem:water | tag:machine | 泡水機 | 快，放進米缸。 |
+| elem:water | tag:meme | 灌水 | 讚數很漂亮，但都是買的。 |
+| elem:plant | tag:machine | 綠能合約 | 一個光合作用，一個付電費。 |
+| tag:ghost | tag:machine | 附身開機 | 沒插電，但它亮了。 |
+| tag:ghost | tag:meme | 賽博功德 | 按讚也算一種修行。 |
+| elem:plant | tag:odd | 找不到根目錄 | 根往下長，長到沒有的地方去。 |
+| tag:odd | tag:odd | 無中生有 | 沒有加沒有，等於有。 |
+| elem:volt | tag:odd | 訊號不良 | 喂？喂？你有聽到嗎？ |
+| tag:cold | tag:machine | 散熱成功 | 溫度降下來，效能回來了。 |
+| tag:heavy | tag:meme | 老梗出土 | 考古隊挖到一張 2012 年的長輩圖。 |
+| tag:aquatic | tag:cold | 速凍 | 話講到一半就結冰。 |
+| tag:cold | tag:odd | 絕對零度 | 時間停了一下，沒人發現。 |
+| tag:heavy | tag:machine | 挖礦 | 顯卡和地皮都在發熱。 |
 
 ## 專屬彩蛋 20 種
 
@@ -167,42 +158,42 @@
 |---|---|---|---|---|---|
 | air | 空氣 | 空 | — | 0 | — |
 | bedrock | 世界邊框 | 固體 | — | 99 | — |
-| soil | 泥土 | 固體 | 岩 | 5 | — |
+| soil | 泥土 | 固體 | 芽 | 5 | — |
 | grass | 草皮 | 固體 | 芽 | 5 | 可吃 +14，吃完變泥土；會生長 |
-| stone | 石頭 | 固體 | 岩 | 8 | — |
-| concrete | 水泥 | 固體 | 岩 | 8 | — |
-| brick | 磚 | 固體 | 岩 | 8 | — |
-| sand | 沙 | 粉末 | 岩 | 4 | — |
-| water | 水 | 液體 | 潮 | 1 | 可吃 +4，吃完變空氣 |
-| ice | 冰 | 固體 | 霜 | 0.9 | 很滑 |
-| snow | 雪 | 粉末 | 霜 | 0.6 | 可吃 +12，吃完變空氣 |
-| lava | 岩漿 | 液體 | 焰 | 3 | 可吃 +20，吃完變石頭；發光 |
+| stone | 石頭 | 固體 | 芽 | 8 | — |
+| concrete | 水泥 | 固體 | 芽 | 8 | — |
+| brick | 磚 | 固體 | 芽 | 8 | — |
+| sand | 沙 | 粉末 | 芽 | 4 | — |
+| water | 水 | 液體 | 水 | 1 | 可吃 +4，吃完變空氣 |
+| ice | 冰 | 固體 | 水 | 0.9 | 很滑 |
+| snow | 雪 | 粉末 | 水 | 0.6 | 可吃 +12，吃完變空氣 |
+| lava | 岩漿 | 液體 | 暖 | 3 | 可吃 +20，吃完變石頭；發光 |
 | wood | 木頭 | 固體（可穿過） | 芽 | 0.7 | — |
 | plank | 木板 | 固體 | 芽 | 0.7 | — |
 | leaf | 葉子 | 固體（可穿過） | 芽 | 0.3 | 可吃 +10，吃完變空氣；會生長 |
 | berry | 果子 | 固體（可穿過） | 芽 | 0.5 | 可吃 +30，吃完變葉子 |
-| fire | 火 | 氣體 | 焰 | -1 | 可吃 +14，吃完變煙；發光 |
-| smoke | 煙 | 氣體 | 焰 | -1 | — |
-| steam | 蒸氣 | 氣體 | 潮 | -1 | — |
-| ash | 灰 | 粉末 | 焰 | 2 | 可吃 +10，吃完變空氣 |
-| dust | 像素塵 | 粉末 | 虛 | 2 | 可吃 +16，吃完變空氣 |
-| metal | 鐵板 | 固體 | 械 | 9 | — |
-| glass | 玻璃 | 固體（可穿過） | 械 | 6 | 很滑 |
+| fire | 火 | 氣體 | 暖 | -1 | 可吃 +14，吃完變煙；發光 |
+| smoke | 煙 | 氣體 | 暖 | -1 | — |
+| steam | 蒸氣 | 氣體 | 水 | -1 | — |
+| ash | 灰 | 粉末 | 暖 | 2 | 可吃 +10，吃完變空氣 |
+| dust | 像素塵 | 粉末 | 靈 | 2 | 可吃 +16，吃完變空氣 |
+| metal | 鐵板 | 固體 | 電 | 9 | — |
+| glass | 玻璃 | 固體（可穿過） | 電 | 6 | 很滑 |
 | neon | 霓虹 | 固體（可穿過） | 電 | 3 | 發光 |
 | screen | 螢幕 | 固體（可穿過） | 電 | 3 | 發光 |
 | cloth | 布 | 固體（可穿過） | 靈 | 0.3 | 可吃 +14，吃完變空氣；會生長 |
 | cable | 電線 | 固體（可穿過） | 電 | 2 | — |
-| jelly | 果凍 | 固體 | 潮 | 1.2 | 彈性 0.75 |
+| jelly | 果凍 | 固體 | 水 | 1.2 | 彈性 0.75 |
 | candy | 糖 | 固體 | 芽 | 3 | 可吃 +18，吃完變空氣；會生長 |
 | syrup | 糖漿 | 液體 | 芽 | 1.6 | 可吃 +14，吃完變空氣 |
 | cloud | 雲塊 | 固體 | 靈 | 0.1 | 可吃 +10，吃完變空氣；彈性 0.45；會生長 |
-| crystal | 水晶 | 固體 | 虛 | 6 | 可吃 +24，吃完變石頭；發光；會生長 |
-| glitch | 雜訊 | 氣體 | 虛 | 0 | 可吃 +14，吃完變空氣 |
-| nullblock | 缺圖方塊 | 固體 | 虛 | 7 | 會生長 |
-| coral | 珊瑚 | 固體（可穿過） | 潮 | 2 | 可吃 +14，吃完變水；會生長 |
+| crystal | 水晶 | 固體 | 靈 | 6 | 可吃 +24，吃完變石頭；發光；會生長 |
+| glitch | 雜訊 | 氣體 | 靈 | 0 | 可吃 +14，吃完變空氣 |
+| nullblock | 缺圖方塊 | 固體 | 靈 | 7 | 會生長 |
+| coral | 珊瑚 | 固體（可穿過） | 水 | 2 | 可吃 +14，吃完變水；會生長 |
 | shroom | 菇肉 | 固體 | 芽 | 0.6 | 可吃 +16，吃完變空氣；彈性 0.6；會生長 |
 | paper | 金紙 | 粉末 | 靈 | 0.3 | 可吃 +16，吃完變空氣 |
-| lantern | 燈籠 | 固體（可穿過） | 焰 | 1 | 發光；會生長 |
+| lantern | 燈籠 | 固體（可穿過） | 暖 | 1 | 發光；會生長 |
 | spark | 電花 | 氣體 | 電 | 0 | 可吃 +12，吃完變空氣；發光 |
 | coffee | 咖啡 | 液體 | 電 | 1.05 | 可吃 +10，吃完變空氣 |
 

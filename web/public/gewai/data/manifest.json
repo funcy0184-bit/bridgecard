@@ -1,7 +1,6 @@
 {
  "dimensions": [
   "buffer",
-  "flipside",
   "ingrid",
   "jellydream",
   "midnight",
@@ -22,6 +21,7 @@
   "danmaku",
   "deadpixel",
   "fan",
+  "fruit",
   "grindrat",
   "gummybear",
   "hasbeen",
@@ -39,5 +39,11 @@
   "tomorrowcamel",
   "touchgrass",
   "vendcrab"
+ ],
+ "bosses": [
+  "colossus",
+  "overlord",
+  "tower",
+  "whale"
  ]
 }
