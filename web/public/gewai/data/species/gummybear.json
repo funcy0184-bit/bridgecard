@@ -43,6 +43,10 @@
   ],
   "voice": { "wave": "triangle", "base": 784, "shape": [ 0, 5, 0, 5 ], "speed": 0.06 },
   "lines": {
+    "shy": ["嗨！要嚐嚐看嗎"],
+    "warm": ["你捏起來也很 Q"],
+    "buddy": ["跌倒我墊著，放心衝"],
+    "trip": ["ㄉㄨㄞ！這裡地板是硬的"],
     "idle": [ "Q 嗎？", "要嚐嚐看嗎" ],
     "happy": [ "Q彈Q彈" ],
     "hungry": [ "吃甜的長大甜" ],
@@ -53,5 +57,15 @@
     "scared": [ "不要一次吃完" ]
   },
   "discover": { "hint": "果凍丘上放糖，放越多來越多。", "cells": { "jelly": 80, "candy": 10 } },
-  "skill": { "name": "ㄉㄨㄞ一下", "text": "變成彈簧床，讓夥伴跳到高處。" }
+  "skill": {"name": "ㄉㄨㄞ一下", "text": "變成彈簧床，讓夥伴跳到高處。", "cool": 10, "to": "party", "radius": 600, "rage": 20, "effects": [{"do": "jump", "value": 400}, {"do": "sound", "id": "boing"}]},
+  "personality": "樂觀，被咬一口也不生氣",
+  "likes": ["cell:candy", "id:boingshroom"],
+  "dislikes": ["has:burning", "tag:warm"],
+  "tame": [
+    {"type": "react", "key": "tag:彈飛", "label": "陪牠去彈彈菇上跳"},
+    {"type": "feed", "target": "any", "label": "請牠吃點甜的"},
+    {"type": "pet", "count": 1, "when": ["happy"], "label": "趁牠最開心的時候摸一下"}
+  ],
+  "produce": {"cell": "candy", "n": 3, "every": 70},
+  "teach": ["jelly"]
 }

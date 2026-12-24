@@ -44,6 +44,10 @@
   ],
   "voice": { "wave": "sawtooth", "base": 110, "shape": [ 0, 3, -2 ], "speed": 0.12 },
   "lines": {
+    "shy": ["不要吵，我快做完了"],
+    "warm": ["…你怎麼還沒睡"],
+    "buddy": ["有你在，這條命還能續一下"],
+    "trip": ["這裡好暗。沒事，我會發光"],
     "idle": [ "現在幾點", "再改一版", "天亮了？" ],
     "happy": [ "專案上線了！" ],
     "hungry": [ "有沒有熱的" ],
@@ -54,5 +58,14 @@
     "scared": [ "客戶來電？！" ]
   },
   "discover": { "hint": "半夜的岩漿邊，還亮著的那盞燈。", "cells": { "lava": 60 }, "time": "night" },
-  "skill": { "name": "夜戰", "text": "晚上的遠征速度變兩倍，白天會補眠。" }
+  "skill": {"name": "夜戰", "text": "晚上的遠征速度變兩倍，白天會補眠。", "cool": 14, "to": "others", "radius": 200, "rage": 25, "reveal": 360, "effects": [{"do": "cure", "id": "frozen"}, {"do": "energy", "value": 15}]},
+  "personality": "外表很兇，其實很想被關心",
+  "likes": ["cell:lava", "id:meritfish"],
+  "dislikes": ["has:wet", "tag:loud"],
+  "tame": [
+    {"type": "when", "when": ["has:zen"], "sec": 2, "label": "讓牠冷靜（功德魚、佛系豚、碰草羊都行）"},
+    {"type": "pet", "count": 2, "when": ["night"], "label": "晚上摸摸牠兩次，說聲辛苦了"}
+  ],
+  "produce": {"cell": "ash", "n": 5, "every": 80},
+  "teach": []
 }

@@ -7,9 +7,9 @@ export function applyStatus(W, e, id, sec) {
   if (e.sp.kind === "object" && !["burning", "wet", "charged", "frozen"].includes(id)) return;
   if (e.st.zen && ["burning", "viral", "hyped"].includes(id)) return;
   if (id === "burning" && (e.st.wet || e.sp.elements[0] === "fire")) return;
-  if (id === "wet") { delete e.st.burning; if (e.sp.move.type === "swim" || e.sp.elements.includes("water")) return; }
+  if (id === "wet") { delete e.st.burning; if (e.sp.move.type === "swim" || (e.sp.elements.includes("water") && !e.sp.tags.includes("cold"))) return; }
   if (id === "zen") { delete e.st.hyped; delete e.st.burning; delete e.st.viral; }
-  if (id === "frozen" && e.sp.elements.includes("frost")) sec *= 0.4;
+  if (id === "frozen" && e.sp.tags.includes("cold")) sec *= 0.4;
   e.st[id] = Math.max(e.st[id] ?? 0, sec);
 }
 

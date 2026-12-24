@@ -5,8 +5,8 @@
   "rarity": 1,
   "text": "台灣的血液。甜度冰塊不能更改，但可以共飲。",
   "joke": "珍珠奶茶。",
-  "elements": [ "water", "meme" ],
-  "tags": [ "drink", "sweet", "cold", "edible", "light" ],
+  "elements": [ "water", "spirit" ],
+  "tags": [ "drink", "sweet", "cold", "edible", "light", "meme" ],
   "body": { "mass": 0.5, "density": 1.05, "bounce": 0.2, "friction": 0.7 },
   "move": { "type": "still", "speed": 0, "jump": 0 },
   "sprite": {

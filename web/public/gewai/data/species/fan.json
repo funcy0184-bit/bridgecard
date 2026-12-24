@@ -5,8 +5,8 @@
   "rarity": 1,
   "text": "對著牠講話會變機器人。放在被單鬼旁邊會有好事發生。",
   "joke": "啊～～～～（電扇音）。",
-  "elements": [ "volt", "machine" ],
-  "tags": [ "metal", "loud" ],
+  "elements": [ "volt" ],
+  "tags": [ "metal", "loud", "machine" ],
   "body": { "mass": 2, "density": 1.8, "bounce": 0.05, "friction": 0.9 },
   "move": { "type": "still", "speed": 0, "jump": 0 },
   "sprite": {

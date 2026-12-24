@@ -5,8 +5,8 @@
   "rarity": 3,
   "text": "帽子反著戴，路倒著走，叫牠過來牠就走開。想要牠靠近，最好的方法是假裝沒看到牠。",
   "joke": "反骨。",
-  "elements": [ "earth", "void" ],
-  "tags": [ "scary", "fragile", "ghost", "light" ],
+  "elements": [ "plant", "spirit" ],
+  "tags": [ "scary", "fragile", "ghost", "light", "odd" ],
   "body": { "mass": 0.9, "density": 1.4, "bounce": 0.25, "friction": 0.7, "gravity": 1 },
   "move": { "type": "walk", "speed": 46, "jump": 190 },
   "sprite": {
@@ -62,6 +62,10 @@
   ],
   "voice": { "wave": "square", "base": 294, "shape": [ 7, 4, 0 ], "speed": 0.07 },
   "lines": {
+    "shy": ["看什麼看"],
+    "warm": ["我只是剛好路過，三次"],
+    "buddy": ["勉為其難跟你走，不要太感動"],
+    "trip": ["我才沒有覺得這裡很酷"],
     "idle": [ "不要", "你說東我偏往西" ],
     "happy": [ "普通啦" ],
     "hungry": [ "我才不餓" ],
@@ -72,5 +76,15 @@
     "scared": [ "誰怕誰" ]
   },
   "discover": { "hint": "越想找牠越找不到。放一堆石頭，然後看別的地方。", "cells": { "stone": 160 }, "dim": "midnight" },
-  "skill": { "name": "唱反調", "text": "讓一個規則短暫失效，例如「水會往下流」。" }
+  "skill": {"name": "唱反調", "text": "讓一個規則短暫失效，例如「水會往下流」。", "cool": 16, "to": "one", "radius": 260, "rage": 45, "effects": [{"do": "status", "id": "possessed", "sec": 5}, {"do": "fx", "id": "question"}]},
+  "personality": "嘴硬心軟，偷偷想被注意",
+  "likes": ["id:properbat", "cell:crystal"],
+  "dislikes": ["watched"],
+  "tame": [
+    {"type": "ignore", "sec": 4, "label": "假裝沒看到牠 4 秒"},
+    {"type": "feed", "target": "any", "label": "等牠自己去吃東西"},
+    {"type": "pet", "count": 2, "label": "快速摸兩下，牠會嘴硬"}
+  ],
+  "produce": {"cell": "stone", "n": 6, "every": 90},
+  "teach": ["stone"]
 }

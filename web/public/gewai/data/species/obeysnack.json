@@ -5,8 +5,8 @@
   "rarity": 2,
   "text": "一定要綠色的，而且不能過期。放在機器上面，機器就會乖。工程師說這不是迷信，這是標準作業程序。",
   "joke": "台灣機房文化：在伺服器上放綠色包裝零食。",
-  "elements": [ "machine", "spirit" ],
-  "tags": [ "edible", "light", "cute" ],
+  "elements": [ "volt", "spirit" ],
+  "tags": [ "edible", "light", "cute", "machine" ],
   "body": { "mass": 0.3, "density": 0.3, "bounce": 0.2, "friction": 0.7 },
   "move": { "type": "still", "speed": 0, "jump": 0 },
   "sprite": {

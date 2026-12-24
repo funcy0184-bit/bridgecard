@@ -5,8 +5,8 @@
   "rarity": 5,
   "text": "螢幕上那個擦不掉的小黑點。它不是壞掉，它是別的宇宙開在這裡的門。點一下，你也可以過去。",
   "joke": "螢幕壞點，也就是蟲洞。",
-  "elements": [ "void" ],
-  "tags": [ "portal", "tiny" ],
+  "elements": [ "spirit" ],
+  "tags": [ "portal", "tiny", "odd" ],
   "body": { "mass": 9, "density": 9, "bounce": 0, "friction": 1, "gravity": 0 },
   "move": { "type": "still", "speed": 0, "jump": 0 },
   "sprite": {

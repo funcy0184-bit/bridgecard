@@ -5,8 +5,8 @@
   "rarity": 2,
   "text": "背上掛著一本日曆，每天都停在今天。整個白天都在說「明天一定」，到了黃昏才忽然想起死線，開始全力衝刺。",
   "joke": "拖延症、死線戰士。",
-  "elements": [ "earth", "meme" ],
-  "tags": [ "lazy", "big", "heavy", "calm" ],
+  "elements": [ "plant", "spirit" ],
+  "tags": [ "lazy", "big", "heavy", "calm", "meme" ],
   "body": { "mass": 4, "density": 0.95, "bounce": 0.05, "friction": 0.9 },
   "move": { "type": "walk", "speed": 22, "jump": 120 },
   "sprite": {
@@ -44,6 +44,10 @@
   ],
   "voice": { "wave": "sawtooth", "base": 147, "shape": [ 0, -3, -5 ], "speed": 0.16 },
   "lines": {
+    "shy": ["認識的事，明天再說"],
+    "warm": ["你沒有催我，好人"],
+    "buddy": ["為了你，我願意今天就出發"],
+    "trip": ["既然都來了，坐一下再走"],
     "idle": [ "明天一定", "先看完這集", "還有時間啦" ],
     "happy": [ "今天先慶祝明天會做完" ],
     "hungry": [ "晚點再吃" ],
@@ -54,5 +58,14 @@
     "scared": [ "死線不是下禮拜嗎！" ]
   },
   "discover": { "hint": "沙漠裡種點綠的，黃昏時站在旁邊等。", "cells": { "sand": 140, "leaf": 10 } },
-  "skill": { "name": "死線爆發", "text": "儲存一整天的力氣，在最後十秒一次用完。" }
+  "skill": {"name": "死線爆發", "text": "儲存一整天的力氣，在最後十秒一次用完。", "cool": 18, "to": "one", "radius": 260, "rage": 45, "effects": [{"do": "push", "value": 420}, {"do": "sound", "id": "thud"}]},
+  "personality": "拖延大師，死線前一秒變神",
+  "likes": ["id:snoozer", "id:fruit"],
+  "dislikes": ["tag:worker"],
+  "tame": [
+    {"type": "feed", "target": "id:fruit", "label": "請牠吃果子，不要催"},
+    {"type": "pet", "count": 1, "when": ["dusk"], "label": "黃昏牠衝刺時，拍拍牠加油"}
+  ],
+  "produce": {"cell": "sand", "n": 6, "every": 90},
+  "teach": ["sand"]
 }

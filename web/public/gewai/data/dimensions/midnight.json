@@ -4,17 +4,17 @@
   "law": "輕一點，不要吵到不在的人。",
   "size": [3300, 320],
   "gravity": [0, 0.7], "drag": 0.03, "bounce": 0, "timeScale": 0.95, "night": "always",
-  "sky": { "day": ["#17233f", "#3d4f78"], "dusk": ["#17233f", "#3d4f78"], "night": ["#17233f", "#3d4f78"] },
+  "sky": {"day": ["#0b1130", "#35508a"], "dusk": ["#0b1130", "#35508a"], "night": ["#0b1130", "#35508a"]},
   "music": { "root": 196, "scale": [0, 2, 5, 7, 9, 12], "wave": "triangle", "bpm": 50 },
   "biomes": [
-    { "id": "temple", "name": "廟口", "tufts": { "cells": ["leaf", "berry"], "chance": 0.1 }, "props": [["campfire", 2], ["boba", 2], ["pineapple", 1]], "text": "香火很旺，小吃也很旺。", "width": 1, "surface": 0.54, "amp": 8, "freq": 0.01,
+    { "id": "temple", "scenery": "city", "name": "廟口", "tufts": { "cells": ["leaf", "berry"], "chance": 0.1 }, "props": [["campfire", 2], ["boba", 2], ["pineapple", 1]], "text": "香火很旺，小吃也很旺。", "width": 1, "surface": 0.54, "amp": 8, "freq": 0.01,
       "top": "brick", "topDepth": 4, "sub": "soil", "subDepth": 18, "deep": "stone", "caves": 0.35, "ores": [{ "cell": "crystal", "rate": 0.25, "size": 3 }],
       "features": [{"stamp": "scooter", "every": 90, "chance": 0.7}, {"stamp": "powerpole", "every": 180, "chance": 0.6}, { "stamp": "temple", "every": 170, "chance": 0.95 }, { "stamp": "lanternpost", "every": 46, "chance": 0.8 }, { "tree": { "trunk": "wood", "leaf": "leaf", "h": [18, 28], "r": [9, 14], "shape": "round", "fruit": 0.02 }, "every": 80, "chance": 0.6 }],
       "weather": { "cell": "paper", "rate": 0.5 }, "ridge": ["#2c3a5e", "#3f507a"] },
-    { "id": "oldalley", "name": "廟後古巷", "tufts": { "cells": ["leaf"], "chance": 0.06 }, "props": [["fan", 1], ["coffee", 1]], "text": "巷子裡的房子都還亮著，但每一戶都說自己沒開燈。", "width": 1, "surface": 0.52, "amp": 12, "freq": 0.013,
+    { "id": "oldalley", "scenery": "city", "name": "廟後古巷", "tufts": { "cells": ["leaf"], "chance": 0.06 }, "props": [["fan", 1], ["coffee", 1]], "text": "巷子裡的房子都還亮著，但每一戶都說自己沒開燈。", "width": 1, "surface": 0.52, "amp": 12, "freq": 0.013,
       "top": "concrete", "topDepth": 3, "sub": "stone", "subDepth": 14, "deep": "stone", "caves": 0.4, "ores": [{ "cell": "metal", "rate": 0.4, "size": 5 }, { "cell": "crystal", "rate": 0.4, "size": 3 }],
       "features": [{ "stamp": "house", "every": 90, "chance": 0.8 }, { "stamp": "scooter", "every": 80, "chance": 0.7 }, { "stamp": "powerpole", "every": 130, "chance": 0.8 }, { "stamp": "lamppost", "every": 90, "chance": 0.7 }, { "stamp": "conbini", "every": 220, "chance": 0.7 }], "ridge": ["#33375a", "#484d78"] },
-    { "id": "lanternriver", "name": "燈籠河", "tufts": { "cells": ["leaf", "leaf", "berry"], "chance": 0.3 }, "props": [["campfire", 1], ["boba", 1]], "text": "每一盞燈都有一個名字，順著水流走。", "width": 1.1, "surface": 0.6, "amp": 26, "freq": 0.012, "sea": { "cell": "water", "level": 0.58 },
+    { "id": "lanternriver", "scenery": "forest", "name": "燈籠河", "tufts": { "cells": ["leaf", "leaf", "berry"], "chance": 0.3 }, "props": [["campfire", 1], ["boba", 1]], "text": "每一盞燈都有一個名字，順著水流走。", "width": 1.1, "surface": 0.6, "amp": 26, "freq": 0.012, "sea": { "cell": "water", "level": 0.58 },
       "top": "grass", "topDepth": 2, "sub": "soil", "subDepth": 16, "deep": "stone", "caves": 0.25, "ores": [{ "cell": "crystal", "rate": 0.25, "size": 3 }],
       "features": [{ "stamp": "lanternpost", "every": 38, "chance": 0.85 }, { "tree": { "trunk": "wood", "leaf": "leaf", "h": [16, 26], "r": [8, 12], "shape": "round", "fruit": 0.05 }, "every": 60, "chance": 0.7 }], "ridge": ["#29435a", "#3b5e74"] }
   ]

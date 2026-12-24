@@ -68,11 +68,10 @@ export function mount(app) {
     dyn.dims.replaceChildren(...Object.values(db.dims).map(d => btn(d.name, () => api.travel(d.id), d.id === w.dim.id)));
     dyn.show.replaceChildren(btn("碰撞框", () => { R.boxes = !R.boxes; }, R.boxes), btn("AI 狀態", () => { R.labels = !R.labels; }, R.labels)); live();
   }
-  const lack = q => q.k === "cell" ? `${db.mats[db.matId[q.v]].name} ${Math.min(q.have, 9999)}/${q.want}` : q.k === "time" ? `要${{ day: "白天", dusk: "黃昏", night: "晚上" }[q.v]}` : q.k === "dim" ? `要在${db.dims[q.v]?.name}` : `附近要有${q.v.startsWith("id:") ? db.species[q.v.slice(3)]?.name : db.tags[q.v.slice(4)] ? `「${db.tags[q.v.slice(4)].split("，")[0]}」的` : q.v}`;
   function live() {
     const w = W(), e = app.picked; top.textContent = e && !e.dead ? `選中：${e.sp.name}，${alive(e) ? `${VERBS[e.act?.do]?.name ?? "發呆"}，飽足 ${e.hunger | 0}、體力 ${e.energy | 0}、心情 ${e.mood | 0}` : "物件"}` : "還沒選中格靈，在世界裡點一隻";
     const seen = w.look(), L = Object.values(db.species).map(sp => ({ sp, q: sp.kind !== "object" && w.needs(sp, seen) })).filter(o => o.q).map(o => ({ ...o, u: o.q.reduce((s, q) => s + Math.min(1, q.have / q.want), 0) / o.q.length })).sort((a, b) => b.u - a.u).slice(0, 6);
-    near.replaceChildren(...L.flatMap(({ sp, q }) => { const miss = q.filter(i => i.have < i.want), full = w.countOf(sp.id) >= (sp.home?.pop?.[1] ?? 3), here = seen.here.some(o => o.sp.id === sp.id); return [h("b", {}, sp.name), h("span", { class: miss.length ? "" : "ok" }, miss.length ? miss.map(lack).join("、") : here ? "已經在畫面裡" : full ? "數量已滿" : "條件齊了")]; }));
+    near.replaceChildren(...L.flatMap(({ sp, q }) => { const miss = q.filter(i => i.have < i.want), full = w.countOf(sp.id) >= (sp.home?.pop?.[1] ?? 3), here = seen.here.some(o => o.sp.id === sp.id); return [h("b", {}, sp.name), h("span", { class: miss.length ? "" : "ok" }, miss.length ? miss.map(ui.lack).join("、") : here ? "已經在畫面裡" : full ? "數量已滿" : "條件齊了")]; }));
   }
   setInterval(() => { if (api.shown && !document.hidden) live(); }, 500);
   // 拖標題列移動

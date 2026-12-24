@@ -53,6 +53,10 @@
   ],
   "voice": { "wave": "triangle", "base": 1318, "shape": [ 0, 3, 0 ], "speed": 0.05 },
   "lines": {
+    "shy": ["初次見面，請多指教"],
+    "warm": ["您的坐姿有進步"],
+    "buddy": ["能與您同行，是我的榮幸"],
+    "trip": ["此地尚可，容我做個筆記"],
     "idle": [ "領結要置中", "請坐正" ],
     "happy": [ "勉強及格" ],
     "hungry": [ "用餐時間" ],
@@ -63,5 +67,15 @@
     "scared": [ "成何體統！" ]
   },
   "discover": { "hint": "雲上面最安靜的那片果園，保持安靜。", "cells": { "leaf": 40, "berry": 3 }, "dim": "jellydream" },
-  "skill": { "name": "翻轉", "text": "把一小塊地方的重力倒過來。" }
+  "skill": {"name": "翻轉", "text": "把一小塊地方的重力倒過來。", "cool": 14, "to": "one", "radius": 240, "rage": 30, "effects": [{"do": "jump", "value": 380}, {"do": "status", "id": "possessed", "sec": 4}]},
+  "personality": "一絲不苟的禮貌學究",
+  "likes": ["id:fruit", "id:contrabone", "cell:shroom"],
+  "dislikes": ["tag:loud"],
+  "tame": [
+    {"type": "when", "when": ["!near:tag:loud"], "sec": 5, "label": "保持周圍安靜 5 秒"},
+    {"type": "feed", "target": "id:fruit", "label": "請牠吃果子"},
+    {"type": "pet", "count": 1, "label": "幫牠把領結扶正"}
+  ],
+  "produce": {"id": "fruit", "every": 80},
+  "teach": ["leaf"]
 }

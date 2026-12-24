@@ -3,6 +3,7 @@ import { CELL } from "./cells.js";
 import { addSpecies, buildDB } from "./db.js";
 import { loadRaw } from "./load.js";
 import { minimap, Renderer } from "./render.js";
+import { migrate } from "./migrate.js";
 import { clamp } from "./rng.js";
 import { makePlayer } from "./player.js";
 import { $, makeUI, store } from "./ui.js";
@@ -16,31 +17,29 @@ const fail = t => { $("boott").textContent = t; };
 async function boot() {
   const raw = await loadRaw(async p => { const r = await fetch(`./${p}`); if (!r.ok) throw new Error(p); return r.json(); }, (n, t) => { $("bar").value = n / t; }).catch(e => { fail(location.protocol === "file:" ? "直接點開檔案讀不到資料，請在 web 資料夾執行 npm run dev" : `資料讀不到（${e.message}），重新整理試試`); throw e; });
   const db = buildDB(raw); await Promise.race([document.fonts.load('24px GewaiPixel', "格外").catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
-  // 倒頭界收掉了：以前自己造的、住在那裡的格靈跟著搬家
-  const mine = store.get("custom", {}); let moved = false;
-  for (const s of Object.values(mine)) { const h = s.home; if (h?.dim === "flipside") { const sky = (h.biomes ?? []).every(b => b === "rootgarden") && h.biomes?.length; h.dim = sky ? "jellydream" : "midnight"; h.biomes = [sky ? "skycanopy" : "oldalley"]; moved = true; } if (s.discover?.dim === "flipside") { s.discover.dim = h?.dim ?? "midnight"; moved = true; } }
-  if (moved) store.set("custom", mine);
+  const mine = store.get("custom", {}); if (Object.values(mine).map(migrate).some(Boolean)) store.set("custom", mine);
   for (const s of Object.values(mine)) if (!validateSpecies(s, db, { existing: false }).errors.length) addSpecies(db, s);
   const uni = new Universe(db, 1), R = new Renderer($("view"), db), cam = { x: 0, y: 0, vx: 0, vy: 0 };
   const app = window.__gewai = { db, uni, R, cam, W: null, speed: 1, follow: null, picked: null }; const ui = app.ui = makeUI(app), player = app.player = makePlayer(app), F = () => player.on ? player.fog() : null;
 
   // ---- 鏡頭 ----
   // R.zoom 是現在的倍率，aim 是想去的倍率；每一格往 aim 靠近，錨點（游標指著的地方）在畫面上不動
-  const STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5], autoZoom = () => innerWidth < 760 || innerHeight < 480 ? 2 : innerWidth > 1900 ? 4 : 3, calm = matchMedia("(prefers-reduced-motion: reduce)"); let aim = autoZoom(), anchor = null, byHand = false; R.zoom = aim;
-  const pad = () => innerWidth < 760 ? 90 : 26, minZoom = () => Math.max(1.25, Math.min(3, Math.max(innerHeight / ((app.W?.ph ?? 640) + pad()), Math.sqrt(innerWidth * innerHeight / 7e5)))), fair = z => clamp(z, minZoom(), 5); // 縮到剛好看滿整個世界的高度，不露出世界外面
+  const autoZoom = () => snap(innerWidth < 760 || innerHeight < 480 ? 2.5 : innerWidth > 1900 ? 5 : 4), dots = () => Math.min(3, devicePixelRatio || 1), snap = z => Math.max(1, Math.round(z * dots())) / dots(), // 每個像素都對齊螢幕的整數倍，邊緣才會乾淨
+     calm = matchMedia("(prefers-reduced-motion: reduce)"); let aim = autoZoom(), wish = aim, anchor = null, byHand = false; R.zoom = aim;
+  const pad = () => innerWidth < 760 ? 90 : 26, minZoom = () => Math.max(1.25, Math.min(3, Math.max(innerHeight / ((app.W?.ph ?? 640) + pad()), Math.sqrt(innerWidth * innerHeight / 7e5)))), top = () => 6, fair = z => { let q = snap(clamp(z, minZoom(), top())); while (q < minZoom() - 0.001) q += 1 / dots(); return Math.min(q, top()); }; // 縮到剛好看滿整個世界的高度，不露出世界外面
   function fit() { const dpr = Math.min(3, devicePixelRatio || 1); R.resize(innerWidth, innerHeight, dpr); hold(); }
   function hold() { const W = app.W; if (!W) return; const vw = innerWidth / R.zoom, vh = innerHeight / R.zoom; cam.x = clamp(cam.x, 0, Math.max(0, W.pw - vw)); cam.y = vh > W.ph + pad() ? (W.ph - vh) / 2 : clamp(cam.y, 0, W.ph - vh + pad()); }
   const look = (x, y) => { cam.x = x - innerWidth / R.zoom / 2; cam.y = y - innerHeight / R.zoom / 2; cam.vx = cam.vy = 0; hold(); };
   const world = (x, y) => ({ x: cam.x + x / R.zoom, y: cam.y + y / R.zoom });
   addEventListener("resize", () => { const p = world(innerWidth / 2, innerHeight / 2); aim = fair(byHand ? aim : autoZoom()); R.zoom = aim; anchor = null; fit(); look(p.x, p.y); showZoom(); }); // 手機網址列收合也會觸發，自己調過的倍率要留著
-  function zoomTo(z, px = innerWidth / 2, py = innerHeight / 2) { const p = world(px, py); aim = fair(z); byHand = true; anchor = { px, py, x: p.x, y: p.y }; cam.vx = cam.vy = 0; if (calm.matches) easeZoom(9); showZoom(); }
-  const zoomStep = d => zoomTo(d > 0 ? STEPS.find(z => z > aim + 0.01) ?? 5 : STEPS.findLast(z => z < aim - 0.01) ?? 1);
+  function zoomTo(z, px = innerWidth / 2, py = innerHeight / 2) { const p = world(px, py); wish = clamp(z, minZoom(), top()); aim = fair(z); byHand = true; anchor = { px, py, x: p.x, y: p.y }; cam.vx = cam.vy = 0; if (calm.matches) easeZoom(9); showZoom(); }
+  const zoomStep = d => { const g = Math.max(1, Math.round(dots() / 2)) / dots(); zoomTo(aim + d * (dots() < 1.5 ? 1 : g)); };
   const pin = () => { cam.x = anchor.x - anchor.px / R.zoom; cam.y = anchor.y - anchor.py / R.zoom; hold(); };
   function easeZoom(dt) { if (R.zoom === aim) { anchor = null; return; } const k = 1 - Math.exp(-dt * 16); R.zoom *= (aim / R.zoom) ** k; if (Math.abs(R.zoom / aim - 1) < 0.004) R.zoom = aim; fit(); if (anchor && !app.follow) pin(); }
   const stopZoom = () => { aim = R.zoom; anchor = null; showZoom(); };
-  function showZoom() { $("znow").textContent = `${+aim.toFixed(aim < 2 ? 2 : 1)}x`; $("zout").disabled = aim <= minZoom() + 0.001; $("zin").disabled = aim >= 5; }
+  function showZoom() { $("znow").textContent = `${+aim.toFixed(aim < 2 ? 2 : 1)}x`; $("zout").disabled = fair(aim - 1 / dots()) >= aim - 0.001; $("zin").disabled = aim >= top() - 0.001; }
   $("zin").addEventListener("click", () => zoomStep(1)); $("zout").addEventListener("click", () => zoomStep(-1)); $("znow").addEventListener("click", () => { zoomTo(autoZoom()); byHand = false; });
-  Object.assign(app, { zoomTo, zoomStep, lookAt(x, y, z) { if (z) { aim = R.zoom = fair(z); fit(); showZoom(); } anchor = null; look(x, y); } }); Object.defineProperty(app, "aim", { get: () => aim });
+  Object.assign(app, { auto: autoZoom, zoomTo, zoomStep, lookAt(x, y, z) { if (z) { aim = R.zoom = fair(z); fit(); showZoom(); } anchor = null; look(x, y); } }); Object.defineProperty(app, "aim", { get: () => aim });
 
   app.travel = (id, at) => {
     if (!db.dims[id]) return; const W = app.W = uni.enter(id); ui.calmStamps(); app.follow = null; app.pick(null); $("dimname").textContent = W.dim.name; audio.setDim(W.dim); R.ridge = null; R.bubbles = []; R.fxs = [];
@@ -90,7 +89,7 @@ async function boot() {
   V.addEventListener("wheel", ev => {
     ev.preventDefault(); const u = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1, dx = (ev.shiftKey ? ev.deltaX || ev.deltaY : ev.deltaX) * u, dy = ev.shiftKey ? 0 : ev.deltaY * u;
     if (Math.abs(dx) > Math.abs(dy)) { app.follow = null; stopZoom(); cam.x += dx / R.zoom; hold(); return; }
-    if (dy) zoomTo(aim * Math.exp(-clamp(dy, -240, 240) * (ev.ctrlKey && Math.abs(dy) < 40 ? 0.01 : 0.0018)), ev.clientX, ev.clientY);
+    if (dy) zoomTo((Math.abs(wish - aim) > 0.6 ? aim : wish) * Math.exp(-clamp(dy, -240, 240) * (ev.ctrlKey && Math.abs(dy) < 40 ? 0.01 : 0.0018)), ev.clientX, ev.clientY);
   }, { passive: false });
   V.addEventListener("mousedown", ev => { if (ev.button === 1) ev.preventDefault(); }); // 中鍵拖曳是移動，不要跳出瀏覽器的自動捲動
   const keys = new Set(), typing = e => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
@@ -107,7 +106,7 @@ async function boot() {
     for (const v of W.events) switch (v.type) {
       case "fx": if (near(v.x, v.y)) R.fx(v.id, v.x, v.y, v.n); break; case "cell": if (near(v.x, v.y)) R.cell(v.m, v.x, v.y, v.n); break;
       case "sound": audio.play(v.id, near(v.x, v.y) * v.vol, pan(v.x)); break; case "voice": audio.voice(v.e.sp, near(v.e.x, v.e.y) * 0.8, pan(v.e.x), v.step, 2 - Math.min(1.3, v.e.scale)); break;
-      case "say": if (near(v.e.x, v.e.y) > 0.4) R.say(v.e, v.text); break; case "log": ui.log(v.text); break;
+      case "glad": v.e.gladT = R.t + 1.4; break; case "say": if (near(v.e.x, v.e.y) > 0.4) R.say(v.e, v.text); break; case "log": ui.log(v.text); break;
       case "meet": if (near(v.a.x, v.a.y) > 0.3) { if (v.first && v.layer === "pair") ui.stamp(v.name, `${v.text}　${ui.foundCount()}/${ui.total}`); else ui.log(`${v.a.sp.name} × ${v.b.sp.name}：${v.name}`, v.first && v.layer !== "diet"); } break;
     } W.events.length = 0;
   }

@@ -5,12 +5,27 @@
   "rarity": 1,
   "text": "身上有一股洗不掉的味道。白天排成一排走來走去，看起來很忙，其實是在找咖啡。下班時間到了牠會更忙。",
   "joke": "班味、打工仔。",
-  "elements": [ "machine", "meme" ],
-  "tags": [ "worker", "tiny", "loud" ],
+  "elements": [ "volt", "spirit" ],
+  "tags": [ "worker", "tiny", "loud", "machine", "meme" ],
   "body": { "mass": 0.8, "density": 0.9, "bounce": 0.1, "friction": 0.8 },
   "move": { "type": "walk", "speed": 52, "jump": 140 },
   "sprite": {
-    "palette": { "g": "#9a9390", "p": "#e3a7a0", "u": "#5f5866", "n": "#e08a86", "w": "#eef0f2", "r": "#c33b3b", "k": "#4b3a2e", "d": "#37405a", "E": "#1f1c26" },
+    "palette": { "z": "#ffe14d", "g": "#9a9390", "p": "#e3a7a0", "u": "#5f5866", "n": "#e08a86", "w": "#eef0f2", "r": "#c33b3b", "k": "#4b3a2e", "d": "#37405a", "E": "#1f1c26" },
+    "poses": { "wired": { "when": ["has:hyped"], "rows": [
+      "..gg......gg....",
+      ".gppg....gppg...",
+      ".gppggggggppg...",
+      "..gggggggggg....",
+      "..ggzzgggzzggn..",
+      "..gguugggguuggnn",
+      "...ggggggggggg..",
+      "....wwwrwww.....",
+      "...gwwwrwwwg....",
+      "...gwwrrrwwgkkk.",
+      "....wwwrwww.kkk.",
+      "....ddddddd.kkk.",
+      "....dd...dd....."
+    ] } },
     "frames": [
       [
         "..gg......gg....",
@@ -58,6 +73,10 @@
   ],
   "voice": { "wave": "square", "base": 880, "shape": [ 0, 0, 3, 0 ], "speed": 0.045 },
   "lines": {
+    "shy": ["不好意思，我在忙"],
+    "warm": ["你也是來加班的嗎"],
+    "buddy": ["跟著你走，比上班好玩多了"],
+    "trip": ["這裡收得到訊號嗎？收不到，太好了"],
     "idle": [ "收到", "我再看一下", "這個急嗎" ],
     "happy": [ "今天準時走！" ],
     "hungry": [ "還沒吃午餐" ],
@@ -68,5 +87,15 @@
     "scared": [ "又要改版？！" ]
   },
   "discover": { "hint": "咖啡放在水泥地上，十秒內就會有人來上班。", "cells": { "concrete": 40 }, "near": [ "id:coffee" ] },
-  "skill": { "name": "趕工", "text": "把一件要做很久的事，用很差的心情快速做完。" }
+  "skill": {"name": "趕工", "text": "把一件要做很久的事，用很差的心情快速做完。", "cool": 20, "to": "self", "rush": 60, "effects": [{"do": "energy", "value": -20}, {"do": "status", "id": "hyped", "sec": 4}]},
+  "personality": "嘴上喊累，身體很誠實",
+  "likes": ["tag:drink", "id:soulcourier"],
+  "dislikes": ["id:burnout", "id:pineapple"],
+  "tame": [
+    {"type": "feed", "target": "tag:drink", "label": "請牠喝一杯"},
+    {"type": "when", "when": ["has:zen"], "sec": 1, "label": "讓牠冷靜下來（碰草羊的招式可以）"},
+    {"type": "pet", "count": 2, "label": "摸摸牠兩次，叫牠下班"}
+  ],
+  "produce": {"id": "coffee", "every": 120},
+  "teach": []
 }

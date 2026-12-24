@@ -59,6 +59,10 @@
   ],
   "voice": { "wave": "triangle", "base": 740, "shape": [ 0, 7, 5 ], "speed": 0.08 },
   "lines": {
+    "shy": ["迷路了嗎？還沒"],
+    "warm": ["你走路的聲音我記住了"],
+    "buddy": ["燈在我這，你在我旁邊"],
+    "trip": ["這條路我也是第一次走，噓"],
     "idle": [ "跟我來", "前面有光" ],
     "happy": [ "咯咯" ],
     "hungry": [ "燈油要沒了" ],
@@ -69,5 +73,14 @@
     "scared": [ "吹！" ]
   },
   "discover": { "hint": "夜裡掛起燈籠，會有另一盞自己走過來。", "cells": { "lantern": 10 }, "time": "night" },
-  "skill": { "name": "引路", "text": "遠征時照亮迷霧，看得比較遠。" }
+  "skill": {"name": "引路", "text": "遠征時照亮迷霧，看得比較遠。", "cool": 14, "to": "self", "reveal": 460, "effects": [{"do": "fx", "id": "star"}]},
+  "personality": "喜歡帶路，路線很隨興",
+  "likes": ["cell:lantern", "cell:paper", "id:sheetghost"],
+  "dislikes": ["has:wet"],
+  "tame": [
+    {"type": "follow", "sec": 5, "label": "按「跟拍」，跟著牠走 5 秒"},
+    {"type": "feed", "target": "any", "label": "等牠停下來吃點東西"}
+  ],
+  "produce": {"cell": "paper", "n": 5, "every": 80},
+  "teach": ["lantern"]
 }

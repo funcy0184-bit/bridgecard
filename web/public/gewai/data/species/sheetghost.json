@@ -5,8 +5,8 @@
   "rarity": 1,
   "text": "曬衣繩上忘記收的那條被單，過了七天就會長出眼睛。怕下雨，濕了就掉下來變回普通被單。",
   "joke": "床單鬼，最沒有殺傷力的鬼。",
-  "elements": [ "spirit", "frost" ],
-  "tags": [ "ghost", "light", "soft", "quiet", "cute", "flying" ],
+  "elements": [ "spirit", "water" ],
+  "tags": [ "ghost", "light", "soft", "quiet", "cute", "flying", "cold" ],
   "body": { "mass": 0.4, "density": 0.3, "bounce": 0.2, "friction": 0.5 },
   "move": { "type": "float", "speed": 26, "jump": 100 },
   "sprite": {
@@ -64,6 +64,10 @@
   ],
   "voice": { "wave": "sine", "base": 523, "shape": [ 0, 2, 5, 2 ], "speed": 0.1 },
   "lines": {
+    "shy": ["我只是一條普通的被單"],
+    "warm": ["你不怕我嗎？好開心"],
+    "buddy": ["披在你肩膀上飛，好不好"],
+    "trip": ["好高！我有在飛嗎？"],
     "idle": [ "布～", "有太陽的味道嗎" ],
     "happy": [ "剛洗好！" ],
     "hungry": [ "想吃柔軟精" ],
@@ -74,5 +78,14 @@
     "scared": [ "鬼啊！" ]
   },
   "discover": { "hint": "電線上掛一塊布，下雪的天氣最好。", "cells": { "cloth": 20, "snow": 20 } },
-  "skill": { "name": "滑翔", "text": "張開四個角，從高的地方慢慢飄到遠的地方。" }
+  "skill": {"name": "滑翔", "text": "張開四個角，從高的地方慢慢飄到遠的地方。", "cool": 12, "to": "party", "radius": 600, "reveal": 320, "effects": [{"do": "jump", "value": 360}, {"do": "cure", "id": "wet"}]},
+  "personality": "膽小，夢想是當超人",
+  "likes": ["id:fan", "tag:lamp", "cell:cloud"],
+  "dislikes": ["has:wet", "tag:scary"],
+  "tame": [
+    {"type": "react", "key": "pair:sheetghost+fan", "label": "帶牠去電風扇前起飛"},
+    {"type": "pet", "count": 1, "label": "摸摸牠"}
+  ],
+  "produce": {"cell": "cloth", "n": 4, "every": 90},
+  "teach": ["cloud"]
 }

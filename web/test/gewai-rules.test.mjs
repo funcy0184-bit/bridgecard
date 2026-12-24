@@ -10,6 +10,7 @@ import { explain } from "../public/gewai/src/interact.js";
 import { SAMPLE } from "../public/gewai/src/sample.js";
 import { Fog } from "../public/gewai/src/fog.js";
 import { clean, fresh } from "../public/gewai/src/save.js";
+import { migrate } from "../public/gewai/src/migrate.js";
 import { validateAll, validateSpecies } from "../public/gewai/src/validate.js";
 import { CONDITIONS, EFFECTS, VERBS } from "../public/gewai/src/vocab.js";
 import { Universe } from "../public/gewai/src/world.js";
@@ -118,4 +119,12 @@ describe("存檔", () => {
     expect(s.step).toBe(6); expect(s.mode).toBe("player"); expect(s.dex).toEqual(["mochi"]); expect(s.owned.map(o => o.n)).toEqual([1, 3, 4, 5]); expect(s.owned.filter(o => o.party).length).toBe(3); expect(s.next).toBe(6); expect(s.dims).toEqual(["ingrid"]); expect(s.mats).toEqual(["grass"]); expect(s.fog).toEqual({}); expect(s.counters).toEqual({ b: 2 }); expect(clean(JSON.parse(JSON.stringify(s)), db)).toEqual(s);
   });
   it("迷霧存了再讀一模一樣；大小不對或亂碼就當沒去過", () => { const f = new Fog(8192, 1520); expect(f.reveal(4000, 600, 300)).toBeGreaterThan(100); const g = new Fog(8192, 1520, f.pack()); expect(Buffer.compare(Buffer.from(g.a), Buffer.from(f.a))).toBe(0); expect(g.at(4000, 600)).toBe(true); expect(g.at(100, 100)).toBe(false); expect(new Fog(640, 640, f.pack()).n).toBe(0); expect(new Fog(640, 640, "!!").n).toBe(0); });
+});
+
+describe("收服與舊資料", () => {
+  const T = S.filter(s => s.kind !== "object");
+  it("21 隻都有個性、喜惡、收服步驟、熟了的台詞、能按的招式和帶回來的東西", () => { expect(T.length).toBe(21); for (const s of T) { for (const k of ["personality", "likes", "dislikes", "tame", "produce"]) expect(s[k], `${s.name} ${k}`).toBeTruthy(); for (const k of ["shy", "warm", "buddy", "trip"]) expect(s.lines[k]?.length, `${s.name} ${k}`).toBeGreaterThan(0); expect(s.skill.cool, s.name).toBeGreaterThan(0); } });
+  it("要餵的東西牠真的會吃，要碰的反應真的碰得出來", () => { const W = arena("ingrid"); for (const s of T) for (const t of s.tame) { if (t.type === "feed" && t.target !== "any") expect(t.target.startsWith("cell:") ? s.dietCells.has(db.matId[t.target.slice(5)]) : S.some(o => o.kind === "object" && W.likes(s, o) && (t.target === `id:${o.id}` || o.tags.includes(t.target.slice(4)))), `${s.name} ${t.label}`).toBe(true); if (t.type === "react") expect(S.some(o => explain(db, s, o).some(r => r.key === t.key)), `${s.name} ${t.key}`).toBe(true); } });
+  it("五個元素、十五種反應，藍屏和冷笑話還在", () => { expect(Object.keys(db.elements).length).toBe(5); expect(Object.keys(db.interactions.elements).length).toBe(15); for (const n of ["藍屏", "冷笑話", "炎上", "去碰草", "CPU 燒了"]) expect(db.interactions.tags.some(r => r.name === n), n).toBe(true); });
+  it("舊版自己造的格靈會自動搬家，搬完放得進來", () => { const o = structuredClone(SAMPLE); o.elements = ["machine", "meme"]; o.home = { dim: "flipside", biomes: ["rootgarden"], pop: [1, 2] }; o.brain.unshift({ when: ["near:elem:frost"], do: "approach", with: { to: "elem:meme" } }); expect(validateSpecies(o, db).errors.length).toBeGreaterThan(0); expect(migrate(o)).toBe(true); expect(validateSpecies(o, db).errors).toEqual([]); expect(o.elements).toEqual(["volt", "spirit"]); expect(o.home.dim).toBe("jellydream"); expect(migrate(o)).toBe(false); expect(migrate(null)).toBe(false); });
 });

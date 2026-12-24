@@ -5,8 +5,8 @@
   "rarity": 2,
   "text": "寄居蟹的房價太高，牠找了一台沒人要的販賣機住進去。你給牠亮晶晶的東西，牠會掉一罐飲料給你，有時候會卡住，要拍一下。",
   "joke": "台灣巷口的販賣機、房價。",
-  "elements": [ "machine", "water" ],
-  "tags": [ "metal", "container", "heavy", "drink", "lamp" ],
+  "elements": [ "volt", "water" ],
+  "tags": [ "metal", "container", "heavy", "drink", "lamp", "machine" ],
   "body": { "mass": 4.5, "density": 1.6, "bounce": 0.05, "friction": 0.9 },
   "move": { "type": "walk", "speed": 18, "jump": 90 },
   "sprite": {
@@ -42,6 +42,10 @@
   ],
   "voice": { "wave": "square", "base": 440, "shape": [ 0, 7, 12 ], "speed": 0.06 },
   "lines": {
+    "shy": ["請先投幣"],
+    "warm": ["熟客價，不找零"],
+    "buddy": ["本店開始提供外送，就是我本人"],
+    "trip": ["這裡沒有競爭對手，商機"],
     "idle": [ "請投幣", "找零中", "售完" ],
     "happy": [ "恭喜中獎，再來一罐" ],
     "hungry": [ "庫存不足" ],
@@ -52,5 +56,15 @@
     "scared": [ "防盜警報！" ]
   },
   "discover": { "hint": "亮亮的招牌底下放一點水晶，牠會來收錢。", "cells": { "neon": 6, "crystal": 3 } },
-  "skill": { "name": "掉一罐", "text": "每隔一陣子提供一杯飲料，隊伍體力回復。" }
+  "skill": {"name": "掉一罐", "text": "每隔一陣子提供一杯飲料，隊伍體力回復。", "cool": 25, "to": "self", "gift": "boba", "effects": [{"do": "sound", "id": "coin"}]},
+  "personality": "務實小老闆，偶爾卡罐",
+  "likes": ["cell:crystal", "id:boba"],
+  "dislikes": ["has:glitched", "id:grindrat"],
+  "tame": [
+    {"type": "feed", "target": "cell:crystal", "label": "帶牠去吃水晶，投幣啟動"},
+    {"type": "react", "key": "pair:vendcrab+boba", "label": "放一杯珍奶在牠旁邊補貨"},
+    {"type": "pet", "count": 2, "label": "卡住了，拍兩下"}
+  ],
+  "produce": {"id": "boba", "every": 100},
+  "teach": ["crystal"]
 }

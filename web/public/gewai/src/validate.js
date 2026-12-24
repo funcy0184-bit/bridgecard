@@ -1,10 +1,10 @@
 // 驗收員：檢查一份生物 JSON 能不能放進世界。遊戲裡的「造物」面板和 node tools 都用這一支。
 // 回傳 { errors, warnings }；errors 是空的才能放進去。
-import { AURAS, CONDITIONS, EFFECTS, FX, KINDS, LINES, MOVES, SOUNDS, STATUSES, VERBS, WAVES } from "./vocab.js";
+import { AURAS, CONDITIONS, EFFECTS, FX, KINDS, LINES, MOVES, SKILL_TO, SOUNDS, STATUSES, TAME, VERBS, WAVES } from "./vocab.js";
 
 const COND = new Set(Object.keys(CONDITIONS).map(k => k.split(":")[0]));
 const list = v => Object.keys(v).join("、");
-const FIELDS = new Set(["id", "name", "kind", "rarity", "text", "joke", "elements", "tags", "body", "move", "sprite", "home", "diet", "fear", "aura", "trail", "onPet", "brain", "voice", "lines", "discover", "skill", "asCell"]);
+const FIELDS = new Set(["id", "name", "kind", "rarity", "text", "joke", "elements", "tags", "body", "move", "sprite", "home", "diet", "fear", "aura", "trail", "onPet", "brain", "voice", "lines", "discover", "skill", "asCell", "personality", "likes", "dislikes", "tame", "produce", "teach"]);
 
 export function validateSpecies(s, db, { existing = true } = {}) {
   const errors = [], warnings = [], bad = m => errors.push(m), hmm = m => warnings.push(m);
@@ -52,6 +52,14 @@ export function validateSpecies(s, db, { existing = true } = {}) {
   arr(s.aura, "aura").forEach(a => { if (!AURAS[a?.type]) bad(`aura.type 要是 ${list(AURAS)} 其中一個`); num(a?.radius, "aura.radius", 10, 200); num(a?.power, "aura.power", 0, 3); });
   if (s.trail) { if (db.matId[s.trail.cell] === undefined) bad("trail.cell 要是有的材質"); num(s.trail.chance, "trail.chance", 0, 1); }
   checkEffects(arr(s.onPet, "onPet"), "onPet", db, errors);
+  // 養成
+  const cell = (c, n) => { if (db.matId[c] === undefined) bad(`${n} 沒有「${c}」這種材質`); }, cond = (L, n) => arr(L, n).forEach(c => { const q = String(c).replace(/^!/, ""), k = q.split(":")[0]; if (!COND.has(k)) bad(`${n}：沒有「${c}」這個條件`); if (k === "near") sel(q.slice(5), n); if (k === "has" && !STATUSES[q.slice(4)]) bad(`${n}：沒有「${q.slice(4)}」這個狀態`); if (k === "doing" && !VERBS[q.slice(6)]) bad(`${n}：沒有「${q.slice(6)}」這個行為`); });
+  if (s.personality !== undefined && (typeof s.personality !== "string" || [...s.personality].length > 30)) bad("personality 是一句話，30 字以內");
+  for (const f of ["likes", "dislikes"]) arr(s[f], f).forEach(q => COND.has(String(q).split(":")[0]) ? cond([q], f) : sel(q, f)); arr(s.teach, "teach").forEach(c => cell(c, "teach"));
+  const TM = arr(s.tame, "tame"); if (TM.length > 4) bad("tame 最多 4 步"); TM.forEach((t, i) => { const n = `tame 第 ${i + 1} 步`; if (!TAME[t?.type]) return bad(`${n}：type 要是 ${list(TAME)}`); if (typeof t.label !== "string" || !t.label || [...t.label].length > 24) bad(`${n}：label 要寫給玩家看的一句話，24 字以內`); num(t.count, `${n} 的 count`, 1, 9); num(t.sec, `${n} 的 sec`, 0.5, 60); if (t.when) cond(t.when, n); if (t.type === "when" && !t.when) bad(`${n}：要寫 when`); if (t.type === "feed" && t.target !== "any") sel(t.target, n); if (t.type === "react" && !/^(pair|tag|elem):./.test(t.key ?? "")) bad(`${n}：key 要寫成 pair:甲+乙 或 tag:反應名`); });
+  if (s.produce) { const p = s.produce; num(p.every, "produce.every", 20, 600); num(p.n, "produce.n", 1, 20); if (p.every === undefined) bad("produce 要寫 every"); if (p.cell) cell(p.cell, "produce"); else if (p.id) { if (!db.species[p.id]) bad(`produce 找不到 ${p.id}`); } else if (!p.count) bad("produce 要寫 cell、id 或 count"); }
+  const K = s.skill; if (K) { if (!K.name || !K.text) bad("skill 要有 name 和 text"); if (K.cool !== undefined) { num(K.cool, "skill.cool", 4, 120); num(K.radius, "skill.radius", 20, 800); num(K.rage, "skill.rage", 0, 60); num(K.reveal, "skill.reveal", 0, 800); if (!SKILL_TO[K.to]) bad(`skill.to 要是 ${list(SKILL_TO)}`); checkEffects(arr(K.effects, "skill.effects"), "skill", db, errors); if (K.turn) { arr(K.turn.from, "skill.turn.from").forEach(c => cell(c, "skill.turn")); cell(K.turn.to, "skill.turn"); } if (K.gift && !db.species[K.gift]) bad(`skill.gift 找不到 ${K.gift}`); } }
+  for (const [k, p] of Object.entries(s.sprite?.poses ?? {})) { if (!arr(p?.rows, `poses.${k}`).length || p.rows.length !== H || p.rows.some(r => r.length !== W)) bad(`poses.${k} 的大小要跟 frames 一樣`); else for (const c of new Set(p.rows.join(""))) if (c !== "." && !P[c]) bad(`poses.${k} 用到調色盤沒有的代號 ${c}`); if (!p?.when) bad(`poses.${k} 要寫 when`); else cond(p.when, `poses.${k}`); }
   // 聲音、台詞、發現
   const V = s.voice ?? {}; if (V.wave && !WAVES.includes(V.wave)) bad(`voice.wave 要是 ${WAVES.join("、")} 其中一個`); num(V.base, "voice.base", 40, 2400); num(V.speed, "voice.speed", 0.02, 0.6); arr(V.shape, "voice.shape").forEach(n => num(n, "voice.shape", -24, 24));
   for (const [k, v] of Object.entries(s.lines ?? {})) { if (!LINES[k]) bad(`lines 沒有「${k}」，可用：${list(LINES)}`); arr(v, `lines.${k}`).forEach(t => { if (typeof t !== "string" || [...t].length > 24) bad(`台詞每句最多 24 個字：${t}`); }); }
@@ -80,7 +88,8 @@ export function validateAll(db) {
   K.forEach((a, i) => K.slice(i).forEach(b => { const r = I.elements[`${a}+${b}`]; if (!r) errors.push(`元素反應缺 ${a}+${b}`); else { if (!r.name || !r.text || !r.effects?.length) errors.push(`元素反應 ${a}+${b} 要有 name、text、effects`); checkEffects(r.effects, `${a}+${b}`, db, errors); } }));
   if (Object.keys(I.elements).length !== K.length * (K.length + 1) / 2) errors.push("元素反應的數量不對，有多的或寫反的");
   for (const r of I.pairs) { for (const q of [r.a, r.b]) if (!db.species[q]) errors.push(`pairs「${r.name}」找不到 ${q}`); checkEffects(r.effects, `pairs「${r.name}」`, db, errors); }
-  for (const r of I.tags) { for (const q of [r.a, r.b]) if (q !== "any" && !(q.startsWith("tag:") && db.tags[q.slice(4)])) errors.push(`tags「${r.name}」的 ${q} 不存在`); checkEffects(r.effects, `tags「${r.name}」`, db, errors); }
+  for (const s of Object.values(db.species)) for (const t of s.tame ?? []) if (t.type === "react" && !(t.key.startsWith("pair:") ? I.pairs.some(r => `pair:${r.a}+${r.b}` === t.key) : t.key.startsWith("tag:") ? I.tags.some(r => `tag:${r.name}` === t.key) : I.elements[t.key.slice(5)])) errors.push(`${s.id} 的 tame 用了不存在的反應 ${t.key}`);
+  for (const r of I.tags) { for (const q of [r.a, r.b]) if (q !== "any" && !(q.startsWith("tag:") && db.tags[q.slice(4)]) && !(q.startsWith("elem:") && db.elements[q.slice(5)])) errors.push(`tags「${r.name}」的 ${q} 不存在`); checkEffects(r.effects, `tags「${r.name}」`, db, errors); }
   for (const m of db.mats) { for (const k of ["eatenTo", "decay"]) if (m[k] && db.matId[m[k]] === undefined) errors.push(`材質 ${m.id} 的 ${k} 不存在`); if (m.element && !db.elements[m.element]) errors.push(`材質 ${m.id} 的元素不存在`); checkEffects(m.touch ?? [], `材質 ${m.id}`, db, errors); for (const g of m.grow ?? []) for (const k of ["on", "to", "near"]) if (g[k] && db.matId[g[k]] === undefined) errors.push(`材質 ${m.id} 的 grow.${k} 不存在`); }
   for (const r of db.reactions) for (const k of ["a", "b", "toA", "toB"]) if (db.matId[r[k]] === undefined) errors.push(`材質反應「${r.name}」的 ${k} 不存在：${r[k]}`);
   for (const [k, s] of Object.entries(db.stamps.stamps)) for (const row of s.rows) { if (row.length !== s.rows[0].length) errors.push(`場景 ${k} 寬度不齊`); for (const c of row) if (c !== "." && db.matId[db.stamps.legend[c]] === undefined) errors.push(`場景 ${k} 有沒定義的字：${c}`); }

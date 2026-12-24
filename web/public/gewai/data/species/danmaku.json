@@ -5,8 +5,8 @@
   "rarity": 1,
   "text": "成群結隊從右邊游到左邊，身上寫著字。單獨一隻的時候很害羞，超過五隻就會開始刷屏。",
   "joke": "彈幕文化。",
-  "elements": [ "meme", "water" ],
-  "tags": [ "aquatic", "fishy", "tiny", "loud", "trendy", "edible" ],
+  "elements": [ "spirit", "water" ],
+  "tags": [ "aquatic", "fishy", "tiny", "loud", "trendy", "edible", "meme" ],
   "body": { "mass": 0.3, "density": 1, "bounce": 0.2, "friction": 0.4 },
   "move": { "type": "swim", "speed": 66, "jump": 130 },
   "sprite": {
@@ -47,6 +47,10 @@
   ],
   "voice": { "wave": "square", "base": 1046, "shape": [ 0, 0, 0 ], "speed": 0.035 },
   "lines": {
+    "shy": ["（潛水中）"],
+    "warm": ["簽到！你又來了"],
+    "buddy": ["全體起立，主播出門了"],
+    "trip": ["前方高能，前方高能！"],
     "idle": [ "666", "前方高能", "哈哈哈哈哈", "簽到", "67" ],
     "happy": [ "awsl", "神回覆！" ],
     "hungry": [ "有人在嗎" ],
@@ -57,5 +61,15 @@
     "scared": [ "護體！護體！" ]
   },
   "discover": { "hint": "水裡撒一把像素塵，字就會自己游過來。", "cells": { "water": 200, "dust": 12 } },
-  "skill": { "name": "刷屏", "text": "一大群一起衝，把對手的視線整個蓋掉。" }
+  "skill": {"name": "刷屏", "text": "一大群一起衝，把對手的視線整個蓋掉。", "cool": 12, "to": "others", "radius": 200, "rage": 30, "effects": [{"do": "energy", "value": -15}, {"do": "fx", "id": "note"}]},
+  "personality": "人少害羞，人多就失控",
+  "likes": ["self", "id:hasbeen"],
+  "dislikes": ["tag:predator"],
+  "tame": [
+    {"type": "when", "when": ["near:self"], "sec": 4, "label": "讓牠跟同伴聚在一起"},
+    {"type": "when", "when": ["has:zen"], "sec": 1, "label": "讓牠安靜一下（帶碰草羊來）"},
+    {"type": "pet", "count": 1, "label": "摸摸牠"}
+  ],
+  "produce": {"cell": "dust", "n": 6, "every": 60},
+  "teach": []
 }

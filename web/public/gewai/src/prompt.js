@@ -18,7 +18,8 @@ ${wish?.trim() || "（我沒有特別想法，請你腦洞大開，做一隻現�
 4. body：mass 0.1～12、density（水是 1，小於 1 會浮）、bounce 0～0.95、friction 0～1.5、gravity（-1 會往上掉）、phase（true 會穿牆）。
 5. brain 由上往下，第一條 when 全部成立的就執行；一定要有 forage，最後一條 when 必須是 ["always"]。
 6. diet 至少一種 cell:（地形會再生，才不會餓死）。
-7. lines 每句 24 字以內，每種 1～3 句。
+7. lines 每句 24 字以內，每種 1～3 句，一定要有 shy、warm、buddy、trip。
+8. tame 寫 2～3 步這隻專屬的收服方法，每步有 label；personality、likes、dislikes 要寫；skill 照範例寫 cool、to、effects。
 
 【詞彙】
 kind：${L(V.KINDS)}
@@ -30,6 +31,8 @@ when 條件（前面加 ! 是相反）：${L(V.CONDITIONS)}
 do 行為：${P(V.VERBS)}
 aura.type：${L(V.AURAS)}
 onPet 效果：${P(V.EFFECTS)}
+tame[].type：${L(V.TAME)}
+skill.to：${L(V.SKILL_TO)}
 狀態：${L(V.STATUSES)}
 小圖示：${V.FX.join("、")}｜音效：${V.SOUNDS.join("、")}｜voice.wave：${V.WAVES.join("、")}
 材質 cell：${db.mats.filter(m => !m.hidden).map(m => `${m.id}＝${m.name}`).join("、")}

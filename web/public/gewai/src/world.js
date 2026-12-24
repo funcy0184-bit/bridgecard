@@ -24,7 +24,7 @@ export class World {
   constructor(uni, dim, seed) {
     this.uni = uni; this.db = uni.db; this.dim = structuredClone(dim); this.r = rng(seed * 77 + 5); this.cells = generate(this.db, dim, seed);
     this.pw = this.cells.w * CELL; this.ph = this.cells.h * CELL; this.ents = []; this.events = []; this.time = 0; this.tick = 0; this.clock = DAY * 0.2; this.turn = 0;
-    this.base = { x: dim.gravity[0], y: dim.gravity[1] }; this.g = { ...this.base }; this.cursor = null; this.view = { x: 0, y: 0, w: 480, h: 270 }; this.migrate = 0; this.warned = 0; this.sky = "clear"; this.skyT = 100; this.lead = null;
+    this.base = { x: dim.gravity[0], y: dim.gravity[1] }; this.g = { ...this.base }; this.cursor = null; this.view = { x: 0, y: 0, w: 480, h: 270 }; this.migrate = 0; this.warned = 0; this.sky = "clear"; this.social = false; this.skyT = 100; this.lead = null;
     this.populate();
   }
   // ---- 事件：畫面和聲音只看這個 ----
@@ -65,7 +65,7 @@ export class World {
     if (food.dead || food.mate) return; const drink = food.sp.tags.includes("drink");
     e.hunger = clamp(e.hunger + (food.sp.kind === "object" ? 40 : 60), 0, 100); if (drink) e.energy = clamp(e.energy + 35, 0, 100); e.mood = clamp(e.mood + 8, 0, 100); e.squash = 0.25;
     this.meet({ layer: "diet", key: `diet:${e.sp.id}>${food.sp.id}`, name: gift ? "外送到府" : food.held ? "謝謝招待" : drink ? "乾杯" : "食物鏈", text: gift ? `${e.sp.name}收到了${food.sp.name}。` : `${e.sp.name}${drink ? "喝掉了" : "吃掉了"}${food.sp.name}。` }, e, food);
-    this.emit({ type: "fed", e, food: food.sp.id });
+    this.emit({ type: "fed", e, food: food.sp.id }); if (gift?.sp) this.emit({ type: "delivered", e: gift });
     this.sound(drink ? "splash" : "crunch", e.x, e.y); this.fx("pixel", food.x, food.y, 8);
     if (food.sp.kind !== "object") this.cells.scatter(food.x / CELL | 0, food.y / CELL | 0, this.db.matId.dust, 8, 3);
     this.remove(food);
@@ -140,7 +140,7 @@ export class World {
   pet(e) {
     this.emit({ type: "pet", e });
     if (e.sp.kind === "object") { e.squash = 0.2; this.voice(e); }
-    else { e.mood = clamp(e.mood + 10, 0, 100); e.squash = 0.3; this.fx("heart", e.x, e.y - e.h / 2, 1); e.sayT = 0; this.say(e, e.sp.lines.pet); if (e.asleep && this.r() < 0.3) e.asleep = false; }
+    else { e.mood = clamp(e.mood + 10, 0, 100); e.squash = 0.3; this.emit({ type: "glad", e }); this.fx("heart", e.x, e.y - e.h / 2, 1); e.sayT = 0; this.say(e, e.sp.lines.pet); if (e.asleep && this.r() < 0.3) e.asleep = false; }
     run(this, e.sp.onPet, e);
   }
 
@@ -212,7 +212,7 @@ export class World {
       else if (a.type === "chill") delete o.st.burning;
       else if (a.type === "calm") { if (!obj) { o.mood = clamp(o.mood + 0.5 * k, 0, 100); if (o.st.hyped) o.st.hyped -= 0.5; if (o.st.viral) o.st.viral -= 0.3; } }
       else if (a.type === "wake") { if (o.asleep && this.r() < 0.1) o.asleep = false; }
-      else if (a.type === "charge") { if (o.sp.elements.includes("machine") || o.sp.elements.includes("volt")) o.energy = clamp(o.energy + k, 0, 100); }
+      else if (a.type === "charge") { if (o.sp.elements.includes("volt")) o.energy = clamp(o.energy + k, 0, 100); }
       else if (a.type === "stabilize") { delete o.st.glitched; delete o.st.possessed; }
     }
     for (const e of this.ents) if (e.sp.aura.some(a => a.type === "pull")) for (let i = 0; i < 6; i++) { const x = (e.x / CELL + (this.r() - 0.5) * 16) | 0, y = (e.y / CELL + (this.r() - 0.5) * 16) | 0; if (this.db.M.state[this.cells.get(x, y)] > 1) { this.cellFx(x, y, this.cells.get(x, y), 1); this.cells.set(x, y, 0); } }
@@ -251,7 +251,7 @@ export class World {
     for (const sp of S) {
       if (!sp.discover || sp.kind === "object" || (n[sp.id]?.length ?? 0) >= (sp.home?.pop?.[1] ?? 3) || seen.here.some(e => e.sp.id === sp.id)) continue;
       if (this.needs(sp, seen).some(q => q.have < q.want)) continue;
-      if (!force && this.r() > 0.16) continue;
+      if (!force && this.r() > (this.social ? 0.5 : 0.16)) continue;
       const side = this.r() < 0.5 ? 0.12 : 0.88, p = this.spot(sp, (V.x + V.w * side) / CELL); if (!p) continue;
       const e = this.spawn(sp, p.x, p.y); if (!e) return null; e.age = 60; this.fx("star", e.x, e.y, 6); this.sound("chime", e.x, e.y); this.log(`遠遠聞到熟悉的味道，${sp.name}找過來了`, { focus: e }); return e;
     }

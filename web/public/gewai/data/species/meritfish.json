@@ -40,6 +40,10 @@
   ],
   "voice": { "wave": "triangle", "base": 165, "shape": [ 0 ], "speed": 0.12 },
   "lines": {
+    "shy": ["叩。施主有緣"],
+    "warm": ["叩叩。又見面了"],
+    "buddy": ["一路有我敲，平安"],
+    "trip": ["此地清淨，善哉"],
     "idle": [ "叩", "放下", "功德 +1" ],
     "happy": [ "善哉" ],
     "hungry": [ "粗茶淡飯" ],
@@ -50,5 +54,14 @@
     "scared": [ "阿彌陀佛！" ]
   },
   "discover": { "hint": "子時的廟口，有紙錢、有樹葉、心要靜。", "cells": { "paper": 12, "leaf": 8 }, "time": "night" },
-  "skill": { "name": "敲一下", "text": "清掉全隊的負面狀態，附贈功德。" }
+  "skill": {"name": "敲一下", "text": "清掉全隊的負面狀態，附贈功德。", "cool": 14, "to": "party", "radius": 600, "rage": 25, "effects": [{"do": "cure", "id": "wet"}, {"do": "cure", "id": "burning"}, {"do": "cure", "id": "frozen"}, {"do": "cure", "id": "glitched"}, {"do": "cure", "id": "possessed"}, {"do": "cure", "id": "sticky"}, {"do": "cure", "id": "hyped"}, {"do": "count", "id": "功德", "value": 1}, {"do": "sound", "id": "wood"}]},
+  "personality": "慈悲平和，一敲就有回應",
+  "likes": ["cell:paper", "tag:calm"],
+  "dislikes": ["tag:loud"],
+  "tame": [
+    {"type": "pet", "count": 3, "when": ["night"], "label": "晚上輕敲牠 3 下"},
+    {"type": "feed", "target": "any", "label": "等牠吃點金紙或葉子"}
+  ],
+  "produce": {"count": "功德", "n": 2, "every": 60},
+  "teach": []
 }

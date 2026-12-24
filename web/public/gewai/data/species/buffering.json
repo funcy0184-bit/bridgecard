@@ -83,6 +83,10 @@
   ],
   "voice": { "wave": "sine", "base": 392, "shape": [ 0, 2, 4, 2, 0, 2, 4 ], "speed": 0.09 },
   "lines": {
+    "shy": ["連線中…"],
+    "warm": ["你願意等我？"],
+    "buddy": ["跟你在一起是 100%"],
+    "trip": ["新地圖載入中，好美"],
     "idle": [ "99%…", "快好了", "剩下 1 秒" ],
     "happy": [ "100%！…啊，99%" ],
     "hungry": [ "讀取能量中" ],
@@ -93,5 +97,15 @@
     "scared": [ "請勿關閉電源" ]
   },
   "discover": { "hint": "在水裡放電，等圈圈轉起來。", "cells": { "water": 200, "neon": 6 } },
-  "skill": { "name": "暫存", "text": "先把一段時間存起來，等一下再用。" }
+  "skill": {"name": "暫存", "text": "先把一段時間存起來，等一下再用。", "cool": 14, "to": "one", "radius": 260, "rage": 30, "effects": [{"do": "status", "id": "frozen", "sec": 3}, {"do": "sound", "id": "ding"}]},
+  "personality": "永遠差 1%，慢慢來比較快",
+  "likes": ["cell:coral", "elem:volt"],
+  "dislikes": ["id:notfound"],
+  "tame": [
+    {"type": "when", "when": ["has:charged"], "sec": 1, "label": "帶電系的來幫牠充電"},
+    {"type": "watch", "sec": 4, "label": "陪牠轉滿 4 秒"},
+    {"type": "pet", "count": 1, "label": "100% 的瞬間點牠"}
+  ],
+  "produce": {"cell": "crystal", "n": 1, "every": 120},
+  "teach": []
 }

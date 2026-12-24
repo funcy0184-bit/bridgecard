@@ -5,8 +5,8 @@
   "rarity": 4,
   "text": "保存期限：無限。開罐後請站遠一點，並且不要對著它許願。",
   "joke": "黑洞也可以是伴手禮。",
-  "elements": [ "void" ],
-  "tags": [ "container", "magnetic", "heavy", "metal" ],
+  "elements": [ "spirit" ],
+  "tags": [ "container", "magnetic", "heavy", "metal", "odd" ],
   "body": { "mass": 6, "density": 3, "bounce": 0, "friction": 1 },
   "move": { "type": "still", "speed": 0, "jump": 0 },
   "sprite": {

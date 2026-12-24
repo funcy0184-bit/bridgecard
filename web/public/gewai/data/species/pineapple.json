@@ -5,8 +5,8 @@
   "rarity": 2,
   "text": "放在店門口生意興隆，放在辦公室全組加班。請慎選擺放位置。",
   "joke": "鳳梨台語諧音「旺來」，值班人員的禁忌。",
-  "elements": [ "plant", "meme" ],
-  "tags": [ "sweet", "edible" ],
+  "elements": [ "plant", "spirit" ],
+  "tags": [ "sweet", "edible", "meme" ],
   "body": { "mass": 1.2, "density": 0.9, "bounce": 0.1, "friction": 0.9 },
   "move": { "type": "still", "speed": 0, "jump": 0 },
   "sprite": {

@@ -13,7 +13,7 @@ const COND = {
   night: W => W.phase === "night", day: W => W.phase === "day", dusk: W => W.phase === "dusk", inWater: (W, e) => e.sub > 0.3, onGround: (W, e) => e.grounded,
   watched: (W, e) => W.cursor && Math.hypot(W.cursor.x - e.x, W.cursor.y - e.y) < 60, crowded: (W, e) => W.around(e, 90).filter(o => o.sp.kind !== "object").length > 5,
   near: (W, e, v) => v.startsWith("cell:") ? hasCell(W, e, W.db.matId[v.slice(5)]) : !!W.near(e, v, 80), has: (W, e, v) => !!e.st[v], chance: (W, e, v) => W.r() < +v,
-  biome: (W, e, v) => W.biomeAt(e.x).id === v, dim: (W, e, v) => W.dim.id === v, rain: W => W.sky === "rain", covered: (W, e) => W.covered(e.x, e.y - e.hh),
+  biome: (W, e, v) => W.biomeAt(e.x).id === v, dim: (W, e, v) => W.dim.id === v, rain: W => W.sky === "rain", asleep: (W, e) => !!e.asleep, doing: (W, e, v) => e.act?.do === v && !e.asleep, covered: (W, e) => W.covered(e.x, e.y - e.hh),
 };
 export const CONDITIONS_IMPLEMENTED = Object.keys(COND);
 export function test(W, e, c) { const no = c[0] === "!", s = no ? c.slice(1) : c, i = s.indexOf(":"), k = i < 0 ? s : s.slice(0, i); return !!COND[k]?.(W, e, i < 0 ? "" : s.slice(i + 1)) !== no; }
@@ -70,7 +70,7 @@ function bite(W, e, f) {
   if (!e.sp.dietCells.has(m)) return false;
   let n = 0; for (let j = -1; j <= 1 && n < 3; j++) for (let i = -1; i <= 1 && n < 3; i++) if (C.get(f.cx + i, f.cy + j) === m && C.set(f.cx + i, f.cy + j, M.eaten[m])) n++;
   e.hunger = clamp(e.hunger + (M.food[m] || 8) * (0.5 + n * 0.25), 0, 100); e.mood = clamp(e.mood + 2, 0, 100); e.squash = 0.15;
-  W.sound("crunch", e.x, e.y, 0.5); W.cellFx(f.cx, f.cy, m, 3); return true;
+  W.emit({ type: "bite", e, m }); W.sound("crunch", e.x, e.y, 0.5); W.cellFx(f.cx, f.cy, m, 3); return true;
 }
 
 const VERB = {
@@ -108,7 +108,7 @@ const VERB = {
     if (c && !c.dead) {
       const o = W.near(e, x => x.sp.kind !== "object" && x !== e && x.hunger < 60, 420); if (!o) return roam(W, e, 260, 0.9);
       go(W, e, o.x, o.y - 6, 1.4);
-      if (dist(e, o) < 26) { e.carry = null; c.carried = null; W.eat(o, c, true); o.mood = clamp(o.mood + 15, 0, 100); W.say(e, e.sp.lines.happy); W.count("功德", 1); W.sound("ding", e.x, e.y); W.fx("star", o.x, o.y - o.h / 2, 3); }
+      if (dist(e, o) < 26) { e.carry = null; c.carried = null; W.eat(o, c, e); o.mood = clamp(o.mood + 15, 0, 100); W.say(e, e.sp.lines.happy); W.count("功德", 1); W.sound("ding", e.x, e.y); W.fx("star", o.x, o.y - o.h / 2, 3); }
       return;
     }
     e.carry = null; const f = W.near(e, x => x.sp.kind === "object" && !x.held && !x.carried && (x.sp.tags.includes("drink") || x.sp.tags.includes("edible")), 380); if (!f) return roam(W, e, 280, 0.9);
@@ -116,11 +116,12 @@ const VERB = {
   },
 };
 export const VERBS_IMPLEMENTED = Object.keys(VERB);
-const HOLD = { sprint: 2, sing: 3, ring: 1.4, spin: 2, blink: 1, bounce: 2.4, emit: 1.6, forage: 3, deliver: 8, idle: 2.2, flee: 1.2, dig: 1.2, shelter: 5, orbit: 4, school: 4, perch: 6, wander: 3 };
+const HOLD = { sprint: 2, sing: 3, ring: 3, spin: 2, blink: 1, bounce: 2.4, emit: 1.6, forage: 3, deliver: 8, idle: 2.2, flee: 1.2, dig: 1.2, shelter: 5, orbit: 4, school: 4, perch: 6, wander: 3 };
 
 export function think(W, e, dt) {
   const s = e.st, sp = e.sp; e.spin = 0;
   e.blockT = e.blocked ? (e.blockT ?? 0) + dt : 0;
+  if ((W.tick + e.uid) % 20 === 0) { e.pose = null; for (const k in sp.sprite.poses ?? {}) if (sp.sprite.poses[k].when.every(c => test(W, e, c))) { e.pose = k; break; } }
   if (e.held || s.frozen) { e.ctl.lat = e.ctl.x = e.ctl.y = 0; return; }
   // 睡著：睡飽、肚子餓爆、被吵醒才會起來
   if (e.asleep && !e.boss) { e.ctl.lat = e.ctl.x = e.ctl.y = 0; if (e.energy > 90 || (e.hunger < 6 && e.energy > 30)) { e.asleep = false; e.next = 0; } else return; }
@@ -143,7 +144,7 @@ export function think(W, e, dt) {
       else if (e.act?.do !== rule.do || rule.do === "blink" || rule.do === "ring") { e.act = { do: rule.do, with: rule.with ?? {}, t: HOLD[rule.do] ?? 2, i: sp.brain.indexOf(rule) }; e.goal = null; if (rule.do === "forage") { e.food = null; e.eatT = 0; e.foodT = 0; } if (rule.do === "sleep") W.say(e, sp.lines.sleep, 0.5); }
       else e.act.t = HOLD[rule.do] ?? 2;
     }
-    if (W.r() < 0.05) W.say(e, e.hunger < 30 ? sp.lines.hungry : e.mood > 75 ? sp.lines.happy : sp.lines.idle);
+    if (W.r() < 0.05) W.say(e, e.hunger < 30 ? sp.lines.hungry : W.social && W.r() < 0.55 && sp.lines[e.own ? "buddy" : e.bond >= 30 ? "warm" : "shy"] || (e.mood > 75 ? sp.lines.happy : sp.lines.idle));
     const star = W.r() < 0.35 && W.ents.find(o => o.st.viral && o !== e && dist(o, e) < 150); if (star) { e.follow = star; e.followT = 4; }
   }
   e.ctl.lat = 0; if (!is2D(e)) e.ctl.x = e.ctl.y = 0;

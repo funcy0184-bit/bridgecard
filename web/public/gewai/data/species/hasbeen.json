@@ -5,8 +5,8 @@
   "rarity": 2,
   "text": "墨鏡是當年紅的時候戴上的，現在拿不下來。只要有人記得牠的梗，牠就會重新上色，再紅三十秒。",
   "joke": "老梗、過氣網紅。",
-  "elements": [ "meme", "void" ],
-  "tags": [ "stale", "round", "fragile" ],
+  "elements": [ "spirit" ],
+  "tags": [ "stale", "round", "fragile", "meme", "odd" ],
   "body": { "mass": 1, "density": 0.9, "bounce": 0.3, "friction": 0.7 },
   "move": { "type": "walk", "speed": 20, "jump": 120 },
   "sprite": {
@@ -43,6 +43,10 @@
   ],
   "voice": { "wave": "square", "base": 262, "shape": [ 0, 4, 7, 4, 0 ], "speed": 0.1 },
   "lines": {
+    "shy": ["你不認識我？正常"],
+    "warm": ["你居然記得那個梗"],
+    "buddy": ["有你一個粉絲就夠了"],
+    "trip": ["我當年巡迴也來過這裡"],
     "idle": [ "是在哈囉", "像極了愛情", "我覺得不行" ],
     "happy": [ "我又紅了！" ],
     "hungry": [ "給我一點流量" ],
@@ -53,5 +57,14 @@
     "scared": [ "不要考古我" ]
   },
   "discover": { "hint": "404 界的墓園。對著墓碑講一個很老的笑話。", "cells": { "dust": 14 }, "dim": "void404" },
-  "skill": { "name": "懷舊濾鏡", "text": "讓一隻格靈暫時回到最風光的狀態。" }
+  "skill": {"name": "懷舊濾鏡", "text": "讓一隻格靈暫時回到最風光的狀態。", "cool": 16, "to": "party", "radius": 600, "effects": [{"do": "mood", "value": 40}, {"do": "status", "id": "viral", "sec": 5}]},
+  "personality": "紅過，現在只想被記得",
+  "likes": ["id:danmaku", "watched"],
+  "dislikes": ["id:notfound"],
+  "tame": [
+    {"type": "when", "when": ["has:viral"], "sec": 1, "label": "讓牠再紅一次（帶彈幕魚來）"},
+    {"type": "pet", "count": 2, "when": ["has:viral"], "label": "趁牠發光時摸兩下"}
+  ],
+  "produce": {"count": "旺氣", "n": 1, "every": 120},
+  "teach": []
 }

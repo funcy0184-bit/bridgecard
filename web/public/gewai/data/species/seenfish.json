@@ -11,7 +11,18 @@
   "move": { "type": "swim", "speed": 44, "jump": 150 },
   "sprite": {
     "anim": "sway",
-    "palette": { "b": "#7fa8c9", "w": "#2f7be0", "s": "#5f86a8", "n": "#46657f", "E": "#1f2433" },
+    "palette": { "c": "#6ff0ff", "b": "#7fa8c9", "w": "#2f7be0", "s": "#5f86a8", "n": "#46657f", "E": "#1f2433" },
+    "poses": { "read": { "when": ["watched"], "rows": [
+      ".......bb.......",
+      "b....bbbbbbb....",
+      "bb.bbbbbbbbbbb..",
+      "bbbbbbcbbcbbEbb.",
+      "bbbcbcbcbcbbbbbb",
+      "bbbbcbbcbbbbbnn.",
+      "bb.bbbbbbbbbbb..",
+      "b....sssssss....",
+      ".......ss......."
+    ] } },
     "frames": [
       [
         ".......bb.......",
@@ -49,6 +60,10 @@
   ],
   "voice": { "wave": "triangle", "base": 587, "shape": [ 0, -12 ], "speed": 0.05 },
   "lines": {
+    "shy": ["已讀"],
+    "warm": ["已讀。（按了愛心）"],
+    "buddy": ["我會回你訊息，只有你"],
+    "trip": ["前面我先看過了，可以走"],
     "idle": [ "已讀", "…", "（對方正在輸入）" ],
     "happy": [ "已讀 ❤" ],
     "hungry": [ "已讀菜單" ],
@@ -59,5 +74,15 @@
     "scared": [ "退出群組" ]
   },
   "discover": { "hint": "一片夠深的水，加上一點珊瑚。不要主動傳訊息給牠。", "cells": { "water": 200, "coral": 8 } },
-  "skill": { "name": "偷看", "text": "先探一眼未知區域，對方不會知道你來過。" }
+  "skill": {"name": "偷看", "text": "先探一眼未知區域，對方不會知道你來過。", "cool": 16, "to": "self", "reveal": 520, "effects": [{"do": "fx", "id": "question"}]},
+  "personality": "高冷，其實很在意你有沒有在看",
+  "likes": ["cell:coral", "cell:water"],
+  "dislikes": ["tag:predator"],
+  "tame": [
+    {"type": "watch", "sec": 2, "label": "點牠一下，讓牠已讀你"},
+    {"type": "ignore", "sec": 5, "label": "把視線移開 5 秒，不要回"},
+    {"type": "pet", "count": 1, "label": "牠自己又游回來了，摸一下"}
+  ],
+  "produce": {"cell": "coral", "n": 2, "every": 90},
+  "teach": ["coral"]
 }

@@ -5,12 +5,31 @@
   "rarity": 2,
   "text": "每隔一段時間就會響，把整區都叫醒，自己再睡回去。摸牠的頭等於按貪睡，牠會很感謝你，其他生物也會。",
   "joke": "鬧鐘貪睡鍵。",
-  "elements": [ "machine", "volt" ],
-  "tags": [ "loud", "round", "metal", "fragile" ],
+  "elements": [ "volt" ],
+  "tags": [ "loud", "round", "metal", "fragile", "machine" ],
   "body": { "mass": 1.4, "density": 1.2, "bounce": 0.45, "friction": 0.6 },
   "move": { "type": "hop", "speed": 28, "jump": 150 },
   "sprite": {
     "palette": { "r": "#e0574f", "k": "#4a4654", "w": "#fdf8ee", "E": "#2c2a3a" },
+    "poses": { "ringing": { "when": ["doing:ring"], "rows": [
+      ".rr........rr...",
+      "rrrr...kk..rrrr.",
+      "rrrr..kkkk..rrrr",
+      ".rr..rrrrrr..rr.",
+      "....rrwwwwrr....",
+      "...rwwwwwwwwr...",
+      "..rwwwwwwwwwwr..",
+      "..rwkkwwwwkkwr..",
+      ".rwwwwwkwwwwwwr.",
+      ".rwwwwwkwwwwwwr.",
+      ".rwwwwwkkkwwwwr.",
+      "..rwwwwwwwwwwr..",
+      "..rwwwwwwwwwwr..",
+      "...rrwwwwwwrr...",
+      "....rrrrrrrr....",
+      "...kk......kk...",
+      "..kk........kk.."
+    ] } },
     "frames": [
       [
         "..rr........rr..",
@@ -44,6 +63,10 @@
   ],
   "voice": { "wave": "square", "base": 1175, "shape": [ 0, 0, 0, 0 ], "speed": 0.05 },
   "lines": {
+    "shy": ["鈴——不認識，再睡"],
+    "warm": ["是你啊，那我小聲一點"],
+    "buddy": ["你的早晨由我負責"],
+    "trip": ["新的地方，新的起床地點"],
     "idle": [ "再五分…", "現在才七點" ],
     "happy": [ "今天放假！" ],
     "hungry": [ "沒電了" ],
@@ -54,5 +77,13 @@
     "scared": [ "鈴鈴鈴鈴鈴！" ]
   },
   "discover": { "hint": "雲塊上放一點糖漿，隔天早上會準時出現。", "cells": { "cloud": 60, "syrup": 10 } },
-  "skill": { "name": "起床號", "text": "叫醒全隊，體力沒了也能再動一次。" }
+  "skill": {"name": "起床號", "text": "叫醒全隊，體力沒了也能再動一次。", "cool": 20, "to": "party", "radius": 600, "rage": 15, "effects": [{"do": "wake"}, {"do": "energy", "value": 35}]},
+  "personality": "吵醒全世界，自己秒睡回去",
+  "likes": ["cell:cloud", "id:tomorrowcamel"],
+  "dislikes": ["id:capybuddha"],
+  "tame": [
+    {"type": "pet", "count": 2, "when": ["doing:ring"], "label": "牠大吵的時候，按牠的頭兩次"}
+  ],
+  "produce": {"id": "coffee", "every": 150},
+  "teach": ["syrup"]
 }
