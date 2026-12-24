@@ -5,10 +5,11 @@ export const T = 16, W = 48, H = 54, GX = 6, GY = 17; // 一格 16 像素；GX�
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), sgn = v => v < 0 ? -1 : 1, mid = i => i * T + T / 2;
 export const AIR = 0, SOIL = 1, ROCK = 2, BED = 3, GROUND = GY + 15, TOP = GY + 5, CLIFF = GX + 16;
 
+const rough = (x, y) => { let q = Math.imul(x + 5, 374761393) + Math.imul(y + 9, 668265263); q = Math.imul(q ^ q >>> 13, 1274126177); return ((q ^ q >>> 16) >>> 0) % 1000 / 1000; };
 export class Seed {
   constructor(rnd = Math.random) {
     this.r = rnd; this.ev = []; this.t = 0; this.tiles = new Uint8Array(W * H); const set = (x, y, v) => { this.tiles[y * W + x] = v; };
-    for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) { const top = x < CLIFF ? GROUND : TOP; let v = y < top ? AIR : SOIL; if (v && x >= CLIFF && ((y === GY + 10 && x < GX + 34) || (x === GX + 25 && y > GY + 10 && y < GY + 13))) v = ROCK; if (v && y > GROUND + 1 && (x * 7 + y * 13) % 11 < 3) v = ROCK; if (x < 1 || x >= W - 1 || y >= H - 2) v = BED; set(x, y, v); }
+    for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) { const top = x < CLIFF ? GROUND : TOP; let v = y < top ? AIR : SOIL; if (v && x >= CLIFF && ((y === GY + 10 && x < GX + 34) || (x === GX + 25 && y > GY + 10 && y < GY + 13))) v = ROCK; if (v && y > GROUND + 1 && rough(x >> 1, y >> 1) < 0.16) v = ROCK; if (x < 1 || x >= W - 1 || y >= H - 2) v = BED; set(x, y, v); }
     for (let x = GX + 27; x <= GX + 30; x++) for (let y = GY + 8; y <= GY + 9; y++) set(x, y, AIR); // 一直掉石頭的洞
     for (let x = GX + 21; x <= GX + 24; x++) for (let y = GY + 12; y <= GY + 13; y++) set(x, y, AIR); // 牠被關在這裡
     this.spring = { x: mid(GX + 29), y: (GY + 8) * T, cd: 2 }; set(GX + 29, GY + 7, BED);
