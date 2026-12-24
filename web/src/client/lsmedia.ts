@@ -43,7 +43,7 @@ export function mediaInit(deps: MediaDeps) {
   // 底部固定區（輪到你時會多出按鈕）、賭盤（翻牌結果）、紀錄展開：空位變了就重新量；放不下就改成標題列一行
   const reflow = () => { if (cardShown || $("lsTicker").classList.contains("on")) tick(); };
   window.addEventListener("resize", reflow);
-  if (typeof ResizeObserver !== "undefined") { const ro = new ResizeObserver(reflow); for (const id of ["lsDock", "lsPot", "lsLog", "lsOpp"]) ro.observe($(id)); }
+  if (typeof ResizeObserver !== "undefined") { const ro = new ResizeObserver(reflow); for (const id of ["lsDock", "lsPot", "lsLog", "lsOpp", "lsDir"]) ro.observe($(id)); }
 }
 
 export function mediaReset() {
@@ -121,7 +121,7 @@ function paintTicker(items: Showing[], cardInTicker: Showing | null, t: number) 
   const box = $("lsTicker");
   const want: { key: string; tag: string; text: string; who?: string; press: number }[] = [];
   if (cardInTicker) {
-    const c = cardInTicker.cue, i = shownLines(cardInTicker, t) - 1, l = c.lines[Math.max(0, i)];
+    const c = cardInTicker.cue, i = shownLines(cardInTicker, t) - 1, l = linesOf(cardInTicker)[Math.max(0, i)];
     want.push({ key: `${c.id}#${i}`, tag: PROGRAM_LABEL[c.program ?? ""] ?? "節目", text: l.text, who: l.who, press: c.level });
     log(c, "ticker-card", t);
   } else {
@@ -158,9 +158,76 @@ function paintTicker(items: Showing[], cardInTicker: Showing | null, t: number) 
 }
 
 // 小卡一行一行出來：照小卡的時間平均分（至少 0.5 秒、最多 1.1 秒一行），最後一行停久一點
-const lineStep = (s: Showing) => Math.max(500, Math.min(1100, (s.until - s.start - 900) / Math.max(1, s.cue.lines.length - 1)));
-const shownLines = (s: Showing, t: number) => Math.min(s.cue.lines.length, 1 + Math.floor((t - s.start) / lineStep(s)));
-const nextLineAt = (s: Showing) => (shownLines(s, now()) >= s.cue.lines.length ? Infinity : s.start + shownLines(s, now()) * lineStep(s));
+//   太長、一句單獨都放不下的（賭上之物、賽前豪言是玩家自己打的字）：切成幾段字幕依序播，每段都放得下
+type Line = Cue["lines"][number];
+//   切過的小卡另外記：要播的每一段、每段多久、從什麼時候開始算（中途重切時，從正在播的那段接著算）
+const split = new WeakMap<Showing, { lines: Line[]; step: number; base: number }>();
+const linesOf = (s: Showing) => split.get(s)?.lines ?? s.cue.lines;
+const lineStep = (s: Showing) => split.get(s)?.step ?? Math.max(500, Math.min(1100, (s.until - s.start - 900) / Math.max(1, s.cue.lines.length - 1)));
+const baseOf = (s: Showing) => split.get(s)?.base ?? s.start;
+const shownLines = (s: Showing, t: number) => Math.min(linesOf(s).length, 1 + Math.floor((t - baseOf(s)) / lineStep(s)));
+const nextLineAt = (s: Showing) => (shownLines(s, now()) >= linesOf(s).length ? Infinity : baseOf(s) + shownLines(s, now()) * lineStep(s));
+const SEG_STEP = 1100, SEG_LAST = 1600;
+
+function lineEl(l: Line) {
+  const li = document.createElement("li");
+  if (l.who) { const w = document.createElement("i"); w.textContent = l.who; li.appendChild(w); }
+  const tx = document.createElement("span");
+  tx.textContent = l.text;
+  li.appendChild(tx);
+  return li;
+}
+// 量：這一句單獨擺進小卡放不放得下（小卡已經放好位置、清空）
+function fitsAlone(list: HTMLElement, l: Line) {
+  list.replaceChildren(lineEl(l));
+  return list.scrollHeight <= list.clientHeight + 1;
+}
+// 把放不下的一句切成幾段：每段盡量長、優先切在標點後面（或『「（ 前面），不切在字中間；說話的人只標在第一段
+const BREAK_AFTER = "，。：、；！？」』）…", BREAK_BEFORE = "『「（";
+function segments(list: HTMLElement, l: Line): Line[] | null {
+  const out: Line[] = [];
+  let rest = Array.from(l.text);
+  while (rest.length) {
+    const who = out.length ? undefined : l.who;
+    if (fitsAlone(list, { who, text: rest.join("") })) { out.push({ who, text: rest.join("") }); break; }
+    let lo = 0, hi = rest.length;                    // 找放得下的最長開頭
+    while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (fitsAlone(list, { who, text: rest.slice(0, m).join("") })) lo = m; else hi = m - 1; }
+    if (lo === 0 || out.length >= 8) return null;     // 連一個字都放不下、或切太碎：照原本的放
+    let cut = lo;
+    for (let j = lo; j >= Math.ceil(lo * 0.5); j--) {
+      if (BREAK_AFTER.includes(rest[j - 1]) || (j < rest.length && BREAK_BEFORE.includes(rest[j]))) { cut = j; break; }
+    }
+    out.push({ who, text: rest.slice(0, cut).join("") });
+    rest = rest.slice(cut);
+  }
+  return out;
+}
+function splitLongLines(s: Showing) {
+  const list = $("lsCastLines");
+  const lines: Line[] = [];
+  let changed = false;
+  for (const l of s.cue.lines) {
+    const seg = fitsAlone(list, l) ? null : segments(list, l);
+    if (seg && seg.length > 1) { lines.push(...seg); changed = true; } else lines.push(l);
+  }
+  list.replaceChildren();
+  if (!changed) return;
+  split.set(s, { lines, step: SEG_STEP, base: s.start });
+  stage.extendCard(s.start + (lines.length - 1) * SEG_STEP + SEG_LAST);
+}
+// 播到一半空位變小了（輪到你、按鈕多出來）：正在播的那一句放不下，就把它當場再切，從第一段接著播
+function resplitCurrent(s: Showing, list: HTMLElement, t: number) {
+  const lines = linesOf(s), i = Number(list.dataset.n ?? 0) - 1;
+  if (i < 0 || i >= lines.length) return;
+  const seg = segments(list, lines[i]);
+  list.replaceChildren(lineEl(lines[i]));
+  if (!seg || seg.length < 2) return;
+  const next = [...lines.slice(0, i), ...seg, ...lines.slice(i + 1)];
+  split.set(s, { lines: next, step: SEG_STEP, base: t - i * SEG_STEP });
+  list.replaceChildren(lineEl(next[i]));
+  list.dataset.n = String(i + 1);
+  stage.extendCard(t + (next.length - 1 - i) * SEG_STEP + SEG_LAST);
+}
 
 // 小卡的位置：對手那一格、方向、賭盤、紀錄的下面，到底部固定區的上面；放不下回傳 false
 function zone() {
@@ -195,24 +262,21 @@ function paintCard(s: Showing | null, t: number) {
     const label = PROGRAM_LABEL[c.program ?? ""] ?? "節目";
     $("lsCastProg").textContent = c.title?.includes(label) ? "LIVE" : label;     // 標題已經有節目名就不重複
     $("lsCastTitle").textContent = c.title ?? "";
-    $("lsCastLines").replaceChildren();
+    splitLongLines(s);                         // 先量：一句單獨都放不下的切成幾段（會清空小卡）
+    $("lsCastLines").dataset.n = "0";
     el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
     log(c, "card", t);
   }
   void cardStart;
   const list = $("lsCastLines");
-  const n = shownLines(s, t);
-  while (list.children.length < n) {
-    const l = c.lines[list.children.length];
-    const li = document.createElement("li");
-    if (l.who) { const w = document.createElement("i"); w.textContent = l.who; li.appendChild(w); }
-    const tx = document.createElement("span");
-    tx.textContent = l.text;
-    li.appendChild(tx);
-    list.appendChild(li);
-  }
+  const lines = linesOf(s), n = shownLines(s, t);
+  // 記住已經出到第幾句（舊的收掉之後不會再補回來，不會重複出現）
+  for (let i = Number(list.dataset.n ?? 0); i < n; i++) list.appendChild(lineEl(lines[i]));
+  list.dataset.n = String(Math.max(n, Number(list.dataset.n ?? 0)));
   // 空間不夠就讓舊的對白往上收掉（不縮字、不切半行）
   while (list.children.length > 1 && list.scrollHeight > list.clientHeight + 1) list.firstElementChild!.remove();
+  // 只剩正在播的這一句還是放不下（空位中途變小）：把它再切成放得下的幾段
+  if (list.children.length === 1 && list.scrollHeight > list.clientHeight + 1) resplitCurrent(s, list, t);
 }
 
 function clearScreen() {
