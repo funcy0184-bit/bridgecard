@@ -141,4 +141,5 @@ function cheatDoors(app) {
   let taps = []; document.querySelector("h1").addEventListener("click", ev => { taps = [...taps.filter(t => ev.timeStamp - t < 2000), ev.timeStamp]; if (taps.length >= 5) { taps = []; toggle(true).then(() => app.ui.log("已開啟製作人修改器")); } });
   if (ask.get("cheat") === "1" || ask.get("dev") === "1") toggle(true);
 }
-boot();
+// 主要的遊戲是守營地（camp.js）。以前的自由沙盒留在 ?free=1，修改器和 #維度 的網址也走沙盒
+if (/[?&](free|cheat|dev)=1/.test(location.search) || location.hash.length > 1) boot(); else import("./camp.js").then(m => m.boot());

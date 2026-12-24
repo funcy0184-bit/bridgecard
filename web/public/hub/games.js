@@ -11,6 +11,6 @@ export const GAMES = [
   { id: "break", name: "斷界之拳", href: "/break/", world: "tower", meta: "異能格鬥・單人", ring: ["#5a2a9c", "#b45cff", "#ffc4f2"], badge: "初代" },
   { id: "chainfall", name: "CHAINFALL", href: "/chainfall/", world: "forge", meta: "鎖鏈甩人・單人", ring: ["#1b4a78", "#49ffe1", "#fff1c5"], badge: "試玩" },
   { id: "chainrun", name: "CHAINRUN", href: "/chainrun/", world: "skyline", meta: "盪鎖鏈往前衝・單人", ring: ["#7a2a6a", "#ff7ab0", "#ffe6b0"], badge: "試玩" },
-  { id: "gewai", name: "格外", href: "/gewai/", world: "gewai", meta: "像素生態沙盒・單人", ring: ["#1f6b48", "#5cc98c", "#f4f9ef"], badge: "開發中" },
+  { id: "gewai", name: "格外", href: "/gewai/", world: "gewai", meta: "守營地動作・單人", ring: ["#1f6b48", "#5cc98c", "#f4f9ef"], badge: "開發中" },
   { id: "next", name: "下一個世界", world: "static", meta: "訊號不穩，還沒開門", ring: ["#38406e", "#6d7bb0", "#c3cdf2"] },
 ];

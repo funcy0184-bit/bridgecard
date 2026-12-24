@@ -30,7 +30,7 @@ export function buildDB(raw) {
 
 // 生物資料補上預設值。外面貼進來的 JSON 也是走這條路，走之前要先過 validate.js
 export const addSpecies = (db, spec) => db.species[spec.id] = compile(db, spec);
-function compile(db, spec) {
+export function compile(db, spec) {
   const s = { rarity: 1, tags: [], diet: [], fear: [], aura: [], brain: [], onPet: [], lines: {}, text: "", ...spec };
   s.body = { mass: 1, density: 1, bounce: 0.2, friction: 0.8, gravity: 1, phase: false, ...spec.body };
   s.move = { type: "still", speed: 0, jump: 0, ...spec.move };
