@@ -13,7 +13,7 @@ const COND = {
   night: W => W.phase === "night", day: W => W.phase === "day", dusk: W => W.phase === "dusk", inWater: (W, e) => e.sub > 0.3, onGround: (W, e) => e.grounded,
   watched: (W, e) => W.cursor && Math.hypot(W.cursor.x - e.x, W.cursor.y - e.y) < 60, crowded: (W, e) => W.around(e, 90).filter(o => o.sp.kind !== "object").length > 5,
   near: (W, e, v) => v.startsWith("cell:") ? hasCell(W, e, W.db.matId[v.slice(5)]) : !!W.near(e, v, 80), has: (W, e, v) => !!e.st[v], chance: (W, e, v) => W.r() < +v,
-  biome: (W, e, v) => W.biomeAt(e.x).id === v, dim: (W, e, v) => W.dim.id === v,
+  biome: (W, e, v) => W.biomeAt(e.x).id === v, dim: (W, e, v) => W.dim.id === v, rain: W => W.sky === "rain", covered: (W, e) => W.covered(e.x, e.y - e.hh),
 };
 export const CONDITIONS_IMPLEMENTED = Object.keys(COND);
 export function test(W, e, c) { const no = c[0] === "!", s = no ? c.slice(1) : c, i = s.indexOf(":"), k = i < 0 ? s : s.slice(0, i); return !!COND[k]?.(W, e, i < 0 ? "" : s.slice(i + 1)) !== no; }
@@ -54,7 +54,7 @@ function findFood(W, e) {
   const sp = e.sp;
   if (sp.dietEnts.length) {
     let best = null, bd = 190;
-    for (const o of W.ents) if (o !== e && !o.held && !o.carried && o.sp.id !== sp.id && (o.sp.kind === "object" ? o.sp.tags.includes("edible") || o.sp.tags.includes("drink") : W.countOf(o.sp.id) > (o.sp.home?.pop?.[0] ?? 0) && e.hunger < 38) && sp.dietEnts.some(s => matches(s, o.sp, sp))) { const d = dist(e, o); if (d < bd) { bd = d; best = o; } }
+    for (const o of W.ents) if (o !== e && !o.held && !o.carried && !o.mate && !o.boss && o.sp.id !== sp.id && (o.sp.kind === "object" ? o.sp.tags.includes("edible") || o.sp.tags.includes("drink") : W.countOf(o.sp.id) > (o.sp.home?.pop?.[0] ?? 0) && e.hunger < 38) && sp.dietEnts.some(s => matches(s, o.sp, sp))) { const d = dist(e, o); if (d < bd) { bd = d; best = o; } }
     if (best) return { ent: best };
   }
   if (!sp.dietCells.size) return null;
@@ -98,6 +98,11 @@ const VERB = {
   ring: (W, e, w) => { VERB.bounce(W, e); if (!e.act.done) { e.act.done = true; W.sound("alarm", e.x, e.y); W.say(e, e.sp.lines.scared); for (const o of W.around(e, w.radius ?? 90)) if (o.asleep) { o.asleep = false; o.next = 0; o.mood = clamp(o.mood - 6, 0, 100); W.fx("anger", o.x, o.y - o.h / 2, 1); } } },
   emit: (W, e, w) => { VERB.idle(W, e); if (W.r() < (w.rate ?? 4) / 60) W.cells.scatter((e.x + e.face * e.w * 0.6) / CELL | 0, (e.y - e.dy * 2) / CELL | 0, W.db.matId[w.cell], 1, 2); },
   dig: (W, e) => { e.ctl.lat = 0; if (W.r() < 0.12) W.cells.dig((e.x + e.dx * (e.hw + 3)) / CELL | 0, (e.y + e.dy * (e.hh + 3)) / CELL | 0, 2); },
+  shelter: (W, e) => { // 躲雨：找最近有東西擋的地方
+    if (W.covered(e.x, e.y - e.hh)) { VERB.idle(W, e); return; }
+    if (!e.goal || e.goal.dry !== true) { e.goal = null; for (let k = 1; k <= 14 && !e.goal; k++) for (const s of [1, -1]) { const x = e.x + s * k * 24; if (W.covered(x, e.y - e.hh)) { e.goal = { x: x + s * 8, y: e.y, dry: true }; break; } } if (!e.goal) return roam(W, e, 200, 1.4); }
+    go(W, e, e.goal.x, e.goal.y, 1.5);
+  },
   deliver: (W, e) => {
     const c = e.carry;
     if (c && !c.dead) {
@@ -111,14 +116,18 @@ const VERB = {
   },
 };
 export const VERBS_IMPLEMENTED = Object.keys(VERB);
-const HOLD = { sprint: 2, sing: 3, ring: 1.4, spin: 2, blink: 1, bounce: 2.4, emit: 1.6, forage: 3, deliver: 8, idle: 2.2, flee: 1.2, dig: 1.2, orbit: 4, school: 4, perch: 6, wander: 3 };
+const HOLD = { sprint: 2, sing: 3, ring: 1.4, spin: 2, blink: 1, bounce: 2.4, emit: 1.6, forage: 3, deliver: 8, idle: 2.2, flee: 1.2, dig: 1.2, shelter: 5, orbit: 4, school: 4, perch: 6, wander: 3 };
 
 export function think(W, e, dt) {
   const s = e.st, sp = e.sp; e.spin = 0;
   e.blockT = e.blocked ? (e.blockT ?? 0) + dt : 0;
   if (e.held || s.frozen) { e.ctl.lat = e.ctl.x = e.ctl.y = 0; return; }
   // 睡著：睡飽、肚子餓爆、被吵醒才會起來
-  if (e.asleep) { e.ctl.lat = e.ctl.x = e.ctl.y = 0; if (e.energy > 90 || (e.hunger < 6 && e.energy > 30)) { e.asleep = false; e.next = 0; } else return; }
+  if (e.asleep && !e.boss) { e.ctl.lat = e.ctl.x = e.ctl.y = 0; if (e.energy > 90 || (e.hunger < 6 && e.energy > 30)) { e.asleep = false; e.next = 0; } else return; }
+  // 隨行夥伴：跟著格主走，離太遠會自己追上來
+  if (e.mate && W.lead && !e.follow) { const L = W.lead, d = Math.abs(e.x - L.x) + Math.abs(e.y - L.y) * 0.7, gap = 50 + e.mate * 34; if (d > 640) { const p = W.free(e.sp, L.x - e.mate * 22, L.y); W.fx("pixel", e.x, e.y, 5); e.x = p.x; e.y = p.y; e.vx = e.vy = 0; W.fx("pixel", e.x, e.y, 5); } else if (d > gap + 60 || (e.chase && d > gap)) { e.chase = true; e.ctl.lat = 0; go(W, e, L.x, is2D(e) ? L.y - 20 : e.dx ? L.y : e.y, clamp(d / 130, 1.2, 3)); return; } e.chase = false; }
+  // 暴走的大傢伙：往格主這邊衝，到了附近就來回踱步
+  if (e.boss) { e.asleep = false; const L = W.lead; if (L && Math.abs(e.x - L.x) > 110) go(W, e, L.x, e.y, s.sticky ? 0.5 : 1.2); else roam(W, e, 70, s.zen ? 0.4 : 1.5); return; }
   if (s.burning) { roam(W, e, 200, 2); return; }
   if (s.glitched && W.r() < 0.012) W.blink(e, 46);
   if (e.follow) { if ((e.followT -= dt) < 0 || e.follow.dead) e.follow = null; else { const o = e.follow, d = dist(e, o); if (d > (e.w + o.w) / 2 + 8) go(W, e, o.x, o.y - (is2D(e) ? 8 : 0), 1.1); else e.ctl.lat = e.ctl.x = e.ctl.y = 0; return; } }

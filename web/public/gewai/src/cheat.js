@@ -10,19 +10,26 @@ const TIME = { dawn: 0.97, day: 0.2, dusk: 0.57, night: 0.78 }, TNAME = { dawn: 
 const alive = e => e.sp.kind !== "object";
 
 export function mount(app) {
-  const { db, uni, ui, R, cam } = app, say = t => ui.log(t), W = () => app.W;
+  const { db, uni, ui, R, cam } = app, P = app.player, say = t => ui.log(t), W = () => app.W;
   const picked = () => { const e = app.picked; if (!e || e.dead || !alive(e)) { say("先點一隻格靈"); return null; } return e; };
   const api = {
     shown: false,
     open(show = true) { api.shown = show; box.hidden = !show; tab.setAttribute("aria-pressed", show); if (show) refresh(); },
-    mode(m) { ui.setMode(m === "player" ? "player" : "dev"); refresh(); },
+    mode(m) { P.setMode(m === "player" ? "player" : "dev"); refresh(); },
+    jumpStep(n) { if (!P.on) api.mode("player"); const ok = P.jump(n); refresh(); return ok; },
+    tameSelected() { const e = picked(); if (!e) return null; if (!P.on) { say("先切到玩家模式"); return null; } if (e.own || e.boss) { say("牠已經是夥伴，或是還在暴走"); return null; } return P.tame(e); },
+    reveal() { P.fog().all(); P.save(); },
+    weather(k) { if (W().dim.night !== "cycle") { say(`${W().dim.name}沒有天氣變化`); return false; } W().setSky(k); return true; },
+    boss() { if (!P.on) api.mode("player"); if (W().dim.id !== "ingrid") app.travel("ingrid"); return P.spawnBoss(); },
+    calm(n = 50) { if (!P.boss) { say("場上沒有暴走的大傢伙"); return; } P.calmBoss(n, "修改器"); },
+    freeSkills(v = !P.free) { P.free = v; },
     spawn(id, { big = false } = {}) { const e = app.call(id); if (!e) { say("叫不出來"); return null; } if (big) { const p = W().free(e.sp, e.x, e.y, 2.5); e.setScale(2.5); e.x = p.x; e.y = p.y; } return e; },
     setTime(t) { const u = TIME[t]; if (u === undefined) return false; if (W().dim.night !== "cycle") { say(`${W().dim.name}沒有日夜，時間固定`); return false; } W().clock = DAY * u; return true; },
     maxStats() { for (const e of W().ents) if (alive(e)) { e.hunger = e.energy = e.mood = 100; e.starve = 0; } },
     status(id, sec = 10) { const e = picked(); if (e) { e.st = {}; applyStatus(W(), e, id, sec); if (!e.st[id]) say(`${e.sp.name}對「${STATUSES[id].name}」免疫`); } return e; },
     set(stat, v) { const e = picked(); if (e && ["hunger", "energy", "mood"].includes(stat)) { e[stat] = clamp(v, 0, 100); e.next = 0; e.act = null; } return e; },
     lure() { const e = W().lure(); if (!e) say("現在的畫面沒有符合誰的棲地，看下面還差什麼"); return e; },
-    unlockAll() { for (const id in db.species) uni.saw(id); if (ui.page === "dex") ui.open("dex"); },
+    unlockAll() { P.S.dims = Object.keys(db.dims); if (P.on) for (const id in db.dims) if (uni.worlds[id]) P.fog(id).all(); for (const id in db.species) uni.saw(id); if (ui.page === "dex") ui.open("dex"); },
     count(id, n) { uni.count(id, n); if (ui.page === "law") ui.open("law"); },
     travel: id => app.travel(id),
     // 快照：格靈、時間、計數、圖鑑。地形不含在內
@@ -37,21 +44,25 @@ export function mount(app) {
 
   const btn = (t, f, on) => h("button", { type: "button", onclick: ev => { f(ev); refresh(); }, ...(on === undefined ? {} : { "aria-pressed": !!on }) }, t), row = (...k) => h("div", { class: "row" }, k), sel = (id, label, list) => h("select", { id, "aria-label": label }, list.map(([v, t]) => h("option", { value: v }, t)));
   const who = sel("c-sp", "要叫誰", Object.values(db.species).map(s => [s.id, s.name])), stat = sel("c-st", "狀態", Object.entries(STATUSES).map(([k, v]) => [k, v.name])), text = h("textarea", { id: "c-json", spellcheck: false, "aria-label": "快照 JSON", placeholder: "貼上快照" }), near = h("div", { class: "near", id: "c-near" }), top = h("p"), dyn = {}; for (const k of ["mode", "time", "speed", "show", "dims"]) dyn[k] = h("div", { class: "row" });
-  let sure = 0; const wipe = h("button", { type: "button", class: "bad", onclick: () => { if (Date.now() - sure > 4000) { sure = Date.now(); wipe.textContent = "再按一次：連自己造的格靈一起清掉"; setTimeout(() => { wipe.textContent = "清空存檔重來"; }, 4000); return; } try { for (const k of Object.keys(localStorage)) if (k.startsWith("gewai.")) localStorage.removeItem(k); } catch { /* 無痕模式 */ } location.reload(); } }, "清空存檔重來");
+  for (const k of ["step", "sky", "boss"]) dyn[k] = h("div", { class: "row" });
+  let sure = 0; const wipe = h("button", { type: "button", class: "bad", onclick: () => { if (Date.now() - sure > 4000) { sure = Date.now(); wipe.textContent = "再按一次：連自己造的格靈一起清掉"; setTimeout(() => { wipe.textContent = "清空存檔重來"; }, 4000); return; } P.off = true; try { for (const k of Object.keys(localStorage)) if (k.startsWith("gewai.")) localStorage.removeItem(k); } catch { /* 無痕模式 */ } location.reload(); } }, "清空存檔重來");
   const copy = async () => { const t = JSON.stringify(api.save()); text.value = t; try { await navigator.clipboard.writeText(t); say("快照已複製"); } catch { say("複製不了，請從框框裡自己選取"); } };
   const box = h("section", { id: "cheat", hidden: true, "aria-label": "製作人修改器" }, h("header", {}, "製作人修改器", h("button", { type: "button", "aria-label": "收起修改器", onclick: () => api.open(false) }, "收起")), h("div", { class: "in" },
-    h("h3", {}, "模式"), dyn.mode, row(wipe),
-    h("h3", {}, "召喚"), row(who, btn("叫出來", () => api.spawn(who.value)), btn("巨大版", () => api.spawn(who.value, { big: true }))), row(btn("圖鑑全部標成看過", api.unlockAll)),
+    h("h3", {}, "模式"), dyn.mode, dyn.step, row(btn("重新開始新手教學", () => P.reset()), wipe),
+    h("h3", {}, "召喚"), row(who, btn("叫出來", () => api.spawn(who.value)), btn("巨大版", () => api.spawn(who.value, { big: true }))), row(btn("圖鑑和維度全開", api.unlockAll), btn("收服選中的", api.tameSelected)), dyn.boss,
     h("h3", {}, "數值"), top, row(btn("全場吃飽睡飽", api.maxStats), btn("選中的餓爆", () => api.set("hunger", 0)), btn("選中的累倒", () => api.set("energy", 0))), row(stat, btn("上狀態", () => api.status(stat.value)), btn("清狀態", () => { const e = picked(); if (e) e.st = {}; })), row(btn("功德 +100", () => api.count("功德", 100)), btn("旺氣 +10", () => api.count("旺氣", 10))),
-    h("h3", {}, "世界與時間"), dyn.time, dyn.speed, dyn.dims, dyn.show,
+    h("h3", {}, "世界與時間"), dyn.time, dyn.sky, row(btn("掀開這裡的迷霧", api.reveal)), dyn.speed, dyn.dims, dyn.show,
     h("h3", {}, "棲地"), row(btn("立刻吸引一隻", api.lure)), h("p", {}, "這個畫面最接近誰的條件："), near,
     h("h3", {}, "快照"), h("p", {}, "記下格靈、時間、圖鑑和計數，不含地形。"), row(btn("複製", copy), btn("從框框還原", () => { try { api.load(JSON.parse(text.value)); } catch { say("這份快照讀不懂"); } })), text, row(btn("存成測試點 A", () => { store.set("cheatA", api.save()); say(store.get("cheatA", null) ? "已存成測試點 A" : "存不了，瀏覽器不給存"); }), btn("讀取測試點 A", () => { const d = store.get("cheatA", null); if (d) api.load(d); else say("還沒有測試點 A"); })),
-    h("p", {}, "跳新手步驟、直接收服、召喚 Boss、技能免冷卻：等那些玩法做出來再接上。")));
+    h("h3", {}, "玩家存檔"), row(btn("複製存檔", async () => { const t = JSON.stringify(P.pack()); text.value = t; try { await navigator.clipboard.writeText(t); say("存檔已複製"); } catch { say("複製不了，請從框框裡自己選取"); } }), btn("從框框還原存檔", () => { try { const d = JSON.parse(text.value); if (d?.v !== 1 || !Array.isArray(d.owned)) throw 0; P.off = true; P.restore(d); } catch { say("這份存檔讀不懂"); } })),
+    h("p", {}, "四大守關 Boss 還沒做，這裡叫出來的是新手那隻。")));
   const tab = h("button", { type: "button", id: "cheatbtn", onclick: () => api.open(!api.shown) }, "修改器"); document.body.append(tab, box);
 
   function refresh() {
     if (!api.shown) return; const w = W();
     dyn.mode.replaceChildren(btn("開發者模式", () => api.mode("dev"), ui.mode === "dev"), btn("玩家模式", () => api.mode("player"), ui.mode === "player"));
+    dyn.step.replaceChildren(...[1, 2, 3, 4, 5, 6, "done"].map(n => btn(n === "done" ? "畢業" : `第${n}步`, () => api.jumpStep(n), P.on && P.S.step === n))); dyn.sky.replaceChildren(...Object.entries({ clear: "晴", rain: "雨", mist: "霧", meteor: "流星雨" }).map(([k, t]) => btn(t, () => api.weather(k), w.sky === k)));
+    dyn.boss.replaceChildren(btn("叫暴走爆肝龍", () => api.boss()), btn("火氣 -50%", () => api.calm(50)), btn("招式免冷卻", () => api.freeSkills(), P.free));
     dyn.time.replaceChildren(...Object.keys(TIME).map(t => btn(TNAME[t], () => api.setTime(t))));
     dyn.speed.replaceChildren(...[0, 1, 4, 8].map(v => btn(v ? `${v}倍` : "暫停", () => app.setSpeed(v), app.speed === v)));
     dyn.dims.replaceChildren(...Object.values(db.dims).map(d => btn(d.name, () => api.travel(d.id), d.id === w.dim.id)));

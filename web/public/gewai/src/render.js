@@ -42,14 +42,32 @@ export class Renderer {
     const L = W.ents.filter(e => e.x > cx - 40 && e.x < cx + vw + 40 && e.y > cy - 40 && e.y < cy + vh + 40).sort((a, b) => (a.sp.kind === "object" ? 0 : 1) - (b.sp.kind === "object" ? 0 : 1) || a.uid - b.uid);
     for (const e of L) this.entity(W, e, cx, cy, ui);
     x.drawImage(this.fore, ox, oy);
-    this.particles(dt, W, cx, cy); this.light(W, L, cx, cy);
+    this.particles(dt, W, cx, cy); this.sky_(W, cx, cy); this.light(W, L, cx, cy); if (ui.fog) this.mist(ui.fog, cx, cy);
     if (ui.brush) { const r = ui.brush.r * CELL, bx = Math.floor(ui.brush.x / CELL) * CELL - cx, by = Math.floor(ui.brush.y / CELL) * CELL - cy; x.strokeStyle = "#fff"; x.globalAlpha = 0.85; x.setLineDash([2, 2]); x.strokeRect(bx - r + 0.5, by - r + 0.5, r * 2 + 1, r * 2 + 1); x.setLineDash([]); x.globalAlpha = 1; }
     if (ui.ghost) { const s = sprite(ui.ghost.sp); x.globalAlpha = 0.6; x.drawImage(s, Math.round(ui.ghost.x - cx - s.width / 2), Math.round(ui.ghost.y - cy - s.height / 2)); x.globalAlpha = 1; }
     // 放大
     const c = this.c, k = this.k; c.imageSmoothingEnabled = false; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.lo, -Math.round((cam.x - cx) * k), -Math.round((cam.y - cy) * k), Math.round(vw * k), Math.round(vh * k));
     this.sx = p => (p - cam.x) * k; this.sy = p => (p - cam.y) * k;
-    if (ui.picked && !ui.picked.dead) this.mark(ui.picked); this.talk(dt, L); if (this.labels) this.tags_(L);
+    if (ui.picked && !ui.picked.dead) this.mark(ui.picked); this.talk(dt, ui.fog ? L.filter(e => ui.fog.at(e.x, e.y)) : L); if (ui.hint && !ui.hint.dead) this.point(ui.hint); if (ui.boss && !ui.boss.dead) this.rage(ui.boss); if (this.labels) this.tags_(L);
   }
+  // 天氣：雨絲、薄霧、流星。只畫在看得到天空的地方
+  sky_(W, cx, cy) {
+    if (W.dim.night !== "cycle" || W.sky === "clear") return; const { x, vw, vh } = this, t = this.t, surf = i => (W.cells.surf[clamp((cx + i) / CELL | 0, 0, W.cells.w - 1)] + 6) * CELL - cy;
+    if (W.sky === "rain") { x.fillStyle = "rgba(60,80,120,.16)"; x.fillRect(0, 0, vw, vh); x.fillStyle = "#cfe6f5"; x.globalAlpha = 0.6; const n = vw * vh / 1500 | 0; for (let i = 0; i < n; i++) { const h = hash(i, 9), px = ((h % 9973) - t * 60 * 2 - cx * 1) % vw, X = (px + vw) % vw | 0, Y = ((h >> 13) + t * 420) % vh | 0; if (Y < surf(X) && !W.biomeAt(cx + X).weather) { x.fillRect(X, Y, 1, 5); x.fillRect(X - 1, Y + 5, 1, 3); } } x.globalAlpha = 1; }
+    else if (W.sky === "mist") { for (let k = 0; k < 5; k++) { x.fillStyle = `rgba(236,242,240,${0.1 + k * 0.03})`; for (let s = 0; s < vw; s += 4) { const y = surf(s) - 70 + k * 15 + noise1((s + cx + t * (6 + k * 3)) / 60, k + 40) * 34 | 0; x.fillRect(s, y, 4, Math.max(0, surf(s) + 8 - y)); } } }
+    else if (W.sky === "meteor") for (let i = 0; i < 6; i++) { const u = (t * 0.35 + i * 0.37) % 1.6; if (u > 1) continue; const h = hash(i + Math.floor(t * 0.35 + i * 0.37) * 7, 4), X = (h % vw) + 120 - u * 260, Y = u * vh * 0.62 + (h >> 9) % 40; for (let k = 0; k < 14; k++) { x.globalAlpha = (1 - k / 14) * (1 - u); x.fillStyle = ["#fff6d0", "#8fd4e8", "#e8579a"][k / 5 | 0]; x.fillRect(X + k * 5 | 0, Y - k * 4 | 0, k < 2 ? 3 : 2, 2); } x.globalAlpha = 1; }
+  }
+  // 迷霧：還沒去過的地方蓋著一層棉花
+  mist(F, cx, cy) {
+    const Q = 4, w = Math.ceil(this.vw / Q) + 2, h = Math.ceil(this.vh / Q) + 2, ox = Math.floor(cx / Q), oy = Math.floor(cy / Q); if (this.mc?.width !== w || this.mc.height !== h) { this.mc = canvas(w, h); this.mx = this.mc.getContext("2d"); this.mi = this.mx.createImageData(w, h); this.m32 = new Uint32Array(this.mi.data.buffer); } const D = this.m32, T = F.w ? 32 : 32;
+    for (let j = 0; j < h; j++) { const fy = ((oy + j) * Q + 2) / T - 0.5, y0 = Math.floor(fy), v = fy - y0; for (let i = 0; i < w; i++) { const fx = ((ox + i) * Q + 2) / T - 0.5, x0 = Math.floor(fx), u = fx - x0, s = (F.tile(x0, y0) * (1 - u) + F.tile(x0 + 1, y0) * u) * (1 - v) + (F.tile(x0, y0 + 1) * (1 - u) + F.tile(x0 + 1, y0 + 1) * u) * v; if (s >= 0.98) { D[j * w + i] = 0; continue; } const n = this.tex[((oy + j) & 127) * TEX + ((ox + i) & 127)], k = s + (n === 1 ? 0.14 : n === 3 ? -0.12 : 0) + (hash(ox + i, oy + j) & 7) * 0.012; D[j * w + i] = k > 0.8 ? 0 : k > 0.55 ? 0x99f4f0ea : k > 0.3 ? 0xeef0ebe4 : n === 1 ? 0xfff4f1ec : n === 3 ? 0xffe2dbd2 : 0xffebe5dd; } }
+    this.mx.putImageData(this.mi, 0, 0); this.x.drawImage(this.mc, ox * Q - cx, oy * Q - cy, w * Q, h * Q);
+  }
+  point(e) { // 新手提示：紅筆箭頭。目標在畫面外就貼著邊指方向
+    const c = this.c, k = this.k, W = this.el.width, H = this.el.height, m = 60 * this.dpr, tx = this.sx(e.x), ty = this.sy(e.y - e.hh - 8), out = tx < 0 || tx > W || ty < 0 || ty > H, x = clamp(tx, m, W - m), y = clamp(ty, m * 2, H - m * 2.6), a = out ? Math.atan2(ty - y, tx - x) : Math.PI / 2, b = Math.sin(this.t * 5) * 5 * this.dpr, s = 9 * this.dpr; void k;
+    c.save(); c.translate(x, y); c.rotate(a - Math.PI / 2); c.translate(0, b - s); for (const [col, w] of [["#f7f9f4", 9], ["#d6362b", 4]]) { c.strokeStyle = col; c.lineWidth = w * this.dpr; c.beginPath(); c.moveTo(0, -s * 3); c.lineTo(0, -s * 0.3); c.moveTo(-s, -s); c.lineTo(0, 0); c.lineTo(s, -s); c.stroke(); } c.restore();
+  }
+  rage(e) { const c = this.c, d = this.dpr, w = 120 * d, x = this.sx(e.x) - w / 2, y = this.sy(e.y - e.hh) - 26 * d; c.fillStyle = "#17231d"; c.fillRect(x - 2 * d, y - 2 * d, w + 4 * d, 14 * d); c.fillStyle = "#f7f9f4"; c.fillRect(x, y, w, 10 * d); c.fillStyle = "#d6362b"; c.fillRect(x, y, w * e.rage / 100, 10 * d); }
   // ---- 天空：分色帶加網點 ----
   sky(W, cx, cy) {
     const { x, vw, vh } = this, d = W.dim, u = W.clock % 480 / 480, dk = d.night === "cycle" ? clamp(W.dark / 0.46, 0, 1) : 0, dusk = d.night === "cycle" ? Math.max(0, 1 - Math.abs(u - 0.58) / 0.1, 1 - Math.abs(u - 0.96) / 0.06) : 0, flip = d.flip, key = `${d.id}${(dk * 40 | 0)}${dusk * 24 | 0}${vh}`;
@@ -103,7 +121,8 @@ export class Renderer {
     this.bits = this.bits.filter(p => (p.t -= dt) > 0); for (const p of this.bits) { p.vx += W.g.x * 300 * dt; p.vy += W.g.y * 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; x.fillStyle = p.c; x.fillRect(p.x - cx | 0, p.y - cy | 0, 2, 2); }
   }
   light(W, L, cx, cy) {
-    const { x } = this, D = W.dark, warm = this.warm, g = this.glow, lamps = L.filter(e => e.sp.tags.includes("lamp") || e.st.burning);
+    const deep = W.dim.layers ? clamp(((cy + this.vh / 2) / CELL - W.cells.surf[clamp((cx + this.vw / 2) / CELL | 0, 0, W.cells.w - 1)] - 30) / 120, 0, 1) * 0.5 : 0; // 越深越暗
+    const { x } = this, D = Math.max(W.dark, deep), warm = this.warm, g = this.glow, lamps = L.filter(e => e.sp.tags.includes("lamp") || e.st.burning);
     if (D > 0.02) {
       const s = this.shade, q = s.getContext("2d"); q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, s.width, s.height); q.fillStyle = `rgba(14,16,46,${D})`; q.fillRect(0, 0, s.width, s.height); q.globalCompositeOperation = "destination-out";
       const hole = (px, py, r) => q.drawImage(g, (px - cx - r) / 4 | 0, (py - cy - r) / 4 | 0, r / 2 | 0, r / 2 | 0);
@@ -127,7 +146,7 @@ export class Renderer {
   }
 }
 // 小地圖：整個維度縮成一條
-export function minimap(W, el, colors) {
-  const w = el.width = 1024, h = el.height = Math.round(1024 * W.cells.h / W.cells.w * 1.0) || 80, x = el.getContext("2d"), im = x.createImageData(w, h), d = new Uint32Array(im.data.buffer), C = W.cells, fx = C.w / w, fy = C.h / h;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = (j * fy | 0) * C.w + (i * fx | 0), m = C.m[q]; d[j * w + i] = m ? colors[m] : C.bg[q] ? (C.bg[q] & 128 ? colors[C.bg[q] & 127] : 0xff3a2c2a) : 0; } x.putImageData(im, 0, 0);
+export function minimap(W, el, colors, fog) {
+  const w = el.width = 1024, h = el.height = Math.round(1024 * W.cells.h / W.cells.w * 1.0) || 80, x = el.getContext("2d"), im = x.createImageData(w, h), d = new Uint32Array(im.data.buffer), C = W.cells, fx = C.w / w, fy = C.h / h, px = CELL;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { if (fog && !fog.at((i + 0.5) * fx * px, (j + 0.5) * fy * px)) { d[j * w + i] = 0xffebe5dd; continue; } const q = (j * fy | 0) * C.w + (i * fx | 0), m = C.m[q]; d[j * w + i] = m ? colors[m] : C.bg[q] ? (C.bg[q] & 128 ? colors[C.bg[q] & 127] : 0xff3a2c2a) : 0; } x.putImageData(im, 0, 0);
 }

@@ -14,7 +14,7 @@ export const CONDITIONS = {
   always: "永遠成立", hungry: "飽足低於 45", starving: "飽足低於 12", tired: "體力低於 25", lonely: "附近 90px 沒有任何夥伴",
   happy: "心情高於 70", sad: "心情低於 30", night: "晚上", day: "白天", dusk: "黃昏", inWater: "泡在液體裡", onGround: "站在地上",
   watched: "游標在 60px 內看著牠", crowded: "附近超過 5 個夥伴", "near:<選擇器>": "80px 內有符合的東西，例如 near:tag:warm",
-  "has:<狀態>": "身上有某個狀態，例如 has:wet", "chance:<0~1>": "擲骰子，例如 chance:0.2", "biome:<id>": "目前在某個生態系", "dim:<id>": "目前在某個維度",
+  "has:<狀態>": "身上有某個狀態，例如 has:wet", "chance:<0~1>": "擲骰子，例如 chance:0.2", "biome:<id>": "目前在某個生態系", "dim:<id>": "目前在某個維度", rain: "正在下雨", covered: "頭上有東西擋著",
 };
 
 // brain 裡 do 可以用的行為
@@ -36,6 +36,7 @@ export const VERBS = {
   ring: { name: "大吵", text: "大吵大鬧，把周圍的都吵醒", params: { radius: "px，預設 90" } },
   emit: { name: "掉東西", text: "從身上掉出材質", params: { cell: "材質 id", rate: "每秒幾格，預設 4" }, need: ["cell"] },
   dig: { name: "挖洞", text: "往下挖", params: {} },
+  shelter: { name: "躲雨", text: "跑到最近的屋簷或樹下待著", params: {} },
   deliver: { name: "外送", text: "撿起吃的，送給附近肚子餓的", params: {} },
 };
 

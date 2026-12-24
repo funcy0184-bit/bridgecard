@@ -4,7 +4,7 @@ import { AURAS, CONDITIONS, EFFECTS, FX, KINDS, LINES, MOVES, SOUNDS, STATUSES, 
 
 const COND = new Set(Object.keys(CONDITIONS).map(k => k.split(":")[0]));
 const list = v => Object.keys(v).join("、");
-const FIELDS = new Set(["id", "name", "kind", "rarity", "text", "joke", "elements", "tags", "body", "move", "sprite", "home", "diet", "fear", "aura", "trail", "onPet", "brain", "voice", "lines", "discover", "skill"]);
+const FIELDS = new Set(["id", "name", "kind", "rarity", "text", "joke", "elements", "tags", "body", "move", "sprite", "home", "diet", "fear", "aura", "trail", "onPet", "brain", "voice", "lines", "discover", "skill", "asCell"]);
 
 export function validateSpecies(s, db, { existing = true } = {}) {
   const errors = [], warnings = [], bad = m => errors.push(m), hmm = m => warnings.push(m);
@@ -47,6 +47,7 @@ export function validateSpecies(s, db, { existing = true } = {}) {
       for (const p of ["to", "from", "on", "around"]) if (r.with?.[p] !== undefined && VERBS[r.do].params[p]) sel(r.with[p], `${n} 的 ${p}`); if (r.with?.cell && db.matId[r.with.cell] === undefined) bad(`${n}：沒有「${r.with.cell}」這種材質`);
     });
   }
+  if (s.asCell !== undefined && db.matId[s.asCell] === undefined) bad(`asCell 沒有「${s.asCell}」這種材質`);
   arr(s.diet, "diet").forEach(d => sel(d, "diet")); arr(s.fear, "fear").forEach(d => sel(d, "fear"));
   arr(s.aura, "aura").forEach(a => { if (!AURAS[a?.type]) bad(`aura.type 要是 ${list(AURAS)} 其中一個`); num(a?.radius, "aura.radius", 10, 200); num(a?.power, "aura.power", 0, 3); });
   if (s.trail) { if (db.matId[s.trail.cell] === undefined) bad("trail.cell 要是有的材質"); num(s.trail.chance, "trail.chance", 0, 1); }
@@ -84,5 +85,6 @@ export function validateAll(db) {
   for (const r of db.reactions) for (const k of ["a", "b", "toA", "toB"]) if (db.matId[r[k]] === undefined) errors.push(`材質反應「${r.name}」的 ${k} 不存在：${r[k]}`);
   for (const [k, s] of Object.entries(db.stamps.stamps)) for (const row of s.rows) { if (row.length !== s.rows[0].length) errors.push(`場景 ${k} 寬度不齊`); for (const c of row) if (c !== "." && db.matId[db.stamps.legend[c]] === undefined) errors.push(`場景 ${k} 有沒定義的字：${c}`); }
   for (const d of Object.values(db.dims)) for (const b of d.biomes) { for (const k of ["top", "sub", "deep"]) if (db.matId[b[k]] === undefined) errors.push(`${d.id}/${b.id} 的 ${k} 不存在`); for (const f of b.features ?? []) if (f.stamp && !db.stamps.stamps[f.stamp]) errors.push(`${d.id}/${b.id} 用了不存在的場景 ${f.stamp}`); for (const [p] of b.props ?? []) if (!db.species[p]) errors.push(`${d.id}/${b.id} 的 props 找不到 ${p}`); }
+  for (const d of Object.values(db.dims)) { for (const l of d.layers ?? []) { for (const c of [l.rock, l.pool, l.flood, ...(l.ores ?? []).map(o => o.cell)]) if (c && db.matId[c] === undefined) errors.push(`${d.id}/${l.id} 沒有材質 ${c}`); for (const [g] of l.guests ?? []) if (!db.species[g]) errors.push(`${d.id}/${l.id} 的 guests 找不到 ${g}`); } for (const [s] of d.camp?.stamps ?? []) if (!db.stamps.stamps[s]) errors.push(`${d.id} 營地用了不存在的場景 ${s}`); }
   return errors;
 }

@@ -2,7 +2,7 @@
 
 由 `node scripts/gewai.mjs` 從 `data/` 產生。想知道「現在有什麼」看這份，想知道「怎麼加」看 [AGENTS.md](../AGENTS.md)。
 
-## 格靈 31 種
+## 格靈 32 種
 
 | id | 名字 | 種類 | 元素 | 標籤 | 住在 | 吃什麼 | 被誰吃 |
 |---|---|---|---|---|---|---|---|
@@ -20,6 +20,7 @@
 | danmaku | 彈幕魚 | 生物 | 梗・潮 | aquatic fishy tiny loud trendy edible | 緩衝海：彈幕洋流、載入珊瑚礁 | 像素塵、珊瑚 | 載入母、薛貓 |
 | deadpixel | 壞點 | 物件 | 虛 | portal tiny | 到處 | — | — |
 | fan | 電風扇 | 物件 | 電・械 | metal loud | 到處 | — | — |
+| fruit | 果子 | 物件 | 芽 | edible sweet light round | 到處 | — | 糰糰 |
 | grindrat | 班味鼠 | 生物 | 械・梗 | worker tiny loud | 格內：便利森林、加班火山 | #drink、咖啡、金紙、像素塵、果子 | 爆肝龍 |
 | gummybear | Q熊 | 生物 | 芽・潮 | sweet soft bouncy cute edible sticky | 軟糖夢：果凍丘、枕頭雲 | 糖、糖漿、果子 | 糰糰 |
 | hasbeen | 過氣仔 | 靈體 | 梗・虛 | stale round fragile | 404 界：過氣墳場 | 像素塵、雜訊、金紙 | 找不到 |
@@ -35,14 +36,14 @@
 | snoozer | 再五分 | 生物 | 械・電 | loud round metal fragile | 軟糖夢：鬧鐘谷、枕頭雲 | 糖漿、雲塊、糖 | — |
 | soulcourier | 陰間外送 | 靈體 | 靈・械 | ghost worker container flying | 子時：廟口、燈籠河 | 金紙 | — |
 | tomorrowcamel | 明天駝 | 生物 | 岩・梗 | lazy big heavy calm | 格內：明天沙漠 | 葉子、果子、像素塵 | — |
-| touchgrass | 碰草羊 | 生物 | 芽 | fluffy soft calm cute | 格內：巷口草原 | 草皮、葉子 | — |
+| touchgrass | 碰草羊 | 生物 | 芽 | fluffy soft calm cute | 格內：巷口草原 | 草皮、葉子、果子 | — |
 | vendcrab | 投幣蟹 | 生物 | 械・潮 | metal container heavy drink lamp | 格內：便利森林、已讀海 | 水晶、像素塵、珊瑚、果子 | 班味鼠 |
 
 ## 維度 5 個、生態系 18 個
 
 | 維度 | 定律 | 重力 [x, y] | 彈性加成 | 生態系（id） |
 |---|---|---|---|---|
-| 格內 `ingrid` | 萬物往下掉，所以大家才需要彼此接住。 | [0,1] | 0 | 曬衣雪山（laundrypeak）、巷口草原（alley）、便利森林（conbini）、明天沙漠（deadline）、加班火山（overtime）、已讀海（seensea） |
+| 格內 `ingrid` | 萬物往下掉，所以大家才需要彼此接住。 | [0,1] | 0 | 已讀海（seensea）、曬衣雪山（laundrypeak）、巷口草原（alley）、便利森林（conbini）、明天沙漠（deadline）、加班火山（overtime） |
 | 緩衝海 `buffer` | 快到了。永遠都是快到了。 | [0,0.35] | 0 | 載入珊瑚礁（reef）、99% 海溝（trench）、彈幕洋流（barrage） |
 | 軟糖夢 `jellydream` | 沒有硬著陸這種事。 | [0,0.5] | 0.45 | 果凍丘（jellyhill）、枕頭雲（pillowcloud）、高空樹冠（skycanopy）、鬧鐘谷（alarmvalley） |
 | 404 界 `void404` | 東西會突然不見，過一下又在別的地方出現。 | [0,1] | 0.1 | 遺失網頁（lostpage）、過氣墳場（memegrave） |

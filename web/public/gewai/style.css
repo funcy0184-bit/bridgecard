@@ -45,7 +45,7 @@ h1 i:last-child::after, #boot i:last-child::after { content: "外"; position: ab
 /* 縮放 */
 #zoom { position: fixed; right: calc(56px + var(--sr)); bottom: calc(64px + var(--sb)); display: flex; z-index: 5; } #zoom button { width: 44px; min-height: 42px; padding: 0; } #zoom button + button { border-left: 0; } #znow { width: 62px !important; font-size: 16px; }
 body.open #zoom { right: calc(min(460px, 44vw) + 56px); } body.open #sys { right: calc(min(460px, 44vw) + 14px); }
-body.player #t-paint, body.player #t-put, body.player #t-erase, body.player [data-p="law"], body.player [data-p="make"] { display: none; }
+body.player:not(.canpaint) #t-paint, body.player #t-put, body.player #t-erase, body.player [data-p="law"], body.player [data-p="make"] { display: none; }
 
 /* 右邊的資料夾標籤與抽屜 */
 #tabs { position: fixed; right: 0; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 6px; z-index: 6; transition: right .16s steps(5); }
@@ -112,3 +112,13 @@ textarea { width: 100%; display: block; padding: 10px; border: 2px solid var(--l
 @media (min-width: 761px) and (max-width: 1060px) { body.open #cheatbtn { top: calc(120px + var(--st)); } }
 @media (max-width: 760px) { #cheatbtn, body.open #cheatbtn { right: calc(8px + var(--sr)); top: auto; bottom: calc(356px + var(--sb)); font-size: 15px; padding: 0 6px; } body.open #cheatbtn { display: none; } #cheat { right: 8px; top: calc(54px + var(--st)); max-height: 56%; } }
 @media (max-height: 480px) and (min-width: 600px) { #cheatbtn, body.open #cheatbtn { right: calc(8px + var(--sr)); top: calc(56px + var(--st)); bottom: auto; } body.open #cheatbtn { display: none; } #cheat { top: 8px; max-height: calc(100% - 16px); } }
+
+/* 便條、隊伍 */
+#note { position: fixed; left: calc(92px + var(--sl)); top: calc(78px + var(--st)); width: min(330px, calc(100vw - 110px)); padding: 12px 14px 10px; background: var(--paper); border: 2px solid var(--line); border-top: 8px solid var(--red); z-index: 5; } #note b { font-weight: 400; font-size: 21px; line-height: 1.3; display: block; } #note p { margin: 4px 0 8px; font-size: 16px; color: var(--mute); } #note footer { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: var(--mute); } #skip { min-height: 32px; border: 0; background: none; text-decoration: underline; font-size: 15px; padding: 0 2px; }
+body.noted #log { top: calc(250px + var(--st)); } body.noted #log p:nth-last-child(n+3) { display: none; }
+#party { position: fixed; left: calc(14px + var(--sl)); bottom: calc(64px + var(--sb)); display: flex; gap: 6px; z-index: 4; } .slot { display: flex; background: var(--paper); border: 2px solid var(--line); height: 60px; } .slot.empty { width: 60px; border-style: dashed; background: #f7f9f4aa; color: var(--mute); font-size: 14px; } .slot.empty span { margin: auto; } .slot button { border: 0; min-height: 0; height: 100%; } .slot .who { width: 58px; padding: 4px 4px 10px; position: relative; } .slot .who canvas { max-width: 46px; max-height: 40px; object-fit: contain; } .slot .who i { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 5px; background: linear-gradient(var(--line) 0 0) 0 0 / calc(var(--v, 0) * 1%) 100% no-repeat #cfe0d5; } .slot .skill { border-left: 1px solid var(--soft); font-size: 16px; padding: 0 9px; }
+body.player #tray { bottom: calc(134px + var(--sb)); }
+@media (max-width: 760px), (max-height: 480px) { #note { left: calc(8px + var(--sl)); top: calc(58px + var(--st)); width: min(300px, calc(100vw - 66px)); padding: 8px 10px 6px; } #note b { font-size: 18px; } #note p { font-size: 15px; margin: 2px 0 4px; } body.picked #note { top: calc(186px + var(--st)); } body.noted #log { top: calc(196px + var(--st)); }
+  #party { left: calc(8px + var(--sl)); bottom: calc(108px + var(--sb)); gap: 4px; } .slot { height: 50px; } .slot.empty { width: 40px; font-size: 13px; } .slot .who { width: 44px; } .slot .skill { font-size: 14px; padding: 0 5px; } body.player #tray { bottom: calc(166px + var(--sb)); } body.open #party { display: none; } }
+@media (max-width: 760px) { body.open #note { display: none; } }
+@media (max-height: 480px) and (min-width: 600px) { #note { width: 270px; } body.picked #note { left: calc(392px + var(--sl)); top: calc(58px + var(--st)); width: min(270px, calc(100vw - 460px)); } }

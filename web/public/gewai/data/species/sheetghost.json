@@ -55,6 +55,7 @@
   "diet": [ "cell:cloth", "cell:cloud", "cell:snow" ],
   "fear": [ "tag:scary" ],
   "brain": [
+    { "when": [ "rain" ], "do": "shelter" },
     { "when": [ "near:tag:scary" ], "do": "flee", "with": { "from": "tag:scary" } },
     { "when": [ "tired" ], "do": "sleep" },
     { "when": [ "hungry" ], "do": "forage" },

@@ -8,6 +8,8 @@ import { IMPLEMENTED } from "../public/gewai/src/effects.js";
 import { boxHit } from "../public/gewai/src/body.js";
 import { explain } from "../public/gewai/src/interact.js";
 import { SAMPLE } from "../public/gewai/src/sample.js";
+import { Fog } from "../public/gewai/src/fog.js";
+import { clean, fresh } from "../public/gewai/src/save.js";
 import { validateAll, validateSpecies } from "../public/gewai/src/validate.js";
 import { CONDITIONS, EFFECTS, VERBS } from "../public/gewai/src/vocab.js";
 import { Universe } from "../public/gewai/src/world.js";
@@ -88,4 +90,32 @@ describe("生態", () => {
   }, 60000);
   it("同一個種子長出同一個世界", () => { const a = new Universe(db, 7).enter("void404").cells.m, b = new Universe(db, 7).enter("void404").cells.m; expect(Buffer.compare(Buffer.from(a), Buffer.from(b))).toBe(0); });
   it("新生物放進來就會自己活", () => { const d = { ...db, species: { ...db.species } }; addSpecies(d, structuredClone(SAMPLE)); const W = new Universe(d, 1).enter("ingrid"); expect(W.countOf(SAMPLE.id)).toBeGreaterThan(0); run(W, 20); expect(W.countOf(SAMPLE.id)).toBeGreaterThan(0); });
+});
+
+describe("立體世界", () => {
+  const W = new Universe(db, 1).enter("ingrid"), C = W.cells, id = db.matId;
+  it("營地在正中央而且是平的，飛船立在那裡", () => { const K = C.camp; expect(K.x).toBe(C.w / 2); for (let x = K.x - 50; x <= K.x + 50; x += 5) expect(db.M.block[C.get(x, K.y + 1)] && !db.M.block[C.get(x, K.y - 4)], `x=${x}`).toBeTruthy(); let n = 0; for (let y = K.y - 48; y < K.y; y++) for (let x = K.x - 10; x < K.x + 10; x++) if (C.bg[y * C.w + x] & 128) n++; expect(n).toBeGreaterThan(400); });
+  it("往下有三層，直井真的通到底", () => {
+    const at = d => W.zoneAt(C.camp.x * 2, (C.camp.y + d) * 2).id; expect([at(-20), at(100), at(240), at(370)]).toEqual(["alley", "crystalmine", "hotspring", "abyss"]);
+    for (const s of C.shafts) { const seen = new Set(), q = [[s, C.surf[s] - 6]]; let deep = 0; while (q.length) { const [x, y] = q.pop(), k = y * C.w + x; if (seen.has(k) || db.M.block[C.get(x, y)] || Math.abs(x - s) > 500) continue; seen.add(k); if (y > C.surf[s]) deep = Math.max(deep, y - C.surf[s]); if (deep > 360) break; if (y > C.surf[s] - 8) q.push([x, y - 1]); q.push([x + 1, y], [x - 1, y], [x, y + 1]); } expect(deep, `直井 ${s}`).toBeGreaterThan(330); }
+  });
+});
+describe("天氣", () => {
+  it("下雨：外面會濕、火會熄；屋簷下不會濕，被單鬼會去躲", () => {
+    const W = arena("ingrid"), C = W.cells, id = db.matId, X = C.camp.x + 200; for (let j = 60; j < 160; j++) for (let i = X - 150; i < X + 150; i++) { C.set(i, j, j > 140 ? id.stone : 0); C.bg[j * C.w + i] = 0; } for (let i = X + 40; i < X + 80; i++) C.set(i, 90, id.stone);
+    W.view.x = X * 2 - 240; W.view.y = 120; W.setSky("rain"); const out = W.spawn("mochi", X * 2 - 80, 270), under = W.spawn("mochi", X * 2 + 120, 270), g = W.spawn("sheetghost", X * 2, 200); for (const e of [out, under, g]) { e.hunger = e.energy = 95; e.asleep = false; }
+    expect(W.covered(under.x, under.y)).toBe(true); expect(W.covered(out.x, out.y)).toBe(false); W.step(1 / 60); let a = false; for (let i = 0; i < 70; i++) { W.step(1 / 60); a ||= !!out.st.wet; } expect(a).toBe(true); expect(!!under.st.wet).toBe(false); let dry = false; for (let i = 0; i < 1500 && !dry; i++) { W.skyT = 99; W.step(1 / 60); dry = W.covered(g.x, g.y - g.hh); } expect(dry).toBe(true);
+  });
+});
+describe("夥伴與餵食", () => {
+  it("用手把果子拿到嘴邊，不餓也會吃；不吃果子的不會收", () => { const W = arena("ingrid"); const feed = id => { const e = W.spawn(id, 2200, 60), f = W.spawn("fruit", 2202, 60); e.hunger = 90; f.held = true; W.touch(f, e); expect(f.dead, "路過碰一下不算").toBeUndefined(); for (let i = 0; i < 30 && !f.dead; i++) { W.time += 1 / 60; W.touch(f, e); } const ok = f.dead; W.remove(e); if (!f.dead) W.remove(f); return !!ok; }; expect(feed("mochi")).toBe(true); expect(feed("touchgrass")).toBe(true); expect(feed("notfound")).toBe(false); });
+  it("夥伴不會被吃、不會餓倒、不會自己掉進壞點", () => { const W = arena("ingrid"), m = W.spawn("grindrat", 2200, 60), b = W.spawn("burnout", 2202, 60), p = W.spawn("deadpixel", 2204, 60); m.mate = 1; b.hunger = 5; m.hunger = 0; for (let i = 0; i < 20; i++) { W.time += 20; W.touch(b, m); W.touch(p, m); } W.eat(b, m); expect(m.dead).toBeUndefined(); run(W, 3); expect(m.hunger).toBeGreaterThan(5); });
+});
+describe("存檔", () => {
+  it("壞掉的存檔洗乾淨，不會讓遊戲開不起來", () => {
+    for (const x of [null, 5, "x", [], {}, { v: 9 }]) expect(clean(x, db)).toEqual(fresh());
+    const s = clean({ v: 1, step: 99, mode: "??", dex: ["mochi", "nobody", 3], owned: [{ n: 1, id: "mochi", party: true, hunger: "a" }, { n: 1, id: "mochi" }, { n: 2, id: "nobody" }, null, ...[3, 4, 5].map(n => ({ n, id: "touchgrass", party: true }))], dims: ["flipside"], mats: ["grass", "love"], fog: { ingrid: 5 }, counters: { a: NaN, b: 2 } }, db);
+    expect(s.step).toBe(6); expect(s.mode).toBe("player"); expect(s.dex).toEqual(["mochi"]); expect(s.owned.map(o => o.n)).toEqual([1, 3, 4, 5]); expect(s.owned.filter(o => o.party).length).toBe(3); expect(s.next).toBe(6); expect(s.dims).toEqual(["ingrid"]); expect(s.mats).toEqual(["grass"]); expect(s.fog).toEqual({}); expect(s.counters).toEqual({ b: 2 }); expect(clean(JSON.parse(JSON.stringify(s)), db)).toEqual(s);
+  });
+  it("迷霧存了再讀一模一樣；大小不對或亂碼就當沒去過", () => { const f = new Fog(8192, 1520); expect(f.reveal(4000, 600, 300)).toBeGreaterThan(100); const g = new Fog(8192, 1520, f.pack()); expect(Buffer.compare(Buffer.from(g.a), Buffer.from(f.a))).toBe(0); expect(g.at(4000, 600)).toBe(true); expect(g.at(100, 100)).toBe(false); expect(new Fog(640, 640, f.pack()).n).toBe(0); expect(new Fog(640, 640, "!!").n).toBe(0); });
 });
