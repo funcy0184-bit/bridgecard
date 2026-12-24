@@ -6,7 +6,7 @@
 ## 📌 版本資訊
 <!-- AUTO:version -->
 - 分支：`feature/fist-duel-proto`
-- 最新 commit：`3090fd8`（2026-12-24）梭了啦轉播小卡：太長的句子分段播，小手機上不再被切掉
+- 最新 commit：`93d77c9`（2026-12-24）合併正式站最新（格外 V0.2）到拳刃交鋒開發分支，準備部署身前印記修正
 - 本表產生：2026-12-24（`node web/scripts/fist-status.mjs`；commit 碼是產生當下的 HEAD，本次改動的 commit 會在它之後）
 - 正式站：`feature/web-online-v1` → https://bridgecard.funcy0184.workers.dev/fist/（部署需製作人同意）
 <!-- /AUTO:version -->
@@ -24,6 +24,7 @@
 - [已完成] 2026-11-27 部署到正式站：`feature/web-online-v1` 從 b992e9d 快轉到 a8de2fd（備份 `backup/web-online-v1-b992e9d`）；v4 規則、訓練場（含 v2.0 實驗開關）、全部美術上線
 - [已完成] 2026-12-06 部署到正式站：`feature/web-online-v1` 從 a8de2fd 快轉（備份 `backup/web-online-v1-a8de2fd`）；拳刃交鋒這次只有 v2 `engageGap` 48 → 72（在 `freeStage` 實驗開關裡，正式模式不變）＋STATUS；同批上線主頁新遊戲《斷界之拳》（/break/）。部署前在合併後版本驗收：fist-engine／fist-v2／fist-tutorial 全部通過、fist-online 50 項（本機 wrangler 後端）通過、e2e fist-training 36／fist-app 64／fist-touch 39 項通過、美術核對全部相符、vitest 255 項＋typecheck 通過
 - [已完成] 2026-12-24 身前招式印記重疊（製作人選方案 2）：站位 `engageGap` 維持 72，印記縮成 0.75 倍（48→36px）、前移 32→18px；兩個印記中心相距 72−2×18＝36＝印記寬，剛好碰邊不重疊。v2 引擎測試新增「站位 72 時兩個身前印記不重疊」（用實際站位與面向算）。只影響訓練場 `hudV2` 開關，正式模式不變
+- [已完成] 2026-12-24 部署到正式站：`feature/web-online-v1` 從 b83ddec 快轉到 93d77c9（備份 `backup/web-online-v1-b83ddec`；先把正式站上另一個工作階段的《格外》V0.2 合併進開發分支，再快轉，沒有強推）；拳刃交鋒這次只有身前印記 0.75 倍＋前移 18px（訓練場 `hudV2`，正式模式不變）。正式站驗收：訓練場 36/36、主程式 64/64、觸控 39/39、線上 50/50、遊樂場大廳 48/48、全站 17 頁×2 尺寸 34 次載入無錯誤、站內連結 14/14；正式站截圖確認站位 72 時兩個印記不重疊
 
 **🛠️ 訓練場（木樁沙盒）**
 - [已完成] 木樁出招控制、四套拳逐拳指定、反擊時機、拼刀預設、一鍵狀態／跳轉、即時調秒數、無限命、複製參數
