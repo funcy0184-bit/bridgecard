@@ -1660,7 +1660,8 @@ export const CONFIG = {
   trainingDummySeat: -1,
   // ---- 美術快取版本：每次 GPT 更新任何 PNG 就改這個（預載網址會加 ?v=…，瀏覽器一定重抓新圖）----
   ASSET_VERSION: "20261127a",
-  // ---- 角色身前招式印記（rps_aura_spec.json v1.0.0）：48×48 橫條、貼齊點 (24,24)；位置＝腳底 + (facing×32, −20)----
+  // ---- 角色身前招式印記（rps_aura_spec.json v1.0.0）：48×48 橫條、貼齊點 (24,24)；位置＝腳底 + (facing×18, −20)、畫成 0.75 倍（36px）----
+  //   製作人 2026-12 選方案 2：站位 engageGap 72 不動，印記縮 0.75 倍＋前移 32 → 18：兩個印記中心相距 72−2×18＝36＝印記寬，剛好碰邊不重疊
   //   肩後過熱紅叉：腳底 + (−facing×18, −34)，20×20（ui_rps_big 那一格去色＋ui_overheat_lock 疊上）
   rpsAura: {
     pack: "rpsAura",
@@ -1670,7 +1671,7 @@ export const CONFIG = {
       paper: { file: "rps_aura_paper.png", w: 288, frames: 6, fps: 15 },
       lock: { file: "rps_aura_lock.png", w: 192, frames: 4, fps: 16 },
     },
-    frame: 48, pivot: [24, 24], offset: [32, -20],
+    frame: 48, pivot: [24, 24], offset: [18, -20], scale: 0.75,   // scale＝基本大小；開牌放大、反擊窗 ×1.25、進場彈跳都在這個大小上再乘
     popFrom: 1.5, popSec: 0.12,                  // 進場彈簧砸出 1.5 → 1.0
     cueScale: 1.25, cueFpsMul: 1.6,              // 四套拳反擊窗：攻方印記放大、脈動加快
     colors: { rock: ["#FF5A1F", "#FFE14A"], scissors: ["#00E5FF", "#FFFFFF"], paper: ["#2EE86C", "#E8FFF0"], lock: ["#B45CFF", "#FFD45A"] },
