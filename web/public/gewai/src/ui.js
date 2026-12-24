@@ -105,7 +105,7 @@ export function makeUI(app) {
     if (app.player?.on) C.querySelector(".todo").replaceChildren(...app.player.todo(e).map(([t, ok, n]) => h("li", { class: ok ? "ok" : "" }, t, n ? h("small", {}, ` ${n}`) : ""))); C.hidden = false; const B = C.querySelectorAll(".meter i"); if (B.length) [e.hunger, e.energy, e.mood].forEach((v, i) => B[i].style.setProperty("--v", v)); $("follow")?.setAttribute("aria-pressed", app.follow === e);
     const st = Object.keys(e.st).map(k => STATUSES[k]?.name).filter(Boolean).join("、"); C.querySelector("p").textContent = (app.player?.on && e.sp.kind !== "object" && !e.boss ? `${app.player.level(e)}　` : "") + (e.held ? "被你抓著" : e.sp.kind === "object" ? OBJ[e.sp.id] ?? "安安靜靜待在這裡" : e.asleep ? "睡著了" : e.follow ? `跟著${e.follow.sp.name}` : (VERBS[e.act?.do]?.text ?? "發呆").split("，")[0]) + (st ? `（${st}）` : "");
   };
-  ui.log = (t, first) => { const L = $("log"); L.append(h("p", {}, first ? h("b", {}, "新 ") : "", t)); while (L.children.length > 5) L.firstChild.remove(); const n = L.lastChild; setTimeout(() => n.remove(), 6000); };
+  ui.log = (t, first) => { const L = $("log"); L.append(h("p", {}, first ? h("b", {}, "新 ") : "", t)); while (L.children.length > 3) L.firstChild.remove(); const n = L.lastChild; setTimeout(() => n.remove(), 6000); };
   // 紅印章排隊蓋，不會互相蓋掉；排太長就把最舊的改寫到旁邊的紀錄
   const Q = []; let busy = 0;
   const next = () => { const s = Q.shift(); if (!s) { busy = 0; $("stampbox").replaceChildren(); return; } $("stampbox").replaceChildren(h("div", {}, h("b", {}, s[0]), h("small", {}, s[1]))); busy = setTimeout(next, Q.length ? 2200 : 3400); };

@@ -34,7 +34,9 @@ export function validateSpecies(s, db, { existing = true } = {}) {
   for (const [k, c] of Object.entries(P)) { if ([...k].length !== 1 || k === ".") bad(`調色盤的代號要是一個字元，而且不能用「.」：${k}`); if (!/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(c)) bad(`顏色要寫成 #rrggbb 或 #rrggbbaa：${k} → ${c}`); }
   const W = F[0]?.[0]?.length, H = F[0]?.length, unknown = new Set(); let ink = 0;
   F.forEach((f, i) => { if (!Array.isArray(f) || !f.every(r => typeof r === "string")) return bad(`第 ${i + 1} 張圖要是文字陣列`); if (f.length !== H) bad(`第 ${i + 1} 張圖有 ${f.length} 列，要跟第一張一樣 ${H} 列`); f.forEach((r, y) => { if (r.length !== W) bad(`第 ${i + 1} 張圖第 ${y + 1} 列有 ${r.length} 格，應該要 ${W} 格`); for (const c of r) if (c !== ".") { ink++; if (!P[c]) unknown.add(c); } }); });
-  if (unknown.size) bad(`圖裡用到調色盤沒有的代號：${[...unknown].join(" ")}`); if (F.length && !ink) bad("圖是空白的"); if (W > 40 || H > 40) bad(`圖最大 40×40，現在是 ${W}×${H}`); else if (W && (W < 6 || H < 6)) bad("圖至少 6×6，不然看不到"); if (s.kind === "creature" && !P.E) hmm("調色盤沒有 E（眼睛）的話不會眨眼");
+  for (const [i, f] of arr(s.sprite?.walk, "sprite.walk").entries()) if (!Array.isArray(f) || f.length !== H || f.some(r => typeof r !== "string" || r.length !== W || [...r].some(c => c !== "." && !P[c]))) bad(`sprite.walk 第 ${i + 1} 張的大小要跟 frames 一樣，而且只能用調色盤有的代號`);
+  if ((s.sprite?.walk?.length ?? 0) > 8) bad("sprite.walk 最多 8 張");
+  if (unknown.size) bad(`圖裡用到調色盤沒有的代號：${[...unknown].join(" ")}`); if (F.length && !ink) bad("圖是空白的"); if (W > 44 || H > 40) bad(`圖最大 44×40，現在是 ${W}×${H}`); else if (W && (W < 6 || H < 6)) bad("圖至少 6×6，不然看不到"); if (s.kind === "creature" && !P.E && !P.G) hmm("調色盤沒有 E（眼睛）的話不會眨眼");
   // 家、食物、腦
   if (s.kind !== "object") {
     const D = db.dims[s.home?.dim]; if (!s.home) hmm("沒有 home 的話不會自然出現，只能手動召喚或靠棲地吸引"); else if (!D) bad(`home.dim 要是 ${list(db.dims)} 其中一個`); else { arr(s.home.biomes, "home.biomes").forEach(b => { if (!D.biomes.some(q => q.id === b)) bad(`${D.name}沒有「${b}」這個生態系，可用：${D.biomes.map(q => q.id).join("、")}`); }); const p = s.home.pop; if (p && !(Array.isArray(p) && p.length === 2 && p[0] >= 0 && p[1] >= p[0] && p[1] <= 20)) bad("home.pop 要寫成 [最少, 最多]，最多 20"); }

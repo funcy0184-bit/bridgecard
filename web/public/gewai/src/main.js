@@ -24,9 +24,9 @@ async function boot() {
 
   // ---- 鏡頭 ----
   // R.zoom 是現在的倍率，aim 是想去的倍率；每一格往 aim 靠近，錨點（游標指著的地方）在畫面上不動
-  const autoZoom = () => snap(innerWidth < 760 || innerHeight < 480 ? 2 : innerWidth > 1900 ? 4 : 3), dots = () => Math.min(3, devicePixelRatio || 1), snap = z => Math.max(1, Math.round(z * dots())) / dots(), // 每個像素都對齊螢幕的整數倍，邊緣才會乾淨
+  const autoZoom = () => snap(innerWidth < 760 || innerHeight < 480 ? 1.6 : innerWidth > 1900 ? 3 : 2), dots = () => Math.min(3, devicePixelRatio || 1), snap = z => dots() < 1.5 && z < 1.75 ? 1.5 : Math.max(1, Math.round(z * dots())) / dots(), // 每個像素都對齊螢幕的整數倍，邊緣才會乾淨
      calm = matchMedia("(prefers-reduced-motion: reduce)"); let aim = autoZoom(), wish = aim, anchor = null, byHand = false; R.zoom = aim;
-  const pad = () => innerWidth < 760 ? 90 : 26, minZoom = () => Math.max(1.25, Math.min(3, Math.max(innerHeight / ((app.W?.ph ?? 640) + pad()), Math.sqrt(innerWidth * innerHeight / 7e5)))), top = () => 6, fair = z => { let q = snap(clamp(z, minZoom(), top())); while (q < minZoom() - 0.001) q += 1 / dots(); return Math.min(q, top()); }; // 縮到剛好看滿整個世界的高度，不露出世界外面
+  const pad = () => innerWidth < 760 ? 90 : 26, minZoom = () => Math.max(dots() < 1.5 ? 1.5 : 1, Math.min(3, Math.max(innerHeight / ((app.W?.ph ?? 640) + pad()), Math.sqrt(innerWidth * innerHeight / 6.4e5)))), top = () => 6, fair = z => { let q = snap(clamp(z, minZoom(), top())); while (q < minZoom() - 0.001) q += 1 / dots(); return Math.min(q, top()); }; // 縮到剛好看滿整個世界的高度，不露出世界外面
   function fit() { const dpr = Math.min(3, devicePixelRatio || 1); R.resize(innerWidth, innerHeight, dpr); hold(); }
   function hold() { const W = app.W; if (!W) return; const vw = innerWidth / R.zoom, vh = innerHeight / R.zoom; cam.x = clamp(cam.x, 0, Math.max(0, W.pw - vw)); cam.y = vh > W.ph + pad() ? (W.ph - vh) / 2 : clamp(cam.y, 0, W.ph - vh + pad()); }
   const look = (x, y) => { cam.x = x - innerWidth / R.zoom / 2; cam.y = y - innerHeight / R.zoom / 2; cam.vx = cam.vy = 0; hold(); };
@@ -89,7 +89,9 @@ async function boot() {
   V.addEventListener("wheel", ev => {
     ev.preventDefault(); const u = ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1, dx = (ev.shiftKey ? ev.deltaX || ev.deltaY : ev.deltaX) * u, dy = ev.shiftKey ? 0 : ev.deltaY * u;
     if (Math.abs(dx) > Math.abs(dy)) { app.follow = null; stopZoom(); cam.x += dx / R.zoom; hold(); return; }
-    if (dy) zoomTo((Math.abs(wish - aim) > 0.6 ? aim : wish) * Math.exp(-clamp(dy, -240, 240) * (ev.ctrlKey && Math.abs(dy) < 40 ? 0.01 : 0.0018)), ev.clientX, ev.clientY);
+    // 滾一格一定要有反應，就算離下一級還差一點
+    if (Math.abs(dy) >= 60) { const g = -Math.sign(dy), z = (Math.abs(wish - aim) > 0.6 ? aim : wish) * Math.exp(-clamp(dy, -240, 240) * 0.0018); zoomTo(fair(z) === aim ? aim + g / Math.max(1, dots() / 2) * (aim + g < 2 && dots() < 1.5 ? 0.5 : 1) : z, ev.clientX, ev.clientY); }
+    else if (dy) zoomTo((Math.abs(wish - aim) > 0.6 ? aim : wish) * Math.exp(-clamp(dy, -240, 240) * (ev.ctrlKey && Math.abs(dy) < 40 ? 0.01 : 0.0018)), ev.clientX, ev.clientY);
   }, { passive: false });
   V.addEventListener("mousedown", ev => { if (ev.button === 1) ev.preventDefault(); }); // 中鍵拖曳是移動，不要跳出瀏覽器的自動捲動
   const keys = new Set(), typing = e => /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);

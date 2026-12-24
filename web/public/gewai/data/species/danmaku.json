@@ -10,28 +10,55 @@
   "body": { "mass": 0.3, "density": 1, "bounce": 0.2, "friction": 0.4 },
   "move": { "type": "swim", "speed": 66, "jump": 130 },
   "sprite": {
-    "anim": "sway",
-    "palette": { "y": "#fff4d0", "k": "#d94f70", "t": "#f39ab0", "s": "#e8c9a0", "E": "#2c2a3a" },
+    "palette": {"y": "#eadcb4", "t": "#c94a78", "k": "#8f2450", "E": "#170f1a"},
     "frames": [
       [
-        "...yyyyyyyy...",
-        "t.yyyyyyyyyy..",
-        "ttyykykkyyEyy.",
-        "ttyyyyyyyyyyyy",
-        "ttyykkykyyyyy.",
-        "t.yyyyyyyyyy..",
-        "...yyysyyy....",
-        "......ss......"
+        "............t......",
+        "t........ttttt.....",
+        "ttt....yyyyyyyyy...",
+        "tttt.yyyyyyyyyyyyy.",
+        ".tttyykkkykkyyyEyyy",
+        ".tttyyyyyyyyyyyyyyy",
+        ".tttyyykkkkkyyyyyyy",
+        "tttt.yyyyyyyyyyyyy.",
+        "ttt....yyyyyyyyy...",
+        "..................."
       ],
       [
-        "...yyyyyyyy...",
-        ".tyyyyyyyyyy..",
-        ".tyykykkyyEyy.",
-        ".tyyyyyyyyyyyy",
-        ".tyykkykyyyyy.",
-        ".tyyyyyyyyyy..",
-        "...yyysyyy....",
-        "......ss......"
+        "............t......",
+        ".........ttttt.....",
+        "t......yyyyyyyyy...",
+        "ttt..yyyyyyyyyyyyy.",
+        ".tttyykkkykkyyyEyyy",
+        ".tttyyyyyyyyyyyyyyy",
+        ".tttyyykkkkkyyyyyyy",
+        ".ttttyyyyyyyyyyyyy.",
+        "ttt....yyyyyyyyy...",
+        "tt................."
+      ],
+      [
+        "............t......",
+        ".........ttttt.....",
+        "ttt....yyyyyyyyy...",
+        "tttt.yyyyyyyyyyyyy.",
+        ".tttyykkkykkyyyEyyy",
+        ".tttyyyyyyyyyyyyyyy",
+        ".tttyyykkkkkyyyyyyy",
+        "tttt.yyyyyyyyyyyyy.",
+        "ttt....yyyyyyyyy...",
+        "..................."
+      ],
+      [
+        "t...........t......",
+        "tt.......ttttt.....",
+        "ttt....yyyyyyyyy...",
+        ".ttttyyyyyyyyyyyyy.",
+        ".tttyykkkykkyyyEyyy",
+        ".tttyyyyyyyyyyyyyyy",
+        ".tttyyykkkkkyyyyyyy",
+        "ttt..yyyyyyyyyyyyy.",
+        ".......yyyyyyyyy...",
+        "..................."
       ]
     ]
   },

@@ -4,7 +4,7 @@
   "law": "輕一點，不要吵到不在的人。",
   "size": [3300, 320],
   "gravity": [0, 0.7], "drag": 0.03, "bounce": 0, "timeScale": 0.95, "night": "always",
-  "sky": {"day": ["#060819", "#3a4f9c"], "dusk": ["#060819", "#3a4f9c"], "night": ["#060819", "#3a4f9c"]},
+  "sky": {"day": ["#0a0830", "#4a55d8"], "dusk": ["#0a0830", "#4a55d8"], "night": ["#0a0830", "#4a55d8"]},
   "music": { "root": 196, "scale": [0, 2, 5, 7, 9, 12], "wave": "triangle", "bpm": 50 },
   "biomes": [
     { "id": "temple", "scenery": "city", "name": "廟口", "tufts": { "cells": ["leaf", "berry"], "chance": 0.1 }, "props": [["campfire", 2], ["boba", 2], ["pineapple", 1]], "text": "香火很旺，小吃也很旺。", "width": 1, "surface": 0.54, "amp": 8, "freq": 0.01,

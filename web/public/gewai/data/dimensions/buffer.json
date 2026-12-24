@@ -4,7 +4,7 @@
   "law": "快到了。永遠都是快到了。",
   "size": [2400, 320],
   "gravity": [0, 0.35], "drag": 0.6, "bounce": 0, "timeScale": 0.85, "night": "never",
-  "sky": {"day": ["#05233c", "#2aa0a4"], "dusk": ["#05233c", "#2aa0a4"], "night": ["#05233c", "#2aa0a4"]},
+  "sky": {"day": ["#03234a", "#1fc0b4"], "dusk": ["#03234a", "#1fc0b4"], "night": ["#03234a", "#1fc0b4"]},
   "music": { "root": 174.6, "scale": [0, 3, 5, 7, 10, 12], "wave": "sine", "bpm": 54 },
   "biomes": [
     { "id": "reef", "scenery": "reef", "name": "載入珊瑚礁", "tufts": { "cells": ["coral"], "chance": 0.3 }, "props": [["boba", 1]], "text": "珊瑚從下往上長，像一條很慢的進度條。", "width": 1, "surface": 0.68, "amp": 22, "freq": 0.016, "sea": { "cell": "water", "level": 0.06 },

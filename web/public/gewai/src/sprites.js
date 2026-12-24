@@ -16,14 +16,14 @@ export function draw(rows, palette, { hue = 0, shut = false, glad = false, outli
   // 笑眼：上面那格留著，下面那格換成皮膚，兩邊各點一格，變成 ^
   if (glad) for (let j = 0; j < h - 1; j++) for (let i = 1; i < w - 1; i++) if (rows[j][i] === "E" && at(i, j - 1) !== "E" && at(i, j + 1) === "E" && at(i - 1, j) !== "E" && at(i + 1, j) !== "E") { set(i, j + 1, skin(i, j + 1)); for (const o of [-1, 1]) if (at(i + o, j + 1) !== ".") set(i + o, j + 1, col.E); }
   if (outline) { const o = [...hex(outline).slice(0, 3), 255]; for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) if (at(i, j) === "." && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(i + a, j + b) !== ".")) set(i, j, o); }
-  // 沒有描邊：上緣和右緣吃到天光，底下和左邊沉進陰影，整隻染上現在的光
-  if (amb) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = at(i, j); if (q === ".") continue; const k = ((j + 1) * (w + 2) + i + 1) * 4, top = at(i, j - 1) === ".", low = at(i, j + 1) === "." || j > h * 0.8, left = at(i - 1, j) === ".", f = q === "E" ? 1 : 0, M = amb.mul; for (let n = 0; n < 3; n++) { let v = d[k + n] * (1 - (1 - M[n]) * (f ? 0.15 : 0.58)); if (top) v += (amb.rim[n] - v) * 0.55; else if (low) v += ([24, 20, 48][n] - v) * 0.42; else if (left) v += ([24, 20, 48][n] - v) * 0.24; d[k + n] = v; } }
+  // 立體打光：整隻染上現在的光，再依照離頭頂多遠分成四階，上緣吃到天光。E（眼睛）和 G（發光）不受影響
+  if (amb) for (let i = 0; i < w; i++) { let a = 0; while (a < h && at(i, a) === ".") a++; for (let j = a, t = a; j < h; j++) { const q = at(i, j); if (q === ".") { t = j + 1; continue; } const k = ((j + 1) * (w + 2) + i + 1) * 4, M = amb.mul; if (q === "G") continue; const u = (j - a) / Math.max(6, h - a), back = i / w < 0.3 ? 0.1 : 0, dark = q === "E" ? 0 : (u < 0.3 ? 0 : u < 0.58 ? 0.14 : u < 0.82 ? 0.32 : 0.5) + back; for (let n = 0; n < 3; n++) { let v = d[k + n] * (1 - (1 - M[n]) * (q === "E" ? 0.15 : 0.6)); v += ([22, 18, 50][n] - v) * dark; if (j === t && q !== "E") v += (amb.rim[n] - v) * (j < a + 2 ? 0.6 : 0.22); d[k + n] = v; } } }
   x.putImageData(img, 0, 0); return c;
 }
 // eyes：0 張開、1 閉上、2 笑成彎彎的；pose 是 sprite.poses 裡的特別動作
 export function sprite(sp, frame = 0, hue = 0, eyes = 0, pose = null, amb = null) {
   hue = Math.round(hue / 15) * 15; const k = `${sp.id}|${frame}|${hue}|${+eyes}|${pose ?? ""}|${sp.rev ?? 0}|${amb?.key ?? ""}`; let c = cache.get(k);
-  if (!c) { if (cache.size > 900) cache.clear(); cache.set(k, c = draw(sp.sprite.poses?.[pose]?.rows ?? sp.sprite.frames[frame], sp.sprite.palette, { hue, shut: +eyes === 1, glad: +eyes === 2, amb })); }
+  if (!c) { if (cache.size > 900) cache.clear(); cache.set(k, c = draw(sp.sprite.poses?.[pose]?.rows ?? (typeof frame === "string" ? sp.sprite.walk[+frame.slice(1)] : sp.sprite.frames[frame]), sp.sprite.palette, { hue, shut: +eyes === 1, glad: +eyes === 2, amb })); }
   return c;
 }
 // 介面用的小圖：一個字元一格，# 是墨色
