@@ -4,7 +4,7 @@
   "law": "東西會突然不見，過一下又在別的地方出現。",
   "size": [2000, 320],
   "gravity": [0, 1], "drag": 0.02, "bounce": 0.1, "timeScale": 1, "night": "never", "shatter": 0.55,
-  "sky": {"day": ["#15112c", "#7a2f6e"], "dusk": ["#15112c", "#7a2f6e"], "night": ["#15112c", "#7a2f6e"]},
+  "sky": {"day": ["#0a0818", "#a52a78"], "dusk": ["#0a0818", "#a52a78"], "night": ["#0a0818", "#a52a78"]},
   "music": { "root": 155.6, "scale": [0, 1, 6, 7, 11, 12], "wave": "square", "bpm": 48 },
   "biomes": [
     { "id": "lostpage", "scenery": "ruins", "name": "遺失網頁", "props": [["cardbox", 2], ["obeysnack", 1]], "text": "這裡本來有一整頁的內容。", "width": 1, "surface": 0.55, "amp": 18, "freq": 0.02,

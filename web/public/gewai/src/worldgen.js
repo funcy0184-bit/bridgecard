@@ -72,11 +72,11 @@ export function generate(db, dim, seed = 1) {
   }
   function tree(t, x, own) {
     if (!own && (inCamp(x, 12) || C.shafts?.some(q => Math.abs(q - x) < 14))) return; if (C.pond?.[x] || free[x] > 0) return;
-    const y = surf[x], H = t.h[0] + r() * (t.h[1] - t.h[0]) | 0, R = t.r[0] + r() * (t.r[1] - t.r[0]) | 0;
-    for (let j = 0; j < H; j++) for (let i = 0; i < (H > 20 ? 3 : 2); i++) put(x + i, y - 1 - j, id[t.trunk]);
-    const cy = y - H;
-    if (t.shape === "pine") for (let j = -R * 1.3 | 0; j < H * 0.6; j++) { const k = (j + R * 1.3) / (H * 0.6 + R * 1.3), hw = Math.round(((k * 3 % 1) * 0.5 + k * 0.7) * R) + 1; for (let i = -hw; i <= hw; i++) put(x + 1 + i, cy + j, id[(k * 3 % 1) < 0.16 && t.cap ? t.cap : t.leaf]); }
-    else for (let k = 0; k < 4; k++) { const ox = x + 1 + (r() - 0.5) * R * 1.3, oy = cy + (r() - 0.5) * R * 0.8, q = R * (0.6 + r() * 0.35); for (let j = -q | 0; j <= q; j++) for (let i = -q | 0; i <= q; i++) if (i * i + j * j * 1.5 <= q * q * (0.86 + r() * 0.2)) put(ox + i | 0, oy + j | 0, id[r() < (t.fruit ?? 0) ? "berry" : t.leaf]); }
+    const y = surf[x], tall = t.shape === "pine" || own ? 1 : 1.9, H = (t.h[0] + r() * (t.h[1] - t.h[0])) * tall | 0, R = t.r[0] + r() * (t.r[1] - t.r[0]) | 0, w = own ? 2 : t.shape === "pine" ? 2 : 3 + (r() * 2 | 0), lean = (r() - 0.5) * 0.12, tx = j => x + Math.round(j * lean + Math.sin(j / 11 + x) * 1.2), W1 = id[t.trunk], L1 = id[t.leaf];
+    for (let j = 0; j < H; j++) { const f = j < 4 ? 4 - j >> 1 : 0; for (let i = -f; i < w + f - (j > H * 0.7 ? 1 : 0); i++) put(tx(j) + i, y - 1 - j, W1); }
+    const cy = y - H, puff = (ox, oy, a, b) => { for (let j = -b; j <= b * 0.6; j++) { const u = j / (j < 0 ? b : b * 0.6), half = a * Math.sqrt(Math.max(0, 1 - u * u)) + (r() * 2.4 - 1); for (let i = -half | 0; i <= half; i++) put(ox + i | 0, oy + j | 0, r() < (t.fruit ?? 0) ? id.berry : L1); } for (let i = -a * 0.8 | 0; i < a * 0.8; i++) if (r() < 0.22) for (let k = 0, n = 1 + r() * 4; k < n; k++) put(ox + i | 0, oy + b * 0.6 + k | 0, L1); };
+    if (t.shape === "pine") for (let j = -R * 1.3 | 0; j < H * 0.72; j++) { const k = (j + R * 1.3) / (H * 0.72 + R * 1.3), s = k * 4 % 1, hw = Math.round((s * 0.45 + k * 0.62) * R) + (r() < 0.3 ? 1 : 0); for (let i = -hw; i <= hw; i++) put(tx(H - j) + 1 + i, cy + j, id[s < 0.2 && t.cap ? t.cap : t.leaf]); }
+    else { puff(tx(H) + 1, cy, R * 1.25, R * 0.62); puff(tx(H) - R * 0.8, cy + R * 0.55, R * 0.85, R * 0.42); puff(tx(H) + R * 0.95, cy + R * 0.4, R * 0.8, R * 0.42); for (let b = 0; b < (own ? 1 : 3); b++) { const at = H * (0.5 + r() * 0.3) | 0, dir = b % 2 ? 1 : -1, n = R * (0.6 + r() * 0.5) | 0; for (let i = 0; i < n; i++) put(tx(at) + (dir > 0 ? w : 0) + dir * i, y - at - (i * 0.6 | 0), W1); puff(tx(at) + dir * (n + 2), y - at - n * 0.6 - 2, R * 0.6, R * 0.3); } }
     free[x] = 1;
   }
   function stamp(s, x, own) {

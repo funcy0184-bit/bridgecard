@@ -6,7 +6,7 @@ function turn([r, g, b, a], deg) { // 色相旋轉
   if (!deg) return [r, g, b, a]; const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), q = (x, y, z) => Math.max(0, Math.min(255, r * x + g * y + b * z));
   return [q(.213 + c * .787 - s * .213, .715 - c * .715 - s * .715, .072 - c * .072 + s * .928), q(.213 - c * .213 + s * .143, .715 + c * .285 + s * .14, .072 - c * .072 - s * .283), q(.213 - c * .213 - s * .787, .715 - c * .715 + s * .715, .072 + c * .928 + s * .072), a];
 }
-export function draw(rows, palette, { hue = 0, shut = false, glad = false, outline = "#1a1626" } = {}) {
+export function draw(rows, palette, { hue = 0, shut = false, glad = false, outline = null, amb = null } = {}) {
   const h = rows.length, w = rows[0].length, c = canvas(w + 2, h + 2), x = c.getContext("2d"), img = x.createImageData(w + 2, h + 2), d = img.data, col = {};
   for (const k in palette) col[k] = turn(hex(palette[k]), hue);
   const at = (i, j) => rows[j]?.[i] ?? ".", set = (i, j, v) => d.set(v, ((j + 1) * (w + 2) + i + 1) * 4);
@@ -15,13 +15,15 @@ export function draw(rows, palette, { hue = 0, shut = false, glad = false, outli
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = rows[j][i]; if (q !== ".") set(i, j, q === "E" && shut && at(i, j + 1) === "E" ? skin(i, j) : col[q] ?? [255, 0, 255, 255]); }
   // 笑眼：上面那格留著，下面那格換成皮膚，兩邊各點一格，變成 ^
   if (glad) for (let j = 0; j < h - 1; j++) for (let i = 1; i < w - 1; i++) if (rows[j][i] === "E" && at(i, j - 1) !== "E" && at(i, j + 1) === "E" && at(i - 1, j) !== "E" && at(i + 1, j) !== "E") { set(i, j + 1, skin(i, j + 1)); for (const o of [-1, 1]) if (at(i + o, j + 1) !== ".") set(i + o, j + 1, col.E); }
-  if (outline) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (at(i, j) !== "." && at(i, j) !== "E" && at(i, j - 1) === ".") { const k = ((j + 1) * (w + 2) + i + 1) * 4; for (let q = 0; q < 3; q++) d[k + q] += (255 - d[k + q]) * 0.38; } const o = [...hex(outline).slice(0, 3), 255]; for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) if (at(i, j) === "." && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(i + a, j + b) !== ".")) set(i, j, o); }
+  if (outline) { const o = [...hex(outline).slice(0, 3), 255]; for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) if (at(i, j) === "." && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => at(i + a, j + b) !== ".")) set(i, j, o); }
+  // 沒有描邊：上緣和右緣吃到天光，底下和左邊沉進陰影，整隻染上現在的光
+  if (amb) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const q = at(i, j); if (q === ".") continue; const k = ((j + 1) * (w + 2) + i + 1) * 4, top = at(i, j - 1) === ".", low = at(i, j + 1) === "." || j > h * 0.8, left = at(i - 1, j) === ".", f = q === "E" ? 1 : 0, M = amb.mul; for (let n = 0; n < 3; n++) { let v = d[k + n] * (1 - (1 - M[n]) * (f ? 0.15 : 0.58)); if (top) v += (amb.rim[n] - v) * 0.55; else if (low) v += ([24, 20, 48][n] - v) * 0.42; else if (left) v += ([24, 20, 48][n] - v) * 0.24; d[k + n] = v; } }
   x.putImageData(img, 0, 0); return c;
 }
 // eyes：0 張開、1 閉上、2 笑成彎彎的；pose 是 sprite.poses 裡的特別動作
-export function sprite(sp, frame = 0, hue = 0, eyes = 0, pose = null) {
-  hue = Math.round(hue / 15) * 15; const k = `${sp.id}|${frame}|${hue}|${+eyes}|${pose ?? ""}|${sp.rev ?? 0}`; let c = cache.get(k);
-  if (!c) { if (cache.size > 900) cache.clear(); cache.set(k, c = draw(sp.sprite.poses?.[pose]?.rows ?? sp.sprite.frames[frame], sp.sprite.palette, { hue, shut: +eyes === 1, glad: +eyes === 2 })); }
+export function sprite(sp, frame = 0, hue = 0, eyes = 0, pose = null, amb = null) {
+  hue = Math.round(hue / 15) * 15; const k = `${sp.id}|${frame}|${hue}|${+eyes}|${pose ?? ""}|${sp.rev ?? 0}|${amb?.key ?? ""}`; let c = cache.get(k);
+  if (!c) { if (cache.size > 900) cache.clear(); cache.set(k, c = draw(sp.sprite.poses?.[pose]?.rows ?? sp.sprite.frames[frame], sp.sprite.palette, { hue, shut: +eyes === 1, glad: +eyes === 2, amb })); }
   return c;
 }
 // 介面用的小圖：一個字元一格，# 是墨色

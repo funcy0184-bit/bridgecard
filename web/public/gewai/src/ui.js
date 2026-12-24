@@ -33,7 +33,7 @@ export function makeUI(app) {
   ui.total = total; ui.foundCount = () => [...app.uni.rules].filter(k => valid.has(k)).length;
 
   // ---- 工具 ----
-  for (const [id, name, tip, art] of TOOLS) $("tools").append(h("button", { type: "button", id: `t-${id}`, title: tip, onclick: () => setTool(id) }, icon(art, "#17231d"), name));
+  for (const [id, name, tip, art] of TOOLS) $("tools").append(h("button", { type: "button", id: `t-${id}`, title: tip, onclick: () => setTool(id) }, icon(art, "#f1e8d4"), name));
   function setTool(id) { if (ui.mode === "player" && id !== "hand" && !(id === "paint" && ui.mats?.length)) return; ui.tool = id; for (const [k] of TOOLS) $(`t-${k}`).setAttribute("aria-pressed", k === id); $("view").classList.toggle("aim", id !== "hand"); tray(); }
   const swatch = m => { const c = document.createElement("canvas"); c.width = c.height = 8; c.className = "sw"; const x = c.getContext("2d"); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.fillStyle = m.pattern === "checker" ? m.colors[((i >> 1) + (j >> 1)) & 1 ? 0 : 2] : m.colors[(i * 7 + j * 5 + (i * j) % 3) % m.colors.length]; x.fillRect(i, j, 1, 1); } return c; };
   function tray() {

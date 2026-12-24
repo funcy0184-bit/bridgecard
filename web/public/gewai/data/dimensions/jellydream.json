@@ -4,7 +4,7 @@
   "law": "沒有硬著陸這種事。",
   "size": [3000, 320],
   "gravity": [0, 0.5], "drag": 0.03, "bounce": 0.45, "timeScale": 0.9, "night": "never", "islands": { "every": 110, "w": [22, 56], "top": "cloud", "body": "cloud" },
-  "sky": {"day": ["#6f58b8", "#ffc3c9"], "dusk": ["#6f58b8", "#ffc3c9"], "night": ["#6f58b8", "#ffc3c9"]},
+  "sky": {"day": ["#4b3486", "#ffb0b4"], "dusk": ["#4b3486", "#ffb0b4"], "night": ["#4b3486", "#ffb0b4"]},
   "music": { "root": 261.6, "scale": [0, 4, 7, 11, 12, 16], "wave": "sine", "bpm": 60 },
   "biomes": [
     { "id": "jellyhill", "scenery": "candy", "name": "果凍丘", "tufts": { "cells": ["candy"], "chance": 0.12 }, "props": [["boingshroom", 2], ["boba", 1]], "text": "山是會抖的。站在上面講話，聲音也是 Q 的。", "width": 1.1, "surface": 0.56, "amp": 34, "freq": 0.016,
