@@ -31,18 +31,18 @@ export function makeUI(app) {
 
   // ---- 工具 ----
   for (const [id, name, tip, art] of TOOLS) $("tools").append(h("button", { type: "button", id: `t-${id}`, title: tip, onclick: () => setTool(id) }, icon(art, "#17231d"), name));
-  function setTool(id) { ui.tool = id; for (const [k] of TOOLS) $(`t-${k}`).setAttribute("aria-pressed", k === id); $("view").classList.toggle("aim", id !== "hand"); tray(); }
+  function setTool(id) { if (ui.mode === "player" && id !== "hand") return; ui.tool = id; for (const [k] of TOOLS) $(`t-${k}`).setAttribute("aria-pressed", k === id); $("view").classList.toggle("aim", id !== "hand"); tray(); }
   const swatch = m => { const c = document.createElement("canvas"); c.width = c.height = 8; c.className = "sw"; const x = c.getContext("2d"); for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) { x.fillStyle = m.pattern === "checker" ? m.colors[((i >> 1) + (j >> 1)) & 1 ? 0 : 2] : m.colors[(i * 7 + j * 5 + (i * j) % 3) % m.colors.length]; x.fillRect(i, j, 1, 1); } return c; };
   function tray() {
     const T = $("tray"); T.replaceChildren(); T.hidden = ui.tool === "hand"; if (T.hidden) return;
     if (ui.tool !== "put") { const o = h("output", {}, String(ui.size)); T.append(h("div", { class: "opt" }, h("span", {}, "筆刷"), h("input", { type: "range", id: "size", min: 1, max: 14, value: ui.size, "aria-label": "筆刷大小", oninput: e => { ui.size = +e.target.value; o.textContent = ui.size; } }), o)); }
     if (ui.tool === "paint") T.append(h("div", { class: "strip" }, db.mats.filter(m => !m.hidden && m.id !== "air").map(m => h("button", { type: "button", "aria-pressed": m.id === ui.mat, onclick: () => { ui.mat = m.id; tray(); } }, swatch(m), m.name))));
     if (ui.tool === "put") T.append(h("div", { class: "strip" }, all().map(s => h("button", { type: "button", "aria-pressed": s.id === ui.sp, onclick: () => { ui.sp = s.id; tray(); } }, pic(s, 2), s.name))));
-    T.querySelector(".strip")?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+    const S = T.querySelector(".strip"), edge = () => { S.classList.toggle("more-l", S.scrollLeft > 4); S.classList.toggle("more-r", S.scrollLeft < S.scrollWidth - S.clientWidth - 4); }; if (S) { S.addEventListener("scroll", edge); S.addEventListener("wheel", e => { if (!e.deltaX) { S.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); requestAnimationFrame(edge); } S?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "center" });
   }
 
   // ---- 維度 ----
-  const D = $("dims"); $("where").addEventListener("click", () => { D.hidden = !D.hidden; $("where").setAttribute("aria-expanded", !D.hidden); if (!D.hidden) D.replaceChildren(...Object.values(db.dims).map(d => h("button", { type: "button", id: `dim-${d.id}`, "aria-current": d.id === app.W.dim.id, onclick: () => { D.hidden = true; app.travel(d.id); } }, h("b", {}, d.name), h("small", {}, d.law)))); });
+  const D = $("dims"); ui.closeDims = () => { D.hidden = true; $("where").setAttribute("aria-expanded", "false"); }; $("where").addEventListener("click", () => { D.hidden = !D.hidden; $("where").setAttribute("aria-expanded", !D.hidden); if (!D.hidden) D.replaceChildren(...Object.values(db.dims).map(d => h("button", { type: "button", id: `dim-${d.id}`, "aria-current": d.id === app.W.dim.id, onclick: () => { ui.closeDims(); app.travel(d.id); } }, h("b", {}, d.name), h("small", {}, d.law)))); });
 
   // ---- 抽屜 ----
   const pages = { dex, lab, law, make };
@@ -94,12 +94,19 @@ export function makeUI(app) {
 
   // ---- 觀察卡 ----
   ui.card = e => {
-    const C = $("card"); document.body.classList.toggle("picked", !!e && !e.dead); if (!e || e.dead) { C.hidden = true; return; } if (C.uid !== e.uid) { C.uid = e.uid; const m = (k, c) => h("div", { class: "meter" }, k, h("i", { style: `--c:${c}` })); C.replaceChildren(h("h2", {}, e.sp.name), h("p"), ...(e.sp.kind === "object" ? [] : [m("飽足", "#e0913a"), m("體力", "#3f8fe0"), m("心情", "#e0578f")]), h("div", { class: "row" }, h("button", { type: "button", onclick: () => open("dex", e.sp.id) }, "看圖鑑"), h("button", { type: "button", id: "follow", onclick: () => { app.follow = app.follow === e ? null : e; } }, "跟著牠"), h("button", { type: "button", onclick: () => app.pick(null) }, "放生"))); C.querySelector(".row").lastChild.textContent = "關閉"; }
+    const C = $("card"); document.body.classList.toggle("picked", !!e && !e.dead); if (!e || e.dead) { C.hidden = true; return; } if (C.uid !== e.uid) { C.uid = e.uid; const m = (k, c) => h("div", { class: "meter" }, k, h("i", { style: `--c:${c}` })); C.replaceChildren(h("h2", {}, e.sp.name), h("p"), ...(e.sp.kind === "object" ? [] : [m("飽足", "#e0913a"), m("體力", "#3f8fe0"), m("心情", "#e0578f")]), h("div", { class: "row" }, h("button", { type: "button", onclick: () => open("dex", e.sp.id) }, "看圖鑑"), h("button", { type: "button", id: "follow", onclick: () => { app.follow = app.follow === e ? null : e; } }, "跟著牠"), h("button", { type: "button", onclick: () => app.pick(null) }, "關閉"))); }
     C.hidden = false; const B = C.querySelectorAll(".meter i"); if (B.length) [e.hunger, e.energy, e.mood].forEach((v, i) => B[i].style.setProperty("--v", v)); $("follow")?.setAttribute("aria-pressed", app.follow === e);
     const st = Object.keys(e.st).map(k => STATUSES[k]?.name).filter(Boolean).join("、"); C.querySelector("p").textContent = (e.held ? "被你抓著" : e.sp.kind === "object" ? "就是放在這裡" : e.asleep ? "睡著了" : e.follow ? `跟著${e.follow.sp.name}` : (VERBS[e.act?.do]?.text ?? "發呆").split("，")[0]) + (st ? `（${st}）` : "");
   };
   ui.log = (t, first) => { const L = $("log"); L.append(h("p", {}, first ? h("b", {}, "新 ") : "", t)); while (L.children.length > 5) L.firstChild.remove(); const n = L.lastChild; setTimeout(() => n.remove(), 6000); };
-  ui.stamp = (big, small) => { $("stampbox").replaceChildren(h("div", {}, h("b", {}, big), h("small", {}, small))); };
+  // 紅印章排隊蓋，不會互相蓋掉；排太長就把最舊的改寫到旁邊的紀錄
+  const Q = []; let busy = 0;
+  const next = () => { const s = Q.shift(); if (!s) { busy = 0; $("stampbox").replaceChildren(); return; } $("stampbox").replaceChildren(h("div", {}, h("b", {}, s[0]), h("small", {}, s[1]))); busy = setTimeout(next, Q.length ? 2200 : 3400); };
+  ui.stamp = (big, small) => { Q.push([big, small]); if (Q.length > 3) ui.log(Q.shift()[0], true); if (!busy) next(); };
+  ui.calmStamps = () => { clearTimeout(busy); busy = 0; Q.length = 0; };
+  // 玩家模式：先把開發者的工具收起來（完整的玩家流程之後才做）
+  ui.setMode = m => { ui.mode = m; document.body.classList.toggle("player", m === "player"); if (m === "player") { setTool("hand"); if (ui.page === "law" || ui.page === "make") open(null); } };
+  ui.mode = "dev";
   ui.tray = tray; ui.setTool = setTool; setTool("hand");
   return ui;
 }

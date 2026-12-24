@@ -23,11 +23,11 @@ export class Renderer {
   }
   lamp(r, c) { const k = canvas(r * 2, r * 2), x = k.getContext("2d"); for (let i = 5; i > 0; i--) { x.fillStyle = `rgba(${c},${0.3})`; x.beginPath(); x.arc(r, r, r * i / 5, 0, 7); x.fill(); } return k; }
   resize(w, h, dpr) {
-    this.dpr = dpr; this.el.width = Math.round(w * dpr); this.el.height = Math.round(h * dpr); this.k = this.zoom * dpr;
-    const vw = Math.ceil(this.el.width / this.k) + 2, vh = Math.ceil(this.el.height / this.k) + 2; this.vw = vw; this.vh = vh; this.lo.width = vw; this.lo.height = vh; this.x = this.lo.getContext("2d");
+    this.dpr = dpr; const ew = Math.round(w * dpr), eh = Math.round(h * dpr); if (this.el.width !== ew) this.el.width = ew; if (this.el.height !== eh) this.el.height = eh; this.k = this.zoom * dpr;
+    const vw = Math.ceil(this.el.width / this.k) + 2, vh = Math.ceil(this.el.height / this.k) + 2; this.fontPx = dpr < 1.4 ? 18 : Math.max(24, Math.round(15 * dpr / 12) * 12); if (vw === this.vw && vh === this.vh) return; this.vw = vw; this.vh = vh; this.lo.width = vw; this.lo.height = vh; this.x = this.lo.getContext("2d");
     this.back = canvas(vw + 2, vh + 2); this.bx = this.back.getContext("2d"); this.bi = this.bx.createImageData(vw + 2, vh + 2); this.b32 = new Uint32Array(this.bi.data.buffer);
     this.fore = canvas(vw + 2, vh + 2); this.fx_ = this.fore.getContext("2d"); this.fi = this.fx_.createImageData(vw + 2, vh + 2); this.f32 = new Uint32Array(this.fi.data.buffer); this.shade = canvas(Math.ceil(vw / 4) + 1, Math.ceil(vh / 4) + 1);
-    this.fontPx = dpr < 1.4 ? 18 : Math.max(24, Math.round(15 * dpr / 12) * 12); this.skyKey = "";
+    this.skyKey = "";
   }
   // ---- 事件變成看得到的東西 ----
   fx(id, x, y, n = 1) { const a = this.fxArt[id]; if (!a) return; for (let i = 0; i < n && this.fxs.length < 160; i++) { const s = n > 1 ? 1 : 0; this.fxs.push({ id, a, x: x + (Math.random() - 0.5) * 14 * s, y: y + (Math.random() - 0.5) * 10 * s, vx: (Math.random() - 0.5) * (s ? 70 : 10), vy: -18 - Math.random() * (s ? 50 : 8), t: 0, life: 0.8 + Math.random() * 0.5 }); } }
@@ -48,7 +48,7 @@ export class Renderer {
     // 放大
     const c = this.c, k = this.k; c.imageSmoothingEnabled = false; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.lo, -Math.round((cam.x - cx) * k), -Math.round((cam.y - cy) * k), Math.round(vw * k), Math.round(vh * k));
     this.sx = p => (p - cam.x) * k; this.sy = p => (p - cam.y) * k;
-    if (ui.picked && !ui.picked.dead) this.mark(ui.picked); this.talk(dt, L);
+    if (ui.picked && !ui.picked.dead) this.mark(ui.picked); this.talk(dt, L); if (this.labels) this.tags_(L);
   }
   // ---- 天空：分色帶加網點 ----
   sky(W, cx, cy) {
@@ -90,6 +90,7 @@ export class Renderer {
     let sx = 1 + e.squash * 0.55, sy = 1 - e.squash * 0.7, dy = 0, rot = e.rot;
     if (an === "float" && !e.asleep) dy = Math.sin(t * 2.2 + e.uid) * 1.6; else if (an === "sway") rot += Math.sin(t * 6 + e.uid) * 0.06; else if (an === "flicker") sx *= 1 + Math.sin(t * 17) * 0.03;
     else if (e.grounded && v > 8 && F.length < 2 && !obj) { dy = -Math.abs(Math.sin(e.animT * 1.9)) * 1.8; } else if (!obj && an !== "none") sy *= 1 + Math.sin(t * (e.asleep ? 1.4 : 2.6) + e.uid) * 0.022;
+    if (sp.move.type === "roll") { if (e.grounded || Math.abs(e.vx) + Math.abs(e.vy) > 20) e.rollA = (e.rollA ?? 0) + (e.dx ? e.vy : e.vx) / 60 / Math.max(4, e.h / 2); rot += e.rollA ?? 0; } // 滾動：走多遠就轉多少
     if (e.spin) rot += t * 7; if (e.st.charged) dy += (Math.random() - 0.5) * 1.4; if (e.st.possessed) rot += Math.sin(t * 3) * 0.3;
     const px = Math.round(e.x - cx), py = Math.round(e.y - cy); x.save(); x.translate(px, py); if (rot) x.rotate(Math.abs(rot) < 0.02 ? 0 : rot); x.translate(0, dy + (e.h / 2) * (1 - sy)); x.scale((e.face < 0 ? -1 : 1) * sx * e.scale, sy * e.scale);
     if (sp.body.phase) x.globalAlpha = 0.82; x.drawImage(s, -(b.x + b.w / 2) - 1, -(b.y + b.h / 2) - 1); x.globalAlpha = 1; x.restore();
@@ -113,6 +114,10 @@ export class Renderer {
   }
   mark(e) { // 選到的格靈：老師用紅筆圈起來
     const c = this.c, k = this.k, x = this.sx(e.x), y = this.sy(e.y), rx = (e.w / 2 + 6) * k, ry = (e.h / 2 + 6) * k; c.strokeStyle = "#d6362b"; c.lineWidth = Math.max(2, this.dpr * 2.4); c.lineCap = "round"; c.beginPath(); c.ellipse(x, y, rx, ry, -0.12, -0.7, Math.PI * 2 - 0.5); c.stroke(); c.beginPath(); c.ellipse(x + k, y - k, rx * 1.03, ry * 0.97, 0.06, -1.1, -0.2); c.stroke();
+  }
+  tags_(L) { // 修改器用：頭上顯示現在在做什麼
+    const c = this.c, f = Math.round(13 * this.dpr); c.font = `${f}px GewaiPixel, sans-serif`; c.textAlign = "center"; c.textBaseline = "top";
+    for (const e of L) { if (e.sp.kind === "object") continue; const t = `${e.asleep ? "sleep" : e.act?.do ?? "-"} ${e.hunger | 0}/${e.energy | 0}/${e.mood | 0}`, w = c.measureText(t).width + 8, x = this.sx(e.x), y = this.sy(e.y + e.hh + 3); c.fillStyle = "#17231dd0"; c.fillRect(x - w / 2, y, w, f + 4); c.fillStyle = "#ffd772"; c.fillText(t, x, y + 2); }
   }
   talk(dt, L) { // 對話：一字一格，寫在稿紙上
     const c = this.c, f = this.fontPx, q = Math.round(f * 1.36), on = new Set(L); this.bubbles = this.bubbles.filter(b => (b.t += dt) < b.life && !b.e.dead); c.font = `${f}px GewaiPixel, "PingFang TC", "Microsoft JhengHei", sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; const line = Math.max(1, Math.round(this.dpr));

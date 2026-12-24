@@ -5,6 +5,7 @@ import { catalog, loadDB, ROOT, vocabMd } from "../scripts/gewai.mjs";
 import { addSpecies } from "../public/gewai/src/db.js";
 import { CONDITIONS_IMPLEMENTED, VERBS_IMPLEMENTED } from "../public/gewai/src/brain.js";
 import { IMPLEMENTED } from "../public/gewai/src/effects.js";
+import { boxHit } from "../public/gewai/src/body.js";
 import { explain } from "../public/gewai/src/interact.js";
 import { SAMPLE } from "../public/gewai/src/sample.js";
 import { validateAll, validateSpecies } from "../public/gewai/src/validate.js";
@@ -57,7 +58,9 @@ describe("互動", () => {
 
 describe("物理", () => {
   const drop = (W, id, sec = 4) => { const e = W.spawn(id, 2240, W.ph / 2); W.cells.dig2(1120, W.cells.h / 2 | 0, 40, 0); e.asleep = false; e.sp.kind !== "object" && (e.act = { do: "idle", t: 999, with: {} }); const y = e.y; run(W, sec); return e.y - y; };
-  it("格內往下掉、倒頭界往上掉、壞點不會掉", () => { expect(drop(arena("ingrid"), "boba")).toBeGreaterThan(20); expect(drop(arena("flipside"), "boba")).toBeLessThan(-20); expect(Math.abs(drop(arena("ingrid"), "deadpixel"))).toBeLessThan(4); });
+  it("重力朝下往下掉、重力朝上往上掉、壞點不會掉", () => { expect(drop(arena("ingrid"), "boba")).toBeGreaterThan(20); const up = arena("ingrid"); up.base = { x: 0, y: -1 }; up.g = { x: 0, y: -1 }; expect(drop(up, "boba")).toBeLessThan(-20); expect(Math.abs(drop(arena("ingrid"), "deadpixel"))).toBeLessThan(4); });
+  it("正式地圖的重力都朝下、不會自己亂轉，也沒有整張顛倒", () => { for (const d of Object.values(db.dims)) { expect(d.gravity[0], d.name).toBe(0); expect(d.gravity[1], d.name).toBeGreaterThan(0); expect(d.rotate ?? d.flip, d.name).toBeUndefined(); } });
+  it("找空位：叫在石頭裡面，也會站到外面的空地", () => { const W = arena("ingrid"), C = W.cells; for (let j = 60; j < 140; j++) for (let i = 1050; i < 1150; i++) C.set(i, j, db.matId.stone); for (const s of S) { const p = W.free(s, 2200, 200); expect(boxHit(W, p.x, p.y, s.box.w / 2, s.box.h / 2), s.name).toBe(0); } });
   it("輕的浮在水上、重的沉下去", () => {
     const y = id => { const W = arena("ingrid"); for (let j = 100; j < 175; j++) for (let i = 1050; i < 1200; i++) W.cells.set(i, j, j < 125 ? 0 : i < 1055 || i > 1194 || j > 169 ? db.matId.stone : db.matId.water); const e = W.spawn(id, 2240, 270); run(W, 5); return e.y; };
     expect(y("cardbox")).toBeLessThan(270); expect(y("blackholecan")).toBeGreaterThan(315);
@@ -66,6 +69,14 @@ describe("物理", () => {
     const W = arena("ingrid"), C = W.cells, id = db.matId; for (let j = 60; j < 120; j++) for (let i = 1050; i < 1150; i++) C.set(i, j, j > 115 ? id.stone : 0);
     C.dig2(1100, 70, 5, id.sand); run(W, 3); let hi = 0, lo = 0; for (let j = 60; j < 116; j++) for (let i = 1050; i < 1150; i++) if (C.get(i, j) === id.sand) j < 95 ? hi++ : lo++; expect(hi).toBe(0); expect(lo).toBeGreaterThan(60);
     C.dig2(1070, 108, 5, id.leaf); C.dig2(1070, 108, 2, id.fire); C.dig2(1070, 92, 10, id.water); run(W, 4); expect(C.count(1070, 108, 12, id.fire)).toBe(0);
+  });
+});
+
+describe("習性", () => {
+  it("反骨仔：你盯著牠，牠就離開你的游標，旁邊有別人也一樣", () => {
+    for (const side of [-1, 1]) { const W = arena("midnight"), C = W.cells; W.view.x = 2000; for (let j = 40; j < 110; j++) for (let i = 900; i < 1300; i++) C.set(i, j, j > 100 ? db.matId.stone : 0);
+      const e = W.spawn("contrabone", 2200, 190), o = W.spawn("cardbox", 2200 - side * 60, 190); e.hunger = e.energy = 90; o.quiet = 1e9; run(W, 0.5); let d = 0;
+      for (let i = 0; i < 180; i++) { W.cursor = { x: e.x + side * 40, y: e.y }; const x = e.x; W.step(1 / 60); d += e.x - x; } expect(d * side, `游標在${side > 0 ? "右" : "左"}`).toBeLessThan(-15); }
   });
 });
 

@@ -87,7 +87,7 @@ const VERB = {
     if (Math.abs(f.x - e.x) < e.hw + 7 && Math.abs(f.y - e.y) < e.hh + 9) { if (!bite(W, e, f)) e.food = null; e.eatT = 0.45; if (e.hunger > 88) { e.food = null; e.next = 0; } }
   },
   approach: (W, e, w) => { const o = W.near(e, w.to, 200); if (!o) return roam(W, e, 120, 1); if (dist(e, o) > (w.stop ?? 14) + (e.w + o.w) / 2) go(W, e, o.x, o.y, 1); else { e.ctl.lat = e.ctl.x = e.ctl.y = 0; e.face = Math.sign(o.x - e.x) || 1; } },
-  flee: (W, e, w) => { const o = W.near(e, w.from, 140) ?? W.cursor; if (!o) return roam(W, e, 140, 1); const d = dist(e, o) || 1; go(W, e, e.x + (e.x - o.x) / d * 90 + (e.x === o.x ? 20 : 0), e.y + (e.y - o.y) / d * 60, 1.7); },
+  flee: (W, e, w) => { const o = w.from === "cursor" ? W.cursor : W.near(e, w.from, 140); if (!o) return roam(W, e, 140, 1); const d = dist(e, o) || 1; go(W, e, e.x + (e.x - o.x) / d * 90 + (e.x === o.x ? 20 : 0), e.y + (e.y - o.y) / d * 60, 1.7); },
   perch: (W, e, w) => { const o = W.near(e, w.on, 200); if (!o) return roam(W, e, 120, 1); if (e.on === o) { e.ctl.lat = 0; e.energy += 0.02; return; } go(W, e, o.x, o.y - e.dy * (o.h + 6), 1); if (e.grounded && Math.abs(side(e, o.x, o.y)) < 40 && W.r() < 0.05) e.ctl.jump = e.sp.move.jump * 1.1; },
   school: (W, e) => { const G = W.around(e, 150).filter(o => o.sp.id === e.sp.id); if (!G.length) return roam(W, e, 200, 1); let x = 0, y = 0, vx = 0, vy = 0; for (const o of G) { x += o.x; y += o.y; vx += o.vx; vy += o.vy; } const n = G.length, k = is2D(e) ? 1 : 0; const lead = e.uid < Math.min(...G.map(o => o.uid)); if (lead) return roam(W, e, 260, 1); const cx = x / n + vx / n * 1.4, cy = y / n + vy / n * 1.4; go(W, e, cx + Math.sin(e.uid * 9.7) * 34, cy + Math.cos(e.uid * 5.3) * 22 * k, 1.15); },
   orbit: (W, e, w) => { const o = W.near(e, w.around, 220); if (!o) return roam(W, e, 140, 1); const a = Math.atan2(e.y - o.y, e.x - o.x) + 0.5, r = w.r ?? 40; go(W, e, o.x + Math.cos(a) * r, o.y + Math.sin(a) * r, 1.1); },
@@ -125,10 +125,13 @@ export function think(W, e, dt) {
   if ((e.next -= dt) <= 0 || !e.act) {
     e.next = 0.8 + W.r() * 0.6;
     if (sp.fear.length && !s.zen) { const f = W.near(e, o => !o.asleep && sp.fear.some(q => matches(q, o.sp)), 80); if (f) { if (e.act?.do !== "flee") { W.say(e, sp.lines.scared, 0.5); W.fx("sweat", e.x, e.y - e.h / 2, 1); } e.act = { do: "flee", with: { from: `id:${f.sp.id}` }, t: 0.5 }; } }
+    // 更重要的事可以插隊（例如發呆到一半發現有人在看）。帶機率的規則不算，不然會一直重骰
+    const top = e.act && e.act.i > 0 && e.act.do !== "flee" ? sp.brain.findIndex(b => b.when.every(c => test(W, e, c))) : -1;
+    if (top >= 0 && top < e.act.i && !sp.brain[top].when.some(c => c.includes("chance:"))) e.act.t = 0;
     if (!e.act || (e.act.t -= 1.1) <= 0) {
       const rule = sp.brain.find(b => b.when.every(c => test(W, e, c)));
       if (!rule) e.act = { do: "idle", t: 2, with: {} };
-      else if (e.act?.do !== rule.do || rule.do === "blink" || rule.do === "ring") { e.act = { do: rule.do, with: rule.with ?? {}, t: HOLD[rule.do] ?? 2 }; e.goal = null; if (rule.do === "forage") { e.food = null; e.eatT = 0; e.foodT = 0; } if (rule.do === "sleep") W.say(e, sp.lines.sleep, 0.5); }
+      else if (e.act?.do !== rule.do || rule.do === "blink" || rule.do === "ring") { e.act = { do: rule.do, with: rule.with ?? {}, t: HOLD[rule.do] ?? 2, i: sp.brain.indexOf(rule) }; e.goal = null; if (rule.do === "forage") { e.food = null; e.eatT = 0; e.foodT = 0; } if (rule.do === "sleep") W.say(e, sp.lines.sleep, 0.5); }
       else e.act.t = HOLD[rule.do] ?? 2;
     }
     if (W.r() < 0.05) W.say(e, e.hunger < 30 ? sp.lines.hungry : e.mood > 75 ? sp.lines.happy : sp.lines.idle);

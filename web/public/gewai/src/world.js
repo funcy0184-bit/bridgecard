@@ -91,6 +91,15 @@ export class World {
     for (let k = 0; k < 40; k++) { const i = ground - hh - lift - k, y = col(i) * CELL; if (i < 6) return null; if (!boxHit(this, cx * CELL, y, sp.box.w / 2, sp.box.h / 2)) { const s = M.state[C.get(cx, col(i))]; if (sp.kind !== "object" && s === 3 && sp.body.density > 0.95 && this.dim.id !== "buffer") return null; return { x: cx * CELL, y }; } }
     return null;
   }
+  // 離 (x, y) 最近、放得下這個身體的空位。會游的優先找水裡
+  free(sp, x, y, scale = 1) {
+    const hw = sp.box.w * scale / 2, hh = sp.box.h * scale / 2, swim = sp.move?.type === "swim"; x = clamp(x, hw + 6, this.pw - hw - 6); y = clamp(y, hh + 6, this.ph - hh - 6); let dry = null;
+    for (let r = 0; r <= 640; r += 8) for (let i = 0, n = r ? Math.min(40, 8 + (r >> 3)) : 1; i < n; i++) {
+      const a = -Math.PI / 2 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) / n * Math.PI * 2, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+      if (boxHit(this, px, py, hw, hh)) continue; if (!swim || this.db.M.state[this.cells.get(px / CELL | 0, py / CELL | 0)] === 3) return { x: px, y: py }; dry ??= { x: px, y: py }; if (r > 200) return dry;
+    }
+    return dry ?? { x, y };
+  }
   settle(sp, hidden) { // 找一個符合棲地的位置
     const B = sp.home?.dim === this.dim.id ? this.cells.spans.filter(s => !sp.home.biomes || sp.home.biomes.includes(s.b.id)) : this.cells.spans;
     for (let t = 0; t < 24; t++) { const s = B[this.r() * B.length | 0]; if (!s) return null; const cx = s.x0 + 12 + this.r() * (s.x1 - s.x0 - 24), px = cx * CELL; if (hidden && px > this.view.x - 60 && px < this.view.x + this.view.w + 60) continue; const p = this.spot(sp, cx); if (p) return p; }
@@ -125,7 +134,7 @@ export class World {
   // ---- 每一步（固定 1/60 秒） ----
   step(dt) {
     dt *= this.dim.timeScale; this.time += dt; this.clock += dt; this.tick++;
-    if (this.dim.rotate) { // 404 界：重力輪流轉
+    if (this.dim.rotate) { // 重力輪流轉（正式地圖不用，引擎保留給實驗）
       this.turn += dt; const left = this.dim.rotate - this.turn;
       if (left < 4 && !this.warned) { this.warned = 1; this.log("重力即將重新整理"); this.sound("alarm", this.view.x + this.view.w / 2, this.view.y, 0.5); }
       if (left <= 0) { this.turn = 0; this.warned = 0; const s = [[0, 1], [1, 0], [0, -1], [-1, 0]], m = Math.hypot(this.base.x, this.base.y) || 1, i = this.r() * 4 | 0; this.base = { x: s[i][0] * m, y: s[i][1] * m }; this.g = { ...this.base }; this.sound("whoosh", this.view.x + this.view.w / 2, this.view.y); this.log(`重力現在朝${["下", "右", "上", "左"][i]}`); }
@@ -183,6 +192,7 @@ export class World {
   weather() {
     const V = this.view, b = this.biomeAt(V.x + V.w * this.r()), w = b.weather; if (!w || this.r() > w.rate / 30 * (V.w / 480)) return;
     const up = -(Math.sign(this.g.y) || 0), x = (V.x + this.r() * V.w) / CELL | 0, y = up <= 0 ? Math.max(2, V.y / CELL - 6) : Math.min(this.cells.h - 3, (V.y + V.h) / CELL + 6); if (this.biomeAt(x * CELL).weather !== w) return;
+    const wall = this.cells.bg[(y | 0) * this.cells.w + x]; if (wall && !(wall & 128)) return; // 洞穴裡不下雪，不然會堆在看不到的天花板上
     const s = this.db.M.state[this.cells.get(x, y | 0)]; if (s === 0 || s === 3) this.cells.set(x, y | 0, this.db.matId[w.cell]);
   }
   ecology() {
@@ -195,20 +205,31 @@ export class World {
     this.habitat(S, n);
   }
   // 棲地：鏡頭裡的環境符合誰的喜好，誰就會被吸引過來
-  habitat(S, n) {
-    const V = this.view, C = this.cells, H = new Uint16Array(256), x0 = Math.max(1, V.x / CELL | 0), x1 = Math.min(C.w - 1, (V.x + V.w) / CELL | 0), y0 = Math.max(1, V.y / CELL | 0), y1 = Math.min(C.h - 1, (V.y + V.h) / CELL | 0);
+  look() { // 數一數鏡頭裡有什麼
+    const V = this.view, C = this.cells, H = new Uint32Array(256), x0 = Math.max(1, V.x / CELL | 0), x1 = Math.min(C.w - 1, (V.x + V.w) / CELL | 0), y0 = Math.max(1, V.y / CELL | 0), y1 = Math.min(C.h - 1, (V.y + V.h) / CELL | 0);
     for (let y = y0; y < y1; y++) for (let x = x0, i = y * C.w + x0; x < x1; x++, i++) { H[C.m[i]]++; if (C.bg[i] & 128) H[C.bg[i] & 127]++; }
-    const here = this.ents.filter(e => e.x > V.x && e.x < V.x + V.w && e.y > V.y && e.y < V.y + V.h);
-    for (const sp of S) {
-      const d = sp.discover; if (!d || sp.kind === "object" || (n[sp.id]?.length ?? 0) >= (sp.home?.pop?.[1] ?? 3) || here.some(e => e.sp.id === sp.id)) continue;
-      if (d.dim && d.dim !== this.dim.id) continue; if (d.time && d.time !== this.phase) continue;
-      if (Object.entries(d.cells ?? {}).some(([c, k]) => H[this.db.matId[c]] < k)) continue;
-      if ((d.near ?? []).some(s => !here.some(e => matches(s, e.sp, sp)))) continue;
-      if (this.r() > 0.16) continue;
-      const side = this.r() < 0.5 ? 0.12 : 0.88, p = this.spot(sp, (V.x + V.w * side) / CELL); if (!p) continue;
-      const e = this.spawn(sp, p.x, p.y); if (!e) return; e.age = 60; this.fx("star", e.x, e.y, 6); this.sound("chime", e.x, e.y); this.log(`棲地吸引：${sp.name}聞風而來`, { focus: e }); return;
-    }
+    return { H, here: this.ents.filter(e => e.x > V.x && e.x < V.x + V.w && e.y > V.y && e.y < V.y + V.h) };
   }
+  // 某隻的棲地條件：每一條要多少、現在有多少
+  needs(sp, { H, here } = this.look()) {
+    const d = sp.discover; if (!d) return null; const L = [];
+    if (d.dim) L.push({ k: "dim", v: d.dim, have: +(d.dim === this.dim.id), want: 1 }); if (d.time) L.push({ k: "time", v: d.time, have: +(d.time === this.phase), want: 1 });
+    for (const [c, n] of Object.entries(d.cells ?? {})) L.push({ k: "cell", v: c, have: H[this.db.matId[c]], want: n });
+    for (const s of d.near ?? []) L.push({ k: "near", v: s, have: +here.some(e => matches(s, e.sp, sp)), want: 1 });
+    return L;
+  }
+  habitat(S, n, force) {
+    const V = this.view, seen = this.look();
+    for (const sp of S) {
+      if (!sp.discover || sp.kind === "object" || (n[sp.id]?.length ?? 0) >= (sp.home?.pop?.[1] ?? 3) || seen.here.some(e => e.sp.id === sp.id)) continue;
+      if (this.needs(sp, seen).some(q => q.have < q.want)) continue;
+      if (!force && this.r() > 0.16) continue;
+      const side = this.r() < 0.5 ? 0.12 : 0.88, p = this.spot(sp, (V.x + V.w * side) / CELL); if (!p) continue;
+      const e = this.spawn(sp, p.x, p.y); if (!e) return null; e.age = 60; this.fx("star", e.x, e.y, 6); this.sound("chime", e.x, e.y); this.log(`棲地吸引：${sp.name}聞風而來`, { focus: e }); return e;
+    }
+    return null;
+  }
+  lure() { const n = {}; for (const e of this.ents) (n[e.sp.id] ??= []).push(e); return this.habitat(Object.values(this.db.species), n, true); }
 }
 
 // 宇宙：管所有維度、計數器、圖鑑。沒在看的維度會整個暫停。

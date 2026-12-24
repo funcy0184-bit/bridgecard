@@ -3,11 +3,11 @@
   "name": "正經蝠",
   "kind": "creature",
   "rarity": 2,
-  "text": "戴眼鏡、打領結。全世界的蝙蝠都倒著睡，只有牠住在倒過來的世界，所以看起來最正經。帶牠回格內，牠會往天上掉。",
-  "joke": "重力方向是相對的。",
+  "text": "戴眼鏡、打領結。住在雲上的樹冠，因為那裡夠安靜。別的蝙蝠倒掛著睡，牠覺得那樣不成體統，堅持站好才肯閉眼。",
+  "joke": "一本正經的蝙蝠，坐有坐相。",
   "elements": [ "plant", "spirit" ],
   "tags": [ "flying", "quiet", "light" ],
-  "body": { "mass": 0.6, "density": 0.5, "bounce": 0.1, "friction": 0.6, "gravity": -1 },
+  "body": { "mass": 0.6, "density": 0.5, "bounce": 0.1, "friction": 0.6, "gravity": 1 },
   "move": { "type": "fly", "speed": 58, "jump": 100 },
   "sprite": {
     "anim": "float",
@@ -43,7 +43,7 @@
       ]
     ]
   },
-  "home": { "dim": "flipside", "biomes": [ "hangtown", "rootgarden" ], "pop": [ 2, 5 ] },
+  "home": { "dim": "jellydream", "biomes": [ "skycanopy" ], "pop": [ 2, 5 ] },
   "diet": [ "cell:berry", "cell:leaf", "cell:shroom" ],
   "brain": [
     { "when": [ "tired" ], "do": "sleep" },
@@ -53,7 +53,7 @@
   ],
   "voice": { "wave": "triangle", "base": 1318, "shape": [ 0, 3, 0 ], "speed": 0.05 },
   "lines": {
-    "idle": [ "我這邊才是上面", "請坐正" ],
+    "idle": [ "領結要置中", "請坐正" ],
     "happy": [ "勉強及格" ],
     "hungry": [ "用餐時間" ],
     "sleep": [ "（站著睡）" ],
@@ -62,6 +62,6 @@
     "land": [ "失禮了" ],
     "scared": [ "成何體統！" ]
   },
-  "discover": { "hint": "重力往上的地方，找一棵結果的樹。", "cells": { "leaf": 40, "berry": 3 }, "dim": "flipside" },
+  "discover": { "hint": "雲上面最安靜的那片果園，保持安靜。", "cells": { "leaf": 40, "berry": 3 }, "dim": "jellydream" },
   "skill": { "name": "翻轉", "text": "把一小塊地方的重力倒過來。" }
 }

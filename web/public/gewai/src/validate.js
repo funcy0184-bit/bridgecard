@@ -13,7 +13,7 @@ export function validateSpecies(s, db, { existing = true } = {}) {
   const num = (v, name, a, b) => { if (v === undefined) return; if (typeof v !== "number" || !Number.isFinite(v)) bad(`${name} 要是數字`); else if (v < a || v > b) bad(`${name} 要在 ${a}～${b} 之間，現在是 ${v}`); };
   const sel = (v, name) => {
     if (typeof v !== "string") return bad(`${name} 要是選擇器文字，例如 "tag:warm"`);
-    if (v === "any" || v === "self") return; const i = v.indexOf(":"), k = v.slice(0, i), q = v.slice(i + 1);
+    if (v === "any" || v === "self") return; if (v === "cursor") { if (!name.endsWith("的 from")) bad(`${name}：cursor 只能用在 flee 的 from`); return; } const i = v.indexOf(":"), k = v.slice(0, i), q = v.slice(i + 1);
     if (k === "id") { if (!db.species[q] && q !== s.id) hmm(`${name}：現在還沒有叫 ${q} 的生物`); } else if (k === "tag") { if (!db.tags[q]) bad(`${name}：沒有「${q}」這個標籤，可用：${list(db.tags)}`); } else if (k === "elem") { if (!db.elements[q]) bad(`${name}：沒有「${q}」這個元素，可用：${list(db.elements)}`); } else if (k === "cell") { if (db.matId[q] === undefined) bad(`${name}：沒有「${q}」這種材質，可用：${list(db.matId)}`); } else if (k === "kind") { if (!KINDS[q]) bad(`${name}：kind 只有 ${list(KINDS)}`); } else bad(`${name}：看不懂「${v}」，要寫成 id:／tag:／elem:／kind:／cell:、self 或 any`);
   };
   // 身分

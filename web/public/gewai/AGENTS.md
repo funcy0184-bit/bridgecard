@@ -164,8 +164,9 @@
 
 照抄一個現有的 `data/dimensions/*.json` 來改。重點欄位：
 
-- `gravity: [x, y]`、`bounce`、`drag`、`timeScale`、`rotate`（幾秒換一次重力方向）、`flip`（整張上下顛倒，重力也要改成負的）、`islands`（浮島）、`shatter`（切塊亂放）
+- `gravity: [x, y]`、`bounce`、`drag`、`timeScale`、`islands`（浮島）、`shatter`（切塊亂放）
 - 每個 biome：`surface` 地面高度（0 最上面、1 最下面）、`amp` 起伏、`top`／`sub`／`deep` 三層材質、`caves`、`ores`、`ponds`、`sea`、`features`（樹 `tree` 或建築 `stamp`）、`tufts`（地上小草）、`weather`（天上掉什麼）、`props`（預設放幾個物件）
+- **重力一律朝下**（`[0, 正數]`）。整張顛倒或一直換方向實測會頭暈，引擎的 `flip`、`rotate` 只留給實驗，測試會擋。想要怪重力，用浮力、彈性、浮島來做。
 - 新維度要回答一個問題：**這裡的物理定律跟別的地方差在哪？** 沒有差別就做成生態系就好。
 
 建築畫在 `data/stamps.json`，也是文字格子。`layer: "back"` 是背景、走得過去，`solid` 列出哪些字要變成可以站的實體。
@@ -251,6 +252,7 @@
 - `cell:<材質>`：地形材質（diet、near 可用）
 - `self`：同類
 - `any`：任何東西
+- `cursor`：玩家的游標或手指，只能用在 flee 的 from
 
 **條件 brain[].when**
 
@@ -364,5 +366,5 @@
 
 **材質 cell**：`air`空氣、`soil`泥土、`grass`草皮、`stone`石頭、`concrete`水泥、`brick`磚、`sand`沙、`water`水、`ice`冰、`snow`雪、`lava`岩漿、`wood`木頭、`plank`木板、`leaf`葉子、`berry`果子、`fire`火、`smoke`煙、`steam`蒸氣、`ash`灰、`dust`像素塵、`metal`鐵板、`glass`玻璃、`neon`霓虹、`screen`螢幕、`cloth`布、`cable`電線、`jelly`果凍、`candy`糖、`syrup`糖漿、`cloud`雲塊、`crystal`水晶、`glitch`雜訊、`nullblock`缺圖方塊、`coral`珊瑚、`shroom`菇肉、`paper`金紙、`lantern`燈籠、`spark`電花、`coffee`咖啡
 
-**維度與生態系**：`ingrid`格內（`laundrypeak`曬衣雪山、`alley`巷口草原、`conbini`便利森林、`deadline`明天沙漠、`overtime`加班火山、`seensea`已讀海）；`buffer`緩衝海（`reef`載入珊瑚礁、`trench`99% 海溝、`barrage`彈幕洋流）；`flipside`倒頭界（`hangtown`倒掛城、`rootgarden`天花板花園）；`jellydream`軟糖夢（`jellyhill`果凍丘、`pillowcloud`枕頭雲、`alarmvalley`鬧鐘谷）；`void404`404 界（`lostpage`遺失網頁、`memegrave`過氣墳場）；`midnight`子時（`temple`廟口、`lanternriver`燈籠河）
+**維度與生態系**：`ingrid`格內（`laundrypeak`曬衣雪山、`alley`巷口草原、`conbini`便利森林、`deadline`明天沙漠、`overtime`加班火山、`seensea`已讀海）；`buffer`緩衝海（`reef`載入珊瑚礁、`trench`99% 海溝、`barrage`彈幕洋流）；`jellydream`軟糖夢（`jellyhill`果凍丘、`pillowcloud`枕頭雲、`skycanopy`高空樹冠、`alarmvalley`鬧鐘谷）；`void404`404 界（`lostpage`遺失網頁、`memegrave`過氣墳場）；`midnight`子時（`temple`廟口、`oldalley`廟後古巷、`lanternriver`燈籠河）
 <!-- 詞彙表結束 -->

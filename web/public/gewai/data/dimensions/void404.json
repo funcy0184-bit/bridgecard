@@ -1,9 +1,9 @@
 {
   "id": "void404", "name": "404 界", "order": 5,
   "text": "被刪掉的網頁、講爛的梗、傳不出去的檔案，最後都會漂到這裡。",
-  "law": "上下左右由宇宙心情決定，大約每 40 秒重新整理一次。",
+  "law": "東西會突然不見，過一下又在別的地方出現。",
   "size": [2000, 320],
-  "gravity": [0, 1], "rotate": 40, "drag": 0.02, "bounce": 0.1, "timeScale": 1, "night": "never", "shatter": 0.55,
+  "gravity": [0, 1], "drag": 0.02, "bounce": 0.1, "timeScale": 1, "night": "never", "shatter": 0.55,
   "sky": { "day": ["#2a2740", "#5c4a72"], "dusk": ["#2a2740", "#5c4a72"], "night": ["#2a2740", "#5c4a72"] },
   "music": { "root": 155.6, "scale": [0, 1, 6, 7, 11, 12], "wave": "square", "bpm": 48 },
   "biomes": [

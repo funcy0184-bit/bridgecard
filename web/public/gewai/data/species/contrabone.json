@@ -50,10 +50,10 @@
       ]
     ]
   },
-  "home": { "dim": "flipside", "biomes": [ "hangtown" ], "pop": [ 2, 4 ] },
+  "home": { "dim": "midnight", "biomes": [ "oldalley" ], "pop": [ 2, 4 ] },
   "diet": [ "cell:dust", "cell:stone", "cell:crystal" ],
   "brain": [
-    { "when": [ "watched" ], "do": "flee", "with": { "from": "any" } },
+    { "when": [ "watched" ], "do": "flee", "with": { "from": "cursor" } },
     { "when": [ "tired" ], "do": "bounce" },
     { "when": [ "starving" ], "do": "forage" },
     { "when": [ "night", "chance:0.5" ], "do": "sing" },
@@ -71,6 +71,6 @@
     "land": [ "一點都不痛" ],
     "scared": [ "誰怕誰" ]
   },
-  "discover": { "hint": "越想找牠越找不到。放一堆石頭，然後看別的地方。", "cells": { "stone": 160 }, "dim": "flipside" },
+  "discover": { "hint": "越想找牠越找不到。放一堆石頭，然後看別的地方。", "cells": { "stone": 160 }, "dim": "midnight" },
   "skill": { "name": "唱反調", "text": "讓一個規則短暫失效，例如「水會往下流」。" }
 }

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>格外</title>
-<meta name="claude:search" content="格外 (Gewai) is a pixel-art creature sandbox and virtual pet world in Traditional Chinese, currently in developer mode. Grab, throw, pet and feed odd little creatures, paint sand, water and lava that react with each other, and travel between six dimensions with different gravity. Any two things that touch trigger a reaction. New creatures can be added by pasting JSON written by an AI. A mix of falling-sand toy, ecosystem simulator and monster collecting game.">
-<meta name="description" content="像素格子外面的東西掉進來了。養牠們、丟牠們、讓牠們撞在一起，看六個宇宙怎麼自己運轉。">
+<meta name="claude:search" content="格外 (Gewai) is a pixel-art creature sandbox and virtual pet world in Traditional Chinese, currently in developer mode. Grab, throw, pet and feed odd little creatures, paint sand, water and lava that react with each other, and travel between five dimensions with different physics. Any two things that touch trigger a reaction. New creatures can be added by pasting JSON written by an AI. A mix of falling-sand toy, ecosystem simulator and monster collecting game.">
+<meta name="description" content="像素格子外面的東西掉進來了。養牠們、丟牠們、讓牠們撞在一起，看五個宇宙怎麼自己運轉。">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#f7f9f4">
 <link rel="preload" href="./assets/fusion-pixel-12px-tc.woff2" as="font" type="font/woff2" crossorigin>
@@ -29,6 +29,7 @@
 <div id="tray" hidden></div>
 <nav id="tabs" aria-label="資料夾"><button data-p="dex" type="button">圖鑑</button><button data-p="lab" type="button">反應</button><button data-p="law" type="button">物理</button><button data-p="make" type="button">造物</button></nav>
 <section id="drawer" hidden><button id="shut" type="button" aria-label="關閉">關閉</button><div id="page"></div></section>
+<div id="zoom" role="group" aria-label="縮放"><button id="zout" type="button" aria-label="縮小">－</button><button id="znow" type="button" aria-label="回到適中大小"></button><button id="zin" type="button" aria-label="放大">＋</button></div>
 <div id="mapbar"><canvas id="map" aria-hidden="true"></canvas><i id="lens"></i></div>
 <div id="boot"><p><i>格</i><i>外</i></p><progress id="bar" max="1" value="0"></progress><span id="boott">正在把格子畫好</span></div>
 <noscript>這個世界要開 JavaScript 才會動。</noscript>

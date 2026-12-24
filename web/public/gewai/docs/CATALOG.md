@@ -16,7 +16,7 @@
 | cardbox | 紙箱 | 物件 | 芽・岩 | container light | 到處 | — | — |
 | catbox | 薛貓 | 生物 | 虛・電 | cute fluffy container predator lazy | 404 界：遺失網頁、過氣墳場 | #fishy、雜訊、像素塵 | — |
 | coffee | 續命咖啡 | 物件 | 電・潮 | drink warm edible | 到處 | — | 班味鼠 |
-| contrabone | 反骨仔 | 靈體 | 岩・虛 | scary fragile ghost light | 倒頭界：倒掛城 | 像素塵、石頭、水晶 | — |
+| contrabone | 反骨仔 | 靈體 | 岩・虛 | scary fragile ghost light | 子時：廟後古巷 | 像素塵、石頭、水晶 | — |
 | danmaku | 彈幕魚 | 生物 | 梗・潮 | aquatic fishy tiny loud trendy edible | 緩衝海：彈幕洋流、載入珊瑚礁 | 像素塵、珊瑚 | 載入母、薛貓 |
 | deadpixel | 壞點 | 物件 | 虛 | portal tiny | 到處 | — | — |
 | fan | 電風扇 | 物件 | 電・械 | metal loud | 到處 | — | — |
@@ -29,7 +29,7 @@
 | notfound | 找不到 | 靈體 | 虛・靈 | ghost scary quiet flying | 404 界：遺失網頁 | 雜訊、缺圖方塊、#stale | — |
 | obeysnack | 聽話餅 | 物件 | 械・靈 | edible light cute | 到處 | — | — |
 | pineapple | 旺來 | 物件 | 芽・梗 | sweet edible | 到處 | — | 糰糰 |
-| properbat | 正經蝠 | 生物 | 芽・靈 | flying quiet light | 倒頭界：倒掛城、天花板花園 | 果子、葉子、菇肉 | — |
+| properbat | 正經蝠 | 生物 | 芽・靈 | flying quiet light | 軟糖夢：高空樹冠 | 果子、葉子、菇肉 | — |
 | seenfish | 已讀魚 | 生物 | 潮・靈 | aquatic fishy quiet edible | 格內：已讀海 | 珊瑚、像素塵 | 薛貓 |
 | sheetghost | 被單鬼 | 靈體 | 靈・霜 | ghost light soft quiet cute flying | 格內：曬衣雪山 | 布、雲塊、雪 | — |
 | snoozer | 再五分 | 生物 | 械・電 | loud round metal fragile | 軟糖夢：鬧鐘谷、枕頭雲 | 糖漿、雲塊、糖 | — |
@@ -38,16 +38,15 @@
 | touchgrass | 碰草羊 | 生物 | 芽 | fluffy soft calm cute | 格內：巷口草原 | 草皮、葉子 | — |
 | vendcrab | 投幣蟹 | 生物 | 械・潮 | metal container heavy drink lamp | 格內：便利森林、已讀海 | 水晶、像素塵、珊瑚、果子 | 班味鼠 |
 
-## 維度 6 個、生態系 18 個
+## 維度 5 個、生態系 18 個
 
 | 維度 | 定律 | 重力 [x, y] | 彈性加成 | 生態系（id） |
 |---|---|---|---|---|
 | 格內 `ingrid` | 萬物往下掉，所以大家才需要彼此接住。 | [0,1] | 0 | 曬衣雪山（laundrypeak）、巷口草原（alley）、便利森林（conbini）、明天沙漠（deadline）、加班火山（overtime）、已讀海（seensea） |
 | 緩衝海 `buffer` | 快到了。永遠都是快到了。 | [0,0.35] | 0 | 載入珊瑚礁（reef）、99% 海溝（trench）、彈幕洋流（barrage） |
-| 倒頭界 `flipside` | 重力往上。掉進天空裡也算是一種自由。 | [0,-0.85] | 0 | 倒掛城（hangtown）、天花板花園（rootgarden） |
-| 軟糖夢 `jellydream` | 沒有硬著陸這種事。 | [0,0.5] | 0.45 | 果凍丘（jellyhill）、枕頭雲（pillowcloud）、鬧鐘谷（alarmvalley） |
-| 404 界 `void404` | 上下左右由宇宙心情決定，大約每 40 秒重新整理一次。 | [0,1]，每 40 秒換方向 | 0.1 | 遺失網頁（lostpage）、過氣墳場（memegrave） |
-| 子時 `midnight` | 輕一點，不要吵到不在的人。 | [0,0.7] | 0 | 廟口（temple）、燈籠河（lanternriver） |
+| 軟糖夢 `jellydream` | 沒有硬著陸這種事。 | [0,0.5] | 0.45 | 果凍丘（jellyhill）、枕頭雲（pillowcloud）、高空樹冠（skycanopy）、鬧鐘谷（alarmvalley） |
+| 404 界 `void404` | 東西會突然不見，過一下又在別的地方出現。 | [0,1] | 0.1 | 遺失網頁（lostpage）、過氣墳場（memegrave） |
+| 子時 `midnight` | 輕一點，不要吵到不在的人。 | [0,0.7] | 0 | 廟口（temple）、廟後古巷（oldalley）、燈籠河（lanternriver） |
 
 ## 元素反應 55 種（10 個元素兩兩全滿）
 

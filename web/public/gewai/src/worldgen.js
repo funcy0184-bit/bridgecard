@@ -95,7 +95,7 @@ export function generate(db, dim, seed = 1) {
     const bw = 8 + r() * 30 | 0, bh = 6 + r() * 20 | 0, sx = 4 + r() * (w - bw - 8) | 0, sy = 4 + r() * (h - bh - 8) | 0, dx = clamp(sx + (r() - 0.5) * 90 | 0, 4, w - bw - 4), dy = clamp(sy + (r() - 0.5) * 120 | 0, 4, h - bh - 4);
     for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) { const a = (sy + j) * w + sx + i, b = (dy + j) * w + dx + i; if (r() < 0.97) { const m = C.m[a], g = C.bg[a]; C.put(a, C.m[b]); C.bg[a] = C.bg[b]; C.put(b, m); C.bg[b] = g; } }
   }
-  // 倒頭界：整張地圖上下顛倒
+  // flip：整張地圖上下顛倒（正式地圖不用，會頭暈；引擎保留給實驗）
   if (dim.flip) for (const A of [C.m, C.bg, C.life]) for (let y = 0; y < h >> 1; y++) { const a = y * w, b = (h - 1 - y) * w, t = A.slice(a, a + w); A.copyWithin(a, b, b + w); A.set(t, b); }
   // 邊框
   for (let x = 0; x < w; x++) C.m[x] = C.m[(h - 1) * w + x] = C.edge;

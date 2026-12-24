@@ -83,4 +83,4 @@ export const FX = ["heart", "note", "star", "smoke", "zap", "snow", "zzz", "pixe
 export const SOUNDS = ["pop", "sizzle", "zap", "chime", "boing", "splash", "glitch", "thud", "coin", "ding", "whoosh", "crunch", "wood", "alarm", "sad"];
 export const WAVES = ["square", "triangle", "sawtooth", "sine", "noise"];
 export const LINES = { idle: "沒事的時候", happy: "心情很好", hungry: "肚子餓", sleep: "睡著", grab: "被抓起來", pet: "被摸", land: "摔到地上", scared: "嚇到" };
-export const SELECTORS = { "id:<id>": "指定某一種", "tag:<標籤>": "有這個標籤的", "elem:<元素>": "有這個元素的", "kind:<種類>": "生物／靈體／物件", "cell:<材質>": "地形材質（diet、near 可用）", self: "同類", any: "任何東西" };
+export const SELECTORS = { "id:<id>": "指定某一種", "tag:<標籤>": "有這個標籤的", "elem:<元素>": "有這個元素的", "kind:<種類>": "生物／靈體／物件", "cell:<材質>": "地形材質（diet、near 可用）", self: "同類", any: "任何東西", cursor: "玩家的游標或手指，只能用在 flee 的 from" };
