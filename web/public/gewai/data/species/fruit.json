@@ -10,17 +10,22 @@
   "body": { "mass": 0.3, "density": 0.7, "bounce": 0.35, "friction": 0.8 },
   "asCell": "berry",
   "sprite": {
-    "palette": { "r": "#e2453f", "l": "#ff9a86", "s": "#b32f30", "g": "#5aa845", "w": "#6b4630" },
+    "palette": {"r": "#d8383a", "l": "#ff9a86", "s": "#96243a", "g": "#5aa845", "w": "#5e3c30"},
     "frames": [
       [
-        "....w.gg",
-        "....wgg.",
-        "..rrwrr.",
-        ".rllrrrr",
-        ".rlrrrrr",
-        ".rrrrrrs",
-        ".rrrrrss",
-        "..rrsss."
+        "......w...g",
+        "......w.ggg",
+        ".....wgggg.",
+        "...rrwr....",
+        ".rrrrrrrr..",
+        ".rllrrrrr..",
+        "rrllrrrrrr.",
+        "rrrrrrrrrr.",
+        "rrrrrrrrsr.",
+        "rrrrrrrssr.",
+        "rrrrrrrsrr.",
+        ".rrrrrrrr..",
+        "...rrrr...."
       ]
     ]
   },

@@ -20,6 +20,7 @@
 | 加一類東西的反應 | `data/interactions.json` 的 `tags`，新標籤加在 `data/tags.json` | 不用 |
 | 加生態系、改地形、放建築 | `data/dimensions/<id>.json`、`data/stamps.json` | 不用 |
 | 加一個新維度 | 新的 `data/dimensions/<id>.json` | 不用 |
+| 加守關的大傢伙 | `data/bosses/<id>.json`，圖用 `web/scripts/gewai-art/big.py` 畫 | 不用 |
 | 加材質、材質反應 | `data/materials.json`、`data/reactions.json` | 不用 |
 | 加元素 | `data/elements.json`，**並且補滿**它跟每個元素的反應 | 不用 |
 | 加新的行為、條件、效果 | `src/vocab.js` 寫說明，`src/brain.js` 或 `src/effects.js` 寫實作 | 要 |
@@ -35,6 +36,18 @@
 5. **梗要溫柔。** 台灣口吻，好笑但不嘲笑弱勢。不用真人、真實品牌、政治人物，也不用別人的角色。
 6. **圖要原創**，用文字格子畫。不要貼外部圖片或音檔。
 7. **改完一定要跑檢查**（見下面），沒跑就不要說完成。不要為了通過而刪測試或放寬檢查。
+
+## 守關的大傢伙
+
+一個檔案一隻，引擎是 `src/boss.js`。流程固定：走近 → 磨掉護盾 → 牠愣住 11 秒 → 安撫失控條 → 縮成小隻入隊，交出飛船零件。
+
+- `dim`、`biome`、`at`：站在哪個生態系的哪個位置（0～1）。`sway` 讓牠上下漂。
+- `keys`：`[選擇器, 削多少護盾, 發生時說的話]`。至少三種，而且**輪到這隻時玩家去得了的地方**要找得到。
+- `breaks`：哪些格靈的招式能打斷蓄力。`hits`：丟什麼物件有用（負數是幫倒忙）。`cells`：潑什麼材質有用。
+- `moves`：`warn` 蓄力秒數（至少 1.8）、`r` 紅圈半徑（0 是只對自己）、`energy` 扣體力、`effects` 用效果詞彙表、`push`、`heal`（補護盾）、`cells`、`self: "blink"`。
+- `part`：零件名字和 `box`（`shipfixed` 飛船圖裡歸它管的那一塊）。`opens`：打開哪些維度。`small`：縮小後變成誰。
+- 圖要 `frames`、`poses.warn`、`poses.down`，三種一樣大，最大 128×128，像素大小跟一般格靈一樣，不要把小隻放大。
+- 牠們不壞，只是過不去。台詞和結局都要溫柔，沒有血、沒有懲罰。
 
 ## 新增一隻格靈
 

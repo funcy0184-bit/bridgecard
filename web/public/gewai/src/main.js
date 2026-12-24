@@ -47,7 +47,7 @@ async function boot() {
     // 開場站在這個生態系最熱鬧的地方；地面放在畫面偏下
     const live = W.ents.filter(e => W.biomeAt(e.x) === b.b && !e.sp.tags.includes("portal")), score = e => live.filter(o => Math.abs(o.x - e.x) < 220).length + (e.sp.kind === "object" ? 0 : 0.5), star = live.sort((q, r) => score(r) - score(q))[0], sx = !at && W.cells.camp ? cx * CELL : star?.x ?? cx * CELL, g = W.spot({ box: { w: 8, h: 8 }, move: {}, body: {}, kind: "object" }, sx / CELL), up = Math.sign(W.dim.gravity[1]) || 1; look(sx, (g?.y ?? W.ph / 2) - up * innerHeight / R.zoom * (W.dim.id === "buffer" ? 0.26 : 0.2)); mapAt = 0; player.enter(false); if (!player.on || player.S.step === "done") ui.stamp(W.dim.name, W.dim.text); if (ui.page === "law") ui.open("law");
   };
-  app.pick = e => { app.picked = e; if (!e) app.follow = null; ui.card(e); };
+  app.pick = e => { if (e?.sp.boss) return; app.picked = e; if (!e) app.follow = null; ui.card(e); };
   const center = () => world(document.body.classList.contains("open") && innerWidth > 760 ? innerWidth * 0.3 : innerWidth / 2, innerHeight * (document.body.classList.contains("open") && innerWidth <= 760 ? 0.18 : 0.35));
   app.call = id => { if (!db.species[id]) return null; const p = center(), W = app.W, sp = db.species[id], q = W.free(sp, p.x + (Math.random() - 0.5) * 30, p.y), e = W.spawn(sp, q.x, q.y); if (!e) { ui.log("這裡已經熱鬧到站不下啦，先請幾位去別的地方走走吧"); return; } e.age = 60; W.fx("star", e.x, e.y, 6); W.sound("chime", e.x, e.y); W.voice(e); app.pick(e); return e; };
   app.smash = (a, b) => { const c = center(), W = app.W, sa = db.species[a].box, sb = db.species[b].box, p = W.free({ box: { w: 56 + sa.w + sb.w, h: Math.max(sa.h, sb.h) } }, c.x, c.y), A = W.spawn(a, p.x - 24 - sb.w / 4, p.y), B = W.spawn(b, p.x + 24 + sa.w / 4, p.y); if (!A || !B) return ui.log("這裡已經熱鬧到站不下啦，先請幾位去別的地方走走吧"); for (const [e, s] of [[A, 1], [B, -1]]) { e.age = 60; e.vx = s * 130; e.quiet = 0; } A.hunger = B.hunger = 80; setTimeout(() => { if (!A.dead && !B.dead && !A.met.size) { B.x = A.x + (A.w + B.w) / 2 - 2; B.y = A.y; } }, 700); app.pick(A); };
@@ -57,12 +57,12 @@ async function boot() {
 
   // ---- 手指與滑鼠 ----
   const V = $("view"), P = new Map(); let act = null, pinch = null;
-  const hit = p => { let best = null, bd = 1e9; const pad = matchMedia("(pointer: coarse)").matches ? 9 : 4; for (const e of app.W.ents) if (Math.abs(p.x - e.x) < e.w / 2 + pad && Math.abs(p.y - e.y) < e.h / 2 + pad) { if (F() && !F().at(e.x, e.y)) continue; const d = Math.hypot(p.x - e.x, p.y - e.y) + (e.sp.kind === "object" ? 5 : 0); if (d < bd) { bd = d; best = e; } } return best; };
+  const hit = p => { let best = null, bd = 1e9; const pad = matchMedia("(pointer: coarse)").matches ? 9 : 4; for (const e of app.W.ents) if (Math.abs(p.x - e.x) < e.w / 2 + pad && Math.abs(p.y - e.y) < e.h / 2 + pad) { if (F() && !F().at(e.x, e.y)) continue; const d = Math.hypot(p.x - e.x, p.y - e.y) + (e.sp.kind === "object" ? 5 : e.sp.boss ? 80 : 0); if (d < bd) { bd = d; best = e; } } return best; };
   V.addEventListener("pointerdown", ev => {
     audio.start(); ui.closeDims(); V.setPointerCapture(ev.pointerId); P.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); const p = world(ev.clientX, ev.clientY), W = app.W; W.cursor = p;
     if (P.size === 2) { drop(); const [a, b] = [...P.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, w = world(x, y); pinch = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z: R.zoom, x: w.x, y: w.y }; app.follow = null; act = null; return; }
     act = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false, cx: cam.x, cy: cam.y, lx: ev.clientX, ly: ev.clientY, lt: ev.timeStamp };
-    if (ui.tool === "hand" && ev.button !== 1) { const e = hit(p) ?? pluck(p); if (e) { act.e = e; e.held = true; e.pull = { x: p.x, y: p.y }; act.dx = e.x - p.x; act.dy = e.y - p.y; e.pull = { x: e.x, y: e.y }; if (e.asleep) e.asleep = false; V.classList.add("hold"); } else act.pan = true; }
+    if (ui.tool === "hand" && ev.button !== 1) { const e = hit(p) ?? pluck(p); if (e?.sp.boss) { act.boss = e; act.pan = true; } else if (e) { act.e = e; e.held = true; e.pull = { x: p.x, y: p.y }; act.dx = e.x - p.x; act.dy = e.y - p.y; e.pull = { x: e.x, y: e.y }; if (e.asleep) e.asleep = false; V.classList.add("hold"); } else act.pan = true; }
     else if (ui.tool === "hand" || ev.button === 1) act.pan = true;
     else if (ui.tool === "put") act.put = true;
     else { const e = ui.tool === "erase" && hit(p); if (e) { W.fx("pixel", e.x, e.y, 10); W.sound("pop", e.x, e.y); W.remove(e); if (app.picked === e) app.pick(null); act = null; } else act.brush = true; }
@@ -80,9 +80,9 @@ async function boot() {
   const end = ev => {
     P.delete(ev.pointerId); if (ev.pointerType !== "mouse" && app.W) queueMicrotask(() => { if (!P.size && app.W) app.W.cursor = null; }); // 手指離開就沒有在看了
     if (P.size < 2) pinch = null; if (!act || ev.pointerId !== act.id) return; const a = act, W = app.W, p = world(ev.clientX, ev.clientY); drop(); act = null; if (ev.type === "pointercancel") return;
-    if (a.e) { const e = a.e; if (!a.moved) { if (e.sp.id === "fruit") return; if (e.sp.tags.includes("portal")) { if (player.on && player.S.step !== "done") { ui.log("另一邊有風吹過來，等準備好再去吧"); return; } const D = Object.keys(db.dims).filter(k => k !== W.dim.id); W.sound("whoosh", e.x, e.y); flushEvents(); app.travel(D[Math.random() * D.length | 0]); return; } W.pet(e); app.pick(e); } else { const v = Math.hypot(e.vx, e.vy); if (v > 640) { e.vx *= 640 / v; e.vy *= 640 / v; } if (v > 200) W.sound("whoosh", e.x, e.y, 0.5); W.emit({ type: "thrown", e, v }); } return; }
+    if (a.e) { const e = a.e; if (!a.moved) { if (e.sp.id === "fruit") return; if (e.sp.tags.includes("portal")) { if (player.on && player.S.step !== "done") { ui.log("另一邊有風吹過來，等準備好再去吧"); return; } const open = Object.keys(db.dims).filter(k => k !== W.dim.id && (!player.on || player.S.dims.includes(k))), fresh = open.filter(k => !uni.worlds[k]), D = fresh.length ? fresh : open; if (!D.length) { ui.log("另一邊只有雜訊。先讓這個世界的大傢伙安靜下來，路才會通"); W.sound("glitch", e.x, e.y, 0.5); return; } W.sound("whoosh", e.x, e.y); flushEvents(); app.travel(D[Math.random() * D.length | 0]); return; } W.pet(e); app.pick(e); } else { const v = Math.hypot(e.vx, e.vy); if (v > 640) { e.vx *= 640 / v; e.vy *= 640 / v; } if (v > 200) W.sound("whoosh", e.x, e.y, 0.5); W.emit({ type: "thrown", e, v }); } return; }
     if (a.put) { const q = W.free(db.species[ui.sp], p.x, p.y), e = W.spawn(ui.sp, q.x, q.y); if (!e) ui.log("這裡已經熱鬧到站不下啦，先請幾位去別的地方走走吧"); else { e.age = 60; W.fx("star", p.x, p.y, 4); W.voice(e); if (db.species[ui.sp].kind !== "object") W.say(e, e.sp.lines.happy, 0.5); } return; }
-    if (a.pan && !a.moved) { cam.vx = cam.vy = 0; const s = player.on && player.ship(); if (s && Math.abs(p.x - s.x) < s.w && Math.abs(p.y - s.y) < s.h / 2 + 8) { player.shipCard(); return; } app.pick(null); } else if (a.pan && ev.timeStamp - a.lt > 70) cam.vx = cam.vy = 0;
+    if (a.boss && !a.moved && !a.boss.dead) { W.pet(a.boss); return; } if (a.pan && !a.moved) { cam.vx = cam.vy = 0; const s = player.on && player.ship(); if (s && Math.abs(p.x - s.x) < s.w && Math.abs(p.y - s.y) < s.h / 2 + 8) { player.shipCard(); return; } app.pick(null); } else if (a.pan && ev.timeStamp - a.lt > 70) cam.vx = cam.vy = 0;
   };
   V.addEventListener("pointerup", end); V.addEventListener("pointercancel", end); V.addEventListener("pointerleave", () => { app.mouse = null; if (!act && app.W) app.W.cursor = null; });
   // 滾輪＝縮放，指著哪裡就以哪裡為中心。觸控板左右滑、Shift＋滾輪＝左右移動
@@ -109,7 +109,7 @@ async function boot() {
       case "fx": if (near(v.x, v.y)) R.fx(v.id, v.x, v.y, v.n); break; case "cell": if (near(v.x, v.y)) R.cell(v.m, v.x, v.y, v.n); break;
       case "sound": audio.play(v.id, near(v.x, v.y) * v.vol, pan(v.x)); break; case "voice": audio.voice(v.e.sp, near(v.e.x, v.e.y) * 0.8, pan(v.e.x), v.step, 2 - Math.min(1.3, v.e.scale)); break;
       case "glad": v.e.gladT = R.t + 1.4; break; case "say": if (near(v.e.x, v.e.y) > 0.4) R.say(v.e, v.text); break; case "log": ui.log(v.text); break;
-      case "meet": if (near(v.a.x, v.a.y) > 0.3) { if (v.first && v.layer === "pair") ui.stamp(v.name, `${v.text}　${ui.foundCount()}/${ui.total}`); else ui.log(`${v.a.sp.name} × ${v.b.sp.name}：${v.name}`, v.first && v.layer !== "diet"); } break;
+      case "meet": if (near(v.a.x, v.a.y) > 0.3 && !player.fights.on) { if (v.first && v.layer === "pair") ui.stamp(v.name, `${v.text}　${ui.foundCount()}/${ui.total}`); else ui.log(`${v.a.sp.name} × ${v.b.sp.name}：${v.name}`, v.first && v.layer !== "diet"); } break;
     } W.events.length = 0;
   }
   // ---- 每一格 ----

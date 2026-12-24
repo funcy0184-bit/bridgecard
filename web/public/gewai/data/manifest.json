@@ -39,5 +39,11 @@
   "tomorrowcamel",
   "touchgrass",
   "vendcrab"
+ ],
+ "bosses": [
+  "colossus",
+  "overlord",
+  "tower",
+  "whale"
  ]
 }

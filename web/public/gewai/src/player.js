@@ -8,6 +8,7 @@ import { sprite } from "./sprites.js";
 import { h } from "./ui.js";
 import { clean, fresh, load, STEPS, write } from "./save.js";
 import { clamp } from "./rng.js";
+import { makeFights } from "./boss.js";
 
 const LEVEL = b => b >= 100 ? "夥伴" : b >= 70 ? "信任" : b >= 30 ? "好奇" : "陌生";
 const STAR = xp => xp >= 40 ? 3 : xp >= 12 ? 2 : 1;
@@ -33,7 +34,7 @@ export function makePlayer(app) {
     if (first && W.dim.id === "ingrid") { W.clock = S.clock; app.lookAt(campX(), campY() - innerHeight / app.auto() * 0.2, app.auto()); }
     const cx = app.cam.x + innerWidth / R.zoom / 2, cy = app.cam.y + innerHeight / R.zoom / 2; P.fog().reveal(cx, cy, 300); if (W.cells.camp) P.fog().reveal(campX(), campY() - 40, 420);
     for (const o of S.owned) if (o.party || (W.dim.id === "ingrid")) bring(o, o.party ? cx : campX() + (Math.random() - 0.5) * 200, o.party ? cy : campY() - 30);
-    if (!S.dims.includes(W.dim.id)) { S.dims.push(W.dim.id); dirty = true; } if (first && !done()) stage(); hud();
+    if (!S.dims.includes(W.dim.id)) { S.dims.push(W.dim.id); dirty = true; } if (first && !done()) stage(); hud(); P.fixShip(); P.fights.wake();
   };
   function bring(o, x, y) { const sp = db.species[o.id], p = P.W.free(sp, x, y), e = P.W.spawn(sp, p.x, p.y); if (!e) return null; Object.assign(e, { own: o.n, hue: o.hue, shiny: o.shiny, hunger: o.hunger, energy: o.energy, mood: o.mood, age: 99, bond: 100 }); order(); return e; }
   function order() { let k = 0; for (const o of S.owned) { const e = mate(o); if (e) { e.mate = o.party ? ++k : 0; e.homeX = campX(); if (!e.mate) e.mate = 0; } } }
@@ -84,7 +85,7 @@ export function makePlayer(app) {
   const seen = new Map(), often = (e, k, gap) => { const q = `${e.uid}${k}`; if ((seen.get(q) ?? -9) > clock) return false; if (seen.size > 600) seen.clear(); seen.set(q, clock + gap); return true; }, fits = (e, L) => (L ?? []).some(q => /^(has|watched|crowded)/.test(q) && test(P.W, e, q));
   P.event = v => {
     if (!P.on) return; const e = v.e;
-    if (v.type === "pet") { if (e.boss) { if (often(e, "p", 1.5)) calmBoss(4, "拍拍牠"); return; } if (step() === 1 && e.sp.id === "mochi") { warm(e, 20); next(); return; } if (step() === 4 && e === P.goat) { if (seen3 >= 3) warm(e, 100, false, true); return; } if (e.own) { if (often(e, "p", 30)) grow(S.owned.find(o => o.n === e.own), 1); return; } if (often(e, "s", 0.4)) prog(e, "pet", 1); if (often(e, "p", 4)) warm(e, 10); }
+    if (v.type === "pet") { if (e.sp.boss) { P.fights.pet(); return; } P.fights.cheer(e); if (e.boss) { if (often(e, "p", 1.5)) calmBoss(4, "拍拍牠"); return; } if (step() === 1 && e.sp.id === "mochi") { warm(e, 20); next(); return; } if (step() === 4 && e === P.goat) { if (seen3 >= 3) warm(e, 100, false, true); return; } if (e.own) { if (often(e, "p", 30)) grow(S.owned.find(o => o.n === e.own), 1); return; } if (often(e, "s", 0.4)) prog(e, "pet", 1); if (often(e, "p", 4)) warm(e, 10); }
     if (v.type === "fed" || v.type === "bite") { const food = v.food ? db.species[v.food] : null, cell = food?.asCell ?? (v.m !== undefined ? db.mats[v.m].id : null), hand = food && P.W.cursor && Math.hypot(P.W.cursor.x - e.x, P.W.cursor.y - e.y) < 60; if (e.own) { if (hand && often(e, "f", 10)) grow(S.owned.find(o => o.n === e.own), 2); return; } if (e.sp.kind === "object") return; prog(e, "feed", 1, t => t.target === "any" || (food && matches(t.target, food, e.sp)) || t.target === `cell:${cell}`); if (food) warm(e, hand ? (tutor(e) ? 100 : 40) : 6, !hand, tutor(e) && hand); }
     if (v.type === "meet" && !P.fogged(v.a.x, v.a.y)) for (const [q, o] of [[v.a, v.b], [v.b, v.a]]) {
       prog(q, "react", 1, t => t.key === v.key); if (q.sp.kind === "object") continue; if (tutor(q) && v.key === "pair:mochi+campfire") warm(q, 100, false, true);
@@ -99,9 +100,9 @@ export function makePlayer(app) {
   const TASK = { 1: ["點一下糰糰，摸摸牠", "營火快熄了，先去摸摸旁邊發呆的小傢伙吧。"], 2: ["把果子拖到糰糰身上", "牠喜歡雪、甜的東西和暖呼呼的地方。樹上的果子也可以直接摘。"], 3: ["滾輪往下拉遠，找到碰草羊並點牠", "手機用兩指捏合，或按「－」。"], 4: ["點著碰草羊，陪牠 3 秒再摸摸牠", "別急，牠喜歡慢慢來的人。"], 5: ["餵飽糰糰和碰草羊", "摘樹上的果子，拖到牠們身上。"], 6: ["用隊伍的招式，讓暴走的爆肝龍冷靜", "按下面夥伴旁邊的招式，牠靠近時也可以拍拍牠。"] };
   function next() { if (done()) return; const s = S.step; S.step = s >= STEPS ? "done" : s + 1; seen3 = 0; wide = false; dirty = true; P.W.sound("coin", P.W.view.x + 200, P.W.view.y + 100);
     if (S.step === 5) for (const o of S.owned) { const e = mate(o); if (e && ["mochi", "touchgrass"].includes(o.id)) e.hunger = Math.min(e.hunger, 40); }
-    if (done()) { ui.stamp("見習格主畢業", "霧散開了一點，帶著夥伴往外走吧"); P.W.sound("ding", P.W.view.x + 200, P.W.view.y + 100); S.counters["功德"] = uni.counters["功德"] = (uni.counters["功德"] ?? 0) + 10; } stage(); hud(); P.save(); }
-  P.jump = n => { if (n !== "done" && !(n >= 1 && n <= STEPS)) return false; if (P.W.dim.id !== "ingrid") app.travel("ingrid"); app.lookAt(campX(), campY() - innerHeight / app.auto() * 0.2, app.auto()); if (boss && !boss.dead) P.W.remove(boss); boss = P.boss = null; const need = n === "done" || n > 4 ? ["mochi", "touchgrass"] : n > 2 ? ["mochi"] : []; for (const k of ["mochi", "touchgrass"]) if (!need.includes(k)) { for (const o of S.owned.filter(o => o.id === k)) { const e = mate(o); if (e) P.W.remove(e); } S.owned = S.owned.filter(o => o.id !== k); } S.step = 0; for (const k of need) if (!has(k)) { const p = P.W.free(db.species[k], campX() + 40, campY() - 30), e = P.W.spawn(k, p.x, p.y); if (e) tame(e, true); } S.step = n; seen3 = 0; wide = false; if (n === 5) for (const o of S.owned) { const e = mate(o); if (e) e.hunger = 35; } stage(); hud(); P.save(); return true; };
-  P.setMode = m => { S.mode = m; ui.setMode(m); ui.setMats(m === "player" ? S.mats : null); P.W.social = m === "player"; if (m === "player") P.enter(false); else { P.W.lead = null; for (const e of P.W.ents) if (e.own) e.mate = 0; } hud(); P.save(); };
+    if (done()) { ui.stamp("見習格主畢業", "霧散開了一點，帶著夥伴往外走吧"); P.W.sound("ding", P.W.view.x + 200, P.W.view.y + 100); S.counters["功德"] = uni.counters["功德"] = (uni.counters["功德"] ?? 0) + 10; P.fights.wake(); } stage(); hud(); P.save(); }
+  P.jump = n => { if (n !== "done" && !(n >= 1 && n <= STEPS)) return false; if (P.W.dim.id !== "ingrid") app.travel("ingrid"); app.lookAt(campX(), campY() - innerHeight / app.auto() * 0.2, app.auto()); if (boss && !boss.dead) P.W.remove(boss); boss = P.boss = null; const need = n === "done" || n > 4 ? ["mochi", "touchgrass"] : n > 2 ? ["mochi"] : []; for (const k of ["mochi", "touchgrass"]) if (!need.includes(k)) { for (const o of S.owned.filter(o => o.id === k)) { const e = mate(o); if (e) P.W.remove(e); } S.owned = S.owned.filter(o => o.id !== k); } S.step = 0; for (const k of need) if (!has(k)) { const p = P.W.free(db.species[k], campX() + 40, campY() - 30), e = P.W.spawn(k, p.x, p.y); if (e) tame(e, true); } S.step = n; seen3 = 0; wide = false; if (n === 5) for (const o of S.owned) { const e = mate(o); if (e) e.hunger = 35; } stage(); hud(); P.fights.wake(); P.save(); return true; };
+  P.setMode = m => { S.mode = m; ui.setMode(m); ui.setMats(m === "player" ? S.mats : null); P.W.social = m === "player"; if (m === "player") P.enter(false); else { P.fights.leave(true); for (const e of P.W.ents.slice()) if (e.sp.boss) P.W.remove(e); P.W.lead = null; for (const e of P.W.ents) if (e.own) e.mate = 0; } hud(); P.save(); };
 
   // ---- 便條和隊伍列 ----
   const note = h("aside", { id: "note", hidden: true, "aria-live": "polite" }), party = h("div", { id: "party", hidden: true, role: "group", "aria-label": "隨行夥伴" }), lure = h("div", { id: "lure", hidden: true, "aria-live": "polite" }); document.body.append(note, party, lure); const cools = {};
@@ -113,18 +114,26 @@ export function makePlayer(app) {
   P.hud = hud;
   // 借招：招式全寫在資料的 skill，這裡只負責照著做
   P.cast = n => {
-    const o = S.owned.find(q => q.n === n), e = o && mate(o), k = o && db.species[o.id].skill; if (!e || !k?.cool || (cools[n] ?? 0) > clock) return false; const W = P.W; e.asleep = false; const pool = W.around(e, k.radius ?? 200).filter(q => q.sp.kind !== "object"), T = k.to === "party" ? near().map(mate).filter(Boolean) : k.to === "others" ? pool.filter(q => !q.mate) : k.to === "one" ? pool.filter(q => !q.mate).sort((a, b) => !!b.boss - !!a.boss || Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)).slice(0, 1) : [e];
+    const o = S.owned.find(q => q.n === n), e = o && mate(o), k = o && db.species[o.id].skill; if (!e || !k?.cool || (cools[n] ?? 0) > clock) return false; const no = P.fights.block(e); if (no) { say(`${o.name || e.sp.name}${no}`); return false; } const W = P.W, foe = P.fights.on && P.fights.f.e; e.asleep = e.tired = false; const pool = W.around(e, k.radius ?? 200).filter(q => q.sp.kind !== "object" && !q.sp.boss); if (foe && Math.hypot(foe.x - e.x, foe.y - e.y) < 460) pool.push(foe); const T = k.to === "party" ? near().map(mate).filter(Boolean) : k.to === "others" ? pool.filter(q => !q.mate) : k.to === "one" ? pool.filter(q => !q.mate).sort((a, b) => !!b.boss - !!a.boss || Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y)).slice(0, 1) : [e];
     if (k.to === "one" && !T.length) { say("附近沒有對象"); return false; }
     if (k.to === "one") { const q = T[0]; run(W, k.effects.map(f => ({ ...f, to: f.to ?? "b" })), e, q); } else for (const q of T) run(W, k.effects, q);
     if (k.turn) { const C = W.cells, id = W.db.matId, from = new Set(k.turn.from.map(c => id[c])), cx = e.x / CELL | 0, y0 = (e.y + e.hh) / CELL | 0; for (let i = -14; i <= 14; i++) for (let j = -6; j < 14; j++) if (from.has(C.get(cx + i, y0 + j)) && C.get(cx + i, y0 + j - 1) === 0) C.set(cx + i, y0 + j, id[k.turn.to]); }
     if (k.reveal && done()) { P.fog().reveal(e.x, e.y, k.reveal); dirty = true; } if (k.gift) { const p = W.free(db.species[k.gift], e.x + e.face * 24, e.y - 14); W.spawn(k.gift, p.x, p.y); } if (k.rush) for (const q of S.owned) if (!q.party) q.t = (q.t ?? 0) + k.rush; if (k.recharge) for (const q in cools) if (+q !== n) cools[q] = 0;
     cools[n] = P.free ? 0 : clock + k.cool * [1, 1, 0.8, 0.6][STAR(o.xp)]; e.squash = 0.35; W.voice(e); W.fx("star", e.x, e.y - e.hh, 3); if (often(e, "k", 15)) grow(o, 1); say(`${o.name || e.sp.name}：${k.name}`);
-    if (boss && !boss.dead && k.rage && Math.hypot(boss.x - e.x, boss.y - e.y) < 420) calmBoss(k.rage, `${e.sp.name}用了「${k.name}」`); if (k.home) { if (W.dim.id !== "ingrid") app.travel("ingrid"); app.lookAt(campX(), campY() - 40); } return true;
+    P.fights.cast(e, o, k); if (boss && !boss.dead && k.rage && Math.hypot(boss.x - e.x, boss.y - e.y) < 420) calmBoss(k.rage, `${e.sp.name}用了「${k.name}」`); if (k.home && !foe) { if (W.dim.id !== "ingrid") app.travel("ingrid"); app.lookAt(campX(), campY() - 40); } return true;
   };
 
   // ---- 飛船 ----
   P.ship = () => { const W = P.W, K = W.cells.camp; return K ? { x: K.x * CELL, y: K.y * CELL - 46, w: 44, h: 92 } : null; };
-  P.shipCard = () => { const n = S.parts.length, D = [["往左", "雪山上面的雲海", "飛船翼"], ["往右", "燈最亮的地方再過去", "導航核心"], ["往下", "直井一路到底的水聲", "推進燃料"], ["往上", "雲島最高的那一座", "星星羅盤"]]; ui.sheet("跨格飛船", [h("p", {}, `修復進度 ${n}/4。摔下來的時候，零件掉到四個方向去了。`), h("dl", {}, D.map(([a, b, c]) => [h("dt", {}, a), h("dd", {}, `${b}，可能有${c}`)])), h("p", { class: "note" }, "帶著夥伴往外走，先把路認熟。每個方向都有一位守著零件的大傢伙，還沒睡醒。")]); };
+  // 拿到的零件直接畫上船：每個零件管飛船圖裡的一塊
+  P.fixShip = () => { const W = P.W, C = W.cells, K = C.camp, A = db.stamps.stamps.shipfixed.rows; if (!K) return; const x0 = K.x - (A[0].length >> 1), y0 = C.surf[K.x] - A.length; for (const id of S.parts) { const [a, b, c, d] = db.bosses[id].part.box; for (let j = b; j <= d; j++) for (let i = a; i <= c; i++) { const m = db.matId[db.stamps.legend[A[j][i]]], q = (y0 + j) * C.w + x0 + i; if (!db.M.block[C.m[q]]) C.bg[q] = m ? m | 128 : 0; } } };
+  P.goHome = () => { if (P.W.dim.id !== "ingrid") app.travel("ingrid"); app.lookAt(campX(), campY() - innerHeight / app.auto() * 0.2); };
+  P.go = d => { ui.open(null); P.track = d.id; if (P.W.dim.id !== d.dim) app.travel(d.dim); say(`跟著箭頭走，牠在${db.dims[d.dim].name}的${db.dims[d.dim].biomes.find(b => b.id === d.biome).name}`); };
+  P.shipCard = () => {
+    const L = P.fights.list, n = S.parts.length, full = n >= L.length, row = d => { const got = S.parts.includes(d.id), open = S.dims.includes(d.dim); return h("li", { class: got ? "ok" : open ? "" : "far" }, h("b", {}, got || open ? d.part.name : "還不知道是什麼"), h("span", {}, got ? d.part.text : open ? d.clue : "前一位安靜下來，路才會通"), !got && open && done() ? h("button", { type: "button", onclick: () => P.go(d) }, "跟著指針走") : null); };
+    ui.sheet("跨格飛船", [h("p", {}, `修復進度 ${n}/${L.length}。${full ? (S.flown ? "它飛過一次了，還想再飛。" : "它準備好了，就等你說一聲。") : "摔下來的時候，零件被四個大傢伙撿走了。牠們不壞，只是各有各的過不去。"}`), full ? h("button", { type: "button", class: "go", id: "liftoff", onclick: () => P.launch() }, S.flown ? "再飛一次" : "點火升空") : null, h("ul", { class: "parts" }, L.map(row)), full ? null : h("p", { class: "note" }, "帶三位夥伴，走近牠就會開始。打不贏也沒關係，回來睡一覺再去。")]);
+  };
+  P.launch = async () => { if (S.parts.length < P.fights.list.length || P.show) return null; ui.open(null); app.pick(null); P.save(); P.show = true; const { playLaunch } = await import("./launch.js"); const crew = [...near(), ...S.owned.filter(o => !o.party)].map(o => ({ id: o.id, hue: o.hue })); return P.show = playLaunch(app, crew, `帶著 ${S.owned.length} 位夥伴，見過 ${uni.dex.size} 種旅伴，發現 ${ui.foundCount()} 種反應。`, () => { P.show = null; S.flown++; P.goHome(); if (S.flown === 1) ui.stamp("衝出格子", "飛船隨時可以再飛一次"); P.save(); }); };
 
   // ---- 每一格 ----
   P.tick = dt => {
@@ -144,11 +153,13 @@ export function makePlayer(app) {
       // 棲地：快湊齊的時候透露一點
       if (done()) { const look = W.look(), L = Object.values(db.species).filter(sp => sp.kind !== "object" && sp.discover && W.countOf(sp.id) < (sp.home?.pop?.[1] ?? 3) && !look.here.some(e => e.sp.id === sp.id)).map(sp => { const n = W.needs(sp, look); return { sp, n, u: n.reduce((a, q) => a + Math.min(1, q.have / q.want), 0) / n.length }; }).filter(o => o.u >= 0.55 && !o.n.some(q => q.k === "dim" && !q.have)).sort((a, b) => b.u - a.u)[0]; lure.hidden = !L; if (L) { const full = L.u >= 1, key = L.sp.id + L.n.map(ui.lack); if (lure.key !== key) { lure.key = key; lure.replaceChildren(h("b", {}, full ? "好像有誰要來了" : `${uni.dex.has(L.sp.id) ? L.sp.name : "某個沒見過的"}在附近張望`), h("span", {}, full ? "再等一下" : L.n.filter(q => q.have < q.want).map(ui.lack).join("　"))); } } }
     }
+    P.fights.tick(dt); const T0 = P.fights.f; if (P.track && T0?.d.id === P.track && !T0.on && !P.hint) P.hint = T0.e; if (P.track && T0?.on) P.track = null;
     if (boss?.dead) boss = P.boss = null;
     if (boss) { if (boss.st.wet || boss.st.zen) boss.rage = Math.max(1, boss.rage - dt); if (Math.random() < dt * 0.5) W.cells.scatter((boss.x + boss.face * boss.hw) / CELL | 0, boss.y / CELL | 0, db.matId.smoke, 4, 3); }
     if ((stageAt += dt) > 2) { stageAt = 0; if (!done()) stage(); for (const o of S.owned) if (!mate(o) && (o.party || W.dim.id === "ingrid")) bring(o, o.party ? cx : campX(), o.party ? cy : campY() - 30); if (dirty) { dirty = false; P.save(); } }
     if ((P.auto = (P.auto ?? 0) + dt) > 10) { P.auto = 0; P.save(); }
-    for (const b of party.querySelectorAll(".skill")) { const c = (cools[b.dataset.n] ?? 0) - clock; b.disabled = c > 0; } for (const i of party.querySelectorAll(".who i")) { const e = mate({ n: +i.dataset.n }); if (e) i.style.setProperty("--v", (e.hunger + e.energy + e.mood) / 3); }
+    for (const b of party.querySelectorAll(".skill")) { const c = (cools[b.dataset.n] ?? 0) - clock; b.disabled = c > 0; if (!P.fights.on) b.classList.remove("cue"); } for (const i of party.querySelectorAll(".who i")) { const e = mate({ n: +i.dataset.n }); if (e) i.style.setProperty("--v", (e.hunger + e.energy + e.mood) / 3); }
   };
+  P.fights = makeFights(P, app, { group: () => near().map(mate).filter(Boolean), tame, grow, star: STAR, say });
   uni.dex = new Set([...S.dex]); uni.rules = new Set(S.rules); uni.counters = { ...S.counters }; return P;
 }

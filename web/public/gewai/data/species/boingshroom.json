@@ -10,22 +10,29 @@
   "body": { "mass": 2.5, "density": 0.8, "bounce": 0.9, "friction": 0.9 },
   "move": { "type": "still", "speed": 0, "jump": 0 },
   "sprite": {
-    "palette": { "r": "#e2574c", "w": "#fff4e6", "s": "#b33f38", "c": "#f1dfc4", "E": "#2c2a3a" },
+    "palette": {"r": "#cf3f3f", "s": "#8e2a3a", "w": "#fbeedd", "c": "#ead2b4", "n": "#b08c80", "E": "#2a1c2c"},
     "frames": [
       [
-        ".....rrrrrr.....",
-        "...rrrwwrrrrr...",
-        "..rrrrwwrrrrrr..",
-        ".rwwrrrrrrrwwrr.",
-        ".rwwrrrrrrrwwrr.",
-        "rrrrrrwwwrrrrrrr",
-        "rrrrrrwwwrrrrrrr",
-        ".ssssssssssssss.",
-        ".....cccccc.....",
-        ".....cEccEc.....",
-        ".....cccccc.....",
-        ".....cccccc.....",
-        "......cccc......"
+        "........rrrrrrrr........",
+        ".....rrrrrrrrwrrrrr.....",
+        "....rrrrrrrrwwwrrrrr....",
+        "..rrwwwwwrrrwwwrrrrrrr..",
+        ".rrrwwwwwrrrrrrrrrrrrrr.",
+        ".rrrwwwwwrrrrrrrrrrrrrr.",
+        "rrrrrrrrrrrrrrrrrwwwrrrr",
+        "rrrwrrrrrrwwwrrrwwwwwrrr",
+        "rrwwwrrrrrwwwrrrrwwwrrrr",
+        "rrrwrrrrrrrrrrrrrrrrrrrr",
+        "ssssssssssssssssssssssss",
+        "ssssssssssssssssssssssss",
+        "..n..n..nccnccnccn..n...",
+        "........ccccccccc.......",
+        "........ccEccccEc.......",
+        ".......cccEccccEcc......",
+        ".......ccccccccccc......",
+        ".......cccccnncccc......",
+        ".......ccccccccccc......",
+        ".......nnnnnnnnnn......."
       ]
     ]
   },

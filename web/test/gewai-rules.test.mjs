@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { catalog, loadDB, ROOT, vocabMd } from "../scripts/gewai.mjs";
-import { addSpecies } from "../public/gewai/src/db.js";
+import { addSpecies, matches } from "../public/gewai/src/db.js";
 import { CONDITIONS_IMPLEMENTED, VERBS_IMPLEMENTED } from "../public/gewai/src/brain.js";
 import { IMPLEMENTED } from "../public/gewai/src/effects.js";
 import { boxHit } from "../public/gewai/src/body.js";
@@ -11,7 +11,7 @@ import { SAMPLE } from "../public/gewai/src/sample.js";
 import { Fog } from "../public/gewai/src/fog.js";
 import { clean, fresh } from "../public/gewai/src/save.js";
 import { migrate } from "../public/gewai/src/migrate.js";
-import { validateAll, validateSpecies } from "../public/gewai/src/validate.js";
+import { validateAll, validateBoss, validateSpecies } from "../public/gewai/src/validate.js";
 import { CONDITIONS, EFFECTS, VERBS } from "../public/gewai/src/vocab.js";
 import { Universe } from "../public/gewai/src/world.js";
 
@@ -127,4 +127,26 @@ describe("收服與舊資料", () => {
   it("要餵的東西牠真的會吃，要碰的反應真的碰得出來", () => { const W = arena("ingrid"); for (const s of T) for (const t of s.tame) { if (t.type === "feed" && t.target !== "any") expect(t.target.startsWith("cell:") ? s.dietCells.has(db.matId[t.target.slice(5)]) : S.some(o => o.kind === "object" && W.likes(s, o) && (t.target === `id:${o.id}` || o.tags.includes(t.target.slice(4)))), `${s.name} ${t.label}`).toBe(true); if (t.type === "react") expect(S.some(o => explain(db, s, o).some(r => r.key === t.key)), `${s.name} ${t.key}`).toBe(true); } });
   it("五個元素、十五種反應，藍屏和冷笑話還在", () => { expect(Object.keys(db.elements).length).toBe(5); expect(Object.keys(db.interactions.elements).length).toBe(15); for (const n of ["藍屏", "冷笑話", "炎上", "去碰草", "CPU 燒了"]) expect(db.interactions.tags.some(r => r.name === n), n).toBe(true); });
   it("舊版自己造的格靈會自動搬家，搬完放得進來", () => { const o = structuredClone(SAMPLE); o.elements = ["machine", "meme"]; o.home = { dim: "flipside", biomes: ["rootgarden"], pop: [1, 2] }; o.brain.unshift({ when: ["near:elem:frost"], do: "approach", with: { to: "elem:meme" } }); expect(validateSpecies(o, db).errors.length).toBeGreaterThan(0); expect(migrate(o)).toBe(true); expect(validateSpecies(o, db).errors).toEqual([]); expect(o.elements).toEqual(["volt", "spirit"]); expect(o.home.dim).toBe("jellydream"); expect(migrate(o)).toBe(false); expect(migrate(null)).toBe(false); });
+});
+
+describe("守關的大傢伙與飛船", () => {
+  const B = Object.values(db.bosses);
+  it("四隻、四個零件，順著打一定去得了每一個世界", () => {
+    expect(B.length).toBe(4); expect(new Set(B.map(b => b.part.id)).size).toBe(4); const open = new Set(["ingrid"]);
+    for (const b of B) { expect(open.has(b.dim), b.name).toBe(true); b.opens.forEach(d => open.add(d)); } expect([...open].sort()).toEqual(Object.keys(db.dims).sort());
+  });
+  it("輪到牠的時候，去得了的地方至少有三隻幫得上忙，也有能打斷的", () => {
+    const open = new Set(["ingrid"]), live = () => S.filter(s => s.kind !== "object" && open.has(s.home?.dim));
+    for (const b of B) { const L = live(); expect(L.filter(s => b.keys.some(k => matches(k[0], s))).length, b.name).toBeGreaterThanOrEqual(3); expect(L.some(s => b.breaks.some(q => matches(q, s))), b.name).toBe(true); b.opens.forEach(d => open.add(d)); }
+    for (const id of ["mochi", "touchgrass"]) expect(B[0].keys.some(k => matches(k[0], db.species[id])), "第一隻用開場兩隻就打得動").toBe(true);
+  });
+  it("驗收員擋得住壞掉的守關資料", () => {
+    const bad = f => { const b = structuredClone({ ...B[0], dietCells: 0, box: 0 }); f(b); return validateBoss(b, db).join(); };
+    expect(bad(() => {})).toBe(""); expect(bad(b => { b.keys = b.keys.slice(0, 1); })).toMatch(/卡關/); expect(bad(b => { b.moves[0].warn = 0.5; })).toMatch(/1.8 秒/); expect(bad(b => { b.keys[0][0] = "id:nobody"; })).toMatch(/nobody/); expect(bad(b => { b.sprite.poses.down.rows.pop(); })).toMatch(/一樣大/); expect(bad(b => { b.lines.end = []; })).toMatch(/end/);
+  });
+  it("大傢伙不進圖鑑、不會被撞出怪事、不受重力", () => {
+    const U = new Universe(db, 1), W = U.enter("ingrid"); W.ents.length = 0; W.view.x = 2000; W.view.y = 100; const e = W.spawn(B[0], 2200, 200), m = W.spawn("boba", 2200, 200); e.boss = true; run(W, 2); expect(Math.abs(e.y - 200)).toBeLessThan(1); expect(U.dex.has("overlord")).toBe(false); expect(m.dead).toBeUndefined(); expect(e.act).toBeUndefined();
+  });
+  it("修好的飛船跟原本一樣大，零件的格子都在圖裡而且真的有變化", () => { const a = db.stamps.stamps.ship.rows, b = db.stamps.stamps.shipfixed.rows; expect(b.map(r => r.length)).toEqual(a.map(r => r.length)); for (const { part: { box: [x0, y0, x1, y1] }, name } of B) { let n = 0; for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) if (a[j][i] !== b[j][i]) n++; expect(n, name).toBeGreaterThan(3); } });
+  it("存檔的零件只認得真的、不會重複", () => { expect(clean({ v: 1, parts: ["overlord", "overlord", "moon", 3], flown: "x" }, db)).toMatchObject({ parts: ["overlord"], flown: 0 }); });
 });

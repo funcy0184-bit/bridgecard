@@ -46,12 +46,12 @@ export class Renderer {
   say(e, text) { this.bubbles = this.bubbles.filter(b => b.e !== e); this.bubbles.push({ e, text: [...text], t: 0, life: 1.5 + text.length * 0.13 }); if (this.bubbles.length > 7) this.bubbles.shift(); }
 
   frame(W, cam, dt, ui) {
-    this.t += dt; const { x, vw, vh } = this, cx = Math.floor(cam.x), cy = Math.floor(cam.y); this.cx = cx; this.cy = cy; W.view.x = cam.x; W.view.y = cam.y; W.view.w = vw - 2; W.view.h = vh - 2;
+    this.t += dt; if (this.shake > 0.3) { cam = { x: cam.x + (Math.random() - 0.5) * this.shake, y: cam.y + (Math.random() - 0.5) * this.shake }; this.shake *= Math.exp(-dt * 7); } const { x, vw, vh } = this, cx = Math.floor(cam.x), cy = Math.floor(cam.y); this.cx = cx; this.cy = cy; W.view.x = cx; W.view.y = cy; W.view.w = vw - 2; W.view.h = vh - 2;
     const A = this.amb = this.ambient(W, cy); this.paint(A); x.imageSmoothingEnabled = false; this.sky(W, cx, cy); this.cellsPass(W, cx, cy);
     const ox = -(cx % CELL + CELL) % CELL, oy = -(cy % CELL + CELL) % CELL; this.ox = ox; this.oy = oy;
     x.drawImage(this.back, ox, oy); this.reflect(W, cx, cy, ox, oy);
-    const L = W.ents.filter(e => e.x > cx - 40 && e.x < cx + vw + 40 && e.y > cy - 40 && e.y < cy + vh + 40).sort((a, b) => (a.sp.kind === "object" ? 0 : 1) - (b.sp.kind === "object" ? 0 : 1) || a.uid - b.uid);
-    for (const e of L) this.entity(W, e, cx, cy, ui);
+    const L = W.ents.filter(e => { const m = 40 + (e.sp.boss ? 60 : 0); return e.x > cx - m && e.x < cx + vw + m && e.y > cy - m && e.y < cy + vh + m; }).sort((a, b) => !!b.sp.boss - !!a.sp.boss || (a.sp.kind === "object" ? 0 : 1) - (b.sp.kind === "object" ? 0 : 1) || a.uid - b.uid);
+    if (this.ring) this.warnRing(this.ring, cx, cy); for (const e of L) this.entity(W, e, cx, cy, ui);
     x.drawImage(this.fore, ox, oy);
     this.particles(dt, W, cx, cy); this.sky_(W, cx, cy); this.light(W, L, cx, cy); this.motes(W, cx, cy); this.river(W, cx, cy); if (ui.fog) this.mist(ui.fog, cx, cy);
     if (ui.brush) { const r = ui.brush.r * CELL, bx = Math.floor(ui.brush.x / CELL) * CELL - cx, by = Math.floor(ui.brush.y / CELL) * CELL - cy; x.strokeStyle = "#fff"; x.globalAlpha = 0.85; x.setLineDash([2, 2]); x.strokeRect(bx - r + 0.5, by - r + 0.5, r * 2 + 1, r * 2 + 1); x.setLineDash([]); x.globalAlpha = 1; }
@@ -60,6 +60,11 @@ export class Renderer {
     const c = this.c, k = this.k; c.imageSmoothingEnabled = false; c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.lo, -Math.round((cam.x - cx) * k), -Math.round((cam.y - cy) * k), Math.round(vw * k), Math.round(vh * k));
     this.sx = p => (p - cam.x) * k; this.sy = p => (p - cam.y) * k;
     if (ui.picked && !ui.picked.dead) this.mark(ui.picked); this.talk(dt, ui.fog ? L.filter(e => ui.fog.at(e.x, e.y)) : L); if (ui.hint && !ui.hint.dead) this.point(ui.hint); if (ui.boss && !ui.boss.dead) this.rage(ui.boss); if (this.labels) this.tags_(L);
+  }
+  // 大傢伙蓄力時的紅圈：貼在地上的扁橢圓，越滿越危險
+  warnRing({ x: X, y: Y, r, u }, cx, cy) {
+    const { x } = this, px = X - cx, py = Y - cy, q = 13; x.fillStyle = "#ff4a3a"; x.globalAlpha = 0.2 + u * 0.25; for (let j = -q; j <= q; j++) { const w = r * u * Math.sqrt(1 - (j / q) ** 2); x.fillRect(px - w | 0, py + j | 0, w * 2 | 0, 1); }
+    x.globalAlpha = 0.95; for (let i = 0; i < 90; i++) if ((i + (this.t * 14 | 0)) % 5 < 3) { const a = i / 90 * 6.283; x.fillRect(px + Math.cos(a) * r | 0, py + Math.sin(a) * q | 0, 4, 2); } for (const s of [-1, 1]) for (let j = 0; j < 60; j += 4) { x.globalAlpha = 1 - j / 60; x.fillRect(px + s * r - 1 | 0, py - j | 0, 2, 2); } x.globalAlpha = 1;
   }
   // 天氣：雨絲、薄霧、流星。只畫在看得到天空的地方
   sky_(W, cx, cy) {
@@ -164,7 +169,7 @@ export class Renderer {
     if (e.grounded && v > 26 && Math.random() < 0.06 && e.floor) this.cell(e.floor, e.x - e.face * e.hw * 0.6, e.y + e.dy * e.hh, 1); // 腳邊的小碎屑
     if (sp.sprite.palette.G && this.amb.dk + this.amb.deep > 0.3) { x.globalCompositeOperation = "lighter"; x.globalAlpha = 0.16; x.drawImage(this.tint(sp.sprite.palette.G), -20, -20, 40, 40); x.globalAlpha = 1; x.globalCompositeOperation = "source-over"; }
     if (sp.body.phase) x.globalAlpha = 0.9; x.drawImage(s, -(b.x + b.w / 2) - 1, -(b.y + b.h / 2) - 1); x.globalAlpha = 1; x.restore();
-    if (e.st.frozen) { x.fillStyle = "rgba(169,224,238,.55)"; x.fillRect(px - e.w / 2 - 2 | 0, py - e.h / 2 - 2 | 0, e.w + 4 | 0, e.h + 4 | 0); x.fillStyle = "#e6fbff"; x.fillRect(px - e.w / 2 | 0, py - e.h / 2 | 0, 3, 1); x.fillRect(px - e.w / 2 | 0, py - e.h / 2 | 0, 1, 4); }
+    if (e.st.frozen && !sp.boss) { x.fillStyle = "rgba(169,224,238,.55)"; x.fillRect(px - e.w / 2 - 2 | 0, py - e.h / 2 - 2 | 0, e.w + 4 | 0, e.h + 4 | 0); x.fillStyle = "#e6fbff"; x.fillRect(px - e.w / 2 | 0, py - e.h / 2 | 0, 3, 1); x.fillRect(px - e.w / 2 | 0, py - e.h / 2 | 0, 1, 4); }
     if (Math.random() < 0.05) { const h = e.y - e.h / 2; if (e.asleep) { if (Math.random() < 0.35) this.fx("zzz", e.x + e.w / 3, h); } else if (e.st.burning) this.fx("smoke", e.x, h); else if (e.st.charged) this.fx("zap", e.x + (Math.random() - 0.5) * e.w, h); else if (e.st.viral) this.fx("star", e.x + (Math.random() - 0.5) * e.w, h); else if (e.st.wet) this.fx("sweat", e.x + (Math.random() - 0.5) * e.w, e.y); else if (e.shiny) this.fx("star", e.x + (Math.random() - 0.5) * e.w, e.y); }
     if (this.boxes) { x.strokeStyle = e.grounded ? "#8fd05e" : "#e8579a"; x.strokeRect(px - e.hw + 0.5, py - e.hh + 0.5, e.hw * 2 - 1, e.hh * 2 - 1); }
   }
@@ -178,12 +183,12 @@ export class Renderer {
     if (D > 0.02) {
       const s = this.shade, q = s.getContext("2d"); q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, s.width, s.height); q.fillStyle = `rgba(16,12,44,${Math.round(D * 16) / 16})`; q.fillRect(0, 0, s.width, s.height); q.globalCompositeOperation = "destination-out"; q.imageSmoothingEnabled = false;
       const hole = (px, py, r) => q.drawImage(g, (px - cx - r) / 4 | 0, (py - cy - r) / 4 | 0, r / 2 | 0, r / 2 | 0);
-      for (let i = 0; i < this.lights.length; i += 4) hole(this.lights[i], this.lights[i + 1], 24 + this.lights[i + 2] * 18); for (const e of lamps) hole(e.x, e.y, 66); if (W.cursor) hole(W.cursor.x, W.cursor.y, 32);
+      for (let i = 0; i < this.lights.length; i += 4) hole(this.lights[i], this.lights[i + 1], 24 + this.lights[i + 2] * 18); for (const e of lamps) hole(e.x, e.y, Math.max(66, e.w)); if (W.cursor) hole(W.cursor.x, W.cursor.y, 32);
       x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0, s.width * 4, s.height * 4);
     }
     // 彩色的光：水晶是青的、招牌是粉的、火是橘的
     x.globalCompositeOperation = "lighter"; x.globalAlpha = 0.07 + D * (this.amb.deep > 0.4 ? 0.2 : 0.4); for (let i = 0, n = 0; i < this.lights.length && n < 60; i += 4, n++) { const r = 20 + this.lights[i + 2] * 16; x.drawImage(this.tint(this.db.mats[this.lights[i + 3]].colors[0]), this.lights[i] - cx - r | 0, this.lights[i + 1] - cy - r | 0, r * 2, r * 2); }
-    x.globalAlpha = 0.1 + D * 0.42; for (const e of lamps) x.drawImage(this.tint(e.sp.elements[0] === "fire" || e.st.burning ? "#ff8a3c" : "#5ad0e0"), e.x - cx - 52 | 0, e.y - cy - 52 | 0, 104, 104); x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+    x.globalAlpha = 0.1 + D * 0.42; for (const e of lamps) { const r = Math.max(52, e.w * 0.9) | 0; x.drawImage(this.tint(e.sp.boss ? e.sp.sprite.palette.G : e.sp.elements[0] === "fire" || e.st.burning ? "#ff8a3c" : "#5ad0e0"), e.x - cx - r | 0, e.y - cy - r | 0, r * 2, r * 2); } x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
   }
   mark(e) { // 選到的格靈：老師用紅筆圈起來
     const c = this.c, k = this.k, x = this.sx(e.x), y = this.sy(e.y), rx = (e.w / 2 + 6) * k, ry = (e.h / 2 + 6) * k; c.strokeStyle = "#d6362b"; c.lineWidth = Math.max(2, this.dpr * 2.4); c.lineCap = "round"; c.beginPath(); c.ellipse(x, y, rx, ry, -0.12, -0.7, Math.PI * 2 - 0.5); c.stroke(); c.beginPath(); c.ellipse(x + k, y - k, rx * 1.03, ry * 0.97, 0.06, -1.1, -0.2); c.stroke();

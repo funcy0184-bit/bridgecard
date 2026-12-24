@@ -56,7 +56,7 @@ export class World {
   spawn(id, x, y, scale = 1) {
     const sp = typeof id === "string" ? this.db.species[id] : id; if (!sp || this.ents.length >= MAX) return null;
     const e = new Entity(sp, clamp(x, 20, this.pw - 20), clamp(y, 20, this.ph - 20), scale); if (this.r() < 1 / 64 && sp.kind !== "object") { e.hue = 40 + this.r() * 280; e.shiny = true; }
-    this.ents.push(e); this.uni.saw(sp.id); return e;
+    this.ents.push(e); if (!sp.boss) this.uni.saw(sp.id); return e;
   }
   remove(e) { e.dead = true; if (e.carry) e.carry.carried = null; if (e.carried) e.carried.carry = null; const i = this.ents.indexOf(e); if (i >= 0) this.ents.splice(i, 1); }
   // 歸格：身體散成像素塵，回到土裡變成草（像素守恆定律）
@@ -122,6 +122,7 @@ export class World {
   meet(o, a, b) { const first = this.uni.found(o.key); this.emit({ type: "meet", first, layer: o.layer, key: o.key, name: o.name, text: o.text, a, b }); }
   touch(a, b) {
     if (a.sp.kind === "object" && b.sp.kind === "object" && !a.held && !b.held && Math.hypot(a.vx, a.vy) + Math.hypot(b.vx, b.vy) < 40) return;
+    if (a.sp.boss || b.sp.boss) return; // 大傢伙的事交給 boss.js
     if (a.carried || b.carried || a.quiet > this.time || b.quiet > this.time) return;
     // 用手把吃的送到嘴邊：不餓也會收下
     for (const [f, e] of [[a, b], [b, a]]) if (f.held && f.sp.kind === "object" && e.sp.kind !== "object" && !e.boss && this.likes(e.sp, f.sp)) { if (e.hunger > 97 && e.fullT > this.time) return;
@@ -154,7 +155,7 @@ export class World {
     }
     const E = this.ents, V = this.view;
     if (this.tick % 15 === 0) this.auras();
-    for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; if (!e) continue; if (e.carried) { const c = e.carried; e.x = c.x; e.y = c.y - c.h / 2 - e.h / 2 + 3; e.vx = c.vx; e.vy = c.vy; continue; } this.live(e, dt); if (e.dead) continue; if (e.sp.kind !== "object") think(this, e, dt); if (e.held && e.pull) { const k = 14; e.vx = (e.pull.x - e.x) * k; e.vy = (e.pull.y - e.y) * k; } physics(this, e, dt); }
+    for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; if (!e) continue; if (e.carried) { const c = e.carried; e.x = c.x; e.y = c.y - c.h / 2 - e.h / 2 + 3; e.vx = c.vx; e.vy = c.vy; continue; } this.live(e, dt); if (e.dead) continue; if (e.sp.kind !== "object" && !e.sp.boss) think(this, e, dt); if (e.held && e.pull) { const k = 14; e.vx = (e.pull.x - e.x) * k; e.vy = (e.pull.y - e.y) * k; } physics(this, e, dt); }
     // 碰撞：先依 x 排序，只比附近的
     const S = E.slice().sort((a, b) => a.x - a.hw - b.x + b.hw);
     for (let i = 0; i < S.length; i++) { const a = S[i]; if (a.dead) continue; for (let j = i + 1; j < S.length && S[j].x - S[j].hw < a.x + a.hw + 2; j++) { const b = S[j]; if (!a.dead && !b.dead && collide(this, a, b)) this.touch(a, b); } }
