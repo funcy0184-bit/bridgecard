@@ -128,7 +128,7 @@ export class Renderer {
   }
   // 畫面最下面的河：把整個世界倒映過來。鏡頭往地底走就退下去
   river(W, cx, cy) {
-    if (W.dim.id === "buffer" || W.dim.id === "void404" || W.biomeAt(cx + this.vw / 2).sea) return; const { x, vw, vh } = this, g = W.cells.surf[clamp((cx + vw / 2) / CELL | 0, 0, W.cells.w - 1)] * CELL - cy, full = Math.round(vh * 0.2), hgt = Math.round(full * clamp((g - vh * 0.42) / (vh * 0.16), 0, 1) * clamp((vh * 1.05 - g) / (vh * 0.12), 0, 1)); if (hgt < 6) return; const y0 = vh - hgt, t = this.t, m = this.mir, q = m.getContext("2d"); q.globalCompositeOperation = "source-over"; q.drawImage(this.lo, 0, 0);
+    if (W.dim.noRiver || W.dim.id === "buffer" || W.dim.id === "void404" || W.biomeAt(cx + this.vw / 2).sea) return; const { x, vw, vh } = this, g = W.cells.surf[clamp((cx + vw / 2) / CELL | 0, 0, W.cells.w - 1)] * CELL - cy, full = Math.round(vh * 0.2), hgt = Math.round(full * clamp((g - vh * 0.42) / (vh * 0.16), 0, 1) * clamp((vh * 1.05 - g) / (vh * 0.12), 0, 1)); if (hgt < 6) return; const y0 = vh - hgt, t = this.t, m = this.mir, q = m.getContext("2d"); q.globalCompositeOperation = "source-over"; q.drawImage(this.lo, 0, 0);
     x.fillStyle = css(mix(mix(this.skyA, this.skyB, 0.4), SHADOW, 0.72)); x.fillRect(0, y0, vw, hgt); const src = Math.min(y0, g + 4 | 0); x.globalAlpha = 0.62; for (let k = 0; k < hgt; k++) { const o = Math.round(Math.sin(t * 1.7 + k * 0.62) * (0.6 + k / 9)); x.drawImage(m, 0, src - 1 - k * 1.9 | 0, vw, 1, o, y0 + k, vw, 1); } x.globalAlpha = 1;
     x.fillStyle = css(mix(this.skyB, this.amb.rim, 0.5)); for (let i = 0; i < 46; i++) { const h = hash(i, 21), Y = y0 + 2 + (h >> 8) % Math.max(1, hgt - 3), w = 4 + h % 22, X = (((h % 1999) - cx * 1.12 + Math.sin(t + i) * 5) % (vw + 40) + vw + 40) % (vw + 40) - 20; if (Math.sin(t * 1.6 + i * 2.1) > 0.1) x.fillRect(X | 0, Y, w, 1); }
     x.fillStyle = "#0c0a18"; const ox = Math.floor(cx * 1.12); for (let X = 0; X < vw; X++) { const u = X + ox, e = noise1(u / 24, 91) * 5 + 2 | 0; x.fillRect(X, y0 - e, 1, e + 1); const h = hash(u, 31); if (h % 3 === 0) x.fillRect(X, y0 - e - 2 - h % 8, 1, 9); if (h % 47 === 0) { x.fillRect(X, y0 - e - 20, 1, 20); x.fillRect(X - 1, y0 - e - 22, 3, 5); } }
@@ -155,7 +155,7 @@ export class Renderer {
         else { // 離表面越遠越暗，一共四階；洞壁和邊緣留一道亮邊
           const a = C.m[q + U], B = blk[m], out = n => { const c = C.m[n] ?? 0; return B ? !blk[c] : st[c] !== 1; };
           if (edge[m] && (B ? !blk[a] : a !== m && st[a] !== 1)) top = edge[m];
-          if (K === 1) k = ((x >> 2) + (y >> 2)) & 1 ? 0 : 2; else if (K === 3) k = hash(x + T, y) & 3; else if (!lamp[m]) { k = out(q + U) || out(q + 1) || out(q - 1) || out(q - U) ? 0 : out(q + U * 3) || out(q + 2) || out(q - 2) ? 1 : out(q + U * 7) ? 2 : 3; if (K === 2 && ((y & 3) === 0 || ((x + (y & 4 ? 4 : 0)) & 7) === 0)) k = Math.min(3, k + 1); }
+          if (K === 1) k = ((x >> 2) + (y >> 2)) & 1 ? 0 : 2; else if (K === 3) k = hash(x + T, y) & 3; else if (!lamp[m]) { k = out(q + U) || out(q + 1) || out(q - 1) || out(q - U) ? 0 : out(q + U * 3) || out(q + 2) || out(q - 2) ? 1 : this.clear ? (m === this.db.matId.stone ? 0 : 2) : out(q + U * 7) ? 2 : 3; if (K === 2 && ((y & 3) === 0 || ((x + (y & 4 ? 4 : 0)) & 7) === 0)) k = Math.min(3, k + 1); }
           if (this.alpha[m] < 250) buf = f32; }
         col = pal[m * 4 + k]; buf[o] = buf[o + 1] = buf[o + S] = buf[o + S + 1] = col;
         if (top) { if (upY < 0) buf[o] = buf[o + 1] = top; else if (upY > 0) buf[o + S] = buf[o + S + 1] = top; else if (upX < 0) buf[o] = buf[o + S] = top; else buf[o + 1] = buf[o + S + 1] = top; }
