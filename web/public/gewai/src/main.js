@@ -57,32 +57,34 @@ async function boot() {
 
   // ---- 手指與滑鼠 ----
   const V = $("view"), P = new Map(); let act = null, pinch = null;
-  const hit = p => { let best = null, bd = 1e9; const pad = matchMedia("(pointer: coarse)").matches ? 9 : 4; for (const e of app.W.ents) if (Math.abs(p.x - e.x) < e.w / 2 + pad && Math.abs(p.y - e.y) < e.h / 2 + pad) { if (F() && !F().at(e.x, e.y)) continue; const d = Math.hypot(p.x - e.x, p.y - e.y) + (e.sp.kind === "object" ? 5 : e.sp.boss ? 80 : 0); if (d < bd) { bd = d; best = e; } } return best; };
+  const hit = p => { let best = null, bd = 1e9; const pad = matchMedia("(pointer: coarse)").matches ? 9 : 4; for (const e of app.W.ents) if (Math.abs(p.x - e.x) < e.w / 2 + pad && Math.abs(p.y - e.y) < e.h / 2 + pad) { if (e.sp.keeper || e.cap || (F() && !F().at(e.x, e.y))) continue; const d = Math.hypot(p.x - e.x, p.y - e.y) + (e.sp.kind === "object" ? 5 : e.sp.boss ? 80 : 0); if (d < bd) { bd = d; best = e; } } return best; };
+  app.hover = () => app.mouse && !act && ui.tool === "hand" ? hit(app.mouse) : null;
+  const grab = (e, p) => { act.e = e; e.held = true; act.dx = e.x - p.x; act.dy = e.y - p.y; e.pull = { x: e.x, y: e.y }; if (e.asleep) e.asleep = false; V.classList.add("hold"); };
   V.addEventListener("pointerdown", ev => {
     audio.start(); ui.closeDims(); V.setPointerCapture(ev.pointerId); P.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); const p = world(ev.clientX, ev.clientY), W = app.W; W.cursor = p;
     if (P.size === 2) { drop(); const [a, b] = [...P.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, w = world(x, y); pinch = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z: R.zoom, x: w.x, y: w.y }; app.follow = null; act = null; return; }
     act = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: performance.now(), moved: false, cx: cam.x, cy: cam.y, lx: ev.clientX, ly: ev.clientY, lt: ev.timeStamp };
-    if (ui.tool === "hand" && ev.button !== 1) { const e = hit(p) ?? pluck(p); if (e?.sp.boss) { act.boss = e; act.pan = true; } else if (e) { act.e = e; e.held = true; e.pull = { x: p.x, y: p.y }; act.dx = e.x - p.x; act.dy = e.y - p.y; e.pull = { x: e.x, y: e.y }; if (e.asleep) e.asleep = false; V.classList.add("hold"); } else act.pan = true; }
+    if (ui.tool === "hand" && ev.button !== 1) { const e = hit(p) ?? pluck(p); if (player.on && e?.boss) { act.aim = e; act.pan = true; player.catch.hold(e); } else if (player.on && player.catch.wild(e)) { act.aim = e; act.dog = e; player.catch.hold(e); } else if (e) grab(e, p); else act.pan = true; }
     else if (ui.tool === "hand" || ev.button === 1) act.pan = true;
     else if (ui.tool === "put") act.put = true;
     else { const e = ui.tool === "erase" && hit(p); if (e) { W.fx("pixel", e.x, e.y, 10); W.sound("pop", e.x, e.y); W.remove(e); if (app.picked === e) app.pick(null); act = null; } else act.brush = true; }
   });
   // 玩家模式：樹上的果子可以直接摘
   function pluck(p) { const W = app.W; if (!player.on || F() && !F().at(p.x, p.y)) return null; const id = db.matId, cx = p.x / CELL | 0, cy = p.y / CELL | 0; for (let r = 0; r <= 2; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (W.cells.get(cx + i, cy + j) === id.berry) { if (W.countOf("fruit") >= 12) return null; const e = W.spawn("fruit", p.x, p.y); if (!e) return null; W.cells.set(cx + i, cy + j, id.leaf); W.sound("pop", p.x, p.y); return e; } return null; }
-  function drop() { if (act?.e) { act.e.held = false; act.e.pull = null; act.e.next = 0; } V.classList.remove("hold"); }
+  function drop() { player.catch.drop(); if (act?.e) { act.e.held = false; act.e.pull = null; act.e.next = 0; } V.classList.remove("hold"); }
   V.addEventListener("pointermove", ev => {
     const p = world(ev.clientX, ev.clientY); if (app.W) app.W.cursor = p; app.mouse = ev.pointerType === "mouse" ? p : null; if (P.has(ev.pointerId)) P.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pinch && P.size === 2) { const [a, b] = [...P.values()]; aim = R.zoom = fair(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); byHand = true; fit(); anchor = { px: (a.x + b.x) / 2, py: (a.y + b.y) / 2, x: pinch.x, y: pinch.y }; pin(); anchor = null; showZoom(); return; }
-    if (!act || ev.pointerId !== act.id) return; const mx = ev.clientX - act.x, my = ev.clientY - act.y; if (Math.hypot(mx, my) > 6) act.moved = true;
+    if (!act || ev.pointerId !== act.id) return; const mx = ev.clientX - act.x, my = ev.clientY - act.y; if (Math.hypot(mx, my) > (act.aim ? 12 : 6)) act.moved = true; if (act.aim && act.moved) { player.catch.drop(); if (act.dog && !act.dog.dead && !act.dog.cap) grab(act.dog, p); act.aim = act.dog = null; }
     if (act.pan && act.moved) { if (aim !== R.zoom) { stopZoom(); act.x = ev.clientX; act.y = ev.clientY; act.cx = cam.x; act.cy = cam.y; return; } app.follow = null; cam.x = act.cx - mx / R.zoom; cam.y = act.cy - my / R.zoom; const dt = Math.max(8, ev.timeStamp - act.lt) / 1000; cam.vx = -(ev.clientX - act.lx) / R.zoom / dt; cam.vy = -(ev.clientY - act.ly) / R.zoom / dt; act.lx = ev.clientX; act.ly = ev.clientY; act.lt = ev.timeStamp; hold(); }
     if (act.e && act.moved) { act.e.pull = { x: p.x + act.dx * 0.4, y: p.y + act.dy * 0.4 }; if (!act.said) { act.said = true; act.e.sayT = 0; app.W.say(act.e, act.e.sp.lines.grab); } }
   });
   const end = ev => {
     P.delete(ev.pointerId); if (ev.pointerType !== "mouse" && app.W) queueMicrotask(() => { if (!P.size && app.W) app.W.cursor = null; }); // 手指離開就沒有在看了
-    if (P.size < 2) pinch = null; if (!act || ev.pointerId !== act.id) return; const a = act, W = app.W, p = world(ev.clientX, ev.clientY); drop(); act = null; if (ev.type === "pointercancel") return;
+    if (P.size < 2) pinch = null; if (!act || ev.pointerId !== act.id) return; const a = act, W = app.W, p = world(ev.clientX, ev.clientY); if (a.aim && !a.moved && ev.type !== "pointercancel") { act = null; player.catch.fling(a.aim); return; } drop(); act = null; if (ev.type === "pointercancel") return;
     if (a.e) { const e = a.e; if (!a.moved) { if (e.sp.id === "fruit") return; if (e.sp.tags.includes("portal")) { if (player.on && player.S.step !== "done") { ui.log("另一邊有風吹過來，等準備好再去吧"); return; } const open = Object.keys(db.dims).filter(k => k !== W.dim.id && (!player.on || player.S.dims.includes(k))), fresh = open.filter(k => !uni.worlds[k]), D = fresh.length ? fresh : open; if (!D.length) { ui.log("另一邊只有雜訊。先讓這個世界的大傢伙安靜下來，路才會通"); W.sound("glitch", e.x, e.y, 0.5); return; } W.sound("whoosh", e.x, e.y); flushEvents(); app.travel(D[Math.random() * D.length | 0]); return; } W.pet(e); app.pick(e); } else { const v = Math.hypot(e.vx, e.vy); if (v > 640) { e.vx *= 640 / v; e.vy *= 640 / v; } if (v > 200) W.sound("whoosh", e.x, e.y, 0.5); W.emit({ type: "thrown", e, v }); } return; }
     if (a.put) { const q = W.free(db.species[ui.sp], p.x, p.y), e = W.spawn(ui.sp, q.x, q.y); if (!e) ui.log("這裡已經熱鬧到站不下啦，先請幾位去別的地方走走吧"); else { e.age = 60; W.fx("star", p.x, p.y, 4); W.voice(e); if (db.species[ui.sp].kind !== "object") W.say(e, e.sp.lines.happy, 0.5); } return; }
-    if (a.boss && !a.moved && !a.boss.dead) { W.pet(a.boss); return; } if (a.pan && !a.moved) { cam.vx = cam.vy = 0; const s = player.on && player.ship(); if (s && Math.abs(p.x - s.x) < s.w && Math.abs(p.y - s.y) < s.h / 2 + 8) { player.shipCard(); return; } app.pick(null); } else if (a.pan && ev.timeStamp - a.lt > 70) cam.vx = cam.vy = 0;
+    if (a.pan && !a.moved) { cam.vx = cam.vy = 0; const s = player.on && player.ship(); if (s && Math.abs(p.x - s.x) < s.w && Math.abs(p.y - s.y) < s.h / 2 + 8) { player.shipCard(); return; } app.pick(null); } else if (a.pan && ev.timeStamp - a.lt > 70) cam.vx = cam.vy = 0;
   };
   V.addEventListener("pointerup", end); V.addEventListener("pointercancel", end); V.addEventListener("pointerleave", () => { app.mouse = null; if (!act && app.W) app.W.cursor = null; });
   // 滾輪＝縮放，指著哪裡就以哪裡為中心。觸控板左右滑、Shift＋滾輪＝左右移動
@@ -108,8 +110,8 @@ async function boot() {
     for (const v of W.events) switch (v.type) {
       case "fx": if (near(v.x, v.y)) R.fx(v.id, v.x, v.y, v.n); break; case "cell": if (near(v.x, v.y)) R.cell(v.m, v.x, v.y, v.n); break;
       case "sound": audio.play(v.id, near(v.x, v.y) * v.vol, pan(v.x)); break; case "voice": audio.voice(v.e.sp, near(v.e.x, v.e.y) * 0.8, pan(v.e.x), v.step, 2 - Math.min(1.3, v.e.scale)); break;
-      case "glad": v.e.gladT = R.t + 1.4; break; case "say": if (near(v.e.x, v.e.y) > 0.4) R.say(v.e, v.text); break; case "log": ui.log(v.text); break;
-      case "meet": if (near(v.a.x, v.a.y) > 0.3 && !player.fights.on) { if (v.first && v.layer === "pair") ui.stamp(v.name, `${v.text}　${ui.foundCount()}/${ui.total}`); else ui.log(`${v.a.sp.name} × ${v.b.sp.name}：${v.name}`, v.first && v.layer !== "diet"); } break;
+      case "glad": v.e.gladT = R.t + 1.4; break; case "say": if (near(v.e.x, v.e.y) > 0.4) R.say(v.e, v.text); break; case "log": if (!(player.on && v.warp)) ui.log(v.text); break;
+      case "meet": if (near(v.a.x, v.a.y) > 0.3 && !player.fights.on) { if (v.first && v.layer === "pair" && (!player.on || player.S.step === "done")) ui.stamp(v.name, `${v.text}　${ui.foundCount()}/${ui.total}`); else ui.log(`${v.a.sp.name} × ${v.b.sp.name}：${v.name}`, v.first && v.layer !== "diet", player.on && !v.first); } break;
     } W.events.length = 0;
   }
   // ---- 每一格 ----
@@ -124,7 +126,7 @@ async function boot() {
     // 世界用固定步長跑；電腦太慢就少跑幾步，不要越積越多
     acc += dt * app.speed; let n = 0; const t0 = performance.now(); while (acc >= 1 / 60 && n < 12) { W.step(1 / 60); acc -= 1 / 60; n++; if (performance.now() - t0 > 24) { acc = 0; break; } }
     flushEvents(); player.tick(dt * Math.min(1, app.speed)); if (app.W !== W) return;
-    const m = app.mouse; R.frame(W, cam, dt, { picked: app.picked, fog: F(), hint: player.on ? player.hint : null, boss: player.boss, brush: m && (ui.tool === "paint" || ui.tool === "erase") ? { ...m, r: ui.size } : null, ghost: m && ui.tool === "put" ? { ...m, sp: db.species[ui.sp] } : null });
+    const m = app.mouse; R.frame(W, cam, dt, { picked: app.picked, fog: F(), hint: player.on ? player.hint : null, brush: m && (ui.tool === "paint" || ui.tool === "erase") ? { ...m, r: ui.size } : null, ghost: m && ui.tool === "put" ? { ...m, sp: db.species[ui.sp] } : null });
     if ((slow += dt) > 0.25) { slow = 0; if (app.picked) { if (app.picked.dead) app.pick(null); else ui.card(app.picked); } const mx = cam.x + R.vw / 2, b = W.zoneAt(mx, cam.y + R.vh / 2), up = !W.dim.layers || (cam.y + R.vh / 2) / CELL < W.cells.surf[clamp(mx / CELL | 0, 0, W.cells.w - 1)] + 60, cyc = W.dim.night === "cycle"; let wet = 0; for (let i = 0; i < 30; i++) if (W.cells.get((cam.x + Math.random() * R.vw) / CELL | 0, (cam.y + Math.random() * R.vh) / CELL | 0) === db.matId.water) wet++; audio.ambient({ wind: up && W.dim.id !== "buffer" ? 1 : 0.15, rain: up && cyc && W.sky === "rain" ? 1 : 0, water: Math.min(1, wet / 12), bugs: up && W.phase === "night" && W.sky !== "rain" ? 1 : 0, fire: W.ents.some(e => e.sp.id === "campfire" && Math.abs(e.x - mx) < R.vw / 2 && Math.abs(e.y - cam.y - R.vh / 2) < R.vh / 2) ? 1 : 0 }); if ($("biome").textContent !== b.name) $("biome").textContent = b.name; audio.tick(W.dark); }
     if ((mapAt -= dt) <= 0) { mapAt = 3; minimap(W, $("map"), colors, F()); M.style.backgroundColor = W.dim.sky[W.dark > 0.4 ? "night" : W.phase === "dusk" ? "dusk" : "day"][0]; } const L = $("lens"), r = $("map"), kw = r.clientWidth / W.pw, kh = r.clientHeight / W.ph; L.style.cssText = `left:${Math.max(0, cam.x * kw)}px;top:${Math.max(0, cam.y * kh)}px;width:${innerWidth / R.zoom * kw}px;height:${Math.min(r.clientHeight, innerHeight / R.zoom * kh)}px`;
   }

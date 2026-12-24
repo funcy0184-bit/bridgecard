@@ -106,6 +106,7 @@ function unbury(W, e, dt) {
 
 // 兩個身體碰在一起：分開、交換動量。回傳有沒有碰到（互動系統要用）
 export function collide(W, a, b) {
+  if (a.sp.keeper || b.sp.keeper || a.cap || b.cap) return false; // 格主不會擋路
   const ox = a.hw + b.hw - Math.abs(a.x - b.x), oy = a.hh + b.hh - Math.abs(a.y - b.y);
   if (ox <= -2 || oy <= -2) return false;
   if (ox <= 0 || oy <= 0 || a.sp.body.phase || b.sp.body.phase || a.carried || b.carried) return true;

@@ -21,10 +21,10 @@ export function mount(app) {
     reveal() { P.fog().all(); P.save(); },
     weather(k) { if (W().dim.night !== "cycle") { say(`${W().dim.name}沒有天氣變化`); return false; } W().setSky(k); return true; },
     boss() { if (!P.on) api.mode("player"); if (W().dim.id !== "ingrid") app.travel("ingrid"); return P.spawnBoss(); },
-    calm(n = 50) { if (!P.boss) { say("場上沒有暴走的大傢伙"); return; } P.calmBoss(n, "修改器"); },
+    calm(n = 50) { api.hurtGuard(n); },
     // 四隻守關：直接站到牠面前、削弱、打贏、給零件、看升空
     guard(id) { const d = db.bosses[id]; if (!d) return null; if (!P.on) api.mode("player"); if (P.S.step !== "done") P.jump("done"); if (P.S.parts.includes(id)) P.S.parts = P.S.parts.filter(p => p !== id); app.travel(d.dim); const e = P.fights.wake(); if (!e) return null; for (const m of W().ents) if (m.mate) { m.x = e.x - 150 + m.mate * 20; m.y = e.y; } app.lookAt(e.x - 60, e.y - 20); P.fog().reveal(e.x, e.y, 420); return e; },
-    hurtGuard(n = 50) { if (!P.fights.f) { say("這裡沒有守關的大傢伙"); return; } P.fights.hurt(n); }, winGuard() { if (!P.fights.f) { say("這裡沒有守關的大傢伙"); return; } P.fights.win(); },
+    hurtGuard(n = 50) { if (!P.fights.f) { say("這裡沒有守關的大傢伙"); return; } P.fights.hurt(P.fights.f.d.hp * n / 100); }, winGuard() { if (!P.fights.f) { say("這裡沒有守關的大傢伙"); return; } P.fights.finish(); },
     parts() { P.S.parts = Object.keys(db.bosses); P.S.dims = Object.keys(db.dims); P.fixShip(); P.fights.wake(); P.save(); }, launch() { return P.launch(); },
     freeSkills(v = !P.free) { P.free = v; },
     spawn(id, { big = false } = {}) { const e = app.call(id); if (!e) { say("叫不出來"); return null; } if (big) { const p = W().free(e.sp, e.x, e.y, 2.5); e.setScale(2.5); e.x = p.x; e.y = p.y; } return e; },
@@ -53,7 +53,7 @@ export function mount(app) {
   const copy = async () => { const t = JSON.stringify(api.save()); text.value = t; try { await navigator.clipboard.writeText(t); say("快照已複製"); } catch { say("複製不了，請從框框裡自己選取"); } };
   const box = h("section", { id: "cheat", hidden: true, "aria-label": "製作人修改器" }, h("header", {}, "製作人修改器", h("button", { type: "button", "aria-label": "收起修改器", onclick: () => api.open(false) }, "收起")), h("div", { class: "in" },
     h("h3", {}, "模式"), dyn.mode, dyn.step, row(btn("重新開始新手教學", () => P.reset()), wipe),
-    h("h3", {}, "召喚"), row(who, btn("叫出來", () => api.spawn(who.value)), btn("巨大版", () => api.spawn(who.value, { big: true }))), row(btn("圖鑑和維度全開", api.unlockAll), btn("收服選中的", api.tameSelected)), dyn.boss, dyn.guard, row(btn("護盾或失控 -50", () => api.hurtGuard()), btn("直接打贏守關", api.winGuard), btn("四個零件都給我", api.parts), btn("看升空", api.launch)),
+    h("h3", {}, "召喚"), row(who, btn("叫出來", () => api.spawn(who.value)), btn("巨大版", () => api.spawn(who.value, { big: true }))), row(btn("圖鑑和維度全開", api.unlockAll), btn("收服選中的", api.tameSelected)), dyn.boss, dyn.guard, row(btn("體力 -50%", () => api.hurtGuard()), btn("直接打贏守關", api.winGuard), btn("四個零件都給我", api.parts), btn("看升空", api.launch)),
     h("h3", {}, "數值"), top, row(btn("全場吃飽睡飽", api.maxStats), btn("選中的餓爆", () => api.set("hunger", 0)), btn("選中的累倒", () => api.set("energy", 0))), row(stat, btn("上狀態", () => api.status(stat.value)), btn("清狀態", () => { const e = picked(); if (e) e.st = {}; })), row(btn("功德 +100", () => api.count("功德", 100)), btn("旺氣 +10", () => api.count("旺氣", 10))),
     h("h3", {}, "世界與時間"), dyn.time, dyn.sky, row(btn("掀開這裡的迷霧", api.reveal)), dyn.speed, dyn.dims, dyn.show,
     h("h3", {}, "棲地"), row(btn("立刻吸引一隻", api.lure)), h("p", {}, "這個畫面最接近誰的條件："), near,
@@ -64,8 +64,8 @@ export function mount(app) {
   function refresh() {
     if (!api.shown) return; const w = W();
     dyn.mode.replaceChildren(btn("開發者模式", () => api.mode("dev"), ui.mode === "dev"), btn("玩家模式", () => api.mode("player"), ui.mode === "player"));
-    dyn.step.replaceChildren(...[1, 2, 3, 4, 5, 6, "done"].map(n => btn(n === "done" ? "畢業" : `第${n}步`, () => api.jumpStep(n), P.on && P.S.step === n))); dyn.sky.replaceChildren(...Object.entries({ clear: "晴", rain: "雨", mist: "霧", meteor: "流星雨" }).map(([k, t]) => btn(t, () => api.weather(k), w.sky === k)));
-    dyn.boss.replaceChildren(btn("叫暴走爆肝龍", () => api.boss()), btn("火氣 -50%", () => api.calm(50)), btn("招式免冷卻", () => api.freeSkills(), P.free));
+    dyn.step.replaceChildren(...[1, 2, 3, "done"].map(n => btn(n === "done" ? "畢業" : `第${n}步`, () => api.jumpStep(n), P.on && P.S.step === n))); dyn.sky.replaceChildren(...Object.entries({ clear: "晴", rain: "雨", mist: "霧", meteor: "流星雨" }).map(([k, t]) => btn(t, () => api.weather(k), w.sky === k)));
+    dyn.boss.replaceChildren(btn("叫暴走爆肝龍", () => api.boss()), btn("招式免冷卻", () => api.freeSkills(), P.free));
     dyn.guard.replaceChildren(...Object.values(db.bosses).map(b => btn(b.name, () => api.guard(b.id), P.fights.f?.d.id === b.id)));
     dyn.time.replaceChildren(...Object.keys(TIME).map(t => btn(TNAME[t], () => api.setTime(t))));
     dyn.speed.replaceChildren(...[0, 1, 4, 8].map(v => btn(v ? `${v}倍` : "暫停", () => app.setSpeed(v), app.speed === v)));

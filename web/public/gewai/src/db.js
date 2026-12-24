@@ -23,6 +23,8 @@ export function buildDB(raw) {
   for (const s of raw.species) addSpecies(db, s);
   // 守關的大傢伙：身體固定不受地形和重力影響，位置由 boss.js 決定；不進圖鑑
   for (const b of [...raw.bosses ?? []].sort((p, q) => p.order - q.order)) db.bosses[b.id] = compile(db, { kind: "creature", rarity: 5, ...b, boss: true, body: { mass: 60, gravity: 0, phase: true }, move: { type: "float", speed: 0, jump: 0 } });
+  // 玩家的分身：真的會走路，但不參加生態
+  if (raw.keeper) db.keeper = compile(db, { kind: "creature", ...raw.keeper, boss: true, keeper: true, body: { mass: 2, density: 1, bounce: 0, friction: 0.9, gravity: 1 }, move: { type: "walk", speed: 88, jump: 230 } });
   return db;
 }
 

@@ -155,7 +155,7 @@ export class World {
     }
     const E = this.ents, V = this.view;
     if (this.tick % 15 === 0) this.auras();
-    for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; if (!e) continue; if (e.carried) { const c = e.carried; e.x = c.x; e.y = c.y - c.h / 2 - e.h / 2 + 3; e.vx = c.vx; e.vy = c.vy; continue; } this.live(e, dt); if (e.dead) continue; if (e.sp.kind !== "object" && !e.sp.boss) think(this, e, dt); if (e.held && e.pull) { const k = 14; e.vx = (e.pull.x - e.x) * k; e.vy = (e.pull.y - e.y) * k; } physics(this, e, dt); }
+    for (let i = E.length - 1; i >= 0; i--) { const e = E[i]; if (!e) continue; if (e.carried) { const c = e.carried; e.x = c.x; e.y = Math.max(e.h / 2 + 4, c.y - c.h / 2 - e.h / 2 + 3); e.vx = c.vx; e.vy = c.vy; continue; } this.live(e, dt); if (e.dead) continue; if (e.sp.kind !== "object" && !e.sp.boss) think(this, e, dt); if (e.held && e.pull) { const k = 14; e.vx = (e.pull.x - e.x) * k; e.vy = (e.pull.y - e.y) * k; } physics(this, e, dt); }
     // 碰撞：先依 x 排序，只比附近的
     const S = E.slice().sort((a, b) => a.x - a.hw - b.x + b.hw);
     for (let i = 0; i < S.length; i++) { const a = S[i]; if (a.dead) continue; for (let j = i + 1; j < S.length && S[j].x - S[j].hw < a.x + a.hw + 2; j++) { const b = S[j]; if (!a.dead && !b.dead && collide(this, a, b)) this.touch(a, b); } }
