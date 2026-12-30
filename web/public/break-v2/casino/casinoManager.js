@@ -14,6 +14,7 @@ import {
   generateDraftChoices,
   applyDraftChoice,
 } from './roguelikeDraft.js';
+import { rollFeatured } from './levelUp.js';
 import {
   TakeoverController,
   evaluateTakeoverTier,
@@ -337,6 +338,8 @@ export class CasinoManager {
     this.draftChoices = [];
     this.statPoints = 0;
     this.skillPoints = 0;
+    this.featured = [];
+    this.newMove = null;
     this.history = [];
     return this.getSnapshot();
   }
@@ -983,6 +986,8 @@ export class CasinoManager {
     const K = this.tuningData.skills;
     if (K && this.p1Build.skills) this.skillPoints += K.pointsPerRound + (this.lastSettlement.mainResult === 'win' ? K.winBonus : 0);
     this.draftChoices = generateDraftChoices(this.p1Build, this.roundIndex, this.tuningData, this.rng);
+    this.featured = this.p1Build.skills ? rollFeatured(this.p1Build, this.skillPoints, this.tuningData, this.rng, this.learnOptions(), this.nextStage) : [];
+    this.newMove = null;
     return {
       ok: true,
       state: this.state,
@@ -1003,6 +1008,22 @@ export class CasinoManager {
     learn(this.p1Build, kind, id);
     return { ok: true, kind, id, rank: this.p1Build[kind === 'skill' ? 'skills' : 'elements'][id], left: this.skillPoints };
   }
+
+  /** 升級瞬間的三選一：把那張卡的東西一次學完，價錢跟自己點一樣 */
+  pickFeatured(i) {
+    const c = this.featured && this.featured[i];
+    if (this.state !== CASINO_STATES.DRAFT || !c) return { ok: false, reason: 'INVALID_STATE' };
+    if (c.cost > this.skillPoints) return { ok: false, reason: 'NO_POINTS' };
+    for (const s of c.steps) { const r = this.learnSkill(s.kind, s.id); if (!r.ok) return r; }
+    this.featured = [];
+    this.newMove = c;     // 下一戰開場要用給你看
+    return { ok: true, pick: deepClone(c), left: this.skillPoints };
+  }
+  skipFeatured() { this.featured = []; }
+
+  /** 道場用：照現在的樣子算一次數值（還沒選下一場的卡，也不帶借款懲罰） */
+  previewP1() { return buildFighterFromState(deepClone(this.p1Build), this.tuningData, this.baseResolver); }
+  get nextStage() { return this.p1Build && this.p1Build.skills && this.roundIndex < this.roundsPerRun ? stageFor(this.roundIndex + 1, this.tuningData) : null; }
 
   /** 換元素：slot 0＝拳頭、1＝重擊與術式。同一種不能裝兩格，會自動對調 */
   equipElement(slot, id) {
@@ -1097,7 +1118,8 @@ export class CasinoManager {
       roundsPerRun: this.roundsPerRun,
       schedule: deepClone(this.currentSchedule),
       stage: this.stage,
-      nextStage: this.stage && this.roundIndex < this.roundsPerRun ? stageFor(this.roundIndex + 1, this.tuningData) : null,
+      nextStage: this.nextStage,
+      featured: this.state === CASINO_STATES.DRAFT ? deepClone(this.featured || []) : [],
       contractIds: Object.keys(this.econ.contracts || {}).filter(id => !this._allowed('contracts') || this._allowed('contracts').includes(id)),
       blitzSec: this.blitzSec(),
       crewFrom: this.tuningData.crew ? this.crewFrom() : 0,

@@ -661,3 +661,80 @@ describe("地下賭場｜五戰階梯", () => {
     g.applyHit(p, o, { dmg: 5, grade: 0 }); g.applyHit(p, o, { dmg: 5, isHeavy: true }); expect(names).toEqual([]); E.stop(g);
   });
 });
+
+describe("地下賭場｜升級瞬間", () => {
+  const dir = new URL("../public/break-v2/casino/", import.meta.url), tuning = JSON.parse(readFileSync(new URL("tuning.json", dir), "utf8"));
+  const ARCH = Object.keys(tuning.skills.trees), base = () => JSON.parse(readFileSync(new URL("../config/tuning.json", dir), "utf8"));
+  const boot = async (archetype, skillTree = true) => {
+    const { CasinoManager } = await import("../public/break-v2/casino/casinoManager.js");
+    const m = new CasinoManager(tuning, { baseResolver: { baseConfig: base(), resolveFighterConfig: null } });
+    m.startRun({ archetype, startLevel: 1, skillTree });
+    const next = () => { m.placeWager({ side: "p1", amount: 50 }); m.startLiveMatch(); m.settleMatch({ winner: "p1" }); m.proceedAfterSettlement(); };
+    return { m, next };
+  };
+
+  it("每一招、每個元素都有示範，而且腳本讀得懂", async () => {
+    const { DEMOS, parseSeq } = await import("../public/break-v2/casino/levelUp.js");
+    const ids = [...ARCH.flatMap(a => tuning.skills.trees[a].map(s => s.id)), ...Object.keys(tuning.elements.list)];
+    expect(ids.length).toBe(27);
+    for (const id of ids) {
+      const D = DEMOS[id]; expect(D, id).toBeTruthy(); expect(D.near, id).toBeGreaterThan(30); expect(D.tip.length, id).toBeGreaterThan(4);
+      const steps = parseSeq(D.seq); expect(steps.length, id).toBeGreaterThan(0);
+      for (const s of steps) { expect(["act", "wait", "close", "foe"], id).toContain(s.k); if (s.k !== "close") expect(Number.isFinite(s.t), id).toBe(true); }
+    }
+  });
+
+  it("打完一戰給三張不同的卡，都買得起；第一次每張都附本命招", async () => {
+    for (const a of ARCH) {
+      const { m, next } = await boot(a); expect(m.getSnapshot().featured).toEqual([]);
+      next(); const f = m.getSnapshot().featured, core = tuning.skills.trees[a][0].id;
+      expect(f.length, a).toBe(3); expect(new Set(f.map(c => c.id)).size).toBe(3);
+      for (const c of f) { expect(c.cost).toBeLessThanOrEqual(m.skillPoints); expect(c.steps[0]).toEqual({ kind: "skill", id: core }); expect(tuning.skills.trees[a].find(s => s.id === c.id)?.walls).toBeFalsy(); }
+      expect(f.some(c => c.kind === "skill")).toBe(true); expect(f.some(c => c.kind === "element")).toBe(true);
+    }
+  });
+
+  it("選一張：扣的點跟自己點一樣，學得到、不能選第二次；下一戰記得這招，跳過就沒有", async () => {
+    const { m, next } = await boot("EARTH"); next();
+    const c = m.getSnapshot().featured.find(x => x.kind === "skill"), pts = m.skillPoints, r = m.pickFeatured(m.featured.indexOf(m.featured.find(x => x.id === c.id)));
+    expect(r.ok).toBe(true); expect(m.skillPoints).toBe(pts - c.cost); expect(m.p1Build.skills.stone).toBe(1); expect(m.p1Build.skills[c.id]).toBe(1);
+    expect(m.newMove.id).toBe(c.id); expect(m.getSnapshot().featured).toEqual([]); expect(m.pickFeatured(0).ok).toBe(false);
+    const s = await boot("EARTH"); s.next(); const p2 = s.m.skillPoints; s.m.skipFeatured();
+    expect([s.m.skillPoints, s.m.newMove, s.m.getSnapshot().featured.length]).toEqual([p2, null, 0]);
+    m.startRun({ archetype: "EARTH", startLevel: 1, skillTree: true }); expect(m.newMove).toBe(null); expect(m.getSnapshot().featured).toEqual([]);
+  });
+
+  it("元素格都滿了就不再推新元素；沒開招式樹的舊玩法沒有三選一", async () => {
+    const { rollFeatured } = await import("../public/break-v2/casino/levelUp.js"), { m, next } = await boot("PRISM"); next();
+    m.p1Build.skills.mirror = 1; m.p1Build.elements.fire = m.p1Build.elements.ice = 1; m.p1Build.equip = ["fire", "ice"]; m.skillPoints = 20;
+    for (let i = 0; i < 30; i++) for (const c of rollFeatured(m.p1Build, 20, tuning, Math.random, m.learnOptions())) expect(["bolt", "wind"]).not.toContain(c.id);
+    const o = await boot("PRISM", false); o.next(); expect(o.m.getSnapshot().featured || []).toEqual([]);
+  });
+
+  it("學了就要用得出來：穿鏡有兩面鏡、石夾殺叫得到三顆石頭", async () => {
+    const { m } = await boot("PRISM"); m.p1Build.skills.mirror = 1; expect(m.previewP1().resolvedConfig.characters.prism.ability.prismMaxCount).toBe(1);
+    for (const r of [1, 2, 3]) { m.p1Build.skills.warp = r; expect(m.previewP1().resolvedConfig.characters.prism.ability.prismMaxCount).toBe(2); }
+    const e = (await boot("EARTH")).m; e.p1Build.skills.stone = 1; e.p1Build.skills.guard = 1; e.p1Build.skills.clamp = 1;
+    expect(e.previewP1().resolvedConfig.characters.earthking.ability.earthRocks.maxHoverRocks).toBeGreaterThanOrEqual(3);
+  });
+
+  it("開場破綻只演一次，玩家接手就停手；道場關掉後電腦照常思考", async () => {
+    const { Opener, Dojo, OPENER } = await import("../public/break-v2/casino/levelUp.js"), g = bootSim(), [a, b] = g.fighters, real = [0, 0];
+    g.ai = [0, 1].map(i => ({ f: g.fighters[i], state: {}, edges: {}, dx: 0, dy: 0, _clear() { this.state = {}; this.edges = {}; this.dx = this.dy = 0; }, update() { real[i]++; } }));
+    g.renderer = { drawFighterWithMotion() { return "人"; } }; g.fx.showBanner = () => {}; const tick = () => g.ai.forEach(x => x.update(1 / 60));
+    tick(); expect(real).toEqual([1, 1]);
+    const pick = { kind: "skill", id: "core", steps: [] }, O = new Opener(g, pick, "蓄力爆發");
+    O.step(OPENER.at + 0.01); expect(b.state).toBe("idle");                       // 還太遠：先不演
+    b.x = a.x + 110; a.chakra = 40; O.step(0.01); expect(b.state).toBe("hitstun"); expect(a.chakra).toBeGreaterThanOrEqual(70); tick(); expect(real).toEqual([1, 2]);
+    g.casinoHumanP1 = true; O.step(0.01); tick(); expect(real).toEqual([2, 3]); g.casinoHumanP1 = false;
+    b.setState("idle"); O.step(5); expect(b.state).toBe("idle");
+    const D = new Dojo({ g, pick, place() {}, onUi() {} }); D.demo(); tick(); expect(real).toEqual([2, 3]);
+    D.stop(); tick(); expect(real).toEqual([3, 4]); expect(g.renderer.drawFighterWithMotion(null, b)).toBe("人"); expect(g.casinoHumanP1).toBe(false); expect(a.ko).toBeFalsy();
+  });
+
+  it("外型跟著學會的招數長：沒學是空的，最多六件", async () => {
+    const { LOOKS, learnedCount } = await import("../public/break-v2/casino/looks.js");
+    expect(LOOKS.length).toBe(6); expect(learnedCount({})).toBe(0); expect(learnedCount({ skills: { a: 0, b: 3, c: 1 } })).toBe(2);
+    for (const a of ARCH) expect(tuning.skills.trees[a].length).toBeLessThanOrEqual(6);
+  });
+});

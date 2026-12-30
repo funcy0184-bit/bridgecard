@@ -5,6 +5,8 @@
 //   - 完整相容 ES Module 與 window.OverdriveCasinoUI 全域掛載
 // =====================================================================
 
+import { DEMOS } from './levelUp.js';
+import { LOOKS, learnedCount } from './looks.js';
 import { reactionKey } from './elements.js';
 
 const P = 'odc';
@@ -291,6 +293,7 @@ export class CasinoOverlayUI {
     if (this.screenEl) this.screenEl.style.display = 'none';
     if (this.liveEl) this.liveEl.style.display = 'none';
     this.hideTakeoverSplash();
+    this.hideMoment();
     this.visible = false;
     this._detachKeys();
   }
@@ -341,7 +344,7 @@ export class CasinoOverlayUI {
 
     if (snap.state !== this.lastState) {
       if (snap.state === 'PRE_MATCH') this.resetPreMatchForm(snap);
-      if (snap.state === 'DRAFT') this.draftStep = 'train';
+      if (snap.state === 'DRAFT') this.draftStep = 'train';   // 有三選一時會先擋在修練前面
       if (snap.state === 'SETTLEMENT' && snap.lastSettlement && snap.lastSettlement.totalPayout > 0) this.sfx.sfxWin();
       this.lastState = snap.state;
     }
@@ -558,7 +561,7 @@ export class CasinoOverlayUI {
     const skills = tree.map(s => {
       const n = b.skills[s.id] || 0;
       const why = !b.skills[core.id] && s !== core ? `先學${core.name}` : s.need && !b.skills[s.need] ? `先學${name(s.need)}` : '';
-      return node('skill', s.id, s.name, n, n === 0 ? s.desc : n < 3 ? `下一階：${s.up[n - 1]}` : s.up[1], can('skill', s.id), why, ARCH_META[b.archetype].color);
+      return node('skill', s.id, s.name, n, n === 0 ? s.desc + (s.walls && snap.nextStage && snap.nextStage.walls === 'none' ? '（第三戰起拆得動）' : '') : n < 3 ? `下一階：${s.up[n - 1]}` : s.up[1], can('skill', s.id), why, ARCH_META[b.archetype].color);
     }).join('');
     const els = Object.keys(E.list).map(id => {
       const n = b.elements[id] || 0, d = E.list[id];
@@ -749,7 +752,78 @@ export class CasinoOverlayUI {
     if (fresh) rows.forEach((r, i) => this.sfx.sfxTally(i, r.val > 0, (START + i * STEP) / 1000));
   }
 
+  // ───── 升級瞬間 ─────
+  _pickInfo(c, archetype) {
+    const T = this._tuning.skills.trees[archetype], E = this._tuning.elements.list, s = c.kind === 'skill' ? T.find(x => x.id === c.id) : E[c.id];
+    return {
+      name: s.name, color: c.kind === 'skill' ? ARCH_META[archetype].color : s.color,
+      desc: c.kind === 'element' ? (c.rank > 1 ? `${s.desc}，效果更強` : `拳頭帶${s.name}，打中${s.desc}`) : c.rank > 1 ? s.up[c.rank - 2] : s.desc,
+      core: c.steps.length > 1 ? T[0].name : '',
+    };
+  }
+  pickTitle(c, archetype) { const p = this._pickInfo(c, archetype); return c.rank > 1 ? `${p.name} ${'ⅠⅡⅢ'[c.rank - 1]}` : p.name; }
+
+  _renderFeatured(snap) {
+    const b = snap.p1Build, mid = (snap.featured.length - 1) / 2, n0 = learnedCount(b);
+    this._paint(`
+      <header class="${P}-bar">
+        <div class="${P}-ttl"><h2>選一個新本事</h2>${this._roundsHtml(snap)}</div>
+        ${this._bankHtml(snap.chips)}
+        <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
+      </header>
+      <section class="${P}-hand pick">${snap.featured.map((c, i) => {
+        const p = this._pickInfo(c, b.archetype), gain = c.steps.filter(s => s.kind === 'skill' && !b.skills[s.id]).length, look = LOOKS[Math.min(LOOKS.length, n0 + gain) - 1];
+        return `<button type="button" class="${P}-card up" data-feat="${i}" data-tilt="12" style="--i:${i};--r:${(i - mid) * 3}deg;--y:${Math.abs(i - mid) * 10}px;--c:${p.color}">
+          <span class="${P}-ctag">${c.rank > 1 ? '升階' : c.kind === 'skill' ? '新招' : '新元素'}</span><span class="${P}-cart">${c.kind === 'skill' ? emblem(b.archetype) : `<b class="${P}-glyph">${p.name}</b>`}</span>
+          <strong>${esc(this.pickTitle(c, b.archetype))}</strong>
+          <span class="${P}-cdesc">${esc(p.desc)}</span>
+          ${p.core || gain ? `<span class="${P}-plus">${[p.core && `一起學會${p.core}`, gain && look && `外型多了${look}`].filter(Boolean).map(esc).join('<br>')}</span>` : ''}
+          <span class="${P}-cup">${c.cost} 點</span>
+        </button>`;
+      }).join('')}</section>
+      <footer class="${P}-go"><p>選了馬上變身，先示範一次，再換你試打。你有 ${snap.skillPoints} 點招式點，花剩的等等自己分配。</p>
+        <button type="button" class="${P}-b quiet" data-act="skip-featured">不選，自己分配</button></footer>`, `feat${snap.roundIndex}`);
+  }
+
+  showMoment(c, build, touch) {
+    if (!this.root) return;
+    this.hideMoment();
+    const p = this._pickInfo(c, build.archetype), n = learnedCount(build), look = c.steps.some(s => s.kind === 'skill') && c.rank === 1 || c.steps.length > 1 ? LOOKS[Math.min(LOOKS.length, n) - 1] : '';
+    const key = touch ? { J: '攻', K: '術', L: '防', S: '防' } : { J: 'J', K: 'K', L: 'L', S: 'Shift' };
+    const el = document.createElement('div');
+    el.className = `${P}-moment freeze`;
+    el.style.setProperty('--c', p.color);
+    el.innerHTML = `<i class="${P}-mflash"></i>
+      <div class="${P}-mtop"><h2>${esc(this.pickTitle(c, build.archetype))}</h2><p>${esc(p.desc)}${look ? `<br><em>外型多了${esc(look)}</em>` : ''}</p></div>
+      <div class="${P}-mbar"><div><small data-mphase>看好了</small><p>${esc(touch && DEMOS[c.id].touch || DEMOS[c.id].tip).replace(/\{(\w)\}/g, (_, k) => `<kbd>${key[k]}</kbd>`)}</p></div>
+        <span class="${P}-mdmg"><small>這套傷害</small><b>0</b></span>
+        <button type="button" class="${P}-b quiet" data-moment="demo">再示範</button>
+        <button type="button" class="${P}-b red" data-moment="done">繼續${touch ? '' : `<i class="${P}-key"> Enter</i>`}</button></div>`;
+    el.addEventListener('click', e => { const b = e.target.closest('[data-moment]'); if (b) { b.blur(); this.sfx.sfxChip(); this.cb.onMoment?.(b.dataset.moment); } });
+    this.root.appendChild(el);
+    this.momentEl = el;
+    this.screenEl.style.display = 'none';
+    this.sfx.sfxWin();
+  }
+  momentPhase(phase) {
+    const el = this.momentEl;
+    if (!el) return;
+    el.classList.remove('freeze');
+    el.classList.toggle('try', phase === 'try');
+    el.querySelector('[data-mphase]').textContent = phase === 'try' ? '換你試' : '示範中';
+    this._mdmg = 0; el.querySelector(`.${P}-mdmg b`).textContent = '0';
+  }
+  momentDamage(v) {
+    const n = Math.round(v);
+    if (!this.momentEl || n === this._mdmg) return;
+    const b = this.momentEl.querySelector(`.${P}-mdmg b`), up = n > (this._mdmg || 0);
+    this._mdmg = n; b.textContent = n;
+    if (up) juice()?.pop(b, 1.18);
+  }
+  hideMoment() { this.momentEl?.remove(); this.momentEl = null; }
+
   _renderDraft(snap) {
+    if (snap.featured && snap.featured.length) { this._tone('draft'); this._renderFeatured(snap); return; }
     const choices = snap.draftChoices || [];
     const slot = snap.p1SlotUsage || { graftUsed: 0, graftMax: 1, modUsed: 0, modMax: 3 };
     const p1 = snap.p1Build || { archetype: 'OVERCHARGE', level: 1 };
@@ -928,6 +1002,19 @@ export class CasinoOverlayUI {
       return;
     }
 
+    const featBtn = t.closest('[data-feat]');
+    if (featBtn) {
+      if (this._picking) return;
+      const i = Number(featBtn.dataset.feat), J = juice(), go = () => { this._picking = false; const r = this.cb.onFeatured?.(i); if (r && !r.ok && this.cb.onRefresh) this.cb.onRefresh(); };
+      this.sfx.sfxCard();
+      if (!J || J.reduced() || !featBtn.animate) { go(); return; }
+      // 選中的那張衝到眼前，直接接上定格
+      this._picking = true;
+      const f = { duration: 300, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' };
+      for (const c of featBtn.parentElement.children) c.animate(c === featBtn ? [{}, { scale: 0.92, offset: 0.35 }, { scale: 2.6, opacity: 0 }] : [{}, { translate: '0 60vh', rotate: '12deg', opacity: 0 }], f);
+      setTimeout(go, 290);
+      return;
+    }
     const draftBtn = t.closest('[data-draft]');
     if (draftBtn) {
       if (this._picking) return;
@@ -961,6 +1048,9 @@ export class CasinoOverlayUI {
       this.sfx.sfxCard();
       this.shopOpen = act === 'shop';
       if (this.cb.onRefresh) this.cb.onRefresh();
+    } else if (act === 'skip-featured') {
+      this.sfx.sfxCard();
+      this.cb.onSkipFeatured?.();
     } else if (act === 'to-cards' || act === 'to-train') {
       this.sfx.sfxCard();
       this.draftStep = act === 'to-cards' ? 'card' : 'train';
@@ -1002,6 +1092,10 @@ export class CasinoOverlayUI {
       const st = this.lastState;
       const k = e.code;
 
+      if (this.momentEl) {   // 道場裡：Enter／Esc 繼續，其他鍵留給出招
+        if (k === 'Enter' || k === 'NumpadEnter' || k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.cb.onMoment?.('done'); }
+        return;
+      }
       if (st === 'LIVE_MATCH' && k === 'KeyH') { e.preventDefault(); e.stopImmediatePropagation(); this.cycleHud(); return; }
       if (k === 'Escape' && this.shopOpen) { e.preventDefault(); e.stopImmediatePropagation(); this.shopOpen = false; if (this.cb.onRefresh) this.cb.onRefresh(); return; }
       if (k === 'Escape') {
@@ -1037,7 +1131,7 @@ export class CasinoOverlayUI {
           e.preventDefault();
           e.stopImmediatePropagation();
           const idx = Number(k.slice(-1)) - 1;
-          const cards = this.screenEl && this.screenEl.querySelectorAll('[data-draft]');
+          const cards = this.screenEl && this.screenEl.querySelectorAll('[data-draft],[data-feat]');
           if (cards && cards[idx]) cards[idx].click();
         }
         const si = ['KeyQ', 'KeyW', 'KeyE', 'KeyR'].indexOf(k);
