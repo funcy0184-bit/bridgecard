@@ -1,0 +1,85 @@
+name: 每三天全站自動巡檢
+
+on:
+  schedule:
+    # UTC 01:00 每三天執行一次 ＝ 台灣時間（GMT+8）每三天早上 09:00
+    - cron: '0 1 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  site-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 檢出正式網站分支（feature/web-online-v1）
+        uses: actions/checkout@v4
+        with:
+          ref: feature/web-online-v1
+
+      - name: 設定 Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: web/package-lock.json
+
+      - name: 安裝 web 相依套件
+        working-directory: web
+        run: npm ci
+
+      - name: 1. 全站靜態資源＋線上站可用性＋格外資料檢查
+        id: audit
+        working-directory: web
+        continue-on-error: true
+        run: node scripts/site-audit.mjs --live
+
+      - name: 2. TypeScript 型別檢查
+        id: typecheck
+        working-directory: web
+        continue-on-error: true
+        run: npm run typecheck
+
+      - name: 3. 全站單元與規則測試（Vitest）
+        id: test
+        working-directory: web
+        continue-on-error: true
+        run: npm test
+
+      - name: 寫入巡檢摘要
+        if: always()
+        run: |
+          {
+            echo "## 🔍 每三天全站巡檢摘要"
+            echo ""
+            echo "| 檢查項目 | 結果 |"
+            echo "|---|---|"
+            echo "| 全站靜態＆線上站健檢（site-audit） | ${{ steps.audit.outcome == 'success' && '✅ 通過' || '❌ 失敗' }} |"
+            echo "| TypeScript 型別檢查（typecheck） | ${{ steps.typecheck.outcome == 'success' && '✅ 通過' || '❌ 失敗' }} |"
+            echo "| 全站規則與單元測試（vitest） | ${{ steps.test.outcome == 'success' && '✅ 通過' || '❌ 失敗' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 若有任何失敗則自動建立 GitHub Issue 通知
+        if: steps.audit.outcome != 'success' || steps.typecheck.outcome != 'success' || steps.test.outcome != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE=$(TZ=Asia/Taipei date +%Y-%m-%d)
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          TITLE="🚨 [自動巡檢] ${DATE} 網站檢查發現異常"
+          BODY=$(cat <<EOF
+          台灣時間 **${DATE}** 的每三天自動巡檢發現以下項目異常：
+
+          - 全站靜態＆線上站健檢（\`site-audit.mjs --live\`）：**${{ steps.audit.outcome }}**
+          - TypeScript 型別檢查（\`npm run typecheck\`）：**${{ steps.typecheck.outcome }}**
+          - 全站單元與規則測試（\`npm test\`）：**${{ steps.test.outcome }}**
+
+          👉 詳細執行紀錄：${RUN_URL}
+
+          > 可把這則 Issue 丟給 AI（或等下次 Antigravity 自動優化排程）直接修復並開 PR。
+          EOF
+          )
+          gh issue create --title "$TITLE" --body "$BODY"
+          exit 1
