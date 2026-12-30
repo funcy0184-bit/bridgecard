@@ -272,6 +272,29 @@ export const WORLDS = {
       if (f === 4) for (let i = 0; i < 3; i++) box(c, "#bff4ff", 52 + i * 4, 86 + (i % 2) * 3, 2, 2);
     },
   },
+  // 治安不太好：霓虹夜城，門前停一台警車，紅藍警燈輪流掃過地面
+  city: {
+    top: ["#3f4a7a", "#7282b8", "#252c52"],
+    inside: () => piece(64, 86, [INK, "#17132b", "#2f2a5c", "#6a4a92", "#e0708a", "#ffd34a", "#fff1c5"], 30, c => {
+      sky(c, "#17132b", "#2f2a5c", "#6a4a92", "#e0708a"); oval(c, "#fff1c5", 47, 17, 6);
+      const r = dice(9);
+      for (const [x, y, w, col] of [[0, 38, 12, "#2f2a5c"], [14, 26, 11, "#17132b"], [27, 44, 10, "#2f2a5c"], [39, 32, 12, "#17132b"], [53, 42, 11, "#2f2a5c"]]) { box(c, col, x, y, w, 86 - y); for (let j = y + 4; j < 74; j += 6) for (let i = x + 2; i < x + w - 2; i += 4) if (r() < .55) box(c, "#ffd34a", i, j, 2, 3); }
+      box(c, INK, 0, 76, 64, 10); for (let i = 2; i < 64; i += 12) box(c, "#ffd34a", i, 80, 6, 1);
+    }),
+    front: c => {
+      // 路燈、三角錐
+      box(c, INK, 14, 46, 4, 55); box(c, "#7282b8", 15, 47, 2, 53); box(c, INK, 13, 43, 14, 5); box(c, "#fff1c5", 19, 45, 7, 3);
+      poly(c, INK, 106, 84, 113, 101, 99, 101); poly(c, "#ff7a2f", 106, 88, 110, 99, 102, 99); box(c, "#fff1c5", 104, 93, 5, 2);
+    },
+    palette: [INK, "#7282b8", "#fff1c5", "#ff7a2f"],
+    live: (c, t) => {
+      const a = Math.floor(t * 4) % 2, x = 38, y = 86;
+      c.globalAlpha = .3; oval(c, a ? "#ff3b4e" : "#4d8bff", a ? 46 : 74, 103, 20, 4); c.globalAlpha = 1;
+      box(c, INK, x - 1, y + 5, 46, 11); box(c, INK, x + 9, y - 2, 25, 9); box(c, "#f4f1ff", x, y + 6, 44, 4); box(c, "#2f62d9", x, y + 10, 44, 3); box(c, "#9fd0ff", x + 11, y, 9, 6); box(c, "#9fd0ff", x + 22, y, 10, 6); box(c, "#ffd34a", x + 42, y + 7, 2, 2);
+      for (const w of [x + 6, x + 30]) { box(c, INK, w, y + 11, 9, 8); box(c, "#7282b8", w + 3, y + 14, 3, 3); }
+      box(c, INK, x + 14, y - 6, 15, 5); box(c, a ? "#ff3b4e" : "#6b1f30", x + 15, y - 5, 6, 3); box(c, a ? "#22346f" : "#4d8bff", x + 22, y - 5, 6, 3);
+    },
+  },
   // 還沒開的門：滿滿雜訊
   static: {
     top: ["#4b557f", "#7885b5", "#2f3659"],

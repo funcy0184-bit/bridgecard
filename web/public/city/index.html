@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>治安不太好</title>
+<meta name="description" content="你是霧港市的治安指揮官：六個警員、四個區、七天。白天派人辦案顧業績，晚上翻檔案庫把線索連起來，找出一直在壓案子的人。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17132b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header id="bar">
+  <a id="home" href="/">‹ 大廳</a>
+  <div id="meters"></div>
+  <button id="mute" type="button" aria-label="聲音"></button>
+</header>
+<main id="app">
+  <section id="city" aria-label="城市地圖"><canvas id="map" width="280" height="184" aria-hidden="true"></canvas><div id="pins"></div></section>
+  <section id="desk"></section>
+</main>
+<footer id="foot"></footer>
+<dialog id="dlg"></dialog>
+<noscript>這款遊戲需要開啟 JavaScript。</noscript>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
