@@ -36,6 +36,8 @@ export const GROUPS = [
     ["chainStiff", "跟手程度", 19, 5, 34, .5],
     ["chainDamp", "阻尼", .8, .1, 1.6, .05],
     ["chainGravity", "被甩時的重力", 1, 0, 3, .1],
+    ["holdTime", "抓住多久會掙脫（秒，0＝不會）", 3.5, 0, 12, .5],
+    ["heavyGrab", "重型剩幾成血才拉得動", .5, 0, 1, .05],
     ["pullForce", "拉扯力", 1.25, .3, 3, .05],
     ["retention", "甩著撞人後保留動量", .9, .3, 1, .02],
     ["gesture", "手勢靈敏度", 1, .4, 2.5, .05],
@@ -93,6 +95,7 @@ export const GROUPS = [
     ["ragStrength", "掙扎力", .4, 0, 1, .05],
     ["jointStiff", "關節硬度", .35, 0, 1, .05],
     ["recover", "爬起來時間", 1.1, .1, 5, .1],
+    ["corpse", "屍體停留（秒）", 1.4, .2, 20, .2],
     ["collDmg", "撞擊傷害", 1, 0, 4, .1],
     ["kbResist", "抗擊退", 0, 0, .9, .05],
   ]],
@@ -118,7 +121,7 @@ export const GROUPS = [
 ];
 export const TOGGLES = [
   ["fbAll", "撞擊回饋總開關", true], ["fbShake", "鏡頭震動", true], ["fbStop", "頓幀", true], ["interp", "畫面補間", true],
-  ["preview", "投擲軌跡", true], ["reticle", "勾點準星", true], ["god", "無敵", true], ["infDur", "武器不會壞", false], ["ai", "敵人 AI", true], ["refill", "自動補敵人", true],
+  ["preview", "投擲軌跡", true], ["reticle", "勾點準星", true], ["god", "無敵", true], ["infDur", "武器不會壞", false], ["collapse", "大樓會倒塌", false], ["ai", "敵人 AI", true], ["refill", "自動補敵人", true],
   ["autoAim", "自動瞄準", true], ["stickJump", "搖桿上推＝跳", false], ["touchUI", "顯示觸控按鈕", false],
   ["reduced", "減少閃光", false], ["mute", "靜音", false], ["phys", "顯示物理框", false],
 ];
@@ -126,7 +129,7 @@ export const THROW = { precision: "精準：飛向瞄準方向", hybrid: "混合
 // 手感預設：只動手感數值，不動畫質、音量、按鈕
 export const PRESETS = {
   responsive: { label: "Responsive 俐落（預設）", v: {} },
-  v01: { label: "V0.1 Original 舊手感", v: { ragBounce: .28, ragGrip: .45, ragWeight: 1, inertia: 0, swingKeep: 0, flingKeep: 0, popCap: 1600, knock: 1.4, throwKeep: .86, moveSpeed: 380, accel: 3200, decel: 4000, turnAccel: 4000, airControl: .85, jumpCut: .56, dashCd: .35, animSmooth: 0, upperBody: 0, swingForce: 1, angAccel: 1, spinMax: 15, maxVel: 2700, revBoost: 1, chargeRate: 0, maxMomentum: 1, slamMul: 1, chainStiff: 17, pullForce: 1, retention: .86, throwForce: 1.15, enemyHp: 150 } },
+  v01: { label: "V0.1 Original 舊手感", v: { holdTime: 0, heavyGrab: 1, corpse: 5, ragBounce: .28, ragGrip: .45, ragWeight: 1, inertia: 0, swingKeep: 0, flingKeep: 0, popCap: 1600, knock: 1.4, throwKeep: .86, moveSpeed: 380, accel: 3200, decel: 4000, turnAccel: 4000, airControl: .85, jumpCut: .56, dashCd: .35, animSmooth: 0, upperBody: 0, swingForce: 1, angAccel: 1, spinMax: 15, maxVel: 2700, revBoost: 1, chargeRate: 0, maxMomentum: 1, slamMul: 1, chainStiff: 17, pullForce: 1, retention: .86, throwForce: 1.15, enemyHp: 150 } },
   heavy: { label: "Heavy Impact 重擊", v: { ragWeight: 1.5, popCap: 300, comboSpeed: .9, comboDmg: 1.3, swingForce: 1.35, angAccel: 1, spinMax: 17, slamMul: 2.4, retention: .95, throwForce: 1.6, chargeRate: .8, chainStiff: 15, collDmg: 1.4, impactMul: 1.6, hitstop: 1.3, shake: 1.25, moveSpeed: 360, enemyMass: 1.3 } },
   arcade: { label: "Arcade 爽快", v: { popCap: 560, knock: 1.2, comboSpeed: 1.25, moveSpeed: 460, accel: 6000, decel: 7000, turnAccel: 9000, airControl: 1.1, jumpVel: 860, dashSpeed: 1250, dashCd: .18, swingForce: 2.3, angAccel: 2.3, spinMax: 28, maxVel: 4800, chainLen: 380, chainStiff: 24, control: .9, chargeRate: 1.7, throwForce: 2.1, throwMode: "precision", aimAssist: 1.5 } },
   physics: { label: "Pure Physics 純物理", v: { control: .35, chainStiff: 12, chainDamp: .5, revBoost: 1.1, throwMode: "physics", throwForce: 1.25, throwAssist: 0, aimAssist: .3, retention: .8, slamMul: 1.3 } },

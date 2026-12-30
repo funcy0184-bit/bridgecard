@@ -129,10 +129,16 @@ export function terrain() {
     g.drawImage(paint(w, h, pal, (px, py) => py === 0 ? 5 : py === 1 ? 4 : py === h - 1 ? 0 : px % 6 < 2 ? 0 : 3), x, y);
     g.fillStyle = "#2b3859"; for (let i = 6; i < w - 6; i += 16) { g.fillRect(x + i, y + h, 2, 4); g.fillRect(x + i + 1, y + h + 4, 2, 2); }
   }
+  { // 熔爐檢修步道：欄杆、格柵、斜撐
+    const [X, Y, W] = L.RAIL, x = X / 2, y = Y / 2, w = W / 2; g.fillStyle = "#1d2642"; g.fillRect(x, y - 21, w, 2); g.fillRect(x, y - 11, w, 1); for (let i = 4; i < w; i += 27) g.fillRect(x + i, y - 21, 2, 21); g.fillStyle = "#2b3859"; g.fillRect(x, y - 21, w, 1);
+    g.fillStyle = "#141a30"; for (let i = 4; i < w - 20; i += 27) for (let k = 0; k < 13; k++) { g.fillRect(x + i + k, y + 6 + k, 2, 2); g.fillRect(x + i + 27 - k, y + 6 + k, 2, 2); }
+    g.drawImage(paint(w, 6, pal, (px, py) => py === 0 ? 5 : py === 1 ? 4 : py === 5 ? 0 : px % 6 < 3 ? 0 : 3), x, y);
+  }
   // 掛環
   for (const [X, Y] of L.RINGS) { const x = X / 2, y = Y / 2, top = Y > 1200 ? 640 : 80; for (let yy = top; yy < y - 5; yy += 5) { g.fillStyle = yy / 5 & 1 ? "#2a3966" : "#40558c"; g.fillRect(x - (yy / 5 & 1 ? 1 : 0), yy, yy / 5 & 1 ? 3 : 1, 5); } }
   // 燈與燈架
   for (const [X, Y] of L.LAMPS) { const x = X / 2, y = Y / 2, top = Y > 1200 ? 640 : 80; g.fillStyle = "#1a2340"; g.fillRect(x, top, 1, y - top); g.fillStyle = "#0d1020"; g.fillRect(x - 6, y - 6, 13, 3); g.fillRect(x - 4, y - 3, 9, 10); g.fillStyle = "#ffb45e"; g.fillRect(x - 2, y - 2, 5, 7); g.fillStyle = "#fff1c5"; g.fillRect(x - 1, y, 3, 4); }
+  if (!L.PIT) return c;
   // 地下室後牆
   const b = canvas(430, 160), bg = b.getContext("2d"); bg.drawImage(paint(430, 160, ["#0c0f1f", "#121730", "#192040", "#222b52"], (x, y) => { const ax = (x + 20) % 86 - 43, arch = Math.hypot(ax, Math.max(0, 70 - y)) < 27 && y > 40; if (arch) return 0; if (Math.hypot(ax, Math.max(0, 70 - y)) < 30 && y > 38) return 3; const row = y / 9 | 0; return y % 9 === 8 || (x + row % 2 * 9) % 18 === 17 ? 0 : r() < .1 ? 2 : 1; }), 0, 0);
   g.globalCompositeOperation = "destination-over"; g.drawImage(b, 650, 640); g.globalCompositeOperation = "source-over";

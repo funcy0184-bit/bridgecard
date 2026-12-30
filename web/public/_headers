@@ -1,0 +1,5 @@
+# 《格外》的手冊是中文，標明編碼，瀏覽器和 AI 直接打開才不會亂碼
+/gewai/AGENTS.md
+  Content-Type: text/markdown; charset=utf-8
+/gewai/docs/*
+  Content-Type: text/markdown; charset=utf-8

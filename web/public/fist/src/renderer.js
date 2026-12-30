@@ -1238,14 +1238,14 @@ export class Renderer {
     const A = CONFIG.rpsAura, ph = view.phase, r = view.round, G = ["rock", "scissors", "paper"];
     for (const f of view.fighters) {
       if (f.out) { this.sig[f.i] = null; continue; }
-      let key = null, scale = 1, fpsMul = 1, [x, y] = this.sigilAt(f), alpha = 1;
+      let key = null, scale = A.scale ?? 1, fpsMul = 1, [x, y] = this.sigilAt(f), alpha = 1;
       if (ph === PH.RPS) key = G.includes(f.stance) ? f.stance : f.picked ? "lock" : null;
       else if (ph === PH.REVEAL && view.rps) {
         key = view.rps.stances[f.i];
         const w = view.rps.winner, k = clamp(view.t / view.dur, 0, 1);
-        if (w === f.i) { const o = view.fighters[1 - f.i]; x += (o.x - f.x) * 0.55 * k * k; scale = 1 + 0.7 * k; }   // 贏方：放大衝向對手
+        if (w === f.i) { const o = view.fighters[1 - f.i]; x += (o.x - f.x) * 0.55 * k * k; scale *= 1 + 0.7 * k; }   // 贏方：放大衝向對手
         else if (w >= 0) { if (this.sigBreak && !this.sigBreak.done && this.sigBreak.p === f.i) { this.sigBreak.done = true; const c = A.colors[key]; for (let i = 0; i < 16; i++) this.fx.push({ k: "spark", x: x + (Math.random() - 0.5) * 20, y: y + (Math.random() - 0.5) * 20, vx: (Math.random() - 0.5) * 160, vy: -40 - Math.random() * 120, life: 0.5, max: 0.5, color: i % 2 ? c[0] : c[1] }); } key = null; }   // 輸方：碎成像素粒子
-      } else if (ph === PH.COMBO_CUE && r?.att === f.i && r.gesture) { key = r.gesture; scale = A.cueScale; fpsMul = A.cueFpsMul; }
+      } else if (ph === PH.COMBO_CUE && r?.att === f.i && r.gesture) { key = r.gesture; scale *= A.cueScale; fpsMul = A.cueFpsMul; }
       const cur = this.sig[f.i];
       if (!key) { this.sig[f.i] = null; continue; }
       if (!cur || cur.key !== key) this.sig[f.i] = { key, at: now };

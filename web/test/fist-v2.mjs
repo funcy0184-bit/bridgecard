@@ -25,6 +25,10 @@ const hit = evs.find(v => v.type === "hit");
 ok(hit?.damage === 13 && e.f[1].damage === 13, "單發重擊 +13%");
 ok(e.f[1].x !== x1 && Math.abs(((e.f[1].x - CONFIG.stageX) / CONFIG.cellW) % 1 - 0.5) > 0.01 || evs.some(v => v.type === "engage"), `無格線：受擊滑行後不吸附格子（x ${x1.toFixed(1)}→${e.f[1].x.toFixed(1)}）`);
 ok(Math.abs(Math.abs(e.f[1].x - e.f[0].x) - CONFIG.V2.engageGap) < 1, `下一輪前自動貼近到 ${CONFIG.V2.engageGap}px`);
+{ // 身前招式印記（hudV2）：用貼近後的實際站位與面向算印記位置，兩個印記不能疊在一起（製作人選方案 2：縮 0.75 倍＋前移 18px）
+  const A = CONFIG.rpsAura, w = A.frame * (A.scale ?? 1), [c0, c1] = e.f.map(f => f.x + f.face * A.offset[0]);
+  ok(Math.abs(c1 - c0) >= w - 0.5, `站位 ${Math.abs(e.f[1].x - e.f[0].x).toFixed(1)}px 時兩個身前印記不重疊（中心相距 ${Math.abs(c1 - c0).toFixed(1)}px ≥ 印記寬 ${w}px）`);
+}
 
 // 交鋒時間：從猜拳開始到下一輪猜拳
 e = new Engine({ rng: () => 0.5, speedUp: false }); run(e, 0.05);

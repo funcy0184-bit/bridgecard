@@ -298,6 +298,8 @@ export function popIn(el: Element, delay = 0) {
 // 紙張滑入（畫面切換、對話框、結算單）
 export function slideIn(el: Element, from: "right" | "left" | "up" = "right", delay = 0) {
   if (!motionOn()) return;
+  // 系統「減少動態效果」：只淡入、不位移（畫面上的東西不會滑來滑去）
+  if (reduced) { el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms(T.slow), delay: ms(delay), easing: "ease-out", fill: "backwards" }); return; }
   const t = from === "up" ? "0 28px" : from === "left" ? "-26px 0" : "26px 0";
   const r = from === "up" ? "0deg" : from === "left" ? "-1.2deg" : "1.2deg";
   el.animate([{ translate: t, rotate: r, opacity: 0 }, { translate: "0 0", rotate: "0deg", opacity: 1 }],

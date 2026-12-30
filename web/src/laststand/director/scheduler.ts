@@ -36,6 +36,8 @@ export class Stage {
     if (this.queue.length > RHYTHM.maxQueue) this.queue = this.queue.slice(0, RHYTHM.maxQueue);
   }
   skipCard(now: number) { if (this.card) this.card.until = now; }
+  // 小卡的字太長、要分段播：讓它多停一下（只會延長、不會縮短；點一下照樣跳過）
+  extendCard(until: number) { if (this.card) this.card.until = Math.max(this.card.until, until); }
   block(until: number) { this.blockedUntil = Math.max(this.blockedUntil, until); }
   clear() { this.ticker = []; this.card = null; this.queue = []; }
   get pending() { return this.queue.length; }

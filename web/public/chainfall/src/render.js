@@ -110,8 +110,11 @@ export class Renderer {
   }
   drawChain() {
     const K = G.chain, g = this.g, E = this.e; if (K.state === "idle" || K.nodes.length < 2) return;
-    const N = K.nodes.map(q => ({ x: lerp(q.x0 ?? q.x, q.x, G.alpha), y: lerp(q.y0 ?? q.y, q.y, G.alpha) })), ch = K.held ? K.charge : 0, hot = ch > .66 ? "#FF702E" : ch > .3 ? "#FFF1C5" : "#49FFE1", cleave = K.att?.specialEffect === "cleave", wide = K.att?.gear ? 1.7 : 1, mv = G.combo.mv;
+    const N = K.nodes.map(q => ({ x: lerp(q.x0 ?? q.x, q.x, G.alpha), y: lerp(q.y0 ?? q.y, q.y, G.alpha) })), ch = K.held ? K.charge : 0, gk = K.gripK, slip = gk < .3 && (this.t * 12 | 0) % 2, hot = slip ? "#EF3154" : ch > .66 ? "#FF702E" : ch > .3 ? "#FFF1C5" : "#49FFE1", cleave = K.att?.specialEffect === "cleave", wide = K.att?.gear ? 1.7 : 1, mv = G.combo.mv;
     this.drawPath(K);
+    if (gk < 1 && K.att?.alive) { // 掙脫倒數：抓著的人頭上一條，快斷時變紅閃爍
+      const c = K.att.pos(), w = 26, X = this.X(c.x) - w / 2 | 0, Y = this.Y(c.y - 46 * (K.tgt.s || 1)) | 0; g.fillStyle = "#08101c"; g.fillRect(X - 1, Y - 1, w + 2, 5); g.fillStyle = "#2b3859"; g.fillRect(X, Y, w, 3); E.fillStyle = gk < .3 ? slip ? "#fff1c5" : "#EF3154" : "#49FFE1"; E.globalAlpha = 1; E.fillRect(X, Y, Math.max(1, Math.round(w * gk)), 3);
+    }
     if ((K.held || K.state === "whip") && K.trail.length > 8 && T.trail > 0) { // 掃過的弧光：動能越滿越長越熱
       const R = K.trail, h = G.player.hand, n = R.length; for (let i = 4; i < n; i += 4) {
         const k = i / n, v = clamp((R[i + 2] - 600) / 2200, 0, 1); if (!v) continue;
@@ -129,8 +132,8 @@ export class Renderer {
     E.globalAlpha = 1; const t = N[N.length - 1], u = N[N.length - 2], a = Math.atan2(t.y - u.y, t.x - u.x); g.fillStyle = "#c9f3ee"; for (const s of [-.7, .7]) this.limb(g, t.x, t.y, t.x - Math.cos(a + s) * -13, t.y + Math.sin(a + s) * 13, 3, 2); this.glow(t.x, t.y, 20 + ch * 16, hot, .28 + tn * .2 + ch * .12); this.light(t.x, t.y, 220 + ch * 160, hot, .25 + tn * .35);
   }
   drawHint() { // 勾點準星：四個角框住現在按右鍵會勾到的東西
-    const q = G.chain.hint; if (!q || !T.reticle) return; const c = q.body ? q.body.getPosition() : q, E = this.e, an = q.anchor, col = an ? "#49FFE1" : q.kind === "enemy" ? "#fff1c5" : q.gear ? ARMS[q.type].col : "#fff1c5", r = (an ? 9 : q.kind === "enemy" ? 17 * q.s : 15) + Math.sin(this.t * 7) * 1.2 | 0, X = this.X(c.x), Y = this.Y(c.y); E.fillStyle = col;
-    for (const a of [-1, 1]) for (const b of [-1, 1]) { E.globalAlpha = .95; E.fillRect(X + a * r - (a > 0 ? 3 : 0), Y + b * r, 4, 1); E.fillRect(X + a * r, Y + b * r - (b > 0 ? 3 : 0), 1, 4); } if (an) { E.fillRect(X - 1, Y - 1, 2, 2); this.glow(c.x, c.y, 26, col, .4); } E.globalAlpha = 1;
+    const q = G.chain.hint; if (!q || !T.reticle) return; const c = q.body ? q.body.getPosition() : q, E = this.e, an = q.anchor, col = an ? "#49FFE1" : q.tough ? "#FF702E" : q.kind === "enemy" ? "#fff1c5" : q.gear ? ARMS[q.type].col : "#fff1c5", r = (an ? 9 : q.kind === "enemy" ? 17 * q.s : 15) + Math.sin(this.t * 7) * 1.2 | 0, X = this.X(c.x), Y = this.Y(c.y); E.fillStyle = col;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { E.globalAlpha = .95; E.fillRect(X + a * r - (a > 0 ? 3 : 0), Y + b * r, 4, 1); E.fillRect(X + a * r, Y + b * r - (b > 0 ? 3 : 0), 1, 4); } if (an) { E.fillRect(X - 1, Y - 1, 2, 2); this.glow(c.x, c.y, 26, col, .4); } if (q.tough) for (let i = -3; i <= 3; i++) { E.fillRect(X + i, Y - r - 9 + i, 2, 1); E.fillRect(X + i, Y - r - 9 - i, 2, 1); } E.globalAlpha = 1; // 橘色打叉＝太重，先打倒
   }
   drawPath(K) { // 投擲軌跡：半透明虛線
     const P = K.predict(); if (P.length < 4) return; const E = this.e; let acc = -this.t * 90 % 26; if (acc < 0) acc += 26; E.fillStyle = "#c9fff6"; let run = 0;

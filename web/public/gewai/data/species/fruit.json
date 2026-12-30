@@ -1,0 +1,33 @@
+{
+  "id": "fruit",
+  "name": "果子",
+  "kind": "object",
+  "rarity": 1,
+  "text": "樹上現摘的。送出去的時候，要假裝自己剛好有多一顆。",
+  "joke": "交朋友的標準配備。",
+  "elements": [ "plant" ],
+  "tags": [ "edible", "sweet", "light", "round" ],
+  "body": { "mass": 0.3, "density": 0.7, "bounce": 0.35, "friction": 0.8 },
+  "asCell": "berry",
+  "sprite": {
+    "palette": {"r": "#d8383a", "l": "#ff9a86", "s": "#96243a", "g": "#5aa845", "w": "#5e3c30"},
+    "frames": [
+      [
+        "......w...g",
+        "......w.ggg",
+        ".....wgggg.",
+        "...rrwr....",
+        ".rrrrrrrr..",
+        ".rllrrrrr..",
+        "rrllrrrrrr.",
+        "rrrrrrrrrr.",
+        "rrrrrrrrsr.",
+        "rrrrrrrssr.",
+        "rrrrrrrsrr.",
+        ".rrrrrrrr..",
+        "...rrrr...."
+      ]
+    ]
+  },
+  "voice": { "wave": "sine", "base": 700, "shape": [ 0, 4 ], "speed": 0.05 }
+}

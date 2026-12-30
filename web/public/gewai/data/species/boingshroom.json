@@ -1,0 +1,40 @@
+{
+  "id": "boingshroom",
+  "name": "彈彈菇",
+  "kind": "object",
+  "rarity": 1,
+  "text": "踩上去會飛。它有眼睛，但它不介意。",
+  "joke": "會彈的菇是平台遊戲的傳統美德。",
+  "elements": [ "plant" ],
+  "tags": [ "bouncy", "soft", "round" ],
+  "body": { "mass": 2.5, "density": 0.8, "bounce": 0.9, "friction": 0.9 },
+  "move": { "type": "still", "speed": 0, "jump": 0 },
+  "sprite": {
+    "palette": {"r": "#cf3f3f", "s": "#8e2a3a", "w": "#fbeedd", "c": "#ead2b4", "n": "#b08c80", "E": "#2a1c2c"},
+    "frames": [
+      [
+        "........rrrrrrrr........",
+        ".....rrrrrrrrwrrrrr.....",
+        "....rrrrrrrrwwwrrrrr....",
+        "..rrwwwwwrrrwwwrrrrrrr..",
+        ".rrrwwwwwrrrrrrrrrrrrrr.",
+        ".rrrwwwwwrrrrrrrrrrrrrr.",
+        "rrrrrrrrrrrrrrrrrwwwrrrr",
+        "rrrwrrrrrrwwwrrrwwwwwrrr",
+        "rrwwwrrrrrwwwrrrrwwwrrrr",
+        "rrrwrrrrrrrrrrrrrrrrrrrr",
+        "ssssssssssssssssssssssss",
+        "ssssssssssssssssssssssss",
+        "..n..n..nccnccnccn..n...",
+        "........ccccccccc.......",
+        "........ccEccccEc.......",
+        ".......cccEccccEcc......",
+        ".......ccccccccccc......",
+        ".......cccccnncccc......",
+        ".......ccccccccccc......",
+        ".......nnnnnnnnnn......."
+      ]
+    ]
+  },
+  "voice": { "wave": "sine", "base": 300, "shape": [ 0, 12 ], "speed": 0.07 }
+}

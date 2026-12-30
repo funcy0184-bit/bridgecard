@@ -28,6 +28,7 @@ export class Game {
     G.alpha = 1; G.fb = new ImpactFeedback(); G.phys = new PhysicsWorld();
     for (const [x, y, w, h] of L.SOLIDS) { const b = G.phys.staticBox(x, y, w, h, { kind: "static" }); if (y === 0 && w === L.W) G.ceil = b; }
     for (const [x, y, w, h] of L.PLATFORMS) G.phys.staticBox(x, y, w, h, { kind: "static", oneWay: true, top: y });
+    { const [x, y, w, h] = L.RAIL; G.phys.staticBox(x, y, w, h, { kind: "static", oneWay: true, rail: true, top: y }); }
     G.cam = new CameraSystem(); G.fx = new ParticleSystem(); G.audio = new AudioSystem();
     G.arms = new Arsenal(); G.destr = new DestructionSystem(); G.destr.buildAll();
     G.player = new Player(); G.combo = new ComboSystem(); G.chain = new ChainWeapon(); G.combat = new Combat(); G.enemies = new EnemyManager();

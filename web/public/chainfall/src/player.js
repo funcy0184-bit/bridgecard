@@ -82,10 +82,10 @@ export class Player {
     }
     if (this.jumpBuf > 0 && this.stun <= 0) {
       if (I.down && !this.ground && !swing) { if (!this.slam) { this.slam = true; this.dashT = 0; this.vy = 1500; this.vx *= .2; this.jumpBuf = 0; G.audio.whoosh(1); } }
-      else if (I.down && this.ground && this.on && (this.on.oneWay || this.on.kind !== "static")) { this.dropT = .2; this.jumpBuf = 0; }
+      else if (I.down && this.ground && this.on && !this.on.rail && (this.on.oneWay || this.on.kind !== "static")) { this.dropT = .2; this.jumpBuf = 0; }
       else if (this.jump()) this.dashT = 0;
     }
-    if (I.down && I.downEdge && this.ground && this.on && (this.on.oneWay || this.on.kind !== "static")) this.dropT = .2;
+    if (I.down && I.downEdge && this.ground && this.on && !this.on.rail && (this.on.oneWay || this.on.kind !== "static")) this.dropT = .2;
     I.downEdge = false;
     // 短按跳矮、長按跳高
     this.upT0 += h; if (this.cut && this.upT0 > .035 && this.vy < -180 && !I.jumpHeld) { this.vy *= T.jumpCut; this.cut = false; } if (this.vy >= 0) this.cut = false;

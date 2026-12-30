@@ -15,7 +15,7 @@ export class Enemy {
     Object.assign(this, { kind: "enemy", id: uid++, heavy, s: heavy ? 1.5 : rnd(.94, 1.04), massF: heavy ? 4.5 : 1, f: x > G.player.x ? -1 : 1, ph: rnd(6), state: "walk", dead: false, gone: false, flash: 0, t: 0, atk: 0, cd: rnd(1), hot: 0, cool: 0, chainN: 0, dropT: 0, pin: 0, fade: 1, seed: rnd(100), speed: heavy ? 95 : rnd(125, 185), src: "", imp: 0, still: 0, hitT: 0, lean: 0, x, y, px: x, py: y, pvx: 0, pvy: 0, ground: false });
     this.max = this.hp = T.enemyHp * (heavy ? 3.4 : 1);
     this.half = 46 * this.s; this.ignore = new Set();
-    this.pts = track(new Float32Array(NJ * 2)); this.from = new Float32Array(NJ * 2); this.limbs = new Limbs(); this.trail = [];
+    this.pts = track(new Float32Array(NJ * 2)); this.from = new Float32Array(NJ * 2); this.limbs = new Limbs(); this.trail = []; this.immune = 0;
     const s = this.s, r = 14 * s, base = { friction: 0, restitution: 0, filterCategoryBits: C.ENEMY, filterMaskBits: MASK.ENEMY, density: .004 };
     this.stand = G.phys.body({ type: "dynamic", position: { x, y }, fixedRotation: true, userData: this });
     this.stand.createFixture({ ...base, shape: new Circle({ x: 0, y: this.half - r }, r) });
@@ -30,6 +30,8 @@ export class Enemy {
     this.chest.setActive(false); this.hips.setActive(false);
     this.body = this.stand; this.boost = 1; this.att = new EnemyAttachable(this); this.draw(0);
   }
+  // 重型站得穩穩的時候拉不動：打倒他，或打到剩一半血
+  get tough() { return this.heavy && !this.dead && !this.rag && this.hp > this.max * T.heavyGrab; }
   walker() { return this.body === this.stand; }
   footY() { return this.stand.getPosition().y + this.half; }
   get rag() { return this.body !== this.stand; }
@@ -70,7 +72,7 @@ export class Enemy {
   dropPin() { if (this.state === "pinned") { this.chest.setType("dynamic"); this.state = "rag"; this.t = 0; this.setGrav(T.ragWeight); } }
 
   update(h) {
-    this.t += h; for (const k of ["flash", "cool", "cd", "hot", "dropT", "imp", "pin", "hitT"]) if (this[k] > 0) this[k] -= h;
+    this.t += h; for (const k of ["flash", "cool", "cd", "hot", "dropT", "imp", "pin", "hitT", "immune"]) if (this[k] > 0) this[k] -= h;
     this.px = this.x; this.py = this.y; if (this.hot <= 0 && this.state !== "grab") this.boost = 1;
     const c = this.body.getPosition(), v = this.body.getLinearVelocity();
     this.x = c.x; this.y = this.rag ? c.y : c.y - 8; this.pvx = v.x; this.pvy = v.y; this.sp = Math.hypot(v.x, v.y);
@@ -84,7 +86,7 @@ export class Enemy {
         this.settle(h, v);
         if (this.sp < 90) this.still += h; else this.still = Math.max(0, this.still - h * 2);
         if (!this.dead && this.still > T.recover * .35 && this.t > T.recover) this.getUp();
-        if (this.dead && (this.deadT += h) > 5) { this.fade -= h * 1.6; if (this.fade <= 0) { G.fx.dissolve(this); this.remove(); } }
+        if (this.dead && (this.deadT += h) > T.corpse && (this.sp < 120 || this.deadT > T.corpse + 3)) { this.fade -= h * 1.6; if (this.fade <= 0) { G.fx.dissolve(this); this.remove(); } }
       } else if (this.state === "pinned") { if ((this.pinT -= h) <= 0) this.dropPin(); }
       if (this.sp > 700) { this.trail.push(this.x, this.y); if (this.trail.length > 18) this.trail.splice(0, 2); } else if (this.trail.length) this.trail.splice(0, 2);
       return;
