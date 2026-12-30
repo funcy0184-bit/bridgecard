@@ -1,6 +1,7 @@
 // 《治安不太好》規則引擎：一分鐘一步、沒有亂數、不碰畫面，測試直接跑這份
 import { beside, route as way, snap } from "./layout.js";
-import { CASES, CULPRITS, DISTRICTS, FILES, INCIDENTS, LINKS, MAIL, OFFICERS, SUSPECTS } from "./data.js";
+import { CASES, CULPRITS, DISTRICTS, FILES, INCIDENTS, LINKS, MAIL, OFFICERS, SAW, SUSPECTS } from "./data.js";
+import { pair } from "./witness.js";
 
 export const RULES = {
   version: 3, days: 7, guesses: 3,
@@ -16,6 +17,7 @@ export const RULES = {
   incidents: [0, 2, 3, 4, 5, 6, 6, 6], window: 170,
   train: [2, 4, 6], drive: 1.35, iron: .6, // 哪幾晚有進修名額；車技、體力加成
   chase: { speed: 1.9, reach: 5, need: 3, clear: 30, stall: 6, cool: 16 }, // 圍捕：老K車速、多近算圍住、要幾台、不能離路口太近、被擋一次停多久、多久內不會再被擋
+  tip: { good: .3, bad: 60 }, // 信對人：進度加三成；信錯人：白忙幾人分鐘
   patrol: 80, ticket: 40, // 站崗幾分鐘見效一次
 };
 
@@ -130,6 +132,15 @@ export function reopen(s, id) {
   const st = s.cases[id]; st.slot = slot(s, caseOf(id).at); st.re = true; st.work = 0; st.pro = 0;
   return { ok: true };
 }
+// ---- 目擊者：新案件才有，要有警員在現場才問得到，每件只能信一個 ----
+export const witnesses = (s, id) => pair(s.seed ?? 0, id, SAW[id]);
+export const canAsk = (s, id) => { const st = s.cases[id]; return live(s) && st?.state === "open" && st.slot != null && !st.tip; };
+export function trust(s, id, who) {
+  const st = s.cases[id], w = canAsk(s, id) && witnesses(s, id).find(x => x.who === who);
+  if (!w) return { error: "現在問不到" }; if (!present(s, id).length) return { error: "要有警員在現場才問得到" };
+  const all = effort(st.how, caseOf(id).sev); st.tip = w.honest ? "good" : "bad"; st.work = w.honest ? Math.min(all - 1, st.work + all * RULES.tip.good) : Math.max(0, st.work - RULES.tip.bad);
+  s.tips = (s.tips ?? 0) + (w.honest ? 1 : 0); return { ok: true, honest: w.honest, why: w.why };
+}
 export const openCases = s => CASES.filter(c => s.cases[c.id]?.state === "open");
 
 function apply(s, fx, at) { s.score = Math.max(0, s.score + fx.score); s.trust = cap(s.trust + fx.trust); s.safe[at] = cap(s.safe[at] + fx.safe); }
@@ -190,8 +201,8 @@ function finish(s, j, on) {
   const fx = effect(j.how, j.sev, j.st.state), who = on.map(o => o.id);
   close(s, j.id); apply(s, fx, j.at); note(s, j.how, { id: j.id });
   if (j.kind === "incident") { j.st.state = "done"; return { type: "cleared", title: j.title, at: j.at, fx, who }; }
-  // 專長的人至少要在現場待滿半小時，路過不算
-  const matched = j.how === "quick" || (j.st.pro ?? 0) >= 30, file = j.how !== "quick" && matched ? give(s, caseOf(j.id).file) : null;
+  // 專長的人至少要在現場待滿半小時，路過不算；問到真的目擊者也找得到檔案
+  const matched = j.how === "quick" || (j.st.pro ?? 0) >= 30 || (j.how === "deep" && j.st.tip === "good"), file = j.how !== "quick" && matched ? give(s, caseOf(j.id).file) : null;
   j.st.state = j.how === "reopen" ? "reopened" : j.how; j.st.day = s.day;
   return { type: "solved", id: j.id, how: j.how, fx, file, matched, who };
 }

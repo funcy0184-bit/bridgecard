@@ -43,6 +43,10 @@ describe("居民", () => {
     const w = at(10), scenes = [{ id: "a", x: 35, y: 90 }]; run(w, 10, 60, { scenes }); const near = w.people.filter(p => p.act === "watch"); expect(near.some(p => p.quirk === "nosy")).toBe(true); expect(near.some(p => p.quirk === "timid")).toBe(false);
     run(w, 10, 5, {}); expect(w.people.some(p => p.act === "watch")).toBe(false);
   });
+  it("被點名的目擊者會走到現場等，問完就回去過日子", () => {
+    const w = at(10, 30), calls = new Map([[5, { id: "a", x: 97, y: 80, dx: 3, dy: 4 }], [90, { id: "a", x: 97, y: 80, dx: -3, dy: 4 }]]); run(w, 10, 70, { calls }); for (const [i, c] of calls) { const p = w.people[i]; expect([p.x, p.y]).toEqual([c.x + c.dx, c.y + c.dy]); expect(p.called).toBe("a"); }
+    run(w, 10, 5, {}); expect(w.people[5].called).toBe(null); expect(w.people[5].path.length).toBeGreaterThan(0);
+  });
   it("怪癖真的看得到", () => {
     const seen = new Set(), w = at(9, 1); run(w, 9, 240, {}, w => w.people.forEach(p => { if (p.bubble && p.act === "go") seen.add(`${p.quirk}:${p.bubble}`); if (p.run > 0) seen.add(`${p.quirk}:run`); }));
     for (const k of ["phone:phone", "selfie:flash", "hum:note", "sneeze:sneeze", "greet:hi", "cat:heart", "scared:run", "pigeon:run"]) expect([...seen], k).toContain(k);

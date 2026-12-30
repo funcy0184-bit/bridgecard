@@ -20,9 +20,9 @@ small { font-size: 13px; }
 
 #app { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; }
 #city { position: relative; width: 100%; height: clamp(220px, min(44dvh, 76vw), 480px); margin: 0 auto; overflow: hidden; background: #2f7fa8; touch-action: pan-y; cursor: default; } #city.near { touch-action: none; cursor: grab; } #city.near:active { cursor: grabbing; }
-.title #city { height: min(52dvh, 92vw); } #map, #pins { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #pins { pointer-events: none; } #pins > * { pointer-events: auto; }
+.title #city { height: min(52dvh, 92vw); } #map, #pins { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #map { width: 100%; height: 100%; } #pins { pointer-events: none; } #pins > * { pointer-events: auto; }
 #tools { position: absolute; right: 8px; bottom: 8px; z-index: 6; display: flex; gap: 6px; } #tools button { min-width: 40px; min-height: 40px; padding: 0 9px; font-size: 14px; font-weight: 700; color: #fff; background: rgb(23 19 43 / .82); border: 2px solid var(--line); border-radius: 6px; }
-#who { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; display: flex; gap: 10px; align-items: flex-start; max-width: 420px; padding: 8px 4px 8px 10px; font-size: 13px; line-height: 1.45; color: var(--brown); background: var(--paper); border-radius: 6px; } #who[hidden] { display: none; } #who img { width: 48px; height: 54px; image-rendering: pixelated; background: #cfe3c0; border-radius: 4px; } #who div { flex: 1; min-width: 0; } #who b { font-size: 16px; } #who .now { font-weight: 700; } #who .now.good { color: var(--green); } #who .now.bad { color: var(--red); } #who button { width: 40px; height: 40px; background: none; border: 0; }
+#who { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; display: flex; gap: 10px; align-items: flex-start; max-width: 420px; padding: 8px 4px 8px 10px; font-size: 13px; line-height: 1.45; color: var(--brown); background: var(--paper); border-radius: 6px; } #who[hidden] { display: none; } #who img { width: 48px; height: 54px; background: #cfe3c0; border-radius: 4px; } #who div { flex: 1; min-width: 0; } #who b { font-size: 16px; } #who .now { font-weight: 700; } #who .now.good { color: var(--green); } #who .now.bad { color: var(--red); } #who button { width: 40px; height: 40px; background: none; border: 0; }
 #pins > * { position: absolute; left: var(--x); top: var(--y); translate: calc(-50% + var(--dx, 0px)) calc(-50% + var(--dy, 0px)); }
 #city { user-select: none; -webkit-user-select: none; }
 .area { pointer-events: none; padding: 0 6px; font-size: 12px; font-weight: 700; white-space: nowrap; background: rgb(23 19 43 / .8); border-radius: 3px; } .area:empty { display: none; } .area b { color: var(--gold); } .area.bad b { color: #ff8f8a; }
@@ -67,7 +67,7 @@ small { font-size: 13px; }
 
 .crew { display: grid; gap: 8px; }
 .cop { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 12px 8px 8px; background: var(--desk); border: 2px solid var(--line); border-radius: 6px; } .cop > span:nth-child(2) { flex: 1; min-width: 0; } .cop small { display: block; line-height: 1.4; opacity: .85; } .cop small:empty { display: none; }
-.cop.off { opacity: .55; } .face { width: 48px; height: 48px; flex: none; image-rendering: pixelated; background: #6f7fb8; border-radius: 4px; }
+.cop.off { opacity: .55; } .face { width: 48px; height: 48px; flex: none; background: #6f7fb8; border-radius: 4px; }
 mark { padding: 1px 7px; border-radius: 3px; font-size: 13px; font-weight: 700; color: #fff; background: var(--green); } mark.force { background: #a63a1e; } mark.talk { background: #7a3f9c; }
 .pips { display: flex; gap: 4px; } .pips i { width: 10px; height: 16px; border: 2px solid var(--gold); border-radius: 2px; } .pips .on { background: var(--gold); }
 
@@ -113,3 +113,9 @@ dialog .cop { color: #2c2338; background: var(--paper); border-color: #d2b57c; }
   #orders { min-height: 44px; padding: 3px 12px; } #orders .btn { min-height: 38px; } #radio { height: 24px; padding: 2px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; } }
+/* 目擊者 */
+.pin:not([data-tip=""])[data-tip]::after { content: attr(data-tip); position: absolute; right: -9px; top: -9px; width: 20px; height: 20px; display: grid; place-content: center; font-size: 12px; font-weight: 900; color: #4a2c00; background: var(--gold); border: 2px solid var(--ink); border-radius: 50%; }
+.wit { display: flow-root; margin: 10px 0; padding: 10px 12px; background: var(--paper); border-radius: 6px; } .wit img { float: left; width: 56px; height: 63px; margin: 0 12px 6px 0; background: #cfe3c0; border-radius: 4px; } .wit .lab { display: block; clear: both; } .wit .say { margin: 4px 0; font-weight: 700; } .wit .day { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 14px; } .wit .day span { opacity: .75; font-size: 12px; margin-right: 5px; } .wit .btn { width: 100%; margin-top: 8px; } .tip { font-size: 14px; } .btn.ask { width: 100%; margin-bottom: 8px; background: var(--gold); }
+#who .btn { width: auto; height: auto; min-height: 40px; margin-top: 6px; padding: 4px 12px; font-size: 14px; }
+/* 橫放手機地圖很矮：卡片收窄收矮，下面和旁邊都留得出拖地圖的空間 */
+@media (max-height: 480px) and (orientation: landscape) { #who { right: auto; width: min(420px, 74%); max-height: calc(100% - 58px); overflow-y: auto; padding: 6px 0 6px 8px; font-size: 13px; line-height: 1.4; } #who img { width: 40px; height: 45px; } }

@@ -2,6 +2,7 @@
 import { CHATTER, DISTRICTS, ENDINGS, FILES, INCIDENTS, LINKS, MEMOS, OFFICERS, RADIO, SHOWS, SKILLS, SUSPECTS } from "./data.js";
 import * as G from "./game.js";
 import { CENTER, H, W, drawCity, face, paintCity, place, portrait, px, py, unplace } from "./art.js";
+import { personOf, timetable } from "./witness.js";
 import { bio, doing, feeling, live, populate } from "./life.js";
 
 const $ = id => document.getElementById(id), KEY = "city-save", R = G.RULES;
@@ -81,7 +82,7 @@ function paintOps() {
     let e = pins.get(j.id); if (!e) { e = node("button", { type: "button", "data-act": "job", "data-id": j.id }, "<b></b><small></small>"); pins.set(j.id, e); $("pins").append(e); }
     const here = G.present(s, j.id).length, left = j.kind === "incident" ? (j.st.until - s.time) / R.window : G.progress(j);
     at(e, place(G.SLOTS[j.slot].x, G.SLOTS[j.slot].y)); put(e, "class", `pin ${j.how} ${j.kind === "incident" && left < .35 ? "late" : ""} ${G.heading(s, j.id).length ? "" : "alone"}`);
-    put(e, "--v", `${Math.round(left * 100)}%`); put(e.firstChild, "text", MARK[j.how]); put(e.lastChild, "text", `${here}/${j.need}`);
+    put(e, "--v", `${Math.round(left * 100)}%`); put(e.firstChild, "text", MARK[j.how]); put(e.lastChild, "text", `${here}/${j.need}`); put(e, "data-tip", here && G.canAsk(s, j.id) ? "證" : "");
     put(e, "aria-label", `${j.title}，${DISTRICTS[j.at].name}，現場 ${here} 人，需要 ${j.need} 人`);
   }
   const crowd = {};
@@ -166,9 +167,17 @@ function jobSheet(id) {
     <p>${j.need > 1 ? `現場要同時有 <b>${j.need} 個人</b>。` : ""}${j.how === "reopen" || c ? `專長 <mark class="${j.skill}">${SKILLS[j.skill]}</mark>` : ""}${on.length ? `　已派：${names(on.map(o => o.id))}` : ""}</p>
     ${c && j.how !== "reopen" ? `<div class="ways" role="group" aria-label="辦法">${["deep", "quick"].map(h => `<button type="button" class="way ${h}" data-act="method" data-how="${h}" data-id="${id}" aria-pressed="${j.how === h}"><b>${HOW[h]}</b><small>${h === "deep" ? "比較久，但專長在場就會留下檔案。" : "很快、業績最高，不會留下檔案。"}</small><span>${fxChips(G.effect(h, c.sev))}</span></button>`).join("")}</div>` : `<p>${fxChips(G.effect(j.how, j.sev, j.st.state))}</p>`}
     <p class="warn" role="status">${warn}</p>
+    ${G.canAsk(s, id) ? G.present(s, id).length ? btn("ask", "問目擊者：兩個人說法不一樣", "ask", `data-id="${id}"`) : `<p class="tip">現場有兩個目擊者。警員到了才能問話。</p>` : c && j.st.tip ? `<p class="tip">${j.st.tip === "good" ? "目擊證詞屬實，不用專長也找得到檔案。" : "被假目擊者帶去繞了一圈。"}</p>` : ""}
     ${sel.size ? btn("send", `派選好的：${names([...sel])}`, "main", `data-id="${id}"`) : ""}
     ${near.ids.length ? `<button type="button" class="btn ${sel.size ? "" : "main"}" data-act="auto" data-id="${id}"><span>就近派${names(near.ids)}</span><small>${near.eta} 分鐘到，大約辦 ${dur(mins)}</small></button>` : on.length ? "" : `<p>現在沒有人有空。可以在地圖上點警員，把他們從別的地方調過來。</p>`}
     <div class="row">${btn("close", on.length ? "好" : "先放著")}${c && j.how !== "reopen" ? btn("burySheet", "吃案", "bad", `data-id="${id}"`) : ""}</div>`, "folder");
+}
+// 兩個目擊者面對面：對照作息，抓出唬爛的那個
+function askSheet(id) {
+  if (!G.canAsk(s, id)) return close(); const here = G.present(s, id).length;
+  show(`<span class="lab">${G.caseOf(id).title}</span><h2>誰在唬爛？</h2><p>兩個人都說親眼看到。先看<b>他說他當時在幹嘛</b>，再對照他的作息，對不上的就是在編。</p>
+    ${G.witnesses(s, id).map(w => { const p = personOf(w.who); return `<div class="wit"><img alt="" src="${portrait(p)}"><div><b>${p.name}</b> <small>${p.age} 歲・${bio(p).job}</small><p class="say">「${w.text}」</p><b class="lab">平常作息（從幾點開始）</b><ul class="day">${timetable(p).map(([h, w]) => `<li><span>${h}</span>${w}</li>`).join("")}</ul>${here ? btn("believe", `相信${p.name}`, "", `data-id="${id}" data-how="${w.who}"`) : ""}</div></div>`; }).join("")}
+    <p>信對人：進度加三成，沒有專長也找得到檔案。信錯人：白忙一場。</p>${here ? "" : `<p class="warn">要有警員在現場才能問話。</p>`}${btn("close", "先不問")}`, "folder");
 }
 function burySheet(id) {
   const c = G.caseOf(id);
@@ -246,6 +255,12 @@ const ACT = {
   job(d, onMap) { if (sel.size && onMap) send([...sel], d.id); else jobSheet(d.id); },
   method(d) { G.method(s, d.id, d.how); save(); jobSheet(d.id); dlg.querySelector(`[data-how=${d.how}]`)?.focus(); },
   send(d) { close(); send([...sel], d.id); }, auto(d) { const { ids } = nearest(G.jobOf(s, d.id)); close(); if (ids.length) send(ids, d.id); },
+  ask(d) { askSheet(d.id); },
+  believe(d) {
+    const liar = G.witnesses(s, d.id).find(w => !w.honest), r = G.trust(s, d.id, +d.how); if (r.error) { close(); return call(r.error, "bad"); } save(); pickPerson(null); const p = personOf(+d.how), q = personOf(liar.who);
+    SFX[r.honest ? "link" : "miss"](); call(r.honest ? `<b>${p.name}</b>的證詞是真的，案情有進展。` : `<b>${p.name}</b>在唬爛，大家白跑一趟。`, r.honest ? "good" : "bad");
+    show(`<div class="stamp ${r.honest ? "deep" : "bury"}">${r.honest ? "證詞屬實" : "被唬爛了"}</div><h2>${r.honest ? `${p.name}說的是真的` : `${p.name}唬爛你`}</h2><p>${r.why}</p>${r.honest ? `<p>至於${q.name}：${liar.why}他說他只是想上新聞。</p>` : `<p>被拆穿之後他說：「我只是想幫忙嘛。」大家花了一小時去追一條不存在的線索。</p>`}${btn("close", r.honest ? "漂亮" : "下次看仔細", "main")}`, "folder");
+  },
   burySheet(d) { burySheet(d.id); }, bury(d) { const r = G.bury(s, d.id); save(); if (r.error) close(); else result("bury", d.id, r); },
   ticket() { const on = ![...sel].every(i => s.crew[i].ticket); for (const i of sel) G.ticket(s, i, on); call(on ? `<b>${names([...sel])}</b>開始狂開罰單，業績會漲，民心會掉。` : `<b>${names([...sel])}</b>改回巡邏。`); sel.clear(); },
   cold(d) { const r = G.reopen(s, d.id); if (r.error) return; tab = "cases"; call(`「${G.caseOf(d.id).title}」重啟，地圖上多了一個舊案。`); save(); jobSheet(d.id); },
@@ -268,7 +283,7 @@ let dragged = false;
 document.addEventListener("click", e => {
   if (dragged) { dragged = false; e.preventDefault(); return; }
   const b = e.target.closest("[data-act]");
-  if (!b) { if (!$("city").contains(e.target) || e.target.closest("#who")) return; if (sel.size && onMap()) { send([...sel], mapSpot(e.clientX, e.clientY)); render(); } else { const p = personAt(e.clientX, e.clientY); if (p) pickPerson(p); else if (picked1) pickPerson(null); } return; }
+  if (!b) { if (!$("city").contains(e.target) || e.target.closest("#who")) return; if (sel.size && onMap()) { send([...sel], mapSpot(e.clientX, e.clientY)); render(); } else { const p = personAt(e.clientX, e.clientY); if (p?.called && onMap()) askSheet(p.called); else if (p) pickPerson(p); else if (picked1) pickPerson(null); } return; }
   if (b.disabled) return;
   const act = b.dataset.act, id = b.dataset.id, inDesk = $("desk").contains(b);
   ACT[act]({ ...b.dataset }, $("city").contains(b));
@@ -312,6 +327,7 @@ function happen(ev) {
   if (ev.type === "cleared" || ev.type === "missed" || ev.type === "solved") { const at = seen[ev.id]; if (at) puff(at, ev.type !== "missed"); }
   if (ev.type === "cleared") { SFX.clear(); call(`<b>${ev.title}</b>解決了，辛苦${names(ev.who)}。`, "good"); }
   if (ev.type === "missed") { SFX.miss(); call(`<b>${ev.title}</b>沒人到場，${where(ev)}的人很不爽。`, "bad"); }
+  if (ev.type === "arrive" && G.canAsk(s, ev.goal) && G.present(s, ev.goal).length === 1) call(`<b>${G.officerOf(ev.who).name}</b>：「這裡有兩個目擊者，說法兜不起來。」點案件去問。`, "good");
   if (ev.type === "tired") call(`<b>${G.officerOf(ev.who).name}</b>：「${RADIO.tired}」`, "bad");
   if (ev.type === "arrive" && ev.goal !== "road" && ev.goal !== "hq" && G.status(s, ev.who) === "wait") call(`<b>${G.officerOf(ev.who).name}</b>到了，但人手不夠，等支援。`, "bad");
   const way = i => G.beside(...G.EXITS[i]).map(d => DISTRICTS[d].name).join("和");
@@ -361,9 +377,8 @@ let view = { x: 0, y: 0, w: 1, h: 1 };
 function shoot(dt) {
   measure(); if (follow && follow.act === "in" && !follow.path.length && follow.wait > 2) follow = null; if (follow) { cam.tx = px(follow.x, follow.y); cam.ty = py(follow.x, follow.y) + (cam.h > 260 ? 34 / cam.tz * 1.6 : 0); limit(); }
   const k = 1 - Math.exp(-dt * 9); cam.x += (cam.tx - cam.x) * k; cam.y += (cam.ty - cam.y) * k; cam.z += (cam.tz - cam.z) * k; if (Math.abs(cam.z - cam.tz) < .002) cam.z = cam.tz;
-  const left = cam.x - cam.w / cam.z / 2, top = cam.y - cam.h / cam.z / 2, x = Math.floor(left), y = Math.floor(top), w = Math.ceil(cam.w / cam.z) + 2, h = Math.ceil(cam.h / cam.z) + 2; view = { x, y, w, h };
+  const left = cam.x - cam.w / cam.z / 2, top = cam.y - cam.h / cam.z / 2, dpr = Math.min(sharp, devicePixelRatio || 1), w = Math.round(cam.w * dpr), h = Math.round(cam.h * dpr); view = { x: left, y: top, w: cam.w / cam.z, h: cam.h / cam.z, k: cam.z * dpr };
   if (map.width !== w || map.height !== h) { map.width = w; map.height = h; }
-  map.style.cssText = `width:${w * cam.z}px;height:${h * cam.z}px;transform:translate(${(x - left) * cam.z}px,${(y - top) * cam.z}px);image-rendering:${cam.z * devicePixelRatio >= 1 ? "pixelated" : "auto"}`;
   $("pins").style.cssText = `width:${W * cam.z}px;height:${H * cam.z}px;transform:translate(${-left * cam.z}px,${-top * cam.z}px)`;
 }
 
@@ -371,7 +386,7 @@ function shoot(dt) {
 const moodFace = p => p.mood > 62 ? "good" : p.mood > 42 ? "" : "bad";
 function pickPerson(p, zoom = true) {
   picked1 = p; follow = p; if (!p) { $("who").hidden = true; return; } if (zoom && cam.tz < 2.4) look(p.x, p.y, 2.6);
-  const b = bio(p); $("who").innerHTML = `<img alt="" src="${portrait(p)}"><div><b>${p.name}</b> <small>${p.age} 歲・${b.job}</small><p class="now"></p><p>${b.habit}</p><p>${b.quirk}</p></div><button type="button" data-act="unwho" aria-label="關掉">✕</button>`; $("who").hidden = false; SFX.tap();
+  const b = bio(p); $("who").innerHTML = `<img alt="" src="${portrait(p)}"><div><b>${p.name}</b> <small>${p.age} 歲・${b.job}</small><p class="now"></p><p>${b.habit}</p><p>${b.quirk}</p>${p.called ? btn("ask", "問他看到什麼", "", `data-id="${p.called}"`) : ""}</div><button type="button" data-act="unwho" aria-label="關掉">✕</button>`; $("who").hidden = false; SFX.tap();
 }
 function personAt(cx, cy) {
   const r = $("pins").getBoundingClientRect(), wx = (cx - r.left) / cam.z, wy = (cy - r.top) / cam.z; let best = null, min = Math.max(9, 18 / cam.z);
@@ -404,14 +419,19 @@ const hourNow = () => !s ? (15.5 + clock / 5) % 24 : s.phase === "day" ? R.open 
 const darkness = h => h < 5 ? 1 : h < 6.5 ? (6.5 - h) / 1.5 : h < 16.6 ? 0 : Math.min(1, (h - 16.6) / 2.6);
 for (let i = 0; i < 90; i++) live(world, .5, 8.2);
 let prev = 0, cost = 0;
+// 跑不動的手機：連續一段時間都太慢，就把畫布解析度降一級（只降不升，免得一直變來變去）
+let sharp = 2, slow = 0;
+function pace(gap) { slow = gap > 55 && gap < 400 ? slow + 1 : Math.max(0, slow - 1); if (slow > 24 && sharp > 1) { sharp -= .5; slow = 0; } }
 function frame(t) {
   requestAnimationFrame(frame);
   if (t - prev < (cost > 24 ? 64 : 32) || document.hidden) return;
-  const dt = Math.min(.25, (t - prev) / 1000); prev = t; advance(dt); const begin = performance.now(), still = calm.matches;
+  pace(t - prev); const dt = Math.min(.25, (t - prev) / 1000); prev = t; advance(dt); const begin = performance.now(), still = calm.matches;
   const day = onMap(), hunt = s?.phase === "chase", run = day && speed && !dlg.open, hour = hourNow(); if (!still) clock += dt;
   const rain = s ? [0, 0, 0, 1, 0, 0, 1, .6][s.day] * (hour > 13 || hunt ? Math.min(1, hunt ? 1 : (hour - 13) * 2) : 0) : 0;
   const jobs = hunt ? s.chase.go ? [{ x: G.EXITS[s.chase.exit][0], y: G.EXITS[s.chase.exit][1], urgent: true }] : [] : s?.phase === "day" ? G.jobs(s).map(j => ({ x: G.SLOTS[j.slot].x, y: G.SLOTS[j.slot].y, id: j.id, urgent: j.kind === "incident", busy: G.present(s, j.id).length > 0, fx: SHOWS[j.id] ?? SHOWS[j.title] ?? "clue" })) : [];
-  live(world, dt * (still ? 0 : run ? speed === 3 ? 4 : 2 : 1), hour, { rain: rain > 0, safe: s?.safe, scenes: jobs.filter(j => j.id && (j.urgent || j.busy)) });
+  // 案件開著、還沒問過話：把那兩個路人叫到現場旁邊
+  const calls = new Map(); if (s?.phase === "day") for (const j of jobs) if (G.canAsk(s, j.id)) (asked[`${s.seed}/${j.id}`] ??= G.witnesses(s, j.id)).forEach((w, i) => calls.set(w.who, { id: j.id, x: j.x, y: j.y, dx: i ? 3 : -3, dy: i ? 5 : 4.4 }));
+  live(world, dt * (still ? 0 : run ? speed === 3 ? 4 : 2 : 1), hour, { rain: rain > 0, safe: s?.safe, calls, scenes: jobs.filter(j => j.id && (j.urgent || j.busy)) });
   shoot(still ? 1 : dt);
   if (day) { paintOps(); meters(); if (stale && !held) { stale = false; render(); } }
   if (picked1) { const e = $("who").querySelector(".now"), txt = `現在${doing(picked1)}，${feeling(picked1)}`; if (e && e.textContent !== txt) { e.textContent = txt; e.className = "now " + moodFace(picked1); } }
@@ -420,6 +440,6 @@ function frame(t) {
   paintCity(ctx, city, world, view, { t: clock, night: hunt ? 1 : darkness(hour), safe: s?.safe ?? idle, jobs, cars, pick: picked1, rain, far: cam.z < .9 });
   cost += (performance.now() - begin - cost) * .1;
 }
-const faces = {}; let bossAt = null;
+const asked = {}, faces = {}; let bossAt = null;
 const puff = (where, good) => city.puffs.push({ ...where, good, t: clock });
 render(); measure(); requestAnimationFrame(frame);
