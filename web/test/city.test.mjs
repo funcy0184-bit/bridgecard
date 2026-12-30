@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CASES, CULPRITS, DISTRICTS, ENDINGS, FILES, LINKS, MAIL, MEMOS, OFFICERS, SKILLS, SUSPECTS } from "../public/city/src/data.js";
 import { onRoad } from "../public/city/src/layout.js";
+import { personOf } from "../public/city/src/witness.js";
 import * as G from "../public/city/src/game.js";
 
 // ---- 程式玩家：每十分鐘看一次地圖，跟真人一樣只能下指令 ----
@@ -159,6 +160,27 @@ describe("進修", () => {
   it("車技開更快，體力撐更久", () => {
     const s = G.create(), a = G.pace(s, "man"); s.crew.man.perk = "drive"; s.crew.gu.perk = "iron"; expect(G.pace(s, "man")).toBeGreaterThan(a);
     G.order(s, ["gu", "fang"], "scam"); run(s, 200); expect(s.crew.gu.energy).toBeGreaterThan(s.crew.fang.energy);
+  });
+});
+
+describe("目擊者", () => {
+  const all = [0, 1, 2, 3, 4, 5].flatMap(n => CASES.map(c => [n, c.id]));
+  it("每件案子兩個人，一真一假，破綻一定在作息，真的一定對得上", () => {
+    let first = 0; for (const [n, id] of all) {
+      const list = G.witnesses(G.create(n), id); expect(list).toHaveLength(2); expect(list.filter(w => w.honest)).toHaveLength(1); if (list[0].honest) first++;
+      const [a, b] = list.map(w => personOf(w.who)); expect(a.job).not.toBe(b.job); expect(G.witnesses(G.create(n), id)).toEqual(list);
+      for (const w of list) { expect(w.text).toMatch(/^昨天(早上|中午|下午|晚上)\d+點，我.+，看到.+。$/); expect(w.text + w.why).not.toMatch(/undefined|NaN/); expect(w.why.includes("對得上")).toBe(w.honest); }
+    }
+    expect(first / all.length).toBeGreaterThan(.3); expect(first / all.length).toBeLessThan(.7);
+  });
+  it("要有人在現場、只能信一個；信對加進度，信錯倒扣", () => {
+    const at = (who) => { const s = G.create(); const w = G.witnesses(s, "scam").find(x => x.honest === who).who; expect(G.trust(s, "scam", w).error).toBeTruthy(); G.order(s, ["tuo", "rock"], "scam"); run(s, 130); const was = s.cases.scam.work, r = G.trust(s, "scam", w); expect(r.honest).toBe(who); expect(G.trust(s, "scam", w).error).toBeTruthy(); return [s, s.cases.scam.work - was]; };
+    const [s, up] = at(true), [, down] = at(false); expect(up).toBeGreaterThan(100); expect(down).toBeLessThan(0);
+    expect(s.cases.scam.state).toBe("open"); expect(run(s, 580).find(e => e.type === "solved")?.file).toBe(CASES.find(c => c.id === "scam").file); // 沒有專長也拿得到檔案
+  });
+  it("會抓唬爛的人過得比較好，亂信的比較差，但都不會壞掉", () => {
+    const with_ = pick => s => { thoughtful(s); for (const c of G.openCases(s)) if (G.canAsk(s, c.id) && G.present(s, c.id).length) G.trust(s, c.id, G.witnesses(s, c.id).find(w => w.honest === pick).who); };
+    const good = play(with_(true)), bad = play(with_(false)); console.log("目擊者 信對", good.ending, "業績", good.score, "民心", good.trust, "／信錯", bad.ending, "業績", bad.score, "民心", bad.trust); expect(good.ending).toBe("truth"); expect(good.score).toBeGreaterThanOrEqual(bad.score); expect(["truth", "weak"]).toContain(bad.ending);
   });
 });
 

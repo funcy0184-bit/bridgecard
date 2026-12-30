@@ -1,6 +1,7 @@
 // 《治安不太好》真的在瀏覽器裡從頭玩到結局：四種螢幕、調車（點選／拖曳／改派）、存檔、連線索、指認
 //   用法：先 npx wrangler dev，再 node test/e2e/city-check.mjs [網址] [截圖資料夾]
 import { createRequire } from "node:module";
+import { create, witnesses } from "../../public/city/src/game.js";
 import { CASES, FILES, LINKS } from "../../public/city/src/data.js";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const base = (process.argv[2] ?? "http://127.0.0.1:8787").replace(/\/$/, ""), shots = process.argv[3];
@@ -32,6 +33,9 @@ await Promise.all([[390, 844], [1280, 800], [320, 568], [844, 390]].map(async ([
   const pb = await p.locator("#pins").boundingBox(), cb = await p.locator("#city").boundingBox(); await p.mouse.move(cb.x + cb.width * .15, cb.y + cb.height * .85); await p.mouse.down(); await p.mouse.move(cb.x + cb.width * .15 + 60, cb.y + cb.height * .85 - 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(200);
   const pc = await p.locator("#pins").boundingBox(); ok(Math.abs(pc.x - pb.x) + Math.abs(pc.y - pb.y) > 20, `${tag}：拉近後可以拖地圖`);
   await p.click("#who button"); for (let i = 0; i < 5; i++) await click("[data-act=zout]"); await p.waitForTimeout(700); ok(Math.abs((await p.locator("#pins").boundingBox()).width - m.width) < 6, `${tag}：拉遠回到全城`);
+  // 目擊者：警員在現場 → 圖釘有「證」→ 對照作息，相信說實話的那個
+  await p.waitForSelector('.pin[data-id=scam][data-tip="證"]', { state: "attached" }); await click(".pin[data-id=scam]"); await click("dialog [data-act=ask]"); await look("ask"); await snap("y-ask");
+  const good = witnesses(create(0), "scam").find(w => w.honest).who; ok(await p.locator("dialog .wit").count() === 2, `${tag}：兩個目擊者說法不同`); await click(`dialog [data-act=believe][data-how="${good}"]`); ok((await p.textContent("dialog .stamp")) === "證詞屬實", `${tag}：抓對唬爛的人`); await look("told"); await click("dialog .main");
   await click(".pin[data-id=fire]"); await snap("5-sheet"); await look("sheet"); await click("dialog [data-act=burySheet]"); await look("bury"); await click("dialog [data-act=job]"); await click("dialog [data-act=close]");
 
   const main = id => { const c = CASES.find(c => c.id === id); return c && FILES[c.file].main; };

@@ -92,8 +92,8 @@ function plan(w, p, kind, act) {
 const STAY = { drop: 1.6, walk: 2.5, sweep: 7, jog: .01, stand: 9, pose: 5, haul: 1.4, play: 1.2, feed: 14 };
 
 // scenes：[{x, y, kind}] 出事的地方；hour：幾點；dt：秒
-export function live(w, dt, hour, { scenes = [], cops = [], safe = null, rain = false } = {}) {
-  w.t += dt; w.rain = rain; w.scenes = scenes; w.safe = safe;
+export function live(w, dt, hour, { scenes = [], cops = [], safe = null, rain = false, calls = null } = {}) {
+  w.t += dt; w.rain = rain; w.scenes = scenes; w.safe = safe; w.calls = calls;
   w.grid.clear(); for (const a of w.pets) { if (a.hidden) continue; const k = (a.x / 4 | 0) + "," + (a.y / 4 | 0); (w.grid.get(k) ?? w.grid.set(k, []).get(k)).push(a); }
   truck(w, dt, hour); traffic(w, dt);
   for (const p of w.people) person(w, p, dt, hour);
@@ -104,6 +104,10 @@ const far = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 function person(w, p, dt, hour) {
   const J = JOBS[p.job]; if (p.bt > 0 && (p.bt -= dt) <= 0) p.bubble = null;
   p.mood += ((w.safe ? w.safe[districtAt(p.x, p.y)] : 70) - p.mood) * Math.min(1, dt * .2);
+  // 被當成目擊者：放下手邊的事，走到現場旁邊等警察問話
+  const c = w.calls?.get(p.id);
+  if (c) { if (p.called !== c.id) { p.called = c.id; p.scene = null; p.hold = 0; const [gx, gy] = snap(c.x, c.y); head(p, { x: c.x + c.dx, y: c.y + c.dy, gx, gy }, "stand"); } if (p.path.length) step(p, dt * 2); if (!p.path.length) p.act = "stand"; return; }
+  if (p.called) { p.called = null; p.slot = -1; p.path = []; p.act = "stand"; }
   // 出事了：愛看熱鬧的靠過去，膽小的跑掉，其他人路過才會圍觀
   const s = w.scenes.length && p.act !== "in" && w.scenes.find(s => far(s, p) < (p.quirk === "nosy" ? 45 : p.quirk === "timid" ? 14 : 7));
   if (s && !p.scene && (p.quirk === "nosy" || p.quirk === "timid" || p.seed < .35) && p.quirk !== "timid") { p.scene = s.id; const a = p.seed * 6.28; const [gx, gy] = snap(s.x, s.y); head(p, { x: s.x + Math.cos(a) * 4.2, y: s.y + Math.sin(a) * 4.2, gx, gy }, "watch"); say(p, "!"); }
