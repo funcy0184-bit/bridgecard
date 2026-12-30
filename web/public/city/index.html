@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>治安不太好</title>
-<meta name="description" content="你是霧港市的治安指揮官：六個警員、四個區、七天。白天派人辦案顧業績，晚上翻檔案庫把線索連起來，找出一直在壓案子的人。">
+<meta name="description" content="你是霧港市的治安指揮官：六個警員、四個區、七天。白天在地圖上即時調度警車顧業績，晚上翻檔案庫把線索連起來，找出一直在壓案子的人。">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#17132b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,7 +18,13 @@
   <button id="mute" type="button" aria-label="聲音"></button>
 </header>
 <main id="app">
-  <section id="city" aria-label="城市地圖"><canvas id="map" width="280" height="184" aria-hidden="true"></canvas><div id="pins"></div></section>
+  <div id="ops">
+    <div id="clock"></div>
+    <section id="city" aria-label="城市地圖"><canvas id="map" width="280" height="184" aria-hidden="true"></canvas><div id="pins"></div></section>
+    <div id="squad" role="group" aria-label="警員"></div>
+    <div id="orders"></div>
+    <div id="radio" role="log" aria-label="無線電"></div>
+  </div>
   <section id="desk"></section>
 </main>
 <footer id="foot"></footer>

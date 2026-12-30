@@ -1,4 +1,4 @@
-// 《治安不太好》真的在瀏覽器裡從頭玩到結局：手機／電腦排版、存檔、連線索、指認
+// 《治安不太好》真的在瀏覽器裡從頭玩到結局：四種螢幕、調車（點選／拖曳／改派）、存檔、連線索、指認
 //   用法：先 npx wrangler dev，再 node test/e2e/city-check.mjs [網址] [截圖資料夾]
 import { createRequire } from "node:module";
 import { CASES, FILES, LINKS } from "../../public/city/src/data.js";
@@ -7,53 +7,61 @@ const base = (process.argv[2] ?? "http://127.0.0.1:8787").replace(/\/$/, ""), sh
 let bad = 0;
 const ok = (c, m) => { console.log(`${c ? "✓" : "✗"} ${m}`); if (!c) bad++; };
 const b = await chromium.launch();
-for (const [w, h] of [[390, 844], [1280, 800], [320, 568], [844, 390]]) {
-  const p = await (await b.newContext({ viewport: { width: w, height: h } })).newPage(), errs = [];
+await Promise.all([[390, 844], [1280, 800], [320, 568], [844, 390]].map(async ([w, h]) => {
+  const tag = `${w}×${h}`, p = await (await b.newContext({ viewport: { width: w, height: h }, hasTouch: w < 900 })).newPage(), errs = [];
+  p.setDefaultTimeout(8000);
   p.on("pageerror", e => errs.push(e.message)); p.on("response", r => { if (r.status() >= 400 && r.url().startsWith(base)) errs.push(r.url()); });
-  const snap = async n => { if (shots) { await p.waitForTimeout(300); await p.screenshot({ path: `${shots}/${w}-${n}.png` }); } };
-  const wide = new Set(); const look = async n => { if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll("dialog[open], dialog[open] *, .pin, #bar *")].some(e => { if (e.closest(".stamp")) return false; const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }))) wide.add(n); };
-  const tap = async q => { await p.locator(q).first().click(); };
-  await p.goto(base + "/city/"); await p.waitForTimeout(400); await snap("0-title"); await look("title");
-  await tap("[data-act=new]"); await snap("1-memo"); await look("memo"); await tap("dialog .main"); await snap("2-day");
+  const snap = async n => { if (shots) { await p.waitForTimeout(250); await p.screenshot({ path: `${shots}/${w}-${n}.png` }); } };
+  const wide = new Set(), look = async n => { const r = await p.evaluate(() => (document.documentElement.scrollWidth > innerWidth ? "page " : "") + [...document.querySelectorAll("dialog[open], dialog[open] *, .pin, .chip, #bar *, #clock *, #orders *")].filter(e => { if (e.closest(".stamp")) return false; const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }).map(e => e.className || e.tagName).slice(0, 3)); if (r) wide.add(`${n}:${r}`); };
+  // 用 DOM 點，時間在跑、圖釘在跳也點得準；真的滑鼠和觸控另外驗
+  const click = q => p.evaluate(q => { const e = document.querySelector(q); e?.click(); return !!e; }, q), has = q => p.evaluate(q => !!document.querySelector(q), q);
+  await p.goto(base + "/city/?turbo=10"); await p.waitForTimeout(400); await snap("0-title"); await look("title");
+  await p.click("[data-act=new]"); await look("memo"); await p.click("dialog .main"); await snap("2-day"); await look("day");
+  // 真的滑鼠：點人 → 點案件；拖曳 → 路上；改派 → 總部
+  await p.click(".chip[data-id=fang]"); await p.click(".chip[data-id=man]"); await look("orders"); await p.locator(".pin[data-id=scam]").click({ force: true });
+  ok((await p.textContent("#radio")).includes("保證獲利老師"), `${tag}：選兩個人點案件就出發`);
+  await p.locator(".chip[data-id=tuo]").scrollIntoViewIfNeeded(); const m = await p.locator("#map").boundingBox(), c = await p.locator(".chip[data-id=tuo]").boundingBox();
+  await p.mouse.move(c.x + 20, c.y + 20); await p.mouse.down(); await p.mouse.move(c.x + 30, c.y - 20, { steps: 3 }); await p.mouse.move(m.x + m.width * .82, m.y + m.height * .6, { steps: 4 }); await snap("3-drag"); await p.mouse.up();
+  ok((await p.textContent("#radio")).includes("阿拓去"), `${tag}：把人拖到馬路上會去站崗`);
+  await p.click("#clock [data-id='1']"); await p.waitForTimeout(260); await p.click("#clock [data-id='0']"); await snap("4-moving");
+  ok(await p.locator(".unit:visible").count() === 3, `${tag}：三台車都在地圖上`);
+  await click(".chip[data-id=tuo]"); await click(".hq"); ok((await p.textContent("#radio")).includes("阿拓回總部"), `${tag}：半路叫得回來`);
+  await click(".pin[data-id=fire]"); await snap("5-sheet"); await look("sheet"); await click("dialog [data-act=burySheet]"); await look("bury"); await click("dialog [data-act=job]"); await click("dialog [data-act=close]");
+
+  const main = id => { const c = CASES.find(c => c.id === id); return c && FILES[c.file].main; };
+  const assign = async () => {
+    const list = await p.evaluate(() => [...document.querySelectorAll(".pin")].map(e => ({ id: e.dataset.id, inc: e.classList.contains("incident"), re: e.classList.contains("reopen"), alone: e.classList.contains("alone") })));
+    list.sort((a, b) => b.inc - a.inc || !!main(b.id) - !!main(a.id));
+    for (const j of list) if (j.alone) {
+      await click(`.pin[data-id=${j.id}]`);
+      if (!j.inc && !j.re && !main(j.id)) await click("dialog [data-how=quick]");
+      if (await has("dialog [data-act=auto]") && !await p.evaluate(() => document.querySelector("dialog .warn").textContent)) await click("dialog [data-act=auto]"); else await click("dialog [data-act=close]");
+    }
+    // 累的人回總部
+    const tired = await p.evaluate(() => [...document.querySelectorAll(".chip.patrol")].filter(e => parseFloat(e.lastChild.style.getPropertyValue("--v")) < 45).map(e => e.dataset.id));
+    for (const id of tired) await click(`.chip[data-id=${id}]`); if (tired.length) await click("[data-act=recall]");
+  };
   for (let d = 1; d <= 7; d++) {
-    for (const c of CASES.filter(c => c.day === d && FILES[c.file].main)) {
-      await tap(`#desk [data-act=case][data-id=${c.id}]`); await look("case"); if (c.id === "scam") await snap("3-case");
-      await tap("[data-how=deep]");
-      const pros = p.locator(`dialog .cop:not(:disabled):has(mark.${c.skill})`);
-      if (await pros.count()) { await pros.first().click(); const rest = p.locator("dialog .cop:not(:disabled):not(.on)"); if (await rest.count()) { await rest.last().click(); await look("crew"); if (c.id === "scam") await snap("4-crew"); await tap("[data-act=go]"); if (c.id === "scam") await snap("5-result"); await look("result"); } }
-      await tap("dialog [data-act=close]");
+    if (d > 1) { await click("#desk [data-act=tab][data-id=files]"); if (d === 3) { await look("cold"); await snap("6-files"); } for (const c of CASES) if (main(c.id) && await has(`#desk [data-act=cold][data-id=${c.id}]`)) { await click(`#desk [data-act=cold][data-id=${c.id}]`); await click("dialog [data-act=close]"); await click("#desk [data-act=tab][data-id=files]"); } await click("#desk [data-act=tab][data-id=cases]"); }
+    for (let n = 0; n < 90; n++) {
+      if (await p.evaluate(() => document.body.classList.contains("night"))) break;
+      if (await has("dialog[open]")) { if (await has("dialog .file")) { await look("result"); await snap("7-result"); } await click("dialog .main"); continue; }
+      await click("#clock [data-id='0']"); await assign(); if (n === 6) await look("busy"); if (n === 6 && d === 4) await snap("8-busy");
+      if (d === 4 && n === 7) { const t = await p.textContent("#clock strong"); await p.reload(); await click("[data-act=resume]"); ok(await p.textContent("#clock strong") === t, `${tag}：重新整理接得回同一分鐘`); }
+      await click("#clock [data-id='3']"); await p.waitForTimeout(260);
     }
-    // 之前沒拿到的主線證物，派對的人去重啟
-    await tap("#desk [data-act=tab][data-id=files]");
-    for (const c of CASES.filter(c => FILES[c.file].main)) {
-      const cold = p.locator(`#desk [data-act=cold][data-id=${c.id}]`); if (!await cold.count()) continue;
-      await cold.click(); const pro = p.locator(`dialog .cop:not(:disabled):has(mark.${c.skill})`);
-      if (await pro.count()) { await pro.first().click(); await tap("[data-act=go]"); }
-      await tap("dialog [data-act=close]");
-    }
-    await tap("#desk [data-act=tab][data-id=cases]");
-    // 不夠人的時候，剩下的速速結案
-    for (;;) {
-      const c = p.locator("#desk [data-act=case]").first(); if (!await c.count()) break;
-      await c.click(); await tap("[data-how=quick]"); const f = p.locator("dialog .cop:not(:disabled)");
-      if (!await f.count()) { await tap("dialog [data-act=close]"); break; }
-      await f.first().click(); await tap("[data-act=go]"); await tap("dialog [data-act=close]");
-    }
-    if (d === 2) { await tap("#desk [data-act=tab][data-id=files]"); await look("cold"); await snap("6-files"); }
-    await tap("#foot [data-act=end]"); if (await p.locator("dialog [data-act=end]").count()) await tap("dialog [data-act=end]");
-    await look("report"); if (d === 3) await snap("7-report"); await tap("dialog [data-act=close]"); if (d === 3) await snap("8-night");
+    await look("report"); if (d === 3) await snap("9-report"); await click("dialog [data-act=close]");
     const have = await p.locator("#desk .file").evaluateAll(l => l.map(e => e.dataset.id));
-    if (d === 2) { await tap(`#desk [data-id=donate]`); await tap(`#desk .file:not([data-id=donate])`); ok((await p.textContent("#flash")).length > 0, `${w}×${h}：連錯會說對不起來`); }
-    for (const l of LINKS) if (l.pair.every(f => have.includes(f)) && !(await p.locator("#desk .found b").allTextContents()).includes(l.title)) { for (const f of l.pair) await tap(`#desk .file[data-id=${f}]`); if (l.id === "seal") await snap("9-link"); await tap("dialog [data-act=close]"); }
-    if (d === 4) { const before = await p.textContent("#meters"); await p.reload(); await tap("[data-act=resume]"); ok(await p.textContent("#meters") === before, `${w}×${h}：重新整理接得回同一局`); }
-    if (d < 7) { await tap("#foot [data-act=next]"); await tap("dialog .main"); }
+    if (d === 2 && have.length > 1) { await click("#desk [data-id=donate]"); await click("#desk .file:not([data-id=donate])"); ok((await p.textContent("#flash")).length > 0, `${tag}：連錯會說對不起來`); }
+    for (const l of LINKS) if (l.pair.every(f => have.includes(f)) && !(await p.locator("#desk .found b").allTextContents()).includes(l.title)) { for (const f of l.pair) await click(`#desk .file[data-id=${f}]`); await click("dialog [data-act=close]"); }
+    if (d < 7) { await click("#foot [data-act=next]"); await click("dialog .main"); }
   }
-  await tap("#foot [data-act=accuse]"); await look("accuse"); await snap("a-accuse"); await tap("[data-act=blame][data-id=wei]"); await look("end"); await snap("b-end");
-  const end = await p.textContent("dialog h2"); ok(end === "天亮了", `${w}×${h}：玩到結局「${end}」`);
-  await p.keyboard.press("Escape"); ok(await p.locator("dialog[open]").count() === 1, `${w}×${h}：結局按 Esc 不會卡住`);
-  await tap("dialog [data-act=new]"); ok((await p.textContent("#meters")).includes("第 1"), `${w}×${h}：可以重新上任`);
-  ok(!wide.size && !errs.length, `${w}×${h}：沒有超出畫面、沒有錯誤 ${[...wide]} ${errs}`);
+  await click("#foot [data-act=accuse]"); await look("accuse"); await click("[data-act=blame][data-id=wei]"); await look("end"); await snap("b-end");
+  const end = await p.textContent("dialog h2"); ok(end === "天亮了", `${tag}：玩到結局「${end}」 ${(await p.textContent("dialog table")).replace(/\s+/g, " ")}`);
+  await p.keyboard.press("Escape"); ok(await p.locator("dialog[open]").count() === 1, `${tag}：結局按 Esc 不會卡住`);
+  await click("dialog [data-act=new]"); ok((await p.textContent("#meters")).includes("第 1"), `${tag}：可以重新上任`);
+  ok(!wide.size && !errs.length, `${tag}：沒有超出畫面、沒有錯誤 ${[...wide]} ${errs}`);
   await p.context().close();
-}
+}).map(p => p.catch(e => ok(false, `中斷：${e.message.slice(0, 400)}`))));
 await b.close();
 console.log(bad ? `有 ${bad} 項沒過` : "全部通過"); process.exit(bad ? 1 : 0);

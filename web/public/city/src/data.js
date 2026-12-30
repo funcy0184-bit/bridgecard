@@ -11,39 +11,40 @@ export const DISTRICTS = {
 export const OFFICERS = [
   { id: "man", name: "林小滿", skill: "lab", line: "泡麵配鑑識報告，看得津津有味", look: { hair: "#2b2140", style: "bob", top: "#3fa7a0", skin: "#f4cfae", glasses: true } },
   { id: "gu", name: "古柏", skill: "lab", line: "電腦開機比本人快", look: { hair: "#6b4a2f", style: "mop", top: "#5b6bb0", skin: "#e8b88f", glasses: true } },
-  { id: "tuo", name: "阿拓", skill: "force", line: "跑得比外送快，單也比較多", look: { hair: "#1d1a2e", style: "spike", top: "#d9532f", skin: "#d99f73" } },
+  { id: "tuo", name: "阿拓", skill: "force", line: "油門跟脾氣一樣，都踩到底", look: { hair: "#1d1a2e", style: "spike", top: "#d9532f", skin: "#d99f73" } },
   { id: "rock", name: "石頭", skill: "force", line: "話很少，門很怕他", look: { hair: "#3a3344", style: "buzz", top: "#4a5468", skin: "#c98d63" } },
   { id: "fang", name: "方姐", skill: "talk", line: "嫌犯跟她聊完會想打給媽媽", look: { hair: "#8c2f3f", style: "bun", top: "#8a4a9c", skin: "#f1c6a0" } },
   { id: "mai", name: "小麥", skill: "talk", line: "菜鳥，但阿嬤們都把她當孫女", look: { hair: "#c98a3a", style: "tail", top: "#3f7fd0", skin: "#f6d6b6" } },
 ];
 
-// day：哪天早上出現，隔天結束前沒處理就算放到爛。skill：深入調查要有這個專長才找得到檔案
+// day、hour：哪天幾點冒出來，隔天收工前沒處理就算放到爛。need：現場要同時有幾個人才壓得住（不寫＝1）
+// skill：深入調查時要有這個專長在場，才找得到檔案
 export const CASES = [
-  { id: "scam", day: 1, at: "night", sev: 2, skill: "talk", title: "保證獲利老師", text: "群組裡 200 個人天天喊「感謝老師」，其中 197 個是同一支程式。剩下三個的退休金不見了。", file: "phone" },
-  { id: "fire", day: 1, at: "old", sev: 3, skill: "lab", title: "凌晨三點的火", text: "老公寓樓梯間起火，幸好阿嬤起床上廁所發現。這條街今年第四次了。", file: "receipt" },
-  { id: "claw", day: 1, at: "night", sev: 1, skill: "force", title: "娃娃機整台不見", text: "不是娃娃被夾走，是整台機器被夾走。老闆說他不生氣，只是很佩服。", file: "claw" },
+  { id: "scam", day: 1, hour: 8, at: "night", sev: 2, skill: "talk", title: "保證獲利老師", text: "群組裡 200 個人天天喊「感謝老師」，其中 197 個是同一支程式。剩下三個的退休金不見了。", file: "phone" },
+  { id: "fire", day: 1, hour: 8, need: 2, at: "old", sev: 3, skill: "lab", title: "凌晨三點的火", text: "老公寓樓梯間起火，幸好阿嬤起床上廁所發現。這條街今年第四次了。", file: "receipt" },
+  { id: "claw", day: 1, hour: 12, at: "night", sev: 1, skill: "force", title: "娃娃機整台不見", text: "不是娃娃被夾走，是整台機器被夾走。老闆說他不生氣，只是很佩服。", file: "claw" },
 
-  { id: "box", day: 2, at: "port", sev: 2, skill: "force", title: "會響的貨櫃", text: "碼頭有個貨櫃整晚在震動。工人說裡面有鬼，鬼的來電答鈴還很新。", file: "bill" },
-  { id: "race", day: 2, at: "bank", sev: 2, skill: "force", title: "金融大道甩尾賽", text: "半夜兩點十二台改裝車繞圈，輪胎聲把整區的保全都吵成了粉絲。", file: "race" },
-  { id: "aunt", day: 2, at: "old", sev: 1, skill: "talk", title: "廣場舞音量戰爭", text: "兩團廣場舞互相加大音量，目前已升級到舞台喇叭。居民表示耳朵先走了。", file: "dance" },
+  { id: "box", day: 2, hour: 8, need: 2, at: "port", sev: 2, skill: "force", title: "會響的貨櫃", text: "碼頭有個貨櫃整晚在震動。工人說裡面有鬼，鬼的來電答鈴還很新。", file: "bill" },
+  { id: "race", day: 2, hour: 11, need: 3, at: "bank", sev: 2, skill: "force", title: "金融大道甩尾賽", text: "半夜兩點十二台改裝車繞圈，輪胎聲把整區的保全都吵成了粉絲。", file: "race" },
+  { id: "aunt", day: 2, hour: 14, at: "old", sev: 1, skill: "talk", title: "廣場舞音量戰爭", text: "兩團廣場舞互相加大音量，目前已升級到舞台喇叭。居民表示耳朵先走了。", file: "dance" },
 
-  { id: "flow", day: 3, at: "bank", sev: 2, skill: "lab", title: "走太快的三百萬", text: "銀行通報一筆錢每個月進來又出去，準時得像上班。比你準時。", file: "bank" },
-  { id: "threat", day: 3, at: "old", sev: 2, skill: "talk", title: "門縫裡的信", text: "整排老房子都收到同一封信，沒有署名，字倒是滿漂亮的。住戶不太敢講。", file: "letter" },
-  { id: "kid", day: 3, at: "night", sev: 1, skill: "talk", title: "網紅「被綁架」直播", text: "綁匪很有禮貌，還會提醒觀眾按讚訂閱。開播兩小時，沒有人報警，只有人刷禮物。", file: "stream" },
+  { id: "flow", day: 3, hour: 8, at: "bank", sev: 2, skill: "lab", title: "走太快的三百萬", text: "銀行通報一筆錢每個月進來又出去，準時得像上班。比你準時。", file: "bank" },
+  { id: "threat", day: 3, hour: 9, at: "old", sev: 2, skill: "talk", title: "門縫裡的信", text: "整排老房子都收到同一封信，沒有署名，字倒是滿漂亮的。住戶不太敢講。", file: "letter" },
+  { id: "kid", day: 3, hour: 13, at: "night", sev: 1, skill: "talk", title: "網紅「被綁架」直播", text: "綁匪很有禮貌，還會提醒觀眾按讚訂閱。開播兩小時，沒有人報警，只有人刷禮物。", file: "stream" },
 
-  { id: "dock", day: 4, at: "port", sev: 3, skill: "force", title: "碼頭圍毆", text: "一個小弟被自己人打到送醫。他只說一句：「我看到不該看的車。」", file: "witness" },
-  { id: "dust", day: 4, at: "old", sev: 1, skill: "lab", title: "檔案室漏水", text: "分局舊檔案室天花板漏水，老鼠都撤離了。聽起來不像案子，但有人半夜來搬過箱子。", file: "stamps" },
-  { id: "gym", day: 4, at: "bank", sev: 2, skill: "talk", title: "健身房捲款跑路", text: "收完十年會費，隔天人去樓空，只剩一台跑步機還在跑。", file: "gym" },
+  { id: "dock", day: 4, hour: 8, need: 3, at: "port", sev: 3, skill: "force", title: "碼頭圍毆", text: "一個小弟被自己人打到送醫。他只說一句：「我看到不該看的車。」", file: "witness" },
+  { id: "dust", day: 4, hour: 10, at: "old", sev: 1, skill: "lab", title: "檔案室漏水", text: "分局舊檔案室天花板漏水，老鼠都撤離了。聽起來不像案子，但有人半夜來搬過箱子。", file: "stamps" },
+  { id: "gym", day: 4, hour: 13, at: "bank", sev: 2, skill: "talk", title: "健身房捲款跑路", text: "收完十年會費，隔天人去樓空，只剩一台跑步機還在跑。", file: "gym" },
 
-  { id: "cctv", day: 5, at: "night", sev: 2, skill: "lab", title: "夜市監視器被剪線", text: "只有一支被剪，而且只剪禮拜四那晚。小偷通常沒這麼挑日子。", file: "footage" },
-  { id: "theft", day: 5, at: "port", sev: 2, skill: "force", title: "冷凍鮪魚失竊", text: "三百公斤的魚從冷凍庫走出去。現場留下一道很滑的線索。", file: "tuna" },
-  { id: "fake", day: 5, at: "bank", sev: 1, skill: "lab", title: "假的假名牌", text: "有人投訴買到的仿冒包「仿得不夠像」，要求警方替他主持公道。", file: "bag" },
+  { id: "cctv", day: 5, hour: 8, at: "night", sev: 2, skill: "lab", title: "夜市監視器被剪線", text: "只有一支被剪，而且只剪禮拜四那晚。小偷通常沒這麼挑日子。", file: "footage" },
+  { id: "theft", day: 5, hour: 11, need: 2, at: "port", sev: 2, skill: "force", title: "冷凍鮪魚失竊", text: "三百公斤的魚從冷凍庫走出去。現場留下一道很滑的線索。", file: "tuna" },
+  { id: "fake", day: 5, hour: 14, at: "bank", sev: 1, skill: "lab", title: "假的假名牌", text: "有人投訴買到的仿冒包「仿得不夠像」，要求警方替他主持公道。", file: "bag" },
 
-  { id: "acct", day: 6, at: "bank", sev: 3, skill: "talk", title: "想自首的會計", text: "晨光基金會的會計坐在大廳三小時了。她說只想跟一個看起來不會害她的人講話。", file: "ledger" },
-  { id: "brawl", day: 6, at: "night", sev: 2, skill: "force", title: "臭豆腐地盤戰", text: "兩攤臭豆腐搶同一個轉角，一方出動辣椒醬。空氣品質已達紅色警戒。", file: "tofu" },
+  { id: "acct", day: 6, hour: 8, at: "bank", sev: 3, skill: "talk", title: "想自首的會計", text: "晨光基金會的會計坐在大廳三小時了。她說只想跟一個看起來不會害她的人講話。", file: "ledger" },
+  { id: "brawl", day: 6, hour: 12, need: 3, at: "night", sev: 2, skill: "force", title: "臭豆腐地盤戰", text: "兩攤臭豆腐搶同一個轉角，一方出動辣椒醬。空氣品質已達紅色警戒。", file: "tofu" },
 
-  { id: "march", day: 7, at: "old", sev: 2, skill: "talk", title: "老城住戶上街", text: "住戶舉著「我家不賣」走上街頭，隊伍很長，便當很香。需要人去聽他們說話。", file: "march" },
-  { id: "speed", day: 7, at: "port", sev: 2, skill: "force", title: "連夜搬空的倉庫", text: "三台貨車急著出城，司機說在幫朋友搬家。朋友好像很怕天亮。", file: "truck" },
+  { id: "march", day: 7, hour: 8, need: 3, at: "old", sev: 2, skill: "talk", title: "老城住戶上街", text: "住戶舉著「我家不賣」走上街頭，隊伍很長，便當很香。需要人去聽他們說話。", file: "march" },
+  { id: "speed", day: 7, hour: 12, need: 3, at: "port", sev: 2, skill: "force", title: "連夜搬空的倉庫", text: "三台貨車急著出城，司機說在幫朋友搬家。朋友好像很怕天亮。", file: "truck" },
 ];
 
 // 檔案庫。main：主線證物；其他是生活。keys 只給測試用：確認每條推論都真的有共同線索
@@ -124,4 +125,20 @@ export const CHATTER = {
   ticket: ["停 30 秒也開？我的愛不只 30 秒，罰單卻是", "業績到了，心也涼了"],
   patrol: ["巷口有警察，今晚敢去倒垃圾了", "巡邏大哥幫我撿到機車鑰匙，給推"],
   calm: ["今天沒什麼事，好不習慣", "平安就是福，沒事就是爽"],
+  incident: ["剛報案警車就到，是住在隔壁嗎", "支援來得比我朋友還快"],
+  missed: ["等到警察來，壞人都退休了", "我打給警察，警察叫我保重"],
+};
+
+// 突發狀況：當天冒出來、有時限，人沒到就算漏接
+export const INCIDENTS = [
+  { title: "搶匪騎腳踏車逃逸", need: 2 }, { title: "醉漢跟路燈吵架", need: 1 }, { title: "機車行被砸店", need: 2 }, { title: "扒手鑽進人群", need: 1 },
+  { title: "兩車擦撞，四人對嗆", need: 1 }, { title: "有人翻牆進學校", need: 1 }, { title: "屋頂有可疑人影", need: 1 }, { title: "超商被拿香蕉搶劫", need: 1 },
+  { title: "二十人街頭對峙", need: 3 }, { title: "貨車強行闖關", need: 2 }, { title: "公園地下賭局", need: 2 }, { title: "神祕包裹滴答響", need: 2 },
+];
+
+// 無線電回話
+export const RADIO = {
+  go: { man: "收到，泡麵先放著。", gu: "導航開好了，出發。", tuo: "已經在路上了。", rock: "嗯。", fang: "好，我去聊聊。", mai: "收、收到！" },
+  home: { man: "回去補眠。", gu: "收隊，電腦還沒關。", tuo: "這麼快就叫我回去？", rock: "回。", fang: "順路買個飲料。", mai: "呼，回家了！" },
+  tired: "我真的跑不動了，可以回總部躺一下嗎？",
 };

@@ -1,120 +1,224 @@
-// 《治安不太好》規則引擎：純資料、沒有亂數、不碰畫面，測試直接跑這份
-import { CASES, CULPRIT, DISTRICTS, FILES, LINKS, MAIL, OFFICERS } from "./data.js";
+// 《治安不太好》規則引擎：一分鐘一步、沒有亂數、不碰畫面，測試直接跑這份
+import { CASES, CULPRIT, DISTRICTS, FILES, INCIDENTS, LINKS, MAIL, OFFICERS } from "./data.js";
 
 export const RULES = {
-  version: 1, days: 7, energy: 2, guesses: 3,
-  mid: { day: 3, score: 45 }, goal: 110,
+  version: 2, days: 7, guesses: 3,
+  open: 8, minutes: 720, // 08:00 到 20:00
+  mid: { day: 3, score: 70 }, goal: 200,
   need: 4, // 指控要串起幾條推論
   start: { trust: 55, safe: { bank: 60, port: 52, old: 46, night: 55 } },
-  drift: 4, // 每晚每區自己變差多少
+  drift: 8, // 每晚每區自己變差多少
   rough: 30, // 低於這個，晚上會扣民心
+  speed: 1.2, fast: 2, // 一分鐘開多遠；機動組比較快
+  skilled: 1.6, tired: .4, // 辦案效率：專長對、累倒
+  energy: { work: .26, move: .08, field: .05, home: .22, night: 40 }, // 每分鐘扣／補多少體力
+  incidents: [0, 2, 3, 4, 5, 6, 6, 6], window: 170,
+  patrol: 80, ticket: 40, // 站崗幾分鐘見效一次
 };
 
-// 三種辦法的代價，畫面和結算都讀這裡，不會寫的跟算的不一樣
+// 各種結果的代價，畫面和結算都讀這裡，不會寫的跟算的不一樣
 export function effect(how, sev, was) {
   if (how === "quick") return { score: 6 + 3 * sev, trust: -2, safe: 2 + sev };
   if (how === "deep") return { score: 4 + 2 * sev, trust: 2 + sev, safe: 4 + 2 * sev };
   if (how === "bury") return { score: 4 + sev, trust: 0, safe: 0 };
   if (how === "boom") return { score: -(6 + 2 * sev), trust: -(6 + 2 * sev), safe: -(6 + sev) };
   if (how === "expire") return { score: 0, trust: -(2 + sev), safe: -(4 + 2 * sev) };
-  if (how === "patrol") return { score: 1, trust: 1, safe: 9 };
-  if (how === "ticket") return { score: 7, trust: -5, safe: 1 };
+  if (how === "incident") return { score: 2 + sev, trust: 1, safe: 2 };
+  if (how === "missed") return { score: 0, trust: -(1 + sev), safe: -(3 + 2 * sev) };
   if (how === "reopen" && was === "bury") return { score: -(4 + sev), trust: -3, safe: 2 }; // 承認吃案：業績吐回去
   if (how === "reopen") return { score: -2, trust: 2, safe: 2 };
 }
+// 要花多少「人分鐘」
+export const effort = (how, sev) => how === "deep" ? 380 + 130 * sev : how === "quick" ? 110 + 50 * sev : how === "reopen" ? 260 : 50 + 40 * sev;
+
+// ---- 地圖：十字路，總部在路口。每條路夾在兩區中間，沿路十二個停車點，先用外圍的，車才有路可以跑 ----
+export const HQ = [66, 66];
+const ARMS = [[0, -1, ["bank", "port"]], [-1, 0, ["bank", "old"]], [1, 0, ["port", "night"]], [0, 1, ["old", "night"]]];
+export const SLOTS = [52, 28, 40].flatMap(d => ARMS.map(([x, y, by]) => ({ x: 66 + x * d, y: 66 + y * d, by })));
+export const beside = (x, y) => ARMS.find(([ax, ay]) => ax * (x - 66) + ay * (y - 66) > 0)?.[2] ?? [];
+export const snap = (x, y) => { const c = v => Math.round(Math.max(4, Math.min(128, v))); return Math.abs(x - 66) < Math.abs(y - 66) ? [66, c(y)] : [c(x), 66]; };
+const route = (u, x, y) => (u.x === 66 && x === 66) || (u.y === 66 && y === 66) ? [[x, y]] : [[...HQ], [x, y]];
+
 export const caseOf = id => CASES.find(c => c.id === id);
 export const officerOf = id => OFFICERS.find(o => o.id === id);
+const hash = n => { n = Math.imul(n ^ n >>> 15, 0x2c1b3c6d); n = Math.imul(n ^ n >>> 12, 0x297a2d39); return (n ^ n >>> 15) >>> 0; };
+const cap = n => Math.max(0, Math.min(100, n));
 
 export function create() {
   const s = {
-    v: RULES.version, day: 1, phase: "day", score: 0, trust: RULES.start.trust, safe: { ...RULES.start.safe },
-    crew: Object.fromEntries(OFFICERS.map(o => [o.id, { energy: RULES.energy, busy: false }])),
-    cases: {}, files: [], links: [], guesses: 0, done: {}, log: [], report: null, ending: null, midFail: false,
+    v: RULES.version, day: 1, time: 0, phase: "day", score: 0, trust: RULES.start.trust, safe: { ...RULES.start.safe },
+    crew: Object.fromEntries(OFFICERS.map(o => [o.id, { energy: 100, x: HQ[0], y: HQ[1], path: [], goal: "hq", ticket: false, post: 0 }])),
+    cases: {}, incidents: [], files: [], links: [], guesses: 0, log: [], report: null, ending: null, midFail: false,
   };
   open(s);
   return s;
 }
-function open(s) { s.dawn = { score: s.score, trust: s.trust, safe: avgSafe(s) }; for (const c of CASES) if (c.day === s.day) s.cases[c.id] = { state: "open", day: s.day }; }
+function open(s) { s.time = 0; s.dawn = { score: s.score, trust: s.trust, safe: avgSafe(s) }; s.incidents = []; spawn(s); }
 
-const cap = n => Math.max(0, Math.min(100, n));
-function apply(s, fx, at) { s.score = Math.max(0, s.score + fx.score); s.trust = cap(s.trust + fx.trust); s.safe[at] = cap(s.safe[at] + fx.safe); }
-function send(s, ids) { for (const id of ids) { s.crew[id].busy = true; s.crew[id].energy--; } }
-function give(s, id) { if (!id || s.files.includes(id)) return null; s.files.push(id); return id; }
-function note(s, how, extra) { s.log.push({ day: s.day, how, ...extra }); }
+// 今天會冒出哪些突發狀況：照日期算好，同一天永遠一樣
+export function plan(day) {
+  const n = RULES.incidents[day], keys = Object.keys(DISTRICTS);
+  return Array.from({ length: n }, (_, i) => { const h = hash(day * 97 + i * 13 + 5); return { id: `i${day}${i}`, kind: (day * 5 + i * 7) % INCIDENTS.length, at: keys[(h >>> 4) % 4], time: 110 + Math.round((RULES.minutes - 280) * (i + (h % 60) / 100) / n) }; });
+}
+function slot(s, at) {
+  const used = new Set(jobs(s).map(j => j.slot)), all = SLOTS.map((_, i) => i).filter(i => !used.has(i));
+  return all.find(i => SLOTS[i].by.includes(at)) ?? all[0] ?? 0;
+}
+function spawn(s) {
+  const ev = [];
+  for (const c of CASES) if (c.day === s.day && (c.hour - RULES.open) * 60 === s.time) { s.cases[c.id] = { state: "open", day: s.day, slot: slot(s, c.at), how: "deep", work: 0, pro: 0 }; ev.push({ type: "case", id: c.id }); }
+  for (const i of plan(s.day)) if (i.time === s.time) { s.incidents.push({ id: i.id, kind: i.kind, at: i.at, slot: slot(s, i.at), until: s.time + RULES.window, work: 0, state: "open" }); ev.push({ type: "incident", id: i.id }); }
+  return ev;
+}
 
-export const free = (s, id) => !s.crew[id].busy && s.crew[id].energy > 0;
-export const openCases = s => CASES.filter(c => s.cases[c.id]?.state === "open");
+// 地圖上現在可以派人去的地方
+export function jobs(s) {
+  const list = [];
+  for (const c of CASES) { const st = s.cases[c.id]; if (st?.slot != null) list.push({ id: c.id, kind: "case", title: c.title, at: c.at, sev: c.sev, slot: st.slot, need: st.re ? 1 : c.need ?? 1, how: st.re ? "reopen" : st.how, skill: c.skill, st }); }
+  for (const i of s.incidents) if (i.state === "open") { const k = INCIDENTS[i.kind]; list.push({ id: i.id, kind: "incident", title: k.title, at: i.at, sev: k.need, slot: i.slot, need: k.need, how: "incident", st: i }); }
+  return list;
+}
+export const jobOf = (s, id) => jobs(s).find(j => j.id === id);
+export const present = (s, id) => OFFICERS.filter(o => s.crew[o.id].goal === id && !s.crew[o.id].path.length);
+export const heading = (s, id) => OFFICERS.filter(o => s.crew[o.id].goal === id);
+export function status(s, id) {
+  const u = s.crew[id];
+  if (u.path.length) return "move";
+  if (u.goal === "hq") return "hq";
+  if (u.goal === "road") return u.ticket ? "ticket" : "patrol";
+  const j = jobOf(s, u.goal); return j && present(s, j.id).length < j.need ? "wait" : "work";
+}
+const skilled = (o, j) => j.skill === o.skill;
+export const rate = (s, o, j) => (skilled(o, j) ? RULES.skilled : 1) * (s.crew[o.id].energy <= 0 ? RULES.tired : 1);
+export const progress = j => Math.min(1, j.st.work / effort(j.how, j.sev));
+export const distance = (u, x, y) => { let d = 0, a = u.x, b = u.y; for (const [i, j] of route(u, x, y)) { d += Math.abs(i - a) + Math.abs(j - b); a = i; b = j; } return d; };
+export const pace = (s, id) => (officerOf(id).skill === "force" ? RULES.fast : RULES.speed) * (s.crew[id].energy <= 0 ? .5 : 1);
+
+// ---- 指令 ----
+const live = s => s.phase === "day" && !s.ending;
+// to："hq"、案件或突發的 id、或路上的 [x, y]（站崗巡邏）
+export function order(s, ids, to) {
+  if (!live(s)) return { error: "現在不能派人" };
+  if (!ids.length || ids.some(i => !s.crew[i])) return { error: "先選人" };
+  const j = typeof to === "string" && to !== "hq" ? jobOf(s, to) : null;
+  if (!Array.isArray(to) && to !== "hq" && !j) return { error: "那邊已經沒事了" };
+  const [x, y] = Array.isArray(to) ? snap(...to) : j ? [SLOTS[j.slot].x, SLOTS[j.slot].y] : HQ;
+  for (const id of ids) {
+    const u = s.crew[id]; u.goal = j ? j.id : to === "hq" ? "hq" : "road"; u.post = 0; u.ticket = false;
+    u.path = u.x === x && u.y === y ? [] : route(u, x, y);
+  }
+  return { ok: true };
+}
+export function method(s, id, how) { const st = s.cases[id]; if (!live(s) || st?.state !== "open" || !["deep", "quick"].includes(how)) return { error: "現在不能改" }; st.how = how; return { ok: true }; }
+export function ticket(s, id, on) { const u = s.crew[id]; if (!live(s) || !u || u.goal !== "road") return { error: "要先到路上站崗" }; u.ticket = !!on; u.post = 0; return { ok: true }; }
+export function bury(s, id) {
+  const st = s.cases[id]; if (!live(s) || st?.state !== "open") return { error: "這件已經處理過了" };
+  const c = caseOf(id), fx = effect("bury", c.sev); close(s, id); st.state = "bury"; st.day = s.day; apply(s, fx, c.at); note(s, "bury", { id });
+  return { fx };
+}
 // 還能重啟的舊案：辦完但沒拿到檔案的、吃掉的、放到爛的。隔天才能重啟，不然「吃案＋馬上重啟」會比深入調查還划算
-export const coldCases = s => CASES.filter(c => s.cases[c.id] && s.cases[c.id].state !== "open" && s.cases[c.id].day < s.day && !s.files.includes(c.file));
-
-// how：quick 1 人、deep 2 人、bury 0 人、reopen 1 人（要對專長）
-export function check(s, how, target, ids) {
-  if (s.phase !== "day" || s.ending) return "現在不能派人";
-  const need = { quick: 1, deep: 2, bury: 0, reopen: 1, patrol: 1, ticket: 1 }[how];
-  if (need === undefined) return "沒有這種辦法";
-  if (new Set(ids).size !== ids.length || ids.length !== need) return `要派 ${need} 個人`;
-  if (ids.some(id => !s.crew[id] || !free(s, id))) return "有人今天沒辦法出勤";
-  if (how === "patrol" || how === "ticket") {
-    if (!DISTRICTS[target]) return "沒有這一區";
-    return s.done[target] ? "這區今天派過人了" : null;
-  }
-  const c = caseOf(target), st = s.cases[target];
-  if (!c || !st) return "沒有這個案子";
-  if (how === "reopen") {
-    if (!coldCases(s).includes(c)) return "這件今天不能重啟";
-    return ids.some(id => officerOf(id).skill === c.skill) ? null : "重啟舊案要派對專長的人";
-  }
-  return st.state === "open" ? null : "這件已經處理過了";
+export const coldCases = s => CASES.filter(c => { const st = s.cases[c.id]; return st && st.state !== "open" && !st.re && st.day < s.day && !s.files.includes(c.file); });
+export function reopen(s, id) {
+  if (!live(s) || !coldCases(s).some(c => c.id === id)) return { error: "這件今天不能重啟" };
+  const st = s.cases[id]; st.slot = slot(s, caseOf(id).at); st.re = true; st.work = 0; st.pro = 0;
+  return { ok: true };
 }
+export const openCases = s => CASES.filter(c => s.cases[c.id]?.state === "open");
 
-export function act(s, how, target, ids = []) {
-  const bad = check(s, how, target, ids);
-  if (bad) return { error: bad };
-  send(s, ids);
-  if (how === "patrol" || how === "ticket") {
-    const fx = effect(how); s.done[target] = how; apply(s, fx, target); note(s, how, { at: target });
-    return over(s, { how, fx });
-  }
-  const c = caseOf(target), st = s.cases[target], fx = effect(how, c.sev, st.state);
-  let file = null, matched = true;
-  if (how === "deep") { matched = ids.some(id => officerOf(id).skill === c.skill); if (matched) file = give(s, c.file); }
-  if (how === "reopen") file = give(s, c.file);
-  st.state = how === "reopen" ? "reopened" : how; st.day = s.day;
-  apply(s, fx, c.at); note(s, how, { id: c.id });
-  return over(s, { how, fx, file, matched });
+function apply(s, fx, at) { s.score = Math.max(0, s.score + fx.score); s.trust = cap(s.trust + fx.trust); s.safe[at] = cap(s.safe[at] + fx.safe); }
+function note(s, how, extra) { s.log.push({ day: s.day, how, ...extra }); }
+function give(s, id) { if (s.files.includes(id)) return null; s.files.push(id); return id; }
+// 事情結束，還在那裡（或正趕過去）的人原地改成站崗
+function close(s, id) {
+  if (s.cases[id]) { s.cases[id].slot = null; s.cases[id].re = false; }
+  for (const o of heading(s, id)) { const u = s.crew[o.id]; u.goal = "road"; u.post = 0; if (u.path.length && u.x === HQ[0] && u.y === HQ[1]) { u.goal = "hq"; u.path = []; } }
 }
-function over(s, r) {
-  if (s.trust <= 0) s.ending = "fired";
-  else if (Object.values(s.safe).every(v => v <= 0)) s.ending = "chaos";
-  return r;
+function over(s) { if (s.ending) return; if (s.trust <= 0) s.ending = "fired"; else if (Object.values(s.safe).every(v => v <= 0)) s.ending = "chaos"; }
+
+// ---- 時間往前一分鐘，回傳這一分鐘發生的事 ----
+export function tick(s) {
+  if (!live(s) || s.time >= RULES.minutes) return [];
+  s.time++;
+  const ev = spawn(s), E = RULES.energy;
+  for (const o of OFFICERS) {
+    const u = s.crew[o.id], was = u.energy;
+    if (u.path.length) {
+      let go = pace(s, o.id);
+      while (go > 0 && u.path.length) {
+        const [x, y] = u.path[0], d = Math.abs(x - u.x) + Math.abs(y - u.y);
+        if (d <= go) { u.x = x; u.y = y; go -= d; u.path.shift(); } else { u.x += Math.sign(x - u.x) * go; u.y += Math.sign(y - u.y) * go; go = 0; }
+      }
+      u.energy = cap(u.energy - E.move);
+      if (!u.path.length) ev.push({ type: "arrive", who: o.id, goal: u.goal });
+    } else if (u.goal === "hq") u.energy = cap(u.energy + E.home);
+    else if (u.goal === "road") {
+      u.energy = cap(u.energy - E.field);
+      if (++u.post >= (u.ticket ? RULES.ticket : RULES.patrol)) {
+        u.post = 0;
+        if (u.ticket) { s.score += 1; s.ticketed = (s.ticketed ?? 0) + 1; if (s.ticketed % 2 === 0) s.trust = cap(s.trust - 1); if (s.log.at(-1)?.how !== "ticket") note(s, "ticket"); }
+        else for (const d of beside(u.x, u.y)) s.safe[d] = cap(s.safe[d] + 1);
+      }
+    }
+    if (was > 0 && u.energy <= 0) ev.push({ type: "tired", who: o.id });
+  }
+  for (const j of jobs(s)) {
+    const on = present(s, j.id);
+    if (on.length >= j.need && (j.how !== "reopen" || on.some(o => skilled(o, j)))) for (const o of on) {
+      j.st.work += rate(s, o, j); s.crew[o.id].energy = cap(s.crew[o.id].energy - E.work);
+      if (s.crew[o.id].energy <= 0 && s.crew[o.id].energy + E.work > 0) ev.push({ type: "tired", who: o.id });
+      if (skilled(o, j)) j.st.pro = (j.st.pro ?? 0) + 1;
+    }
+    if (j.st.work >= effort(j.how, j.sev)) ev.push(finish(s, j, on));
+    else if (j.kind === "incident" && s.time >= j.st.until) { const fx = effect("missed", j.sev); j.st.state = "missed"; close(s, j.id); apply(s, fx, j.at); note(s, "missed", { id: j.id }); ev.push({ type: "missed", title: j.title, at: j.at, fx }); }
+  }
+  over(s);
+  if (s.time >= RULES.minutes) ev.push({ type: "dusk" });
+  return ev;
+}
+function finish(s, j, on) {
+  const fx = effect(j.how, j.sev, j.st.state), who = on.map(o => o.id);
+  close(s, j.id); apply(s, fx, j.at); note(s, j.how, { id: j.id });
+  if (j.kind === "incident") { j.st.state = "done"; return { type: "cleared", title: j.title, at: j.at, fx, who }; }
+  // 專長的人至少要在現場待滿半小時，路過不算
+  const matched = j.how === "quick" || (j.st.pro ?? 0) >= 30, file = j.how !== "quick" && matched ? give(s, caseOf(j.id).file) : null;
+  j.st.state = j.how === "reopen" ? "reopened" : j.how; j.st.day = s.day;
+  return { type: "solved", id: j.id, how: j.how, fx, file, matched, who };
 }
 
 export const avgSafe = s => Math.round(Object.values(s.safe).reduce((a, b) => a + b) / 4);
 
 export function endDay(s) {
-  if (s.phase !== "day" || s.ending) return null;
-  const before = s.dawn, news = [];
-  const last = s.day === RULES.days;
+  if (!live(s)) return null;
+  const news = [], last = s.day === RULES.days, before = s.dawn;
+  // 提早收工：還沒處理的突發算漏接，還沒發生的就當沒你的事也照扣，不然提早下班最划算
+  for (const j of jobs(s)) if (j.kind === "incident") missed(j.title, j.at, j.sev);
+  for (const p of plan(s.day)) if (p.time > s.time) missed(INCIDENTS[p.kind].title, p.at, INCIDENTS[p.kind].need);
+  function missed(title, at, sev) { const fx = effect("missed", sev); apply(s, fx, at); note(s, "missed"); news.push({ how: "missed", title, fx }); }
+  s.incidents = [];
   for (const c of CASES) {
+    // 早退的話，今天晚一點才會進來的案子留到明天早上
+    if (c.day === s.day && !s.cases[c.id]) s.cases[c.id] = { state: "open", day: s.day, slot: slot(s, c.at), how: "deep", work: 0, pro: 0 };
     const st = s.cases[c.id]; if (!st) continue;
+    if (st.re) { st.re = false; st.slot = null; }
     // 吃掉的案子兩天後爆開；最後一天一次清算
-    if (st.state === "bury" && (s.day >= st.day + 2 || last)) { st.state = "boom"; apply(s, effect("boom", c.sev), c.at); note(s, "boom", { id: c.id }); news.push({ how: "boom", id: c.id, fx: effect("boom", c.sev) }); }
-    else if (st.state === "open" && (s.day > c.day || last)) { st.state = "expire"; apply(s, effect("expire", c.sev), c.at); note(s, "expire", { id: c.id }); news.push({ how: "expire", id: c.id, fx: effect("expire", c.sev) }); }
+    if (st.state === "bury" && (s.day >= st.day + 2 || last)) gone(c, st, "boom");
+    else if (st.state === "open" && (s.day > c.day || last)) gone(c, st, "expire");
   }
+  function gone(c, st, how) { const fx = effect(how, c.sev); st.state = how; st.slot = null; apply(s, fx, c.at); note(s, how, { id: c.id }); news.push({ how, title: c.title, fx }); }
   for (const d in s.safe) {
     s.safe[d] = cap(s.safe[d] - RULES.drift);
-    if (s.safe[d] < RULES.rough) { s.trust = cap(s.trust - 2); news.push({ how: "rough", at: d, fx: { score: 0, trust: -2, safe: 0 } }); }
+    if (s.safe[d] < RULES.rough) { s.trust = cap(s.trust - 2); news.push({ how: "rough", title: DISTRICTS[d].name, fx: { score: 0, trust: -2, safe: 0 } }); }
   }
+  for (const id in s.crew) Object.assign(s.crew[id], { x: HQ[0], y: HQ[1], path: [], goal: "hq", ticket: false, post: 0, energy: cap(s.crew[id].energy + RULES.energy.night) });
   if (s.day === RULES.mid.day) {
     s.midFail = s.score < RULES.mid.score;
-    if (s.midFail) for (const id in s.crew) s.crew[id].energy = Math.max(0, s.crew[id].energy - 1);
+    if (s.midFail) for (const id in s.crew) s.crew[id].energy = cap(s.crew[id].energy - 30);
     news.push({ how: s.midFail ? "midFail" : "midPass" });
   }
   const mail = (MAIL[s.day] ?? []).filter(id => give(s, id));
-  for (const id in s.crew) { const o = s.crew[id]; if (!o.busy) o.energy = Math.min(RULES.energy, o.energy + 1); }
   s.report = { day: s.day, before, news, mail, log: s.log.filter(l => l.day === s.day).map(l => l.how) };
   s.phase = "night"; s.guesses = RULES.guesses;
-  over(s, null);
+  over(s);
   return s.report;
 }
 
@@ -134,8 +238,7 @@ export const questions = s => LINKS.filter(l => !s.links.includes(l.id) && l.pai
 
 export function nextDay(s) {
   if (s.phase !== "night" || s.ending || s.day >= RULES.days) return false;
-  s.day++; s.phase = "day"; s.done = {};
-  for (const id in s.crew) s.crew[id].busy = false;
+  s.day++; s.phase = "day";
   open(s);
   return true;
 }
@@ -150,4 +253,4 @@ export function accuse(s, who) {
   return s.ending;
 }
 
-export const valid = s => !!s && s.v === RULES.version && Object.keys(FILES).length > 0 && s.files.every(f => FILES[f]) && Object.keys(s.cases).every(caseOf);
+export const valid = s => !!s && s.v === RULES.version && s.files.every(f => FILES[f]) && Object.keys(s.cases).every(caseOf);
