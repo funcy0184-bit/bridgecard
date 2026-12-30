@@ -9,6 +9,9 @@ import { CasinoManager, CASINO_STATES, loadCasinoRecords } from './casinoManager
 import { setDefaultLv5Config } from './roguelikeDraft.js';
 import { GraftCompanions } from './graftCompanions.js';
 import { ElementSystem } from './elements.js';
+import { StageRules } from './stages.js';
+import { Dojo, Opener, DEMOS } from './levelUp.js';
+import { Looks } from './looks.js';
 import { GhostForms } from './ghostForms.js';
 import { Recovery } from './recovery.js';
 import { CrewSystem } from './crew.js';
@@ -95,6 +98,9 @@ class CasinoBridge {
         onLearn: (kind, id) => { const r = this.casino ? this.casino.learnSkill(kind, id) : null; if (r && r.ok) this._renderUI(); return r; },
         onEquip: (slot, id) => { const r = this.casino ? this.casino.equipElement(slot, id) : null; if (r && r.ok) this._renderUI(); return r; },
         onHire: id => { const r = this.casino ? this.casino.hireCrew(id) : null; if (r && r.ok) this._renderUI(); return r; },
+        onFeatured: i => this._pickFeatured(i),
+        onSkipFeatured: () => { this.casino?.skipFeatured(); this._renderUI(); },
+        onMoment: act => this._momentAct(act),
         onDoubleUp: () => { const r = this.casino ? this.casino.doubleUp() : null; if (r && r.ok) this._renderUI(); return r; },
         onPickCard: cardId => this._pickDraftCard(cardId),
         onRestart: () => this._restartRun(),
@@ -145,6 +151,7 @@ class CasinoBridge {
     const g = this._game();
     this.active = false;
     this._stopLoop();
+    this._endDojo();
     this._detachLiveKeys();
     if (this.ui) this.ui.hide();
     if (g) {
@@ -180,6 +187,7 @@ class CasinoBridge {
         INVALID_MAIN_AMOUNT: '主盤下注需為至少 50 的整數。',
         PARLAY_UNAVAILABLE: '本場次不開放跨場串關。',
         INVALID_CONTRACTS: '最多加三個條件。',
+        SIDE_BET_LOCKED: '這一戰還沒開放這個邊注。',
       };
       this.ui?.showError(msgMap[w.reason] || `下注失敗：${w.reason}`);
       return;
@@ -234,9 +242,8 @@ class CasinoBridge {
   }
 
   // 素質練得越高，身上的氣越重：8 點開始冒光，12 點以上變成黑紫色的鬼氣
-  _stepAura(g, dt) {
+  _stepAura(g, dt, builds = [this.casino.p1Build, this.casino.p2Build]) {
     if (g.mode !== 'fight' || !g.particles) return;
-    const builds = [this.casino.p1Build, this.casino.p2Build];
     (g.fighters || []).slice(0, 2).forEach((f, i) => {
       const total = Object.values((builds[i] && builds[i].stats) || {}).reduce((a, b) => a + b, 0);
       if (total < 8 || f.ko) return;
@@ -267,6 +274,10 @@ class CasinoBridge {
     this.recovery?.stop(g);
     this.crew?.stop(g);
     this.elements?.stop(g);
+    this.stages?.stop(g);
+    this.looks?.stop(g);
+    this.opener?.stop();
+    this.opener = null;
     for (const f of (g.fighterPool || g.fighters || [])) {
       f.activeModifiers = [];
       f.resolvedConfig = null;
@@ -275,6 +286,113 @@ class CasinoBridge {
       f.graftThermal = false;
     }
     clearLevelGates(g);
+  }
+
+  // 賭場各系統一起開：比賽跟道場共用
+  _startSystems(g, builds, stage) {
+    (this.grafts = new GraftCompanions()).start(g);
+    (this.stages = new StageRules()).start(g, stage);
+    (this.recovery = new Recovery()).start(g);
+    (this.ghosts = new GhostForms()).start(g, builds);
+    (this.elements = new ElementSystem()).start(g, builds, this.tuning.elements, { react: !stage || stage.react });
+    (this.crew = new CrewSystem()).start(g, builds, this.tuning.crew ? this.tuning.crew.types : {});
+    (this.looks = new Looks()).start(g, builds);
+    clearLevelGates(g);
+    installLevelGates(g);
+    stepLevelGates(g);
+  }
+  _stepSystems(g, dt, builds) {
+    stepLevelGates(g);
+    this.stages?.step(g);
+    this._stepAura(g, dt, builds);
+    this.recovery?.step(g, dt);
+    this.ghosts?.step(g, dt);
+    this.crew?.step(g, dt);
+    this.elements?.step(g, dt);
+    this.grafts?.step(g, dt);
+  }
+
+  // ───── 升級瞬間 ─────
+  _pickFeatured(i) {
+    const g = this._game(), r = this.casino ? this.casino.pickFeatured(i) : null;
+    if (!r || !r.ok || !g) return r;
+    const c = this.casino, me = c.previewP1(), D = DEMOS[r.pick.id], builds = [Object.assign({}, c.p1Build, { crew: [] }), {}];
+    this._clearFighterBuilds(g);
+    this._clearMatchEffects(g);
+    g.casinoMode = true;
+    g.p1Char = me.charId; g.cpuChar = 'breaker';
+    g.newMatch('fight', 'watch');
+    g.fx?.reset();
+    g.showHud = false;
+    this._applyFighterBuild(g, g.fighters[0], me);
+    this._startSystems(g, builds, c.nextStage);
+    if (this.stages) this.stages.showed = true;      // 「打飛了！」那種大字留給正式比賽
+    const place = () => {
+      const [a, b] = g.fighters, w = g.world, x = 180 * 16;
+      g.abilities.reset(); g.prism?.reset(); g.debris.reset();
+      a.reset(x, 1); b.reset(x + D.near, -1);
+      this._clearRing(w, x - 420, x + 560);
+      for (const f of [a, b]) { f.y = w.groundY; f.limbs = null; }
+      if (D.wall) for (let k = 0; k < 2; k++) for (let y = 1; y <= 7; y++) w.place(Math.floor((x + D.wall) / w.cell) + k, w.groundRow - y, 2, 0, 0);
+      a.chakra = 100;
+      g.input.clear();
+    };
+    place();
+    this.dojo = new Dojo({ g, pick: r.pick, place, onUi: phase => {
+      const human = phase === 'try';
+      g.input.capture = human; g.input.clear();
+      g.pad?.show(human);
+      if (human && g.canvas) g.canvas.focus();
+      this.ui.momentPhase(phase);
+    } });
+    this.dojoBuilds = builds;
+    g.cam.snap();
+    g.setBattleTimeScale(1);
+    g.paused = true;                                  // 定格：畫面停住，字砸下來
+    g.sfx?.unlock?.();
+    this.ui.showMoment(r.pick, c.p1Build, !!g.pad?.on);
+    this._startLoop();
+    return r;
+  }
+  // 道場要一塊空地：範圍內的房子整棟拿掉，遠處的留著當背景
+  _clearRing(w, x0, x1) {
+    const c0 = Math.floor(x0 / w.cell), c1 = Math.floor(x1 / w.cell);
+    let a = c0, b = c1;
+    w.buildings.forEach(q => { if (q.c1 >= c0 && q.c0 <= c1) { a = Math.min(a, q.c0); b = Math.max(b, q.c1); } });
+    for (let r = 0; r < w.groundRow; r++) for (let c = a; c <= b; c++) { const i = w.idx(c, r); w.mat[i] = w.hp[i] = w.maxHp[i] = w.bid[i] = w.oneWay[i] = w.origMat[i] = w.origBid[i] = 0; }
+    for (const q of w.buildings) if (q.c1 >= a && q.c0 <= b) q.storeys = [];
+    w.pending?.clear?.();
+  }
+  _momentAct(act) {
+    if (!this.dojo) return;
+    if (act === 'demo') { this.dojo.demo(); return; }
+    if (act === 'try') { this.dojo.tryIt(); return; }
+    this._endDojo();
+    this._renderUI();
+  }
+  _endDojo() {
+    const g = this._game();
+    if (!this.dojo || !g) return;
+    this._stopLoop();
+    this.dojo.stop();
+    this.dojo = null;
+    this._clearFighterBuilds(g);
+    this._hidePad(g);
+    g.input.capture = false; g.input.clear();
+    g.paused = true;
+    this.ui?.hideMoment();
+  }
+  _tickDojo(g, realDt) {
+    const D = this.dojo, was = D.phase;
+    if (was !== 'freeze') this._stepSystems(g, realDt * (g.battleTimeScale || 1), this.dojoBuilds);
+    D.step(realDt);
+    if (was === 'freeze' && D.phase !== 'freeze') {
+      const a = g.fighters[0];
+      g.paused = false;
+      g.fx?.ring(a.x, a.y - 44, 10, 190, 0.4, a.ch.color, 7); g.fx?.ring(a.x, a.y - 44, 6, 120, 0.3, '#ffffff', 4);
+      g.cam?.shakeTier(2, 0, -1); g.sfx?.hit?.(3);
+    }
+    this.ui.momentDamage(D.dmg);
   }
 
   _startFight() {
@@ -313,16 +431,10 @@ class CasinoBridge {
 
     this._applyFighterBuild(g, g.fighters[0], live.p1);
     this._applyFighterBuild(g, g.fighters[1], live.p2);
-    this.grafts = new GraftCompanions();
-    this.grafts.start(g);
-    const builds = [this.casino.p1Build, this.casino.p2Build];
-    (this.recovery = new Recovery()).start(g);
-    (this.ghosts = new GhostForms()).start(g, builds);
-    (this.elements = new ElementSystem()).start(g, builds, this.tuning.elements);
-    (this.crew = new CrewSystem()).start(g, builds, this.tuning.crew ? this.tuning.crew.types : {});
-    clearLevelGates(g);
-    installLevelGates(g);
-    stepLevelGates(g);
+    const stage = this.casino.stage, mv = this.casino.newMove;
+    this._startSystems(g, [this.casino.p1Build, this.casino.p2Build], stage);
+    this.opener = mv ? new Opener(g, mv, this.ui.pickTitle(mv, this.casino.p1Build.archetype)) : null;
+    if (stage) g.fx?.showBanner(`第 ${live.roundIndex} 戰`, stage.desc, '#ffb52e', 2);
 
     g.paused = false;
     g.setBattleTimeScale(this.watchSpeed);
@@ -612,6 +724,7 @@ class CasinoBridge {
 
   _tick(realDt) {
     const g = this._game();
+    if (g && this.dojo) { this._tickDojo(g, realDt); return; }
     if (!g || !this.casino || this.casino.state !== CASINO_STATES.LIVE_MATCH) return;
 
     // 1. 0.35s 漫畫接管定格處理（獨立 realDt，不碰主物理 Hitstop）
@@ -632,14 +745,9 @@ class CasinoBridge {
     // 2. 推進黑哨環境特效（依對戰模擬時間）
     if (!g.paused) {
       this._stepEnvironmentalEffects(g, realDt * (g.battleTimeScale || 1));
-      stepLevelGates(g);
       const dt = realDt * (g.battleTimeScale || 1);
-      this._stepAura(g, dt);
-      this.recovery?.step(g, dt);
-      this.ghosts?.step(g, dt);
-      this.crew?.step(g, dt);
-      this.elements?.step(g, dt);
-      this.grafts?.step(g, realDt * (g.battleTimeScale || 1));
+      this._stepSystems(g, dt);
+      this.opener?.step(dt);
     }
 
     // 3. 偵測 KO / TIME UP（等待 1.55 秒讓 Dramatic Finish 完整演完再結算派彩）
@@ -695,7 +803,7 @@ class CasinoBridge {
   }
 
   _renderUI() {
-    if (!this.ui || !this.casino) return;
+    if (!this.ui || !this.casino || this.dojo) return;
     const g = this._game();
     const matchElapsed = g ? (g.matchElapsed || 0) : 0;
     const snap = this.casino.getSnapshot(matchElapsed);

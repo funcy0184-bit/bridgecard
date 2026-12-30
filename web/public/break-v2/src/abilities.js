@@ -1453,6 +1453,7 @@ class AbilitySystem {
     // 1. 更新碎石彈、E 投擲塊、懸浮浮石、三態軟鎖定地葬石與小鬼聯動引爆
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      if (!p) continue;   // 連鎖引爆會一次拿掉好幾顆，後面的位置可能已經空了
       const pRC = getFighterConfig(p.owner, g);
       const SH = pRC.combat.stoneHoming, SY = pRC.combat.impStoneSynergy;
       const ER = getAbilityConfig(p.owner || p, 'earth', g).earthRocks;

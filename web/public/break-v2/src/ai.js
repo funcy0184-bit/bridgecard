@@ -204,7 +204,9 @@ class AIController {
     }
 
     // 角色專屬戰術判斷（需具備足夠查克拉才嘗試放術）
-    if (hasSkillChakra) {
+    // 賭場裡還沒學任何招的素人：不走流派戰術，大家同一套拳腳
+    const rookie = !!(f.aiCapabilities && f.aiCapabilities.canUseSkill === false);
+    if (hasSkillChakra && !rookie) {
     if (f.charId === 'hyakki' && this.g.abilities) {
       const nearM = this.g.abilities.findNearestShikigami(f, f.x, f.y - 40, 155);
       // 僅在敵人遠距浮空時偶爾把小鬼當飛彈丟，平時跟小鬼一起貼身圍毆
@@ -458,7 +460,7 @@ class AIController {
     } else if (r < 0.78 && !this._wasRecent('chargeJ')) {
       this._recordPlan('chargeJ'); this.planT = rnd(0.28, 0.78);
       this._set('attack', true);
-    } else if (r < 0.88 && hasSkillChakra && f.charId !== 'breaker' && !imp && f.skillCd <= 0 && !this._wasRecent('skill')) {
+    } else if (r < 0.88 && hasSkillChakra && (rookie || f.charId !== 'breaker') && !imp && f.skillCd <= 0 && !this._wasRecent('skill')) {
       this._tap('skill');
       this._recordPlan('skill'); this.planT = 0.28;
     } else if (this.retreatStreak < 1) {
