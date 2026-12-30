@@ -19,10 +19,12 @@ small { font-size: 13px; }
 .meter.low i { background: linear-gradient(90deg, #ff5a55 var(--v), var(--line) 0); } .meter.low b { color: #ff8f8a; }
 
 #app { flex: 1; width: 100%; max-width: 640px; margin: 0 auto; }
-#city { position: relative; width: 100%; max-width: 480px; margin: 0 auto; }
-#map { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+#city { position: relative; width: 100%; height: clamp(220px, min(44dvh, 76vw), 480px); margin: 0 auto; overflow: hidden; background: #2f7fa8; touch-action: pan-y; cursor: default; } #city.near { touch-action: none; cursor: grab; } #city.near:active { cursor: grabbing; }
+.title #city { height: min(52dvh, 92vw); } #map, #pins { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #pins { pointer-events: none; } #pins > * { pointer-events: auto; }
+#tools { position: absolute; right: 8px; bottom: 8px; z-index: 6; display: flex; gap: 6px; } #tools button { min-width: 40px; min-height: 40px; padding: 0 9px; font-size: 14px; font-weight: 700; color: #fff; background: rgb(23 19 43 / .82); border: 2px solid var(--line); border-radius: 6px; }
+#who { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; display: flex; gap: 10px; align-items: flex-start; max-width: 420px; padding: 8px 4px 8px 10px; font-size: 13px; line-height: 1.45; color: var(--brown); background: var(--paper); border-radius: 6px; } #who[hidden] { display: none; } #who img { width: 48px; height: 54px; image-rendering: pixelated; background: #cfe3c0; border-radius: 4px; } #who div { flex: 1; min-width: 0; } #who b { font-size: 16px; } #who .now { font-weight: 700; } #who .now.good { color: var(--green); } #who .now.bad { color: var(--red); } #who button { width: 40px; height: 40px; background: none; border: 0; }
 #pins > * { position: absolute; left: var(--x); top: var(--y); translate: calc(-50% + var(--dx, 0px)) calc(-50% + var(--dy, 0px)); }
-#city { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#city { user-select: none; -webkit-user-select: none; }
 .area { pointer-events: none; padding: 0 6px; font-size: 12px; font-weight: 700; white-space: nowrap; background: rgb(23 19 43 / .8); border-radius: 3px; } .area:empty { display: none; } .area b { color: var(--gold); } .area.bad b { color: #ff8f8a; }
 .hq { min-height: 26px; padding: 0 8px; font-size: 12px; font-weight: 900; color: #fff; background: var(--blue); border: 2px solid #c9d4f8; border-radius: 4px; } .hq::after { content: ""; position: absolute; inset: -9px; } body:not(.day) .hq { display: none; }
 /* 圖釘：外圈＝辦案進度；突發的外圈＝剩下的時間 */
@@ -40,7 +42,7 @@ small { font-size: 13px; }
 
 #clock { display: flex; align-items: center; gap: 6px; padding: 8px 12px 0; } #clock:empty { display: none; } #clock strong { font-size: 24px; line-height: 1; font-variant-numeric: tabular-nums; } #clock i { flex: 1; height: 5px; margin: 0 4px; background: linear-gradient(90deg, #7da2ff var(--v), var(--line) 0); }
 #clock button { min-width: 46px; min-height: 40px; padding: 0 9px; font-size: 14px; font-weight: 700; background: none; border: 2px solid var(--line); border-radius: 6px; white-space: nowrap; } #clock [aria-pressed=true] { color: #231a08; background: var(--gold); border-color: var(--gold); } #clock .nudge { color: #fff; background: #1f7a55; border-color: #46c08e; }
-#squad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 0 10px; } body:not(.day) :is(#squad, #orders, #radio) { display: none; }
+#squad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 6px 10px 0; } body:not(.day) :is(#squad, #orders, #radio) { display: none; }
 .chip { position: relative; display: grid; justify-items: center; align-content: start; padding: 5px 2px 9px; line-height: 1.35; background: var(--desk); border: 2px solid var(--line); border-radius: 6px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; } .chip * { pointer-events: none; }
 .chip .face { width: 36px; height: 36px; } .chip b { font-size: 13px; white-space: nowrap; } .chip mark { font-size: 11px; padding: 0 4px; white-space: nowrap; } .chip small { font-size: 11px; color: var(--dim); white-space: nowrap; } .chip i { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: linear-gradient(90deg, #46c08e var(--v), #57305a 0); }
 .chip.on { border-color: var(--gold); background: #4a3d1e; } .chip.wait small, .chip.tired small { color: #ff8f8a; } .chip.work small { color: #9dbbff; } .chip.tired .face { filter: grayscale(1); }
@@ -100,13 +102,13 @@ dialog .cop { color: #2c2338; background: var(--paper); border-color: #d2b57c; }
 @media (max-width: 460px) { #bar { gap: 8px; } #meters { gap: 9px; } .meter { font-size: 12px; } .meter small { display: none; } #meters > strong { font-size: 14px; } }
 /* 電腦、平板橫放：地圖在左，桌面在右自己捲 */
 @media (min-width: 900px), (min-width: 700px) and (max-height: 500px) {
-  body { height: 100dvh; min-height: 0; } #app { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 1fr); min-height: 0; grid-template-rows: minmax(0, 1fr); } #ops { align-self: center; max-height: 100%; overflow: auto; } #city { max-width: min(100%, max(300px, calc((100dvh - 400px) * 1.52))); } body:not(.day) #city { max-width: min(100%, calc((100dvh - 140px) * 1.52)); }
+  body { height: 100dvh; min-height: 0; } #app { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 1fr); min-height: 0; grid-template-rows: minmax(0, 1fr); } #ops { align-self: center; max-height: 100%; overflow: auto; } #city { height: max(230px, calc(100dvh - 370px)); } body:not(.day) #city { height: calc(100dvh - 150px); }
   #desk { overflow: auto; padding: 18px 20px; } #foot { justify-content: flex-end; padding-right: max(20px, calc((100vw - 1240px) / 2 + 20px)); } #foot .btn { max-width: 420px; }
-  .title #city { margin: 0 auto; } .title #desk { align-self: center; }
+  .title #desk { align-self: center; }
 }
 /* 手機橫拿：高度很少，警員卡縮成頭像＋名字，無線電只留一行 */
 @media (min-width: 700px) and (max-height: 500px) {
-  .day #city { max-width: 262px; } #clock { padding-top: 4px; } #bar { padding-top: 2px; padding-bottom: 2px; }
+  .day #city { height: max(150px, calc(100dvh - 235px)); } #clock { padding-top: 4px; } #bar { padding-top: 2px; padding-bottom: 2px; }
   .chip b { font-size: 12px; } .chip { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 0 3px; padding: 3px 1px 7px; } .chip .face { width: 24px; height: 24px; } .chip mark { display: none; } .chip small { grid-column: 1 / -1; line-height: 1.2; }
   #orders { min-height: 44px; padding: 3px 12px; } #orders .btn { min-height: 38px; } #radio { height: 24px; padding: 2px 10px; }
 }

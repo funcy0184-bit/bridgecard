@@ -1,7 +1,8 @@
 // 《治安不太好》畫面：所有狀態在 game.js，這裡只負責畫和按
-import { CHATTER, DISTRICTS, ENDINGS, FILES, INCIDENTS, LINKS, MEMOS, OFFICERS, RADIO, SKILLS, SUSPECTS } from "./data.js";
+import { CHATTER, DISTRICTS, ENDINGS, FILES, INCIDENTS, LINKS, MEMOS, OFFICERS, RADIO, SHOWS, SKILLS, SUSPECTS } from "./data.js";
 import * as G from "./game.js";
-import { CENTER, drawCity, face, paintCity, place, unplace } from "./art.js";
+import { CENTER, H, W, drawCity, face, paintCity, place, portrait, px, py, unplace } from "./art.js";
+import { bio, doing, feeling, live, populate } from "./life.js";
 
 const $ = id => document.getElementById(id), KEY = "city-save", R = G.RULES;
 const dlg = $("dlg"), calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -60,7 +61,7 @@ const put = (e, k, v) => { if (e["_" + k] !== v) { e["_" + k] = v; if (k.startsW
 const at = (e, { left, top }, dx = 0, dy = 0) => { put(e, "--x", `${left.toFixed(2)}%`); put(e, "--y", `${top.toFixed(2)}%`); put(e, "--dx", `${dx}px`); put(e, "--dy", `${dy}px`); };
 const areas = {}, pins = new Map(), dots = {}, chips = {};
 for (const k in DISTRICTS) { areas[k] = node("span", { className: "area" }); at(areas[k], CENTER[k]); $("pins").append(areas[k]); }
-const hq = node("button", { type: "button", className: "hq", "data-act": "hq" }, "總部"); at(hq, place(50, 50, 6)); $("pins").append(hq);
+const hq = node("button", { type: "button", className: "hq", "data-act": "hq" }, "總部"); at(hq, place(60, 60, 50)); $("pins").append(hq);
 const boss = node("button", { type: "button", className: "boss", "data-act": "boss", "aria-label": "老K的車" }, "K"); $("pins").append(boss);
 G.EXITS.forEach(([x, y], i) => { const e = node("span", { className: "exit" }, "出城"); e.dataset.i = i; at(e, place(x, y)); $("pins").append(e); });
 for (const o of OFFICERS) {
@@ -93,7 +94,7 @@ function paintOps() {
     put(chip, "class", `chip ${st} ${on ? "on" : ""} ${tired ? "tired" : ""}`); put(chip, "aria-pressed", String(on)); put(chip.querySelector("small"), "text", hunt ? (st === "hq" ? "等命令" : !ks.go ? "埋伏中" : u.goal === "k" ? "追車中" : u.path.length ? "趕路中" : "攔截中") : tired ? "累倒了" : DOING[st]); put(chip.querySelector("mark"), "text", u.perk && SKILLS[u.perk] ? `${SKILLS[o.skill][0]}・${SKILLS[u.perk][0]}` : SKILLS[o.skill] + (u.perk ? "＋" : "")); put(chip.lastChild, "--v", `${Math.round(u.energy)}%`);
     put(chip, "aria-label", `${o.name}，${SKILLS[o.skill]}，${DOING[st]}，體力 ${Math.round(u.energy)}`);
   }
-  for (const list of Object.values(crowd)) list.forEach((id, i) => { const u = s.crew[id], go = u.path.length; at(dots[id], place(u.x, u.y), go ? 0 : (i - (list.length - 1) / 2) * 25, go ? -21 : 17); });
+  for (const list of Object.values(crowd)) list.forEach((id, i) => { const u = s.crew[id], go = u.path.length; at(dots[id], place(u.x, u.y), go ? 0 : (i - (list.length - 1) / 2) * 25, go ? -21 : 21); });
   if (!day) { put($("clock"), "html", ""); put($("orders"), "html", ""); put($("radio"), "html", ""); return; }
   const run = speed && !dlg.open;
   if (hunt) {
@@ -106,7 +107,7 @@ function paintOps() {
   const green = s.day === 1 && !s.seed && OFFICERS.every(o => s.crew[o.id].goal === "hq") && s.time < 60; $("ops").classList.toggle("teach-pick", green && !sel.size); $("ops").classList.toggle("teach-go", green && !!sel.size);
   const mine = [...sel], road = mine.length && mine.every(i => ["patrol", "ticket"].includes(G.status(s, i)));
   put($("orders"), "html", mine.length ? `<p>點案件、馬路或總部，${mine.length > 1 ? `這 ${mine.length} 個人` : G.officerOf(mine[0]).name}就出發</p>${road ? btn("ticket", mine.every(i => s.crew[i].ticket) ? "改回巡邏" : "狂開罰單") : ""}${btn("recall", "回總部")}${btn("none", "取消")}`
-    : `<p>${run ? "點警員選人，可以選很多個" : "先點警員，再點地圖上要去的地方"}</p>${btn("all", "全員集合")}`);
+    : `<p>${run ? "點警員選人，可以選很多個" : "先點警員，再點地圖上要去的地方"}。點路人看他在忙什麼</p>${btn("all", "全員集合")}`);
   put($("radio"), "html", radio.slice(-3).map(r => `<p class="${r.kind ?? ""}"><time>${r.at}</time>${r.text}</p>`).join(""));
 }
 const call = (text, kind) => { radio.push({ at: hhmm(s.time), text, kind }); if (radio.length > 30) radio.shift(); };
@@ -223,7 +224,7 @@ function send(ids, to) {
   const r = G.order(s, ids, to); if (r.error) { call(r.error, "bad"); return; }
   if (s.phase === "chase") { SFX.go(); if (s.chase.go) call(`<b>${names(ids)}</b>${to === "k" ? "追上去" : "去前面堵"}。「${RADIO.chase[ids.at(-1)]}」`); sel.clear(); save(); return; }
   SFX.go(); const j = typeof to === "string" && G.jobOf(s, to), who = ids[ids.length - 1];
-  call(`<b>${names(ids)}</b>${to === "hq" ? "回總部" : j ? `前往「${j.title}」` : `去${G.beside(...G.snap(...to)).map(d => DISTRICTS[d].name).join("和")}中間站崗`}。${last[who] === s.time ? "" : `「${RADIO[to === "hq" ? "home" : "go"][who]}」`}`);
+  call(`<b>${names(ids)}</b>${to === "hq" ? "回總部" : j ? `前往「${j.title}」` : `去${G.beside(...G.snap(...to)).map(d => DISTRICTS[d].name).join("和")}${G.beside(...G.snap(...to)).length > 1 ? "中間" : ""}站崗`}。${last[who] === s.time ? "" : `「${RADIO[to === "hq" ? "home" : "go"][who]}」`}`);
   last[who] = s.time; sel.clear(); save();
 }
 const setSpeed = v => { speed = v; if (v) wanted = v; else if (s) save(); };
@@ -262,16 +263,16 @@ const ACT = {
   accuse: accuseSheet, blame(d) { const r = G.accuse(s, d.id || null); save(); if (r === "chase") { radio = []; sel.clear(); setSpeed(0); chaseSheet(); } else ending(); }, ending,
 };
 // 地圖空白處：有選人就派去最近的馬路站崗
-function mapSpot(x, y) { const r = $("map").getBoundingClientRect(); return unplace((x - r.left) / r.width, (y - r.top) / r.height); }
+function mapSpot(x, y) { const r = $("pins").getBoundingClientRect(); return unplace((x - r.left) / r.width, (y - r.top) / r.height); }
 let dragged = false;
 document.addEventListener("click", e => {
   if (dragged) { dragged = false; e.preventDefault(); return; }
   const b = e.target.closest("[data-act]");
-  if (!b) { if (sel.size && onMap() && $("city").contains(e.target)) { send([...sel], mapSpot(e.clientX, e.clientY)); render(); } return; }
+  if (!b) { if (!$("city").contains(e.target) || e.target.closest("#who")) return; if (sel.size && onMap()) { send([...sel], mapSpot(e.clientX, e.clientY)); render(); } else { const p = personAt(e.clientX, e.clientY); if (p) pickPerson(p); else if (picked1) pickPerson(null); } return; }
   if (b.disabled) return;
   const act = b.dataset.act, id = b.dataset.id, inDesk = $("desk").contains(b);
   ACT[act]({ ...b.dataset }, $("city").contains(b));
-  render();
+  if (["new", "resume", "next"].includes(act)) wholeCity(); render();
   if (inDesk && !dlg.open) $("desk").querySelector(`[data-act="${act}"][data-id="${id}"]`)?.focus({ preventScroll: true });
   if (flash) $("flash")?.scrollIntoView({ block: "center", behavior: calm.matches ? "auto" : "smooth" });
   if (["next", "end", "new", "resume", "blame", "retry"].includes(act)) scrollTo(0, 0), $("desk").scrollTop = 0;
@@ -308,6 +309,7 @@ function happen(ev) {
   const where = e => DISTRICTS[e.at].name;
   if (ev.type === "case") { SFX.alarm(); setSpeed(0); call(`新案件：<b>${G.caseOf(ev.id).title}</b>，${DISTRICTS[G.caseOf(ev.id).at].name}。時間先幫你暫停。`, "bad"); }
   if (ev.type === "incident") { const j = G.jobOf(s, ev.id); SFX.alarm(); call(`突發：<b>${j.title}</b>，${where(j)}，要 ${j.need} 個人，${hhmm(j.st.until)} 前。`, "bad"); }
+  if (ev.type === "cleared" || ev.type === "missed" || ev.type === "solved") { const at = seen[ev.id]; if (at) puff(at, ev.type !== "missed"); }
   if (ev.type === "cleared") { SFX.clear(); call(`<b>${ev.title}</b>解決了，辛苦${names(ev.who)}。`, "good"); }
   if (ev.type === "missed") { SFX.miss(); call(`<b>${ev.title}</b>沒人到場，${where(ev)}的人很不爽。`, "bad"); }
   if (ev.type === "tired") call(`<b>${G.officerOf(ev.who).name}</b>：「${RADIO.tired}」`, "bad");
@@ -320,12 +322,12 @@ function happen(ev) {
   if (ev.type === "solved") { call(`<b>${G.caseOf(ev.id).title}</b>處理完畢。`, "good"); result(ev.how, ev.id, ev); }
 }
 const turbo = Math.min(20, +new URLSearchParams(location.search).get("turbo") || 1); // 測試用快轉
-let due = 0, stale = false;
+let due = 0, stale = false; const seen = {};
 function advance(dt) {
   if (!onMap() || s.ending || !speed || dlg.open) return;
   due += dt * (s.phase === "chase" ? speed === 3 ? 4 : 1.7 : speed === 3 ? 20 : 7) * turbo;
   while (due >= 1 && speed && !dlg.open) {
-    due--; const list = G.tick(s); list.forEach(happen); if (list.length) stale = true;
+    due--; for (const j of G.jobs(s)) seen[j.id] = { x: G.SLOTS[j.slot].x, y: G.SLOTS[j.slot].y }; const list = G.tick(s); list.forEach(happen); if (list.length) stale = true;
     if (s.phase === "day" && s.time % 30 === 0) save();
     if (s.ending) { save(); if (!dlg.open) ending(); stale = true; return; }
     if (s.phase === "day" && s.time >= R.minutes && !dlg.open) { finishDay(); stale = true; return; }
@@ -334,18 +336,90 @@ function advance(dt) {
 // 最後一分鐘剛好有結案報告：關掉報告才收工
 dlg.addEventListener("close", () => { if (s?.phase === "day" && !s.ending && s.time >= R.minutes) { finishDay(); render(); } });
 
-// ---- 地圖動畫：一秒二十格，省電 ----
-const city = drawCity(), ctx = $("map").getContext("2d"), idle = { bank: 70, port: 55, old: 45, night: 80 };
-let prev = 0;
+// ---- 鏡頭：x、y 是看著哪裡（世界的點），z 是放大幾倍 ----
+const city = drawCity(), map = $("map"), ctx = map.getContext("2d"), world = populate(7), idle = { bank: 70, port: 60, old: 55, night: 80 };
+const cam = { x: W / 2, y: H / 2, z: 0, tx: W / 2, ty: H / 2, tz: 0, w: 0, h: 0, fit: 1 };
+let follow = null, picked1 = null, clock = 0;
+const zoomed = () => cam.tz > cam.fit * 1.05;
+function measure() {
+  const w = $("city").clientWidth, h = $("city").clientHeight; if (!w || !h || (w === cam.w && h === cam.h)) return;
+  const whole = !cam.z || !zoomed(); cam.w = w; cam.h = h; cam.fit = Math.min(w / W, h / 660); if (whole) wholeCity(true); else limit();
+}
+function limit() {
+  cam.tz = Math.max(cam.fit, Math.min(5, cam.tz)); const hw = cam.w / cam.tz / 2, hh = cam.h / cam.tz / 2;
+  cam.tx = hw * 2 >= W ? W / 2 : Math.max(hw - 30, Math.min(W - hw + 30, cam.tx)); cam.ty = hh * 2 >= 640 ? H / 2 + 20 : Math.max(hh + 20, Math.min(H - hh + 20, cam.ty));
+  $("city").classList.toggle("near", zoomed());
+}
+const jump = () => { cam.x = cam.tx; cam.y = cam.ty; cam.z = cam.tz; };
+function wholeCity(now) { follow = null; cam.tz = cam.fit; cam.tx = W / 2; cam.ty = H / 2; limit(); if (now || calm.matches) jump(); }
+// 以畫面上某一點為中心縮放
+function zoomAt(k, cx = cam.w / 2, cy = cam.h / 2, now = false) {
+  const wx = cam.tx + (cx - cam.w / 2) / cam.tz, wy = cam.ty + (cy - cam.h / 2) / cam.tz; cam.tz = Math.max(cam.fit, Math.min(5, cam.tz * k)); if (!follow) { cam.tx = wx - (cx - cam.w / 2) / cam.tz; cam.ty = wy - (cy - cam.h / 2) / cam.tz; } limit(); if (now || calm.matches) jump();
+}
+function look(x, y, z = Math.max(cam.tz, 2.4)) { cam.tz = z; cam.tx = px(x, y); cam.ty = py(x, y); limit(); if (calm.matches) jump(); }
+let view = { x: 0, y: 0, w: 1, h: 1 };
+function shoot(dt) {
+  measure(); if (follow && follow.act === "in" && !follow.path.length && follow.wait > 2) follow = null; if (follow) { cam.tx = px(follow.x, follow.y); cam.ty = py(follow.x, follow.y) + (cam.h > 260 ? 34 / cam.tz * 1.6 : 0); limit(); }
+  const k = 1 - Math.exp(-dt * 9); cam.x += (cam.tx - cam.x) * k; cam.y += (cam.ty - cam.y) * k; cam.z += (cam.tz - cam.z) * k; if (Math.abs(cam.z - cam.tz) < .002) cam.z = cam.tz;
+  const left = cam.x - cam.w / cam.z / 2, top = cam.y - cam.h / cam.z / 2, x = Math.floor(left), y = Math.floor(top), w = Math.ceil(cam.w / cam.z) + 2, h = Math.ceil(cam.h / cam.z) + 2; view = { x, y, w, h };
+  if (map.width !== w || map.height !== h) { map.width = w; map.height = h; }
+  map.style.cssText = `width:${w * cam.z}px;height:${h * cam.z}px;transform:translate(${(x - left) * cam.z}px,${(y - top) * cam.z}px);image-rendering:${cam.z * devicePixelRatio >= 1 ? "pixelated" : "auto"}`;
+  $("pins").style.cssText = `width:${W * cam.z}px;height:${H * cam.z}px;transform:translate(${-left * cam.z}px,${-top * cam.z}px)`;
+}
+
+// ---- 居民卡 ----
+const moodFace = p => p.mood > 62 ? "good" : p.mood > 42 ? "" : "bad";
+function pickPerson(p, zoom = true) {
+  picked1 = p; follow = p; if (!p) { $("who").hidden = true; return; } if (zoom && cam.tz < 2.4) look(p.x, p.y, 2.6);
+  const b = bio(p); $("who").innerHTML = `<img alt="" src="${portrait(p)}"><div><b>${p.name}</b> <small>${p.age} 歲・${b.job}</small><p class="now"></p><p>${b.habit}</p><p>${b.quirk}</p></div><button type="button" data-act="unwho" aria-label="關掉">✕</button>`; $("who").hidden = false; SFX.tap();
+}
+function personAt(cx, cy) {
+  const r = $("pins").getBoundingClientRect(), wx = (cx - r.left) / cam.z, wy = (cy - r.top) / cam.z; let best = null, min = Math.max(9, 18 / cam.z);
+  for (const p of world.people) { if (p.act === "in" && !p.path.length) continue; const d = Math.hypot(px(p.x, p.y) - wx, py(p.x, p.y) - 5 - wy); if (d < min) { min = d; best = p; } } return best;
+}
+Object.assign(ACT, {
+  zin() { zoomAt(1.8); }, zout() { zoomAt(1 / 1.8); if (!zoomed()) wholeCity(); },
+  walk() { const out = world.people.filter(p => p !== picked1 && (p.act !== "in" || p.path.length)); if (out.length) pickPerson(out[Math.random() * out.length | 0]); }, unwho() { pickPerson(null); },
+});
+
+// 拖地圖、兩指縮放、滾輪、連點兩下
+const fingers = new Map(); let pan = null;
+const box = () => $("city").getBoundingClientRect();
+$("city").addEventListener("pointerdown", e => {
+  if (e.button || e.target.closest(".unit, #who, #tools")) return; fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 1) pan = { x: e.clientX, y: e.clientY, moved: false }; else if (fingers.size === 2) { const [a, b] = [...fingers.values()]; pan = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), moved: true }; }
+});
+document.addEventListener("pointermove", e => {
+  if (!fingers.has(e.pointerId)) return; const old = fingers.get(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); if (!pan) return;
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = box(); if (pan.d) zoomAt(d / pan.d, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, true); pan.d = d; dragged = true; return; }
+  if (!pan.moved && Math.hypot(e.clientX - pan.x, e.clientY - pan.y) < 7) return; if (!pan.moved) { pan.moved = true; old[0] = pan.x; old[1] = pan.y; }
+  if (!zoomed()) return; dragged = true; follow = null; cam.tx -= (e.clientX - old[0]) / cam.z; cam.ty -= (e.clientY - old[1]) / cam.z; limit(); cam.x = cam.tx; cam.y = cam.ty;
+});
+for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, e => { if (!fingers.delete(e.pointerId)) return; if (!fingers.size) { pan = null; if (dragged) setTimeout(() => dragged = false, 60); } else { const [x, y] = [...fingers.values()][0]; pan = { x, y, moved: true }; } });
+$("city").addEventListener("wheel", e => { e.preventDefault(); const r = box(); zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0022)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+$("city").addEventListener("dblclick", e => { if (e.target.closest("button, #who") || sel.size) return; const r = box(); zoomAt(2, e.clientX - r.left, e.clientY - r.top); });
+
+// ---- 地圖動畫：一秒最多三十格；手機吃力就自動降 ----
+const hourNow = () => !s ? (15.5 + clock / 5) % 24 : s.phase === "day" ? R.open + s.time / 60 : 21.6;
+const darkness = h => h < 5 ? 1 : h < 6.5 ? (6.5 - h) / 1.5 : h < 16.6 ? 0 : Math.min(1, (h - 16.6) / 2.6);
+for (let i = 0; i < 90; i++) live(world, .5, 8.2);
+let prev = 0, cost = 0;
 function frame(t) {
   requestAnimationFrame(frame);
-  if (t - prev < 48 || document.hidden) return;
-  const dt = Math.min(.25, (t - prev) / 1000); prev = t; advance(dt);
-  const day = onMap(), hunt = s?.phase === "chase";
+  if (t - prev < (cost > 24 ? 64 : 32) || document.hidden) return;
+  const dt = Math.min(.25, (t - prev) / 1000); prev = t; advance(dt); const begin = performance.now(), still = calm.matches;
+  const day = onMap(), hunt = s?.phase === "chase", run = day && speed && !dlg.open, hour = hourNow(); if (!still) clock += dt;
+  const rain = s ? [0, 0, 0, 1, 0, 0, 1, .6][s.day] * (hour > 13 || hunt ? Math.min(1, hunt ? 1 : (hour - 13) * 2) : 0) : 0;
+  const jobs = hunt ? s.chase.go ? [{ x: G.EXITS[s.chase.exit][0], y: G.EXITS[s.chase.exit][1], urgent: true }] : [] : s?.phase === "day" ? G.jobs(s).map(j => ({ x: G.SLOTS[j.slot].x, y: G.SLOTS[j.slot].y, id: j.id, urgent: j.kind === "incident", busy: G.present(s, j.id).length > 0, fx: SHOWS[j.id] ?? SHOWS[j.title] ?? "clue" })) : [];
+  live(world, dt * (still ? 0 : run ? speed === 3 ? 4 : 2 : 1), hour, { rain: rain > 0, safe: s?.safe, scenes: jobs.filter(j => j.id && (j.urgent || j.busy)) });
+  shoot(still ? 1 : dt);
   if (day) { paintOps(); meters(); if (stale && !held) { stale = false; render(); } }
-  const crowd = {}, cars = !day ? [] : OFFICERS.filter(o => G.status(s, o.id) !== "hq").map(o => { const u = s.crew[o.id], k = `${u.x},${u.y}`, n = u.path.length ? 0 : crowd[k] = (crowd[k] ?? -1) + 1; return { x: u.x, y: u.y, path: u.path, on: sel.has(o.id), busy: G.status(s, o.id) === "work", dx: n ? (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 9 : 0, dy: 0 }; });
-  if (hunt && s.chase.go) cars.push({ ...s.chase, path: [], boss: true, busy: s.chase.stall });
-  paintCity(ctx, city, calm.matches ? 0 : t / 1000, s?.safe ?? idle, hunt ? s.chase.go ? [{ x: G.EXITS[s.chase.exit][0], y: G.EXITS[s.chase.exit][1], urgent: true }] : [] : day ? G.jobs(s).map(j => ({ ...G.SLOTS[j.slot], urgent: j.kind === "incident" })) : [], day && !hunt ? Math.max(0, (s.time - 480) / 240) : 1, cars);
+  if (picked1) { const e = $("who").querySelector(".now"), txt = `現在${doing(picked1)}，${feeling(picked1)}`; if (e && e.textContent !== txt) { e.textContent = txt; e.className = "now " + moodFace(picked1); } }
+  const crowd = {}, cars = !day ? [] : OFFICERS.filter(o => G.status(s, o.id) !== "hq").map(o => { const u = s.crew[o.id], k = `${u.x},${u.y}`, n = u.path.length ? 0 : crowd[k] = (crowd[k] ?? -1) + 1, [nx, ny] = u.path[0] ?? []; if (nx !== undefined) faces[o.id] = nx > u.x ? 0 : nx < u.x ? 2 : ny < u.y ? 3 : 1; return { x: u.x, y: u.y, path: u.path, face: faces[o.id] ?? 0, who: o.look, on: sel.has(o.id), busy: G.status(s, o.id) === "work", dx: n * 17 + (u.path.length ? 0 : 20), dy: n * 8.5 + (u.path.length ? 0 : 10) }; });
+  if (hunt && s.chase.go) { const k = s.chase; if (bossAt) { const dx = k.x - bossAt[0], dy = k.y - bossAt[1]; if (dx || dy) faces.k = Math.abs(dx) > Math.abs(dy) ? dx > 0 ? 0 : 2 : dy > 0 ? 1 : 3; } bossAt = [k.x, k.y]; cars.push({ ...k, path: [], boss: true, face: faces.k, busy: k.stall }); }
+  paintCity(ctx, city, world, view, { t: clock, night: hunt ? 1 : darkness(hour), safe: s?.safe ?? idle, jobs, cars, pick: picked1, rain, far: cam.z < .9 });
+  cost += (performance.now() - begin - cost) * .1;
 }
-requestAnimationFrame(frame);
-render();
+const faces = {}; let bossAt = null;
+const puff = (where, good) => city.puffs.push({ ...where, good, t: clock });
+render(); measure(); requestAnimationFrame(frame);

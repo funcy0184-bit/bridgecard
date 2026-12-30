@@ -12,7 +12,7 @@ await Promise.all([[390, 844], [1280, 800], [320, 568], [844, 390]].map(async ([
   p.setDefaultTimeout(8000);
   p.on("pageerror", e => errs.push(e.message)); p.on("response", r => { if (r.status() >= 400 && r.url().startsWith(base)) errs.push(r.url()); });
   const snap = async n => { if (shots) { await p.waitForTimeout(250); await p.screenshot({ path: `${shots}/${w}-${n}.png` }); } };
-  const wide = new Set(), look = async n => { const r = await p.evaluate(() => (document.documentElement.scrollWidth > innerWidth ? "page " : "") + [...document.querySelectorAll("dialog[open], dialog[open] *, .pin, .chip, #bar *, #clock *, #orders *")].filter(e => { if (e.closest(".stamp")) return false; const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }).map(e => e.className || e.tagName).slice(0, 3)); if (r) wide.add(`${n}:${r}`); };
+  const wide = new Set(), look = async n => { const r = await p.evaluate(() => (document.documentElement.scrollWidth > innerWidth ? "page " : "") + [...document.querySelectorAll("dialog[open], dialog[open] *, .pin, .chip, #bar *, #clock *, #orders *")].filter(e => { if (e.closest(".stamp, #city.near #pins")) return false; const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }).map(e => e.className || e.tagName).slice(0, 3)); if (r) wide.add(`${n}:${r}`); };
   // 用 DOM 點，時間在跑、圖釘在跳也點得準；真的滑鼠和觸控另外驗
   const click = q => p.evaluate(q => { const e = document.querySelector(q); e?.click(); return !!e; }, q), has = q => p.evaluate(q => !!document.querySelector(q), q);
   await p.goto(base + "/city/?turbo=10"); await p.waitForTimeout(400); await snap("0-title"); await look("title");
@@ -20,12 +20,18 @@ await Promise.all([[390, 844], [1280, 800], [320, 568], [844, 390]].map(async ([
   // 真的滑鼠：點人 → 點案件；拖曳 → 路上；改派 → 總部
   await p.click(".chip[data-id=fang]"); await p.click(".chip[data-id=man]"); await look("orders"); await p.locator(".pin[data-id=scam]").click({ force: true });
   ok((await p.textContent("#radio")).includes("保證獲利老師"), `${tag}：選兩個人點案件就出發`);
-  await p.locator(".chip[data-id=tuo]").scrollIntoViewIfNeeded(); const m = await p.locator("#map").boundingBox(), c = await p.locator(".chip[data-id=tuo]").boundingBox();
+  await p.locator(".chip[data-id=tuo]").scrollIntoViewIfNeeded(); const m = await p.locator("#pins").boundingBox(), c = await p.locator(".chip[data-id=tuo]").boundingBox();
   await p.mouse.move(c.x + 20, c.y + 20); await p.mouse.down(); await p.mouse.move(c.x + 30, c.y - 20, { steps: 3 }); await p.mouse.move(m.x + m.width * .82, m.y + m.height * .6, { steps: 4 }); await snap("3-drag"); await p.mouse.up();
   ok((await p.textContent("#radio")).includes("阿拓去"), `${tag}：把人拖到馬路上會去站崗`);
   await p.click("#clock [data-id='1']"); await p.waitForTimeout(260); await p.click("#clock [data-id='0']"); await snap("4-moving");
   ok(await p.locator(".unit:visible").count() === 3, `${tag}：三台車都在地圖上`);
   await click(".chip[data-id=tuo]"); await click(".hq"); ok((await p.textContent("#radio")).includes("阿拓回總部"), `${tag}：半路叫得回來`);
+  // 微觀世界：找路人、看卡片、鏡頭跟著拉近，再拉回全城
+  await p.click("[data-act=walk]"); await p.waitForTimeout(900); await snap("w-person"); await look("who"); const near = (await p.locator("#pins").boundingBox()).width;
+  ok(near > m.width * 1.8 && /歲/.test(await p.textContent("#who")) && /現在/.test(await p.textContent("#who .now")), `${tag}：看路人會拉近並寫他在幹嘛`);
+  const pb = await p.locator("#pins").boundingBox(), cb = await p.locator("#city").boundingBox(); await p.mouse.move(cb.x + cb.width * .15, cb.y + cb.height * .85); await p.mouse.down(); await p.mouse.move(cb.x + cb.width * .15 + 60, cb.y + cb.height * .85 - 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(200);
+  const pc = await p.locator("#pins").boundingBox(); ok(Math.abs(pc.x - pb.x) + Math.abs(pc.y - pb.y) > 20, `${tag}：拉近後可以拖地圖`);
+  await p.click("#who button"); for (let i = 0; i < 5; i++) await click("[data-act=zout]"); await p.waitForTimeout(700); ok(Math.abs((await p.locator("#pins").boundingBox()).width - m.width) < 6, `${tag}：拉遠回到全城`);
   await click(".pin[data-id=fire]"); await snap("5-sheet"); await look("sheet"); await click("dialog [data-act=burySheet]"); await look("bury"); await click("dialog [data-act=job]"); await click("dialog [data-act=close]");
 
   const main = id => { const c = CASES.find(c => c.id === id); return c && FILES[c.file].main; };
@@ -59,7 +65,7 @@ await Promise.all([[390, 844], [1280, 800], [320, 568], [844, 390]].map(async ([
   }
   await p.evaluate(() => scrollTo(0, 9999)); await click("#foot [data-act=accuse]"); await look("accuse"); await click("[data-act=blame][data-id=wei]"); await look("ambush"); await click("dialog [data-act=close]");
   // 圍捕：真的滑鼠點馬路埋伏。先故意擺爛讓他跑，再重新圍捕一次
-  const spot = async (ids, x, y) => { for (const i of ids) await click(`.chip[data-id=${i}]`); await p.evaluate(([x, y]) => { const r = document.getElementById("map").getBoundingClientRect(); document.getElementById("map").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * (140 + x - y) / 280, clientY: r.top + r.height * (34 + (x + y) / 2) / 184 })); }, [x, y]); };
+  const spot = async (ids, x, y) => { for (const i of ids) await click(`.chip[data-id=${i}]`); await p.evaluate(([x, y]) => { const r = document.getElementById("pins").getBoundingClientRect(); document.getElementById("map").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * (140 + x - y) / 280, clientY: r.top + r.height * (170 + (x + y) * 2) / 750 })); }, [x, y]); };
   const hide = async () => { await spot(["man", "gu"], 66, 36); await spot(["fang", "mai"], 36, 66); await spot(["tuo"], 96, 66); await spot(["rock"], 66, 96); };
   await p.waitForTimeout(150); ok(await p.evaluate(() => { const r = document.querySelector("[data-act=launch]").getBoundingClientRect(); return r.top >= 40 && r.bottom <= innerHeight; }), `${tag}：進圍捕時看得到地圖和發動按鈕`);
   await hide(); await look("hide"); await snap("d-hide"); await click("[data-act=launch]"); await click("#clock [data-id='3']");

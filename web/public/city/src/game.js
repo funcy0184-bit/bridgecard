@@ -1,4 +1,5 @@
 // 《治安不太好》規則引擎：一分鐘一步、沒有亂數、不碰畫面，測試直接跑這份
+import { beside, route as way, snap } from "./layout.js";
 import { CASES, CULPRITS, DISTRICTS, FILES, INCIDENTS, LINKS, MAIL, OFFICERS, SUSPECTS } from "./data.js";
 
 export const RULES = {
@@ -34,12 +35,13 @@ export function effect(how, sev, was) {
 export const effort = (how, sev) => how === "deep" ? 380 + 130 * sev : how === "quick" ? 110 + 50 * sev : how === "reopen" ? 260 : 50 + 40 * sev;
 
 // ---- 地圖：十字路，總部在路口。每條路夾在兩區中間，沿路十二個停車點，先用外圍的，車才有路可以跑 ----
+export { beside, snap };
 export const HQ = [66, 66];
 const ARMS = [[0, -1, ["bank", "port"]], [-1, 0, ["bank", "old"]], [1, 0, ["port", "night"]], [0, 1, ["old", "night"]]];
-export const SLOTS = [52, 28, 40].flatMap(d => ARMS.map(([x, y, by]) => ({ x: 66 + x * d, y: 66 + y * d, by })));
-export const beside = (x, y) => ARMS.find(([ax, ay]) => ax * (x - 66) + ay * (y - 66) > 0)?.[2] ?? [];
-export const snap = (x, y) => { const c = v => Math.round(Math.max(4, Math.min(128, v))); return Math.abs(x - 66) < Math.abs(y - 66) ? [66, c(y)] : [c(x), 66]; };
-const route = (u, x, y) => (u.x === 66 && x === 66) || (u.y === 66 && y === 66) ? [[x, y]] : [[...HQ], [x, y]];
+// 每區三個出事地點，散在巷子裡
+const SIGN = { bank: [-1, -1], port: [1, -1], old: [-1, 1], night: [1, 1] };
+export const SLOTS = [[31, 14], [14, 31], [31, 31]].flatMap(([a, b]) => Object.entries(SIGN).map(([d, [x, y]]) => ({ x: 66 + x * a, y: 66 + y * b, by: [d] })));
+const route = (u, x, y) => way(u.x, u.y, x, y);
 
 export const caseOf = id => CASES.find(c => c.id === id);
 export const officerOf = id => OFFICERS.find(o => o.id === id);
@@ -279,14 +281,14 @@ function ambush(s) {
 }
 // 被他跑了：證據還在，可以重新埋伏一次
 export function retry(s) { if (s.ending !== "escape") return false; s.ending = null; ambush(s); return true; }
-const armOf = u => ARMS.findIndex(([x, y]) => x * (u.x - 66) + y * (u.y - 66) > 0);
+const armOf = u => { const x = u.x - 66, y = u.y - 66; return ARMS.findIndex(([a, b]) => Math.abs(x) > Math.abs(y) ? a * x > 0 : b * y > 0); };
 export const placed = s => OFFICERS.filter(o => s.crew[o.id].goal !== "hq").length;
 function deploy(s, ids, to) {
   const k = s.chase;
   if (!k.go) {
     if (!Array.isArray(to)) return { error: "先把人放到路上埋伏" };
     let [x, y] = snap(...to); const far = v => Math.abs(v - 66) >= RULES.chase.clear ? v : 66 + (v < 66 ? -1 : 1) * RULES.chase.clear;
-    if (x === 66) y = far(y); else x = far(x);
+    if (x === 66) y = far(y); else if (y === 66) x = far(x);
     for (const id of ids) Object.assign(s.crew[id], { x, y, path: [], goal: "road" });
     return { ok: true };
   }

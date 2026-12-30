@@ -143,6 +143,12 @@ export const INCIDENTS = [
   { title: "二十人街頭對峙", need: 3 }, { title: "貨車強行闖關", need: 2 }, { title: "公園地下賭局", need: 2 }, { title: "神祕包裹滴答響", need: 2 },
 ];
 
+// 現場演出（畫法在 art.js 的 scene）；沒寫到的就是採證
+export const SHOWS = {
+  fire: "fire", race: "race", aunt: "music", kid: "live", dock: "fight", dust: "leak", theft: "thief", brawl: "fight", march: "crowd", claw: "thief", box: "box",
+  "搶匪騎腳踏車逃逸": "thief", "醉漢跟路燈吵架": "drunk", "機車行被砸店": "fight", "扒手鑽進人群": "thief", "兩車擦撞，四人對嗆": "fight", "有人翻牆進學校": "thief", "屋頂有可疑人影": "thief", "超商被拿香蕉搶劫": "thief", "二十人街頭對峙": "crowd", "貨車強行闖關": "race", "公園地下賭局": "table", "神祕包裹滴答響": "box",
+};
+
 // 無線電回話
 export const RADIO = {
   go: { man: "收到，泡麵先放著。", gu: "導航開好了，出發。", tuo: "已經在路上了。", rock: "嗯。", fang: "好，我去聊聊。", mai: "收、收到！" },

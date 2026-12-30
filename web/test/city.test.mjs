@@ -1,6 +1,7 @@
 // 《治安不太好》：規則、劇本完整性，還有幾種打法的平衡
 import { describe, expect, it } from "vitest";
 import { CASES, CULPRITS, DISTRICTS, ENDINGS, FILES, LINKS, MAIL, MEMOS, OFFICERS, SKILLS, SUSPECTS } from "../public/city/src/data.js";
+import { onRoad } from "../public/city/src/layout.js";
 import * as G from "../public/city/src/game.js";
 
 // ---- 程式玩家：每十分鐘看一次地圖，跟真人一樣只能下指令 ----
@@ -91,7 +92,7 @@ describe("調度", () => {
   });
   it("車永遠在路上，不會穿過房子", () => {
     const s = G.create(); G.order(s, ["man", "gu", "tuo"], [10, 60]); run(s, 80); G.order(s, ["man"], [66, 120]); G.order(s, ["gu"], [120, 66]);
-    for (let i = 0; i < 200; i++) { G.tick(s); for (const u of Object.values(s.crew)) expect(u.x === 66 || u.y === 66).toBe(true); }
+    for (let i = 0; i < 200; i++) { G.tick(s); for (const u of Object.values(s.crew)) expect(onRoad(u.x, u.y)).toBe(true); }
   });
   it("人不夠就壓不住場面，補到夠才會動", () => {
     const s = G.create(); G.order(s, ["man"], "fire"); run(s, 90); expect(s.cases.fire.work).toBe(0); expect(G.status(s, "man")).toBe("wait");
