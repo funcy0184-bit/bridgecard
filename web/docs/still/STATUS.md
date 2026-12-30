@@ -17,7 +17,7 @@
 |---|---|
 | `public/still/src/data.js` | 所有文字。**改內容只動這裡** |
 | `public/still/src/game.js` | 規則、記號變形、日記改寫、回話、結果判斷（純函式） |
-| `public/still/src/art.js` | 人物、九樣東西、場景 |
+| `public/still/src/art.js` | 布偶小熊（你）、雨衣小貓（阿澄）、九樣東西、場景。**不要畫成真人比例**，製作人說會恐怖谷 |
 | `public/still/src/main.js` | 每一步的畫面和操作（`STEPS`） |
 
 存檔在瀏覽器的 `still-save`；改了存檔結構要把 `VERSION` 加一。
