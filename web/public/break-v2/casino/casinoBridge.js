@@ -9,6 +9,7 @@ import { CasinoManager, CASINO_STATES, loadCasinoRecords } from './casinoManager
 import { setDefaultLv5Config } from './roguelikeDraft.js';
 import { GraftCompanions } from './graftCompanions.js';
 import { ElementSystem } from './elements.js';
+import { StageRules } from './stages.js';
 import { GhostForms } from './ghostForms.js';
 import { Recovery } from './recovery.js';
 import { CrewSystem } from './crew.js';
@@ -180,6 +181,7 @@ class CasinoBridge {
         INVALID_MAIN_AMOUNT: '主盤下注需為至少 50 的整數。',
         PARLAY_UNAVAILABLE: '本場次不開放跨場串關。',
         INVALID_CONTRACTS: '最多加三個條件。',
+        SIDE_BET_LOCKED: '這一戰還沒開放這個邊注。',
       };
       this.ui?.showError(msgMap[w.reason] || `下注失敗：${w.reason}`);
       return;
@@ -267,6 +269,7 @@ class CasinoBridge {
     this.recovery?.stop(g);
     this.crew?.stop(g);
     this.elements?.stop(g);
+    this.stages?.stop(g);
     for (const f of (g.fighterPool || g.fighters || [])) {
       f.activeModifiers = [];
       f.resolvedConfig = null;
@@ -316,9 +319,12 @@ class CasinoBridge {
     this.grafts = new GraftCompanions();
     this.grafts.start(g);
     const builds = [this.casino.p1Build, this.casino.p2Build];
+    const stage = this.casino.stage;
+    (this.stages = new StageRules()).start(g, stage);
+    if (stage) g.fx?.showBanner(`第 ${live.roundIndex} 戰`, stage.desc, '#ffb52e', 2);
     (this.recovery = new Recovery()).start(g);
     (this.ghosts = new GhostForms()).start(g, builds);
-    (this.elements = new ElementSystem()).start(g, builds, this.tuning.elements);
+    (this.elements = new ElementSystem()).start(g, builds, this.tuning.elements, { react: !stage || stage.react });
     (this.crew = new CrewSystem()).start(g, builds, this.tuning.crew ? this.tuning.crew.types : {});
     clearLevelGates(g);
     installLevelGates(g);
@@ -633,6 +639,7 @@ class CasinoBridge {
     if (!g.paused) {
       this._stepEnvironmentalEffects(g, realDt * (g.battleTimeScale || 1));
       stepLevelGates(g);
+      this.stages?.step(g);
       const dt = realDt * (g.battleTimeScale || 1);
       this._stepAura(g, dt);
       this.recovery?.step(g, dt);

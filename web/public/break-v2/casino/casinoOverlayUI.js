@@ -573,7 +573,7 @@ export class CasinoOverlayUI {
         <div class="${P}-elnodes">${els}</div>
         <div class="${P}-mix">
           <div class="${P}-slots">${slot(0, '拳頭')}<u>＋</u>${slot(1, '重擊與術式')}</div>
-          <p>${key ? `<b>${esc(E.reactions[key].name)}</b>${esc(E.reactions[key].desc)}。先用一種打中，再用另一種引爆。` : '兩格裝不同元素，先後打中就會爆出反應。'}</p>
+          <p>${key ? `<b>${esc(E.reactions[key].name)}</b>${esc(E.reactions[key].desc)}。先用一種打中，再用另一種引爆。${snap.nextStage && !snap.nextStage.react ? '第三戰才解開。' : ''}` : '兩格裝不同元素，先後打中就會爆出反應。'}</p>
           <ul>${Object.keys(E.reactions).map(k => { const [x, y] = k.split('+'); return `<li class="${k === key ? 'on' : ''}" title="${esc(E.reactions[k].desc)}"><i style="color:${E.list[x].color}">${E.list[x].name}</i><i style="color:${E.list[y].color}">${E.list[y].name}</i>${esc(E.reactions[k].name)}</li>`; }).join('')}</ul>
         </div>
       </section>`;
@@ -626,7 +626,7 @@ export class CasinoOverlayUI {
     const sideDefs = econ.sideBets || {};
     const minBet = econ.minBet || 50;
     const st = this._stakes(snap), bet = this.form.mainAmount;
-    const conDefs = econ.contracts || {}, cons = this.form.contracts || [], maxCon = econ.maxContracts || 3;
+    const conDefs = Object.fromEntries(Object.entries(econ.contracts || {}).filter(([id]) => !snap.contractIds || snap.contractIds.includes(id))), cons = this.form.contracts || [], maxCon = econ.maxContracts || 3;
     const boost = cons.reduce((m, id) => m * (conDefs[id] ? conDefs[id].mult : 1), 1);
     const CR = this._tuning && this._tuning.crew, myCrew = p1.crew;
     const chosen = Math.round((this.form.side === 'p1' ? odds.p1 : odds.p2) * boost * 100) / 100;
@@ -655,7 +655,7 @@ export class CasinoOverlayUI {
       ? `<div class="${P}-ticket on"><div><b>串關進行中</b><small>${ap.kind === 'demolition_2' ? '連兩場拆三棟樓' : '連贏兩場'}，本金 ${ap.stake}，過了 ${ap.legsCompleted}/${ap.legsNeeded} 關</small></div><span class="${P}-mult">×${Number(ap.accumulatedMult).toFixed(2)}</span></div>`
       : parlayOk
         ? `<div class="${P}-ticket${this.form.parlayKind ? ' on' : ''}"><div><b>兩關串關，本金 100</b><small>連中兩場倍率相乘，斷一場全沒</small></div>
-            ${seg('parlay', this.form.parlayKind, [[['', ''], '不串'], [['main_win_2', 'main_win_2'], '連贏兩場'], [['demolition_2', 'demolition_2'], '連拆三棟']], ' wide')}</div>`
+            ${seg('parlay', this.form.parlayKind, [[['', ''], '不串'], [['main_win_2', 'main_win_2'], '連贏兩場'], ...(snap.stage && snap.stage.sideBets ? [] : [[['demolition_2', 'demolition_2'], '連拆三棟']])], ' wide')}</div>`
         : '';
 
     const pen = (snap.activeMatchPenalties || []).map(p => (PENALTY_LABELS[p] && PENALTY_LABELS[p].name) || p).join('、');
@@ -667,7 +667,7 @@ export class CasinoOverlayUI {
     this._paint(`
       <header class="${P}-bar">
         <div class="${P}-ttl"><h2>${esc(sched.label.replace(/^R\d+・/, ''))}</h2>${this._roundsHtml(snap)}</div>
-        ${CR && myCrew && snap.roundIndex >= CR.fromRound ? `<button type="button" class="${P}-b gold" data-act="shop">小弟 ${myCrew.length}/${CR.max}</button>` : ''}
+        ${CR && myCrew && snap.roundIndex >= (snap.crewFrom || CR.fromRound) ? `<button type="button" class="${P}-b gold" data-act="shop">小弟 ${myCrew.length}/${CR.max}</button>` : ''}
         ${this._bankHtml(snap.chips)}
         <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
       </header>
@@ -676,6 +676,7 @@ export class CasinoOverlayUI {
         <div class="${P}-versus"><b>VS</b><small>${note}</small></div>
         ${this._fighterHtml('p2', p2, snap.p2LevelInfo, odds.p2, '')}
       </section>
+      ${snap.stage ? `<p class="${P}-stage"><b>${esc(snap.stage.verb)}</b>${esc(snap.stage.desc)}</p>` : ''}
       ${pen ? `<p class="${P}-alert">血債生效：${esc(pen)}</p>` : `<p class="${P}-alert" hidden></p>`}
       <section class="${P}-table">
         <div class="${P}-felt">
@@ -693,7 +694,7 @@ export class CasinoOverlayUI {
           </div>
           <div class="${P}-cons">
             <p>${cons.length ? `<b>×${boost.toFixed(2)}</b> ${cons.length} 個條件都要做到，差一個就算押中也沒收` : `加條件，賠率往上乘（最多 ${maxCon} 個）`}</p>
-            ${Object.keys(conDefs).map(id => `<button type="button" data-con="${id}" class="${cons.includes(id) ? 'on' : ''}" aria-pressed="${cons.includes(id)}" ${!cons.includes(id) && cons.length >= maxCon ? 'disabled' : ''}><strong>${esc(conDefs[id].name)}<em>×${conDefs[id].mult}</em></strong><small>${esc(conDefs[id].desc)}</small></button>`).join('')}
+            ${Object.keys(conDefs).map(id => `<button type="button" data-con="${id}" class="${cons.includes(id) ? 'on' : ''}" aria-pressed="${cons.includes(id)}" ${!cons.includes(id) && cons.length >= maxCon ? 'disabled' : ''}><strong>${esc(conDefs[id].name)}<em>×${conDefs[id].mult}</em></strong><small>${esc(id === 'blitz' && snap.blitzSec ? `${snap.blitzSec} 秒內打完` : conDefs[id].desc)}</small></button>`).join('')}
           </div>
         </div>
         <div class="${P}-tickets">${tickets}${parlay}</div>
@@ -740,6 +741,7 @@ export class CasinoOverlayUI {
         <ul class="${P}-facts">${facts.map(([k, v]) => `<li>${k} <b>${v}</b></li>`).join('')}</ul>
         <ol class="${P}-lines">${rows.map((r, i) => `<li style="--d:${START + i * STEP}ms"><span>${esc(r.label)}</span><b class="${r.val > 0 ? 'up' : r.val < 0 ? 'down' : 'zero'}">${r.note || (r.val > 0 ? `+${r.val}` : r.val < 0 ? r.val : '沒中')}</b></li>`).join('')}</ol>
         <div class="${P}-net"><small>這場${won ? '賺' : '賠'}</small><b data-count="${net}" data-from="0" data-sign data-wait="${endAt}">${net}</b>${this._bankHtml(snap.chips, '手上籌碼')}</div>
+        ${s.nextState === 'DRAFT' && snap.nextStage ? `<p class="${P}-stage next"><small>下一戰解開</small><b>${esc(snap.nextStage.verb)}</b>${esc(snap.nextStage.unlock)}</p>` : ''}
         ${dbl}${loan}
         <footer><button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
         <button type="button" class="${P}-b cta" data-act="proceed">${next}<i class="${P}-key"> Enter</i></button></footer>

@@ -961,6 +961,16 @@
       "medic": { "name": "郎中", "desc": "跟在旁邊幫你補血", "cost": 300, "hp": 110, "heal": 0.018, "speed": 290, "cooldown": 2.0, "range": 120, "color": "#3c9a72" }
     }
   },
+  "stages": {
+    "crewFrom": 4,
+    "list": [
+      {"verb": "打得到", "blitzSec": 14, "desc": "純肉搏。打不飛人、打不穿牆，誰先倒誰輸", "unlock": "只有拳頭和格擋", "launch": false, "body": {"powerMult": 0.95, "kbMult": 1, "speedMult": 1.05}, "kb": 0.2, "kbCap": 230, "koKb": 300, "walls": "none", "sever": false, "shake": 0.35, "shakeTier": 1, "moment": "", "brag": "", "react": false, "sideBets": ["final30Finish"], "contracts": ["blitz", "healthy", "clean", "comeback"], "interventions": ["OVERDRIVE_FLOW"]},
+      {"verb": "打飛", "blitzSec": 15, "desc": "第三拳和重擊會把人打離地，牆還是打不破", "unlock": "第三拳能把人打飛，流派招式開張", "launch": true, "kb": 0.62, "kbCap": 1000, "koKb": 900, "walls": "none", "sever": false, "shake": 0.6, "shakeTier": 2, "moment": "launch", "brag": "終於把人打離地了", "react": false, "sideBets": ["final30Finish"], "contracts": ["blitz", "healthy", "clean", "comeback"], "interventions": ["OVERDRIVE_FLOW", "FLAMMABLE_GAS"]},
+      {"verb": "打穿", "blitzSec": 13, "desc": "人會撞穿牆壁，兩種元素會引爆反應", "unlock": "能把人打穿牆，元素反應引爆", "launch": true, "kb": 0.85, "kbCap": 1650, "koKb": 1500, "walls": "wall", "sever": false, "shake": 0.8, "shakeTier": 3, "moment": "wall", "brag": "整個人穿牆過去了", "react": true, "sideBets": ["final30Finish"], "contracts": ["blitz", "healthy", "clean", "comeback"], "interventions": ["OVERDRIVE_FLOW", "AIRDROP_BUILDINGS", "FLAMMABLE_GAS"]},
+      {"verb": "打垮", "blitzSec": 9, "desc": "整棟樓會塌，手腳會斷，小弟可以進場", "unlock": "拆得掉整棟樓、打得斷手腳，還能請小弟", "launch": true, "kb": 1, "kbCap": 3600, "koKb": 0, "walls": "all", "sever": true, "shake": 1, "shakeTier": 3, "moment": "collapse", "brag": "一整棟樓垮下來", "react": true},
+      {"verb": "不是人", "blitzSec": 8, "desc": "力道全開，天空變紅，沒有人類了", "unlock": "力道全開，鬼神等級", "launch": true, "kb": 1.35, "kbCap": 3600, "koKb": 0, "walls": "all", "sever": true, "shake": 1.15, "shakeTier": 3, "moment": "", "brag": "", "react": true}
+    ]
+  },
   "casinoEconomy": {
     "startingChips": 1000,
     "minBet": 50,

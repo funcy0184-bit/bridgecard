@@ -559,3 +559,105 @@ describe("地下賭場｜招式樹與元素", () => {
     s = await elemSim("fire", "wind"); s.o.hp = 8; s.light(); s.run(4); expect(s.o.hp).toBe(1);
   });
 });
+
+describe("地下賭場｜五戰階梯", () => {
+  const tuning = JSON.parse(readFileSync(new URL("tuning.json", dir), "utf8")), L = tuning.stages.list;
+  const sim = async (round, applyHit) => {
+    const { StageRules } = await import("../public/break-v2/casino/stages.js");
+    const g = bootSim(), [a, b] = g.fighters, seen = [];
+    g.fighterPool = g.fighters; g.slowed = 0; g.slowmo = () => { g.slowed++; }; g.severLimb = () => { g.severed = (g.severed || 0) + 1; };
+    g.applyHit = applyHit || ((att, def, h) => { seen.push(h); const n = Math.hypot(h.dirX, h.dirY) || 1; def.vx = h.dirX / n * h.kb; def.vy = h.dirY / n * h.kb; def.hitstun = 1; def.launched = h.kb >= 640; def.setState(def.launched ? "launched" : "hitstun"); return "hit"; });
+    const S = new StageRules(); S.start(g, round ? L[round - 1] : null);
+    return { g, a, b, S, seen };
+  };
+  const HIT = { dmg: 90, kb: 2200, dirX: 1, dirY: -0.5, grade: 3, px: 0, py: 0, chargeU: 0.8 };
+  // 找一棟樓的一格牆（不是承重的底列）與底列
+  const wallOf = w => { for (const b of w.buildings) for (const s of b.storeys) for (let r = s.ceilR + 1; r < s.floorR; r++) for (let c = b.c0; c <= b.c1; c++) if (w.mat[w.idx(c, r)] && w.mat[w.idx(c, r)] !== 3) return { b, s, c, r }; };
+
+  it("第一戰：再大力也只會踉蹌，打不破牆、斷不了手，鏡頭幾乎不晃", async () => {
+    const { g, a, b, S, seen } = await sim(1), w = g.world;
+    g.applyHit(a, b, HIT);
+    expect(b.launched).toBe(false); expect(b.state).toBe("hitstun"); expect(Math.abs(b.vx)).toBeLessThanOrEqual(L[0].kbCap); expect(b.vy).toBeGreaterThanOrEqual(-120); expect(b.hitstun).toBeLessThanOrEqual(0.34);
+    expect(seen[0].dmg).toBe(90);   // 傷害不變，只壓效果
+    b.launched = true; b.vx = 3000; S.step(g); expect(b.launched).toBe(false); expect(b.vx).toBeLessThanOrEqual(L[0].kbCap);   // 抓摔等其他來源也壓住
+    const n = w.mat.filter(Boolean).length; w.damageCircle(w.W / 2, w.groundY - 100, 900, 99999); w.crater(w.W / 2, w.groundY, 3000, 5); expect(w.mat.filter(Boolean).length).toBe(n);
+    g.severLimb(b, 1, 0); expect(g.severed).toBeUndefined();
+    g.cam.shakeAmp = 0; g.cam.shakeTier(3, 1, 0); expect(g.cam.shakeAmp).toBeGreaterThan(0); expect(g.cam.shakeAmp).toBeLessThan(2);
+  });
+
+  it("第一戰沒有第三拳、上勾與下砸；大家體質一樣、不算流派；打完原樣還回來", async () => {
+    const seen = [], { g, a, b } = await sim(1, (x, y) => { seen.push(x.charId, y.ch.archetype); return "hit"; });
+    const mv = id => { a.startMove({ id, charge: false, st: 1, ac: 1, rc: 1 }); return a.move.d.id; };
+    a.onGround = true;
+    if (typeof MOVES !== "undefined") throw new Error("測試環境不該有全域 MOVES");
+    globalThis.MOVES = { jab1: { id: "jab1" }, airKick: { id: "airKick" }, heavy: { id: "heavy" } };
+    try { expect(["jab1", "jab2", "jab3", "upper", "wallDrive"].map(mv)).toEqual(["jab1", "jab2", "jab1", "jab1", "jab1"]); } finally { delete globalThis.MOVES; }
+    expect([a.ch.powerMult, a.ch.kbMult]).toEqual([b.ch.powerMult, b.ch.kbMult]);
+    g.applyHit(a, b, HIT); expect(seen).toEqual(["nobody", "NONE"]); expect(a.charId).toBe("breaker"); expect(b.ch.archetype).toBe("OVERCHARGE");
+  });
+
+  it("第二戰：第三拳會把人打離地，第一次打飛有慢動作，一場只演一次；牆還是打不破", async () => {
+    const { g, a, b, seen } = await sim(2), w = g.world;
+    g.applyHit(a, b, { ...HIT, kb: 380 }); expect(b.launched).toBe(false); expect(g.slowed).toBe(0);
+    a.move = { d: { id: "jab3" }, activeOn: true }; g.applyHit(a, b, { ...HIT, kb: 380, dirY: -0.2 });
+    expect(b.launched).toBe(true); expect(b.vy).toBeLessThan(-300); expect(g.slowed).toBe(1); expect(g.fx.banner.big).toBe("打飛了！");
+    g.applyHit(a, b, HIT); expect(g.slowed).toBe(1); expect(seen[2].kb).toBeLessThanOrEqual(L[1].kbCap);
+    const { c, r } = wallOf(w); expect(w.destroyCell(c, r, {})).toBe(false);
+  });
+
+  it("第三戰：牆打得穿，但整棟不會垮；第四戰什麼都拆得掉、手會斷", async () => {
+    const s3 = await sim(3), w = s3.g.world, { c, r } = wallOf(w);
+    expect(w.destroyCell(c, r, {})).toBe(true); expect(s3.g.fx.banner.big).toBe("打穿了！");
+    for (const b of w.buildings) for (let y = b.top; y <= b.bot; y++) for (let x = b.c0; x <= b.c1; x++) w.destroyCell(x, y, {});
+    w.updateStructure(); expect(w.collapses).toBe(0);
+    s3.g.severLimb(); expect(s3.g.severed).toBeUndefined();
+    const s4 = await sim(4), w4 = s4.g.world, b4 = w4.buildings[0];
+    for (let x = b4.c0; x <= b4.c1; x++) w4.destroyCell(x, b4.storeys[0].floorR, {});
+    w4.updateStructure(); expect(w4.collapses).toBe(1); s4.g.severLimb(); expect(s4.g.severed).toBe(1);
+  });
+
+  it("擊飛力道、鏡頭一戰比一戰大；離場後完全恢復原本規則", async () => {
+    for (let i = 1; i < 5; i++) { expect(L[i].kb).toBeGreaterThan(L[i - 1].kb); expect(L[i].shake).toBeGreaterThan(L[i - 1].shake); }
+    const { g, a, b, S, seen } = await sim(1); S.stop(g);
+    g.applyHit(a, b, HIT); expect(seen[0]).toBe(HIT); expect(b.launched).toBe(true); S.step(g); expect(b.launched).toBe(true);
+    const { c, r } = wallOf(g.world); expect(g.world.destroyCell(c, r, {})).toBe(true); g.severLimb(); expect(g.severed).toBe(1);
+  });
+
+  it("前三戰 KO 只是撂倒，不會飛上天；第四戰開始才會", async () => {
+    for (const [n, sky] of [[1, false], [2, false], [3, false], [4, true]]) {
+      const { g, a, b } = await sim(n, (x, y) => { y.ko = true; y.vx = 2650; y.vy = -950; g0.dramaticLoser = y; return "hit"; }), g0 = g;
+      g.applyHit(a, b, HIT); expect(g.dramaticLoser === b, `R${n}`).toBe(sky); if (!sky) expect(b.vx).toBe(L[n - 1].koKb);
+    }
+  });
+
+  it("做不到的事不能拿來賭：前三戰沒有斷肢、拆樓的注和條件，小弟第四戰才來", async () => {
+    const { CasinoManager } = await import("../public/break-v2/casino/casinoManager.js"), base = JSON.parse(readFileSync(new URL("../config/tuning.json", dir), "utf8"));
+    const m = new CasinoManager(tuning, { baseResolver: { baseConfig: base, resolveFighterConfig: null } }); m.startRun({ archetype: "PRISM", startLevel: 1, skillTree: true }); m.chips = 9999;
+    const bet = x => m.placeWager({ side: "p1", amount: 50, ...x });
+    for (const r of [1, 2, 3]) {
+      m.roundIndex = r; m._prepareMatch(); const s = m.getSnapshot();
+      expect(s.featuredSideBets).toEqual(["final30Finish"]); expect(s.contractIds).not.toContain("maim"); expect(s.interventions.map(i => i.id)).not.toContain("BLOOD_DEBT"); expect(m.p2Build.crew).toEqual([]);
+      expect(bet({ sideBets: { dismember: 100 } }).reason).toBe("SIDE_BET_LOCKED"); expect(bet({ contracts: ["wreck"] }).reason).toBe("INVALID_CONTRACTS"); expect(m.hireCrew("thug").reason).toBe("TOO_EARLY");
+      expect(m.chips).toBe(9999);
+    }
+    expect(bet({ parlay: { kind: "demolition_2", amount: 50 } }).reason).toBe("PARLAY_UNAVAILABLE");
+    bet({}); m.startLiveMatch(); expect(m.triggerIntervention("BLOOD_DEBT", 1).reason).toBe("LOCKED"); expect(m.chips).toBe(9949);
+    m.roundIndex = 4; m._prepareMatch(); expect(m.getSnapshot().contractIds).toContain("maim"); expect(m.hireCrew("thug").ok).toBe(true); expect(bet({ sideBets: { dismember: 100 }, contracts: ["wreck"] }).ok).toBe(true);
+  });
+
+  it("速戰的秒數跟著這一戰的節奏走", async () => {
+    const { CasinoManager } = await import("../public/break-v2/casino/casinoManager.js"), base = JSON.parse(readFileSync(new URL("../config/tuning.json", dir), "utf8"));
+    for (const [r, sec, hit] of [[5, 8, true], [5, 9, false], [2, 15, true]]) {
+      const m = new CasinoManager(tuning, { baseResolver: { baseConfig: base, resolveFighterConfig: null } }); m.startRun({ archetype: "PRISM", startLevel: 1, skillTree: true }); m.roundIndex = r; m._prepareMatch();
+      m.placeWager({ side: "p1", amount: 50, contracts: ["blitz"] }); m.startLiveMatch(); expect(m.settleMatch({ winner: "p1", matchElapsed: sec }).contracts[0].hit).toBe(hit);
+    }
+  });
+
+  it("元素反應第三戰才會引爆", async () => {
+    expect(L.map(s => s.react)).toEqual([false, false, true, true, true]);
+    const { ElementSystem } = await import("../public/break-v2/casino/elements.js"), g = bootSim(), [p, o] = g.fighters, names = [];
+    g.applyHit = (x, y, h) => { y.hp -= h.dmg; return "hit"; }; g.fx.text = (x, y, s) => names.push(s);
+    const E = new ElementSystem(); E.start(g, [{ elements: { fire: 1, ice: 1 }, equip: ["fire", "ice"] }, {}], tuning.elements, { react: false });
+    g.applyHit(p, o, { dmg: 5, grade: 0 }); g.applyHit(p, o, { dmg: 5, isHeavy: true }); expect(names).toEqual([]); E.stop(g);
+  });
+});

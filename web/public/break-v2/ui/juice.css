@@ -282,3 +282,8 @@ body .odss-line{display:none}body .odss-fight>span{padding:12px 12px 9px}body .o
 .odc-go p{display:none}.odc-go .odc-b{width:100%}.odc-net{flex-wrap:wrap}
 }
 @media (prefers-reduced-motion:reduce){.odc-root *,.odss-root *,#resRank{animation:none!important;transition:none!important}}
+
+/* 五戰階梯 */
+.odc-stage{margin:0;font-size:18px;line-height:1.4;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;background:#0008;border-radius:8px;padding:8px 14px}.odc-stage b{font-size:24px;line-height:1.1;color:#ffb52e}.odc-stage small{font-size:12px;opacity:.8}
+.odc-stage.next{background:#ffb52e;color:#1b1406}.odc-stage.next b{color:#1b1406}
+@media (max-width:960px){.odc-stage{font-size:12px;padding:6px 10px}.odc-stage b{font-size:18px}}

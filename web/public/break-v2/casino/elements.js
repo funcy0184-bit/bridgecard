@@ -7,8 +7,9 @@ const ORDER = ['fire', 'ice', 'bolt', 'wind'];
 export const reactionKey = (a, b) => (a && b && a !== b ? [a, b].sort((x, y) => ORDER.indexOf(x) - ORDER.indexOf(y)).join('+') : null);
 
 export class ElementSystem {
-  start(g, builds, defs) {
+  start(g, builds, defs, { react = true } = {}) {
     this.defs = defs;
+    this.react = react;   // 賭場前兩戰只有單一元素效果，還不會引爆反應
     this.time = 0;
     this.jobs = [];
     this.fx = [];
@@ -35,7 +36,7 @@ export class ElementSystem {
     const heavy = !!(h.isSkill || h.isHeavy || (h.grade || 0) >= 2 || (h.chargeU || 0) >= 0.35), e = heavy ? A.heavy : A.fist;
     if (!e) return res;
     const m = D.mark;
-    if (m && m.by === att && m.id !== e.id && A.cd <= 0) {
+    if (this.react && m && m.by === att && m.id !== e.id && A.cd <= 0) {
       D.mark = null;
       A.cd = ELEMENT_CONFIG.reactCooldownSec;
       this.busy = true;
