@@ -262,6 +262,26 @@ describe("牌桌介面", () => {
     click(ui, "amt", "ALL"); expect(ui.form.mainAmount).toBe(900);
   });
 
+  it("推錢只到手上有的，最少留在 50；狠話一次一句，再按一次收回", async () => {
+    const ui = await makeUI(); ui.form.sideBets = {}; ui.form.contracts = []; ui.sfx.sfxDare = () => {};
+    expect(ui._setBet(5000)).toBe(true); expect(ui.form.mainAmount).toBe(1000); expect(ui._setBet(5000)).toBe(false);
+    click(ui, "add", "-50"); expect(ui.form.mainAmount).toBe(950);
+    click(ui, "dare", "blitz"); click(ui, "dare", "comeback"); expect(ui.form.contracts).toEqual(["comeback"]);
+    click(ui, "dare", "comeback"); expect(ui.form.contracts).toEqual([]);
+  });
+
+  it("畫面上的「贏了拿」就是結算真的給的（含狠話）", async () => {
+    const { CasinoManager } = await import("../public/break-v2/casino/casinoManager.js");
+    const ui = await makeUI(), base = JSON.parse(readFileSync(new URL("../config/tuning.json", dir), "utf8"));
+    const m = new CasinoManager(ui._tuning, { baseResolver: { baseConfig: base, resolveFighterConfig: null }, rng: () => 0.5 });
+    m.startRun({ archetype: "PRISM", startLevel: 1 });
+    ui.form = { side: "p1", mainAmount: 350, sideBets: {}, parlayKind: "", contracts: ["blitz"] };
+    ui._renderPreMatch(m.getSnapshot());
+    const shown = Number(/data-count="(\d+)" data-count-key="pay"/.exec(ui.screenEl.innerHTML)[1]);
+    expect(m.placeWager({ side: "p1", amount: 350, contracts: ["blitz"] }).ok).toBe(true); m.startLiveMatch();
+    expect(m.settleMatch({ winner: "p1", matchElapsed: 3, facts: { p1: { hp: 1 }, p2: {} } }).mainPayout).toBe(shown);
+  });
+
   it("引擎沒有 DOM 也能載入，而且排在大廳前面；字型與授權都在", async () => {
     await import("../public/break-v2/ui/juice.js");
     expect(typeof globalThis.OverdriveJuice.morph).toBe("function");
@@ -364,6 +384,26 @@ describe("地下賭場｜條件、翻倍、小弟、恢復、練滿", () => {
     ({ m } = await manager());
     s = play(m, ["blitz", "comeback"], ok);
     expect(s.mainPayout).toBe(0); expect(s.mainResult).toBe("broken"); expect(s.contracts.map(c => c.hit)).toEqual([true, false]);
+  });
+
+  it("每場三句狠話：不重複、這一戰做得到、對手的專屬那句一定在，能斷手拆樓後至少有一句", async () => {
+    const { pickDares } = await import("../public/break-v2/casino/casinoManager.js");
+    const { tuning, C } = await manager(), D = tuning.casinoEconomy.dares, early = ["blitz", "healthy", "clean", "comeback"], ids = Object.keys(C);
+    expect(Object.keys(D.lines).sort()).toEqual(ids.slice().sort());
+    for (const pool of [early, ids]) for (const [arch, [sig]] of Object.entries(D.signature)) for (let i = 0; i < 40; i++) {
+      const d = pickDares(pool, arch, D, Math.random);
+      expect(new Set(d).size).toBe(3); expect(d.every(x => pool.includes(x))).toBe(true); expect(d).toContain(sig);
+      if (pool === ids) expect(d.some(x => D.hot.includes(x))).toBe(true);
+    }
+  });
+
+  it("開打後看得到狠話做到哪，跟結算的判定一致", async () => {
+    const cases = { blitz: { matchElapsed: 99 }, intact: { facts: { p1: { limbsLost: 1 } } }, maim: { facts: { p2: { limbsLost: 1 } } }, wreck: { buildingsDestroyed: 2 }, comeback: { facts: { p1: { hp: 0.4, minHp: 0.1 } } }, healthy: { facts: { p1: { hp: 0.3 } } }, clean: {} };
+    for (const [id, r] of Object.entries(cases)) {
+      const { m } = await manager(); m.placeWager({ side: "p1", amount: 100, contracts: [id] }); m.startLiveMatch();
+      const [d] = m.dareStatus(r), s = m.settleMatch({ winner: "p1", ...r });
+      expect([id, d.tone === "ok"]).toEqual([id, s.contracts[0].hit]);
+    }
   });
 
   it("條件最多三個，亂填的不收", async () => {

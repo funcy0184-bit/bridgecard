@@ -127,6 +127,16 @@ export function computeOdds(p1Build, p2Build, tuningData, liveAdjust = null) {
   };
 }
 
+// 這一戰能放的狠話：對手流派的專屬那句一定在；開始拆樓斷手之後，至少有一句跟這有關
+export function pickDares(ids, foeArchetype, D, rng) {
+  const pool = ids.slice(), out = [], take = f => { const c = pool.filter(f); if (c.length) out.push(pool.splice(pool.indexOf(c[Math.floor(rng() * c.length)]), 1)[0]); };
+  const sig = (D.signature[foeArchetype] || [])[0];
+  take(id => id === sig);
+  take(id => D.hot.includes(id));
+  while (out.length < D.perMatch && pool.length) take(() => true);
+  return out;
+}
+
 // 五戰階梯：這一戰做得到的事。只有招式樹開局才有，其他開法照原本全開
 export function stageFor(round, tuningData) {
   const L = tuningData && tuningData.stages && tuningData.stages.list;
@@ -373,6 +383,25 @@ export class CasinoManager {
   get stage() { return this.p1Build && this.p1Build.skills ? stageFor(this.roundIndex, this.tuningData) : null; }
   // 這一戰開放哪些邊注／條件／黑哨；回傳 null＝全部
   _allowed(kind) { const s = this.stage; return (s && s[kind]) || null; }
+  contractIds() { const ok = this._allowed('contracts'); return Object.keys(this.econ.contracts || {}).filter(id => !ok || ok.includes(id)); }
+
+  // 比賽進行中，放出去的狠話做到哪了。tone：ok 目前算數、todo 還沒做到、fail 沒救了
+  dareStatus({ facts = {}, matchElapsed = 0, buildingsDestroyed = 0 } = {}) {
+    const w = this.activeWager;
+    if (!w) return [];
+    const me = facts[w.side] || {}, foe = facts[w.side === 'p1' ? 'p2' : 'p1'] || {}, hp = Math.round((me.hp ?? 1) * 100), left = Math.ceil(this.blitzSec() - matchElapsed), n = Math.min(2, buildingsDestroyed);
+    const S = {
+      blitz: () => (left > 0 ? ['todo', `剩 ${left} 秒`] : ['fail', '超過時間了']),
+      intact: () => (me.limbsLost > 0 ? ['fail', '手腳斷過了'] : ['ok', '手腳都在']),
+      healthy: () => [hp >= 50 ? 'ok' : 'todo', `血 ${hp}%，要留 50%`],
+      maim: () => (foe.limbsLost > 0 ? ['ok', '打斷了'] : ['todo', '還沒打斷手腳']),
+      wreck: () => [n >= 2 ? 'ok' : 'todo', `拆樓 ${n}/2`],
+      clean: () => (this.tookOverThisMatch || this.interventionUsesThisMatch ? ['fail', '你出手了'] : ['ok', '沒插手']),
+      comeback: () => ((me.minHp ?? 1) <= 0.2 ? ['ok', '夠慘了，贏回來'] : ['todo', `血 ${hp}%，要先掉到 20%`]),
+    };
+    return (w.contracts || []).map(id => { const [tone, text] = S[id](); return { id, tone, text }; });
+  }
+
   blitzSec() { return (this.stage && this.stage.blitzSec) || 15; }
   crewFrom() { return this.stage ? this.tuningData.stages.crewFrom : this.tuningData.crew.fromRound; }
 
@@ -409,6 +438,8 @@ export class CasinoManager {
     this.p1Build = deepClone(this.p1Resolved.build);
     this.p2Build = deepClone(this.p2Resolved.build);
     this.currentOdds = computeOdds(this.p1Build, this.p2Build, this.tuningData);
+    const con = this.econ.contracts || {};
+    this.dares = this.econ.dares ? pickDares(this.contractIds(), this.p2Build.archetype, this.econ.dares, this.rng).sort((a, b) => con[a].mult - con[b].mult) : [];
     this.state = CASINO_STATES.PRE_MATCH;
   }
 
@@ -1120,7 +1151,8 @@ export class CasinoManager {
       stage: this.stage,
       nextStage: this.nextStage,
       featured: this.state === CASINO_STATES.DRAFT ? deepClone(this.featured || []) : [],
-      contractIds: Object.keys(this.econ.contracts || {}).filter(id => !this._allowed('contracts') || this._allowed('contracts').includes(id)),
+      contractIds: this.contractIds(),
+      dares: (this.dares || []).slice(),
       blitzSec: this.blitzSec(),
       crewFrom: this.tuningData.crew ? this.crewFrom() : 0,
       p1Build: deepClone(this.p1Build),

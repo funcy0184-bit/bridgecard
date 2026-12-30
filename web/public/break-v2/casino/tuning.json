@@ -1035,6 +1035,12 @@
       "clean": { "name": "君子", "desc": "不用黑哨也不接管", "mult": 1.1 },
       "comeback": { "name": "絕地反殺", "desc": "我方曾掉到兩成血還贏", "mult": 3.2 }
     },
+    "dares": {
+      "perMatch": 3,
+      "hot": ["maim", "wreck"],
+      "lines": {"blitz": "眨個眼就送你回家", "intact": "我一根手指都不會少", "healthy": "你連我一半血都打不掉", "maim": "留一隻手下來再走", "wreck": "拆兩棟樓給你看", "clean": "不靠黑哨照樣贏你", "comeback": "剩一口氣也能贏你"},
+      "signature": {"OVERCHARGE": ["comeback", "讓你蓄滿打一拳，我還是贏"], "SUMMONER": ["healthy", "你的小鬼咬不動我"], "EARTH": ["blitz", "石頭還沒叫出來就結束了"], "PRISM": ["clean", "不用耍手段也能砸爛你的鏡子"]}
+    },
     "doubleUp": { "winChance": 0.48, "maxTimes": 3 },
     "sideBetsPerMatch": 2,
     "sideBets": {

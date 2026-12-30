@@ -434,7 +434,8 @@ class CasinoBridge {
     const stage = this.casino.stage, mv = this.casino.newMove;
     this._startSystems(g, [this.casino.p1Build, this.casino.p2Build], stage);
     this.opener = mv ? new Opener(g, mv, this.ui.pickTitle(mv, this.casino.p1Build.archetype)) : null;
-    if (stage) g.fx?.showBanner(`第 ${live.roundIndex} 戰`, stage.desc, '#ffb52e', 2);
+    const W = this.casino.activeWager, dare = W.contracts && W.contracts[0];
+    if (stage) g.fx?.showBanner(`第 ${live.roundIndex} 戰`, dare ? `「${this.ui.dareLine(dare, W.side, this.casino)}」` : stage.desc, '#ffb52e', 2);
 
     g.paused = false;
     g.setBattleTimeScale(this.watchSpeed);
@@ -794,12 +795,17 @@ class CasinoBridge {
       parryRegens: ms.parryRegens || 0,
       matchElapsed: g.matchElapsed || 0,
       matchDuration: dur,
-      facts: Object.fromEntries(['p1', 'p2'].map((k, i) => {
-        const f = g.fighters[i], max = f.resolvedConfig?.combat?.hp || 1450;
-        return [k, Object.assign({ hp: Math.max(0, f.hp / max) }, this.recovery?.report(f))];
-      })),
+      facts: this._facts(g),
     });
     this._renderUI();
+  }
+
+  // 狠話要看的事實：血量、最低血量、斷過幾次手腳
+  _facts(g) {
+    return Object.fromEntries(['p1', 'p2'].map((k, i) => {
+      const f = g.fighters[i], max = f.resolvedConfig?.combat?.hp || 1450;
+      return [k, Object.assign({ hp: Math.max(0, f.hp / max) }, this.recovery?.report(f))];
+    }));
   }
 
   _renderUI() {
@@ -824,6 +830,7 @@ class CasinoBridge {
       const r1 = Math.max(0, p1.hp / Math.max(1, max1));
       const r2 = Math.max(0, p2.hp / Math.max(1, max2));
       const dur = (g.tune && g.tune.combat && g.tune.combat.matchDurationSec) || 120;
+      liveCtx.dares = this.casino.dareStatus({ facts: this._facts(g), matchElapsed, buildingsDestroyed: g.world ? (g.world.collapses || 0) : 0 });
       liveCtx.takeoverPreview = this.casino.previewTakeoverTier({
         matchElapsed,
         matchDuration: dur,
