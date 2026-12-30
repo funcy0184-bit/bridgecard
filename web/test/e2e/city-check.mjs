@@ -50,16 +50,33 @@ await Promise.all([[390, 844], [1280, 800], [320, 568], [844, 390]].map(async ([
       if (d === 4 && n === 7) { const t = await p.textContent("#clock strong"); await p.reload(); await click("[data-act=resume]"); ok(await p.textContent("#clock strong") === t, `${tag}：重新整理接得回同一分鐘`); }
       await click("#clock [data-id='3']"); await p.waitForTimeout(260);
     }
+    if (d === 2) { await click("dialog [data-act=close]"); await click("[data-act=school]"); await look("school"); await click("dialog [data-act=school][data-id=tuo]"); await look("learn"); await snap("c-school"); await click("dialog [data-act=learn][data-how=talk]"); ok((await p.textContent(".chip[data-id=tuo] mark")) === "機・口", `${tag}：進修學會第二專長`); }
     await look("report"); if (d === 3) await snap("9-report"); await click("dialog [data-act=close]");
     const have = await p.locator("#desk .file").evaluateAll(l => l.map(e => e.dataset.id));
     if (d === 2 && have.length > 1) { await click("#desk [data-id=donate]"); await click("#desk .file:not([data-id=donate])"); ok((await p.textContent("#flash")).length > 0, `${tag}：連錯會說對不起來`); }
     for (const l of LINKS) if (l.pair.every(f => have.includes(f)) && !(await p.locator("#desk .found b").allTextContents()).includes(l.title)) { for (const f of l.pair) await click(`#desk .file[data-id=${f}]`); await click("dialog [data-act=close]"); }
     if (d < 7) { await click("#foot [data-act=next]"); await click("dialog .main"); }
   }
-  await click("#foot [data-act=accuse]"); await look("accuse"); await click("[data-act=blame][data-id=wei]"); await look("end"); await snap("b-end");
+  await p.evaluate(() => scrollTo(0, 9999)); await click("#foot [data-act=accuse]"); await look("accuse"); await click("[data-act=blame][data-id=wei]"); await look("ambush"); await click("dialog [data-act=close]");
+  // 圍捕：真的滑鼠點馬路埋伏。先故意擺爛讓他跑，再重新圍捕一次
+  const spot = async (ids, x, y) => { for (const i of ids) await click(`.chip[data-id=${i}]`); await p.evaluate(([x, y]) => { const r = document.getElementById("map").getBoundingClientRect(); document.getElementById("map").dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width * (140 + x - y) / 280, clientY: r.top + r.height * (34 + (x + y) / 2) / 184 })); }, [x, y]); };
+  const hide = async () => { await spot(["man", "gu"], 66, 36); await spot(["fang", "mai"], 36, 66); await spot(["tuo"], 96, 66); await spot(["rock"], 66, 96); };
+  await p.waitForTimeout(150); ok(await p.evaluate(() => { const r = document.querySelector("[data-act=launch]").getBoundingClientRect(); return r.top >= 40 && r.bottom <= innerHeight; }), `${tag}：進圍捕時看得到地圖和發動按鈕`);
+  await hide(); await look("hide"); await snap("d-hide"); await click("[data-act=launch]"); await click("#clock [data-id='3']");
+  await p.waitForFunction(() => document.querySelector("dialog[open] h2")?.textContent === "只差一個路口"); ok(true, `${tag}：埋伏完不管他，會被他跑掉`); await look("escape");
+  await click("dialog [data-act=retry]"); await click("dialog [data-act=close]"); await hide(); await click("[data-act=launch]"); await click("#clock [data-id='0']");
+  for (let n = 0; n < 120 && !await has("dialog[open]"); n++) {
+    const q = await p.evaluate(() => { const num = (e, v) => parseFloat(e.style.getPropertyValue(v)); const e = document.querySelector(".exit.next"); return { ex: num(e, "--x"), ey: num(e, "--y"), u: [...document.querySelectorAll(".unit")].map(e => ({ id: e.dataset.id, x: num(e, "--x"), y: num(e, "--y") })) }; });
+    q.u.sort((a, b) => Math.hypot(a.x - q.ex, a.y - q.ey) - Math.hypot(b.x - q.ex, b.y - q.ey));
+    const [x, y] = [[66, 4], [4, 66], [128, 66], [66, 128]][await p.evaluate(() => +document.querySelector(".exit.next").dataset.i)];
+    await spot(q.u.slice(0, 3).map(u => u.id), 66 + (x - 66) * .72, 66 + (y - 66) * .72); for (const u of q.u.slice(3)) await click(`.chip[data-id=${u.id}]`); await click(".boss");
+    if (n === 4) { await look("chase"); await snap("e-chase"); }
+    await click("#clock [data-id='1']"); await p.waitForTimeout(220); await click("#clock [data-id='0']");
+  }
+  await p.waitForSelector("dialog[open]"); await look("end"); await snap("b-end");
   const end = await p.textContent("dialog h2"); ok(end === "天亮了", `${tag}：玩到結局「${end}」 ${(await p.textContent("dialog table")).replace(/\s+/g, " ")}`);
   await p.keyboard.press("Escape"); ok(await p.locator("dialog[open]").count() === 1, `${tag}：結局按 Esc 不會卡住`);
-  await click("dialog [data-act=new]"); ok((await p.textContent("#meters")).includes("第 1"), `${tag}：可以重新上任`);
+  await click("dialog [data-act=new]"); ok((await p.textContent("#meters")).includes("第 1") && await p.evaluate(() => JSON.parse(localStorage.getItem("city-save")).culprit) === "bai", `${tag}：重新上任，老K換人了`);
   ok(!wide.size && !errs.length, `${tag}：沒有超出畫面、沒有錯誤 ${[...wide]} ${errs}`);
   await p.context().close();
 }).map(p => p.catch(e => ok(false, `中斷：${e.message.slice(0, 400)}`))));

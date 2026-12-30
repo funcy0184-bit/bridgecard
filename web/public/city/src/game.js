@@ -1,8 +1,8 @@
 // 《治安不太好》規則引擎：一分鐘一步、沒有亂數、不碰畫面，測試直接跑這份
-import { CASES, CULPRIT, DISTRICTS, FILES, INCIDENTS, LINKS, MAIL, OFFICERS } from "./data.js";
+import { CASES, CULPRITS, DISTRICTS, FILES, INCIDENTS, LINKS, MAIL, OFFICERS, SUSPECTS } from "./data.js";
 
 export const RULES = {
-  version: 2, days: 7, guesses: 3,
+  version: 3, days: 7, guesses: 3,
   open: 8, minutes: 720, // 08:00 到 20:00
   mid: { day: 3, score: 70 }, goal: 200,
   need: 4, // 指控要串起幾條推論
@@ -13,6 +13,8 @@ export const RULES = {
   skilled: 1.6, tired: .4, // 辦案效率：專長對、累倒
   energy: { work: .26, move: .08, field: .05, home: .22, night: 40 }, // 每分鐘扣／補多少體力
   incidents: [0, 2, 3, 4, 5, 6, 6, 6], window: 170,
+  train: [2, 4, 6], drive: 1.35, iron: .6, // 哪幾晚有進修名額；車技、體力加成
+  chase: { speed: 1.9, reach: 5, need: 3, clear: 30, stall: 6, cool: 16 }, // 圍捕：老K車速、多近算圍住、要幾台、不能離路口太近、被擋一次停多久、多久內不會再被擋
   patrol: 80, ticket: 40, // 站崗幾分鐘見效一次
 };
 
@@ -44,9 +46,10 @@ export const officerOf = id => OFFICERS.find(o => o.id === id);
 const hash = n => { n = Math.imul(n ^ n >>> 15, 0x2c1b3c6d); n = Math.imul(n ^ n >>> 12, 0x297a2d39); return (n ^ n >>> 15) >>> 0; };
 const cap = n => Math.max(0, Math.min(100, n));
 
-export function create() {
+// seed：第幾輪。決定老K是誰、突發狀況怎麼排；同一輪永遠一樣
+export function create(seed = 0) {
   const s = {
-    v: RULES.version, day: 1, time: 0, phase: "day", score: 0, trust: RULES.start.trust, safe: { ...RULES.start.safe },
+    v: RULES.version, seed, culprit: Object.keys(CULPRITS)[seed % 4], trains: 0, chase: null, day: 1, time: 0, phase: "day", score: 0, trust: RULES.start.trust, safe: { ...RULES.start.safe },
     crew: Object.fromEntries(OFFICERS.map(o => [o.id, { energy: 100, x: HQ[0], y: HQ[1], path: [], goal: "hq", ticket: false, post: 0 }])),
     cases: {}, incidents: [], files: [], links: [], guesses: 0, log: [], report: null, ending: null, midFail: false,
   };
@@ -56,9 +59,9 @@ export function create() {
 function open(s) { s.time = 0; s.dawn = { score: s.score, trust: s.trust, safe: avgSafe(s) }; s.incidents = []; spawn(s); }
 
 // 今天會冒出哪些突發狀況：照日期算好，同一天永遠一樣
-export function plan(day) {
+export function plan(day, seed = 0) {
   const n = RULES.incidents[day], keys = Object.keys(DISTRICTS);
-  return Array.from({ length: n }, (_, i) => { const h = hash(day * 97 + i * 13 + 5); return { id: `i${day}${i}`, kind: (day * 5 + i * 7) % INCIDENTS.length, at: keys[(h >>> 4) % 4], time: 110 + Math.round((RULES.minutes - 280) * (i + (h % 60) / 100) / n) }; });
+  return Array.from({ length: n }, (_, i) => { const h = hash(day * 97 + i * 13 + 5 + seed * 1009); return { id: `i${day}${i}`, kind: (day * 5 + i * 7 + seed * 3) % INCIDENTS.length, at: keys[(h >>> 4) % 4], time: 110 + Math.round((RULES.minutes - 280) * (i + (h % 60) / 100) / n) }; });
 }
 function slot(s, at) {
   const used = new Set(jobs(s).map(j => j.slot)), all = SLOTS.map((_, i) => i).filter(i => !used.has(i));
@@ -67,7 +70,7 @@ function slot(s, at) {
 function spawn(s) {
   const ev = [];
   for (const c of CASES) if (c.day === s.day && (c.hour - RULES.open) * 60 === s.time) { s.cases[c.id] = { state: "open", day: s.day, slot: slot(s, c.at), how: "deep", work: 0, pro: 0 }; ev.push({ type: "case", id: c.id }); }
-  for (const i of plan(s.day)) if (i.time === s.time) { s.incidents.push({ id: i.id, kind: i.kind, at: i.at, slot: slot(s, i.at), until: s.time + RULES.window, work: 0, state: "open" }); ev.push({ type: "incident", id: i.id }); }
+  for (const i of plan(s.day, s.seed)) if (i.time === s.time) { s.incidents.push({ id: i.id, kind: i.kind, at: i.at, slot: slot(s, i.at), until: s.time + RULES.window, work: 0, state: "open" }); ev.push({ type: "incident", id: i.id }); }
   return ev;
 }
 
@@ -88,18 +91,20 @@ export function status(s, id) {
   if (u.goal === "road") return u.ticket ? "ticket" : "patrol";
   const j = jobOf(s, u.goal); return j && present(s, j.id).length < j.need ? "wait" : "work";
 }
-const skilled = (o, j) => j.skill === o.skill;
-export const rate = (s, o, j) => (skilled(o, j) ? RULES.skilled : 1) * (s.crew[o.id].energy <= 0 ? RULES.tired : 1);
+export const has = (s, id, skill) => !!skill && (officerOf(id).skill === skill || s.crew[id].perk === skill);
+const skilled = (s, o, j) => has(s, o.id, j.skill);
+export const rate = (s, o, j) => (skilled(s, o, j) ? RULES.skilled : 1) * (s.crew[o.id].energy <= 0 ? RULES.tired : 1);
 export const progress = j => Math.min(1, j.st.work / effort(j.how, j.sev));
 export const distance = (u, x, y) => { let d = 0, a = u.x, b = u.y; for (const [i, j] of route(u, x, y)) { d += Math.abs(i - a) + Math.abs(j - b); a = i; b = j; } return d; };
-export const pace = (s, id) => (officerOf(id).skill === "force" ? RULES.fast : RULES.speed) * (s.crew[id].energy <= 0 ? .5 : 1);
+export const pace = (s, id) => (has(s, id, "force") ? RULES.fast : RULES.speed) * (s.crew[id].perk === "drive" ? RULES.drive : 1) * (s.crew[id].energy <= 0 ? .5 : 1);
 
 // ---- 指令 ----
-const live = s => s.phase === "day" && !s.ending;
+const live = s => s.phase === "day" && !s.ending, busy = s => ["day", "chase"].includes(s.phase) && !s.ending;
 // to："hq"、案件或突發的 id、或路上的 [x, y]（站崗巡邏）
 export function order(s, ids, to) {
-  if (!live(s)) return { error: "現在不能派人" };
+  if (!busy(s)) return { error: "現在不能派人" };
   if (!ids.length || ids.some(i => !s.crew[i])) return { error: "先選人" };
+  if (s.phase === "chase") return deploy(s, ids, to);
   const j = typeof to === "string" && to !== "hq" ? jobOf(s, to) : null;
   if (!Array.isArray(to) && to !== "hq" && !j) return { error: "那邊已經沒事了" };
   const [x, y] = Array.isArray(to) ? snap(...to) : j ? [SLOTS[j.slot].x, SLOTS[j.slot].y] : HQ;
@@ -135,19 +140,23 @@ function close(s, id) {
 }
 function over(s) { if (s.ending) return; if (s.trust <= 0) s.ending = "fired"; else if (Object.values(s.safe).every(v => v <= 0)) s.ending = "chaos"; }
 
+const drain = u => u.perk === "iron" ? { ...RULES.energy, work: RULES.energy.work * RULES.iron, move: RULES.energy.move * RULES.iron, field: RULES.energy.field * RULES.iron } : RULES.energy;
+function drive(u, go) {
+  while (go > 0 && u.path.length) {
+    const [x, y] = u.path[0], d = Math.abs(x - u.x) + Math.abs(y - u.y);
+    if (d <= go) { u.x = x; u.y = y; go -= d; u.path.shift(); } else { u.x += Math.sign(x - u.x) * go; u.y += Math.sign(y - u.y) * go; go = 0; }
+  }
+}
 // ---- 時間往前一分鐘，回傳這一分鐘發生的事 ----
 export function tick(s) {
+  if (s.phase === "chase") return pursue(s);
   if (!live(s) || s.time >= RULES.minutes) return [];
   s.time++;
-  const ev = spawn(s), E = RULES.energy;
+  const ev = spawn(s);
   for (const o of OFFICERS) {
-    const u = s.crew[o.id], was = u.energy;
+    const u = s.crew[o.id], was = u.energy, E = drain(u);
     if (u.path.length) {
-      let go = pace(s, o.id);
-      while (go > 0 && u.path.length) {
-        const [x, y] = u.path[0], d = Math.abs(x - u.x) + Math.abs(y - u.y);
-        if (d <= go) { u.x = x; u.y = y; go -= d; u.path.shift(); } else { u.x += Math.sign(x - u.x) * go; u.y += Math.sign(y - u.y) * go; go = 0; }
-      }
+      drive(u, pace(s, o.id));
       u.energy = cap(u.energy - E.move);
       if (!u.path.length) ev.push({ type: "arrive", who: o.id, goal: u.goal });
     } else if (u.goal === "hq") u.energy = cap(u.energy + E.home);
@@ -163,10 +172,10 @@ export function tick(s) {
   }
   for (const j of jobs(s)) {
     const on = present(s, j.id);
-    if (on.length >= j.need && (j.how !== "reopen" || on.some(o => skilled(o, j)))) for (const o of on) {
-      j.st.work += rate(s, o, j); s.crew[o.id].energy = cap(s.crew[o.id].energy - E.work);
+    if (on.length >= j.need && (j.how !== "reopen" || on.some(o => skilled(s, o, j)))) for (const o of on) {
+      const E = drain(s.crew[o.id]); j.st.work += rate(s, o, j); s.crew[o.id].energy = cap(s.crew[o.id].energy - E.work);
       if (s.crew[o.id].energy <= 0 && s.crew[o.id].energy + E.work > 0) ev.push({ type: "tired", who: o.id });
-      if (skilled(o, j)) j.st.pro = (j.st.pro ?? 0) + 1;
+      if (skilled(s, o, j)) j.st.pro = (j.st.pro ?? 0) + 1;
     }
     if (j.st.work >= effort(j.how, j.sev)) ev.push(finish(s, j, on));
     else if (j.kind === "incident" && s.time >= j.st.until) { const fx = effect("missed", j.sev); j.st.state = "missed"; close(s, j.id); apply(s, fx, j.at); note(s, "missed", { id: j.id }); ev.push({ type: "missed", title: j.title, at: j.at, fx }); }
@@ -192,7 +201,7 @@ export function endDay(s) {
   const news = [], last = s.day === RULES.days, before = s.dawn;
   // 提早收工：還沒處理的突發算漏接，還沒發生的就當沒你的事也照扣，不然提早下班最划算
   for (const j of jobs(s)) if (j.kind === "incident") missed(j.title, j.at, j.sev);
-  for (const p of plan(s.day)) if (p.time > s.time) missed(INCIDENTS[p.kind].title, p.at, INCIDENTS[p.kind].need);
+  for (const p of plan(s.day, s.seed)) if (p.time > s.time) missed(INCIDENTS[p.kind].title, p.at, INCIDENTS[p.kind].need);
   function missed(title, at, sev) { const fx = effect("missed", sev); apply(s, fx, at); note(s, "missed"); news.push({ how: "missed", title, fx }); }
   s.incidents = [];
   for (const c of CASES) {
@@ -215,11 +224,20 @@ export function endDay(s) {
     if (s.midFail) for (const id in s.crew) s.crew[id].energy = cap(s.crew[id].energy - 30);
     news.push({ how: s.midFail ? "midFail" : "midPass" });
   }
+  if (RULES.train.includes(s.day)) s.trains++;
   const mail = (MAIL[s.day] ?? []).filter(id => give(s, id));
   s.report = { day: s.day, before, news, mail, log: s.log.filter(l => l.day === s.day).map(l => l.how) };
   s.phase = "night"; s.guesses = RULES.guesses;
   over(s);
   return s.report;
+}
+
+// 進修：每人一次。what＝另一種專長、"drive" 車技、"iron" 體力
+export function train(s, id, what) {
+  const u = s.crew[id];
+  if (s.phase !== "night" || s.ending || !s.trains || !u || u.perk) return { error: "現在不能進修" };
+  if (!["lab", "force", "talk", "drive", "iron"].includes(what) || what === officerOf(id).skill) return { error: "這個他已經會了" };
+  u.perk = what; s.trains--; return { ok: true };
 }
 
 // 晚上把兩份檔案連起來。猜錯扣一次機會，重複的不扣
@@ -246,11 +264,67 @@ export function nextDay(s) {
 // 最後一晚：指控某人，或不指控（null）
 export function accuse(s, who) {
   if (s.phase !== "night" || s.day !== RULES.days || s.ending) return null;
-  const nailed = s.links.includes("slot") || s.links.includes("seal");
   s.accused = who;
   s.ending = who === null ? (s.score >= RULES.goal ? "award" : "desk")
-    : who !== CULPRIT ? "wrong" : s.links.length >= RULES.need && nailed ? "truth" : "weak";
-  return s.ending;
+    : who !== s.culprit ? "wrong" : s.links.length >= RULES.need && s.links.includes("slot") ? null : "weak";
+  if (!s.ending) ambush(s);
+  return s.ending ?? "chase";
+}
+
+// ---- 最終圍捕：證據齊了，老K開車逃。先埋伏六台車，再即時攔截 ----
+export const EXITS = ARMS.map(([x, y]) => [66 + x * 62, 66 + y * 62]);
+function ambush(s) {
+  s.phase = "chase"; s.chase = { go: false, time: 0, x: HQ[0], y: HQ[1], exit: 0, stall: 0, cool: 0, hits: 0 };
+  for (const u of Object.values(s.crew)) Object.assign(u, { x: HQ[0], y: HQ[1], path: [], goal: "hq", energy: 100, ticket: false });
+}
+// 被他跑了：證據還在，可以重新埋伏一次
+export function retry(s) { if (s.ending !== "escape") return false; s.ending = null; ambush(s); return true; }
+const armOf = u => ARMS.findIndex(([x, y]) => x * (u.x - 66) + y * (u.y - 66) > 0);
+export const placed = s => OFFICERS.filter(o => s.crew[o.id].goal !== "hq").length;
+function deploy(s, ids, to) {
+  const k = s.chase;
+  if (!k.go) {
+    if (!Array.isArray(to)) return { error: "先把人放到路上埋伏" };
+    let [x, y] = snap(...to); const far = v => Math.abs(v - 66) >= RULES.chase.clear ? v : 66 + (v < 66 ? -1 : 1) * RULES.chase.clear;
+    if (x === 66) y = far(y); else x = far(x);
+    for (const id of ids) Object.assign(s.crew[id], { x, y, path: [], goal: "road" });
+    return { ok: true };
+  }
+  if (to === "hq") return { error: "現在沒有人想回總部" };
+  for (const id of ids) { const u = s.crew[id]; if (to === "k") { u.goal = "k"; u.path = route(u, k.x, k.y); } else if (Array.isArray(to)) { u.goal = "road"; u.path = route(u, ...snap(...to)); } }
+  return { ok: true };
+}
+export function launch(s) {
+  if (s.phase !== "chase" || s.ending || s.chase.go) return { error: "現在不能發動" };
+  if (placed(s) < OFFICERS.length) return { error: "六個人都要就定位" };
+  s.chase.go = true; s.chase.exit = weakest(s); return { ok: true };
+}
+// 老K挑人最少的路，一樣少就挑近的
+function weakest(s) {
+  const k = s.chase, cost = EXITS.map(([x, y], i) => Object.values(s.crew).filter(u => armOf(u) === i).length * 22 + distance(k, x, y));
+  return cost.indexOf(Math.min(...cost));
+}
+function pursue(s) {
+  const k = s.chase, C = RULES.chase, ev = []; if (!k.go || s.ending) return ev;
+  k.time++;
+  for (const o of OFFICERS) { const u = s.crew[o.id]; if (u.goal === "k") u.path = distance(u, k.x, k.y) < 1 ? [] : route(u, k.x, k.y); drive(u, pace(s, o.id)); }
+  const near = OFFICERS.filter(o => distance(s.crew[o.id], k.x, k.y) <= C.reach).map(o => o.id);
+  if (near.length >= C.need) { s.ending = "truth"; ev.push({ type: "caught", who: near }); return ev; }
+  if (k.cool > 0) k.cool--;
+  if (k.stall > 0) { if (!--k.stall) { const was = k.exit; k.exit = weakest(s); ev.push({ type: "loose", exit: k.exit, turned: was !== k.exit }); } }
+  else if (near.length && !k.cool) { k.stall = C.stall * near.length; k.cool = k.stall + C.cool; k.hits++; ev.push({ type: "hit", who: near }); }
+  else {
+    const c = { x: k.x, y: k.y, path: route(k, ...EXITS[k.exit]) }, mid = c.path.length > 1; drive(c, C.speed); k.x = c.x; k.y = c.y;
+    if (mid && c.path.length < 2) { const was = k.exit; k.exit = weakest(s); if (was !== k.exit) ev.push({ type: "loose", exit: k.exit, turned: true }); }
+    if (!c.path.length) { s.ending = "escape"; ev.push({ type: "escape", exit: k.exit }); }
+  }
+  return ev;
+}
+
+// 文字裡的 {K} {seat} 這類換成這一輪的老K
+export function tell(s, text) {
+  const c = CULPRITS[s.culprit], rest = Object.values(CULPRITS).filter(x => x !== c).map((x, i) => `P-0${[2, 3, 5][i]} ${x.seat}`);
+  return text.replaceAll("{K}", SUSPECTS.find(x => x.id === s.culprit).name).replaceAll("{seats}", `${rest.join("、")}、<b>P-07 ${c.seat}</b>`).replaceAll("{seat}", c.seat).replaceAll("{gotcha}", c.gotcha).replaceAll("{truth}", c.truth);
 }
 
 export const valid = s => !!s && s.v === RULES.version && s.files.every(f => FILES[f]) && Object.keys(s.cases).every(caseOf);

@@ -86,7 +86,8 @@ export function paintCity(ctx, city, t, safe, hot, night, cars = []) {
   for (const c of cars) { let a = c.x, b = c.y; for (const [x, y] of c.path) { const n = Math.max(Math.abs(x - a), Math.abs(y - b)), off = t * 8 % 6; for (let i = 6 - off; i < n; i += 6) dot(ctx, c.on ? "#fff6df" : "#7da2ff", px(a + (x - a) * i / n, b + (y - b) * i / n) - 1, py(a + (x - a) * i / n, b + (y - b) * i / n), 2, 1); a = x; b = y; } }
   cars.forEach((c, i) => {
     const sx = Math.round(px(c.x, c.y) + (c.dx ?? 0)), sy = Math.round(py(c.x, c.y, 3) + (c.dy ?? 0)), a = Math.floor(t * 6 + i) % 2, lit = c.path.length || c.busy;
-    dot(ctx, "#120d26", sx - 6, sy, 12, 5); dot(ctx, "#120d26", sx - 3, sy - 3, 7, 4); dot(ctx, "#f4f1ff", sx - 5, sy, 10, 2); dot(ctx, "#3f6fe0", sx - 5, sy + 2, 10, 1); dot(ctx, "#9fd0ff", sx - 2, sy - 2, 5, 2);
+    dot(ctx, "#120d26", sx - 6, sy, 12, 5); dot(ctx, "#120d26", sx - 3, sy - 3, 7, 4); if (c.boss) { dot(ctx, "#28407e", sx - 5, sy, 10, 3); dot(ctx, "#6f8fd6", sx - 2, sy - 2, 5, 2); dot(ctx, "#fff3c4", sx + 4, sy + 1, 1, 1); if (c.busy) for (let q = 0; q < 4; q++) dot(ctx, "#cfc6ea", sx - 6 + (t * 20 + q * 5) % 14, sy - 6 - (t * 12 + q * 3) % 8, 2, 2); dot(ctx, "#ff5a5a", sx - 5, sy + 1, 1, 1); return; }
+    dot(ctx, "#f4f1ff", sx - 5, sy, 10, 2); dot(ctx, "#3f6fe0", sx - 5, sy + 2, 10, 1); dot(ctx, "#9fd0ff", sx - 2, sy - 2, 5, 2);
     dot(ctx, lit && a ? "#ff3b4e" : "#7a2436", sx - 2, sy - 5, 2, 2); dot(ctx, lit && !a ? "#6aa0ff" : "#26407e", sx + 1, sy - 5, 2, 2); dot(ctx, "#8d86a6", sx - 4, sy + 3, 2, 2); dot(ctx, "#8d86a6", sx + 3, sy + 3, 2, 2);
   });
   for (const k in safe) if (safe[k] < 30) { const [x, y] = BLOCK[k]; for (let i = 0; i < 12; i++) { const p = (t * .35 + i / 12) % 1; ctx.globalAlpha = .6 * (1 - p); const s = 3 + p * 6; dot(ctx, p < .15 ? "#ff8a3a" : "#8d86a6", px(x + 20, y + 30) + Math.sin(i * 2 + p * 5) * 5, py(x + 20, y + 30, 12 + p * 42), s, s); } ctx.globalAlpha = 1; }

@@ -1,6 +1,6 @@
 // 《治安不太好》：規則、劇本完整性，還有幾種打法的平衡
 import { describe, expect, it } from "vitest";
-import { CASES, CULPRIT, DISTRICTS, FILES, LINKS, MAIL, MEMOS, OFFICERS, SKILLS, SUSPECTS } from "../public/city/src/data.js";
+import { CASES, CULPRITS, DISTRICTS, ENDINGS, FILES, LINKS, MAIL, MEMOS, OFFICERS, SKILLS, SUSPECTS } from "../public/city/src/data.js";
 import * as G from "../public/city/src/game.js";
 
 // ---- 程式玩家：每十分鐘看一次地圖，跟真人一樣只能下指令 ----
@@ -13,15 +13,24 @@ function send(s, j, n) {
 }
 const main = j => FILES[G.caseOf(j.id).file].main;
 const rest = s => { for (const id of idle(s)) if (s.crew[id].energy < 45 && s.crew[id].goal !== "hq") G.order(s, [id], "hq"); };
-function play(turn, detective = true) {
-  const s = G.create();
+// 一半的人繞到老K前面堵，另一半在後面追
+const pincer = s => {
+  const [ex, ey] = G.EXITS[s.chase.exit], ids = OFFICERS.map(o => o.id).sort((a, b) => G.distance(s.crew[a], ex, ey) - G.distance(s.crew[b], ex, ey));
+  G.order(s, ids.slice(0, 3), [66 + (ex - 66) * .72, 66 + (ey - 66) * .72]); G.order(s, ids.slice(3), "k");
+};
+const chase = s => {
+  [[66, 36], [66, 36], [36, 66], [36, 66], [96, 66], [66, 96]].forEach((at, i) => G.order(s, [OFFICERS[i].id], at));
+  G.launch(s); for (let n = 0; !s.ending; n++) { if (n % 4 === 0) pincer(s); G.tick(s); }
+};
+function play(turn, detective = true, seed = 0) {
+  const s = G.create(seed);
   while (!s.ending) {
     while (!s.ending && s.time < G.RULES.minutes) { if (s.time % 10 === 0) turn(s); G.tick(s); }
     if (s.ending) break;
     G.endDay(s);
     if (s.ending) break;
     if (detective) for (const l of LINKS) if (l.pair.every(f => s.files.includes(f)) && !s.links.includes(l.id)) G.link(s, ...l.pair);
-    if (!G.nextDay(s)) G.accuse(s, detective ? CULPRIT : null);
+    if (!G.nextDay(s)) { G.accuse(s, detective ? s.culprit : null); if (s.phase === "chase") chase(s); }
   }
   return s;
 }
@@ -58,9 +67,16 @@ describe("劇本", () => {
   });
   it("每條推論的兩份檔案真的寫了同一個線索", () => {
     const clue = { front: "晨光基金會", evict: "明日開發", thursday: "週四", car: "左後燈", slot: "P-07", seal: "右上角" };
-    for (const l of LINKS) for (const f of l.pair) expect(FILES[f].text, `${l.id}/${f}`).toContain(clue[l.id]);
+    for (const l of LINKS) for (const f of l.pair) for (let n = 0; n < 4; n++) expect(G.tell(G.create(n), FILES[f].text), `${l.id}/${f}`).toContain(clue[l.id]);
   });
-  it("兇手在嫌疑人名單裡", () => expect(SUSPECTS.some(x => x.id === CULPRIT)).toBe(true));
+  it("四個嫌疑人輪流當老K，P-07 都寫對人，文字沒有漏換的記號", () => {
+    expect(Object.keys(CULPRITS).sort()).toEqual(SUSPECTS.map(x => x.id).sort());
+    for (let n = 0; n < 4; n++) {
+      const s = G.create(n), c = CULPRITS[s.culprit], text = G.tell(s, FILES.parking.text);
+      expect(text).toContain(`P-07 ${c.seat}`); for (const x of Object.values(CULPRITS)) expect(text.split(x.seat)).toHaveLength(2);
+      for (const x of [...Object.values(FILES), ...LINKS, ...Object.values(ENDINGS)]) expect(G.tell(s, x.title + x.text)).not.toMatch(/[{}]/);
+    }
+  });
 });
 
 describe("調度", () => {
@@ -133,10 +149,50 @@ describe("規則", () => {
   });
 });
 
+describe("進修", () => {
+  it("每人一次，用掉名額；第二專長真的能找到檔案", () => {
+    const s = G.create(); expect(G.train(s, "tuo", "talk").error).toBeTruthy(); G.endDay(s); G.nextDay(s); G.endDay(s); expect(s.trains).toBe(1);
+    expect(G.train(s, "tuo", "force").error).toBeTruthy(); expect(G.train(s, "tuo", "talk").ok).toBe(true); expect(G.train(s, "man", "iron").error).toBeTruthy();
+    G.nextDay(s); G.order(s, ["tuo", "rock"], "threat") ; run(s, 60); G.order(s, ["tuo", "rock"], "threat"); expect(run(s, 660).find(e => e.type === "solved" && e.id === "threat")?.file).toBe("letter");
+  });
+  it("車技開更快，體力撐更久", () => {
+    const s = G.create(), a = G.pace(s, "man"); s.crew.man.perk = "drive"; s.crew.gu.perk = "iron"; expect(G.pace(s, "man")).toBeGreaterThan(a);
+    G.order(s, ["gu", "fang"], "scam"); run(s, 200); expect(s.crew.gu.energy).toBeGreaterThan(s.crew.fang.energy);
+  });
+});
+
+describe("最終圍捕", () => {
+  const ready = spots => { const s = G.create(); s.day = 7; s.phase = "night"; s.links = ["front", "evict", "car", "slot"]; expect(G.accuse(s, "wei")).toBe("chase"); OFFICERS.forEach((o, i) => G.order(s, [o.id], spots[i])); return s; };
+  const go = (s, turn = () => {}) => { G.launch(s); let n = 0; while (!s.ending && n++ < 999) { turn(s, n); G.tick(s); } return s; };
+  const N = [66, 36], W = [36, 66], E = [96, 66], S = [66, 96], all = OFFICERS.map(o => o.id);
+  it("六個人都就定位才能發動，路口附近不能埋伏", () => {
+    const s = ready([N, N, W, W, E, S]); expect(G.order(s, ["man"], [66, 60]).ok).toBe(true); expect(s.crew.man.y).toBeLessThanOrEqual(36);
+    const t = G.create(); t.day = 7; t.phase = "night"; t.links = ["front", "evict", "car", "slot"]; G.accuse(t, "wei"); G.order(t, ["man"], N); expect(G.launch(t).error).toBeTruthy();
+  });
+  it("擺好不管他會跑掉，全部擠一條路也抓不到", () => {
+    expect(go(ready([N, N, W, W, E, S])).ending).toBe("escape");
+    expect(go(ready([N, N, N, N, N, N]), s => G.order(s, all, "k")).ending).toBe("escape");
+  });
+  it("無腦全部追在後面會被鑽掉，跑了可以重新圍捕", () => {
+    const s = go(ready([N, N, W, W, E, S]), s => G.order(s, all, "k")); expect(s.ending).toBe("escape");
+    expect(G.retry(s)).toBe(true); expect(s.phase).toBe("chase"); expect(s.ending).toBe(null); expect(G.retry(s)).toBe(false);
+  });
+  it("一半追、一半去前面堵，抓得到", () => {
+    for (const spots of [[N, W, E, S, N, W], [N, N, N, W, E, S]]) expect(go(ready(spots), (s, n) => n % 4 === 1 && pincer(s)).ending).toBe("truth");
+    const s = go(ready([N, N, W, W, E, S]), (s, n) => n % 4 === 1 && pincer(s)); expect(s.ending).toBe("truth"); console.log("圍捕花了", s.chase.time, "分鐘，撞了", s.chase.hits, "次");
+  });
+  it("不管怎麼擺都會有結果，不會無限繞圈", () => {
+    const P = [N, W, E, S, [66, 10], [10, 66], [120, 66], [66, 120]], n = { truth: 0, escape: 0 };
+    for (let i = 0; i < 400; i++) { const s = go(ready(all.map((_, k) => P[(i * 7 + k * k * 3 + (i >> k)) % 8])), i % 2 ? s => G.order(s, all, "k") : undefined); expect(s.ending).toBeTruthy(); n[s.ending]++; }
+    console.log("隨便擺 400 次", n);
+  });
+});
+
 describe("平衡：沒有無腦解", () => {
   const runs = { thoughtful: play(thoughtful), casual: play(casual), quickAll: play(quickAll, false), launder: play(launder), buryAll: play(buryAll, false), nothing: play(() => {}, false) };
   it("印出來看", () => { for (const [k, s] of Object.entries(runs)) console.log(k.padEnd(11), "第", s.day, "天", s.ending, "業績", s.score, "民心", s.trust, "治安", G.avgSafe(s), "推論", s.links.length, "漏接", s.log.filter(l => l.how === "missed").length, "放爛", s.log.filter(l => l.how === "expire").length); });
   it("用心查得到真相", () => expect(runs.thoughtful.ending).toBe("truth"));
+  it("換一輪、換老K，用心查一樣贏得了，擺爛一樣下台", () => { for (let n = 1; n < 9; n++) { const s = play(thoughtful, true, n); console.log("第", n + 1, "輪", s.culprit, s.ending, "業績", s.score, "民心", s.trust); expect(s.ending).toBe("truth"); expect(play(() => {}, false, n).ending).toBe("fired"); } });
   it("新手亂派也撐得到第七天", () => expect(runs.casual.day).toBe(7));
   it("只衝結案會拿獎，但一份主線證物都沒有", () => { expect(runs.quickAll.ending).toBe("award"); expect(runs.quickAll.files).not.toContain("phone"); });
   it("先吃案再重啟，業績和民心都輸給認真查", () => { expect(runs.launder.score).toBeLessThan(runs.thoughtful.score); expect(runs.launder.trust).toBeLessThan(runs.thoughtful.trust); });
