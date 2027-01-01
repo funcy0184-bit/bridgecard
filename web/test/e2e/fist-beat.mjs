@@ -22,7 +22,7 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   const p = await phone(844, 390);
   await p.goto(base); await p.waitForTimeout(500);
   ok(await p.locator("#beatLink").isVisible(), "拳刃交鋒主選單有「節奏對決」入口");
-  await p.locator("#beatLink").click(); await p.waitForURL(/beat\.html/); await p.waitForTimeout(700);
+  await p.locator("#beatLink").click(); await p.waitForURL(/\/beat(\.html)?(\?|$)/); await p.waitForTimeout(700);   // 正式站會把 beat.html 轉成 /fist/beat
   ok(await p.locator("#title").isVisible() && await p.locator("#start").isVisible(), "進得去，看到標題與「開打！」");
   await p.evaluate(() => __beat.setNoAI(true));
   await p.tap("#start"); await inBeat(p);
