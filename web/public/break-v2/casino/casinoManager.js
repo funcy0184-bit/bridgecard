@@ -14,6 +14,7 @@ import {
   generateDraftChoices,
   applyDraftChoice,
 } from './roguelikeDraft.js';
+import { rollFeatured } from './levelUp.js';
 import {
   TakeoverController,
   evaluateTakeoverTier,
@@ -126,10 +127,26 @@ export function computeOdds(p1Build, p2Build, tuningData, liveAdjust = null) {
   };
 }
 
-function pickFeaturedSideBets(tuningData, rng) {
+// 這一戰能放的狠話：對手流派的專屬那句一定在；開始拆樓斷手之後，至少有一句跟這有關
+export function pickDares(ids, foeArchetype, D, rng) {
+  const pool = ids.slice(), out = [], take = f => { const c = pool.filter(f); if (c.length) out.push(pool.splice(pool.indexOf(c[Math.floor(rng() * c.length)]), 1)[0]); };
+  const sig = (D.signature[foeArchetype] || [])[0];
+  take(id => id === sig);
+  take(id => D.hot.includes(id));
+  while (out.length < D.perMatch && pool.length) take(() => true);
+  return out;
+}
+
+// 五戰階梯：這一戰做得到的事。只有招式樹開局才有，其他開法照原本全開
+export function stageFor(round, tuningData) {
+  const L = tuningData && tuningData.stages && tuningData.stages.list;
+  return L ? L[clamp(round, 1, L.length) - 1] : null;
+}
+
+function pickFeaturedSideBets(tuningData, rng, allow = null) {
   const econ = (tuningData && tuningData.casinoEconomy) || {};
   const sideDefs = econ.sideBets || {};
-  const keys = Object.keys(sideDefs);
+  const keys = Object.keys(sideDefs).filter(k => !allow || allow.includes(k));
   const count = Math.min(keys.length, econ.sideBetsPerMatch || 2);
   const bag = keys.slice();
   const out = [];
@@ -240,7 +257,7 @@ function generateOpponentForRound(roundIndex, playerArchetype, tuningData, rng, 
   if (tree) rollOpponentSkills(build, tuningData.skills.opponentPoints[Math.min(roundIndex, 5) - 1] || 0, tuningData, rng);
   const C = tuningData && tuningData.crew;
   if (C) {
-    const n = C.opponent[Math.min(roundIndex, C.opponent.length) - 1] || 0, ids = Object.keys(C.types);
+    const n = tree && tuningData.stages && roundIndex < tuningData.stages.crewFrom ? 0 : C.opponent[Math.min(roundIndex, C.opponent.length) - 1] || 0, ids = Object.keys(C.types);
     build.crew = Array.from({ length: n }, () => ids[Math.floor(rng() * ids.length)]);
   }
   return { schedule: deepClone(sched), build };
@@ -331,6 +348,8 @@ export class CasinoManager {
     this.draftChoices = [];
     this.statPoints = 0;
     this.skillPoints = 0;
+    this.featured = [];
+    this.newMove = null;
     this.history = [];
     return this.getSnapshot();
   }
@@ -360,6 +379,32 @@ export class CasinoManager {
     return this.getSnapshot();
   }
 
+  /** 這一戰的階梯（沒有招式樹的開局回傳 null＝不限制） */
+  get stage() { return this.p1Build && this.p1Build.skills ? stageFor(this.roundIndex, this.tuningData) : null; }
+  // 這一戰開放哪些邊注／條件／黑哨；回傳 null＝全部
+  _allowed(kind) { const s = this.stage; return (s && s[kind]) || null; }
+  contractIds() { const ok = this._allowed('contracts'); return Object.keys(this.econ.contracts || {}).filter(id => !ok || ok.includes(id)); }
+
+  // 比賽進行中，放出去的狠話做到哪了。tone：ok 目前算數、todo 還沒做到、fail 沒救了
+  dareStatus({ facts = {}, matchElapsed = 0, buildingsDestroyed = 0 } = {}) {
+    const w = this.activeWager;
+    if (!w) return [];
+    const me = facts[w.side] || {}, foe = facts[w.side === 'p1' ? 'p2' : 'p1'] || {}, hp = Math.round((me.hp ?? 1) * 100), left = Math.ceil(this.blitzSec() - matchElapsed), n = Math.min(2, buildingsDestroyed);
+    const S = {
+      blitz: () => (left > 0 ? ['todo', `剩 ${left} 秒`] : ['fail', '超過時間了']),
+      intact: () => (me.limbsLost > 0 ? ['fail', '手腳斷過了'] : ['ok', '手腳都在']),
+      healthy: () => [hp >= 50 ? 'ok' : 'todo', `血 ${hp}%，要留 50%`],
+      maim: () => (foe.limbsLost > 0 ? ['ok', '打斷了'] : ['todo', '還沒打斷手腳']),
+      wreck: () => [n >= 2 ? 'ok' : 'todo', `拆樓 ${n}/2`],
+      clean: () => (this.tookOverThisMatch || this.interventionUsesThisMatch ? ['fail', '你出手了'] : ['ok', '沒插手']),
+      comeback: () => ((me.minHp ?? 1) <= 0.2 ? ['ok', '夠慘了，贏回來'] : ['todo', `血 ${hp}%，要先掉到 20%`]),
+    };
+    return (w.contracts || []).map(id => { const [tone, text] = S[id](); return { id, tone, text }; });
+  }
+
+  blitzSec() { return (this.stage && this.stage.blitzSec) || 15; }
+  crewFrom() { return this.stage ? this.tuningData.stages.crewFrom : this.tuningData.crew.fromRound; }
+
   _prepareMatch(forcedOpponentBuild = null) {
     this.activeWager = null;
     this.liveTopUp = null;
@@ -375,7 +420,7 @@ export class CasinoManager {
     this.draftChoices = [];
     this.activeMatchPenalties = this.pendingMatchPenalties.slice();
     this.pendingMatchPenalties = [];
-    this.featuredSideBets = pickFeaturedSideBets(this.tuningData, this.rng);
+    this.featuredSideBets = pickFeaturedSideBets(this.tuningData, this.rng, this._allowed('sideBets'));
 
     if (forcedOpponentBuild) {
       const scheds = this.econ.roundSchedules || [];
@@ -393,6 +438,8 @@ export class CasinoManager {
     this.p1Build = deepClone(this.p1Resolved.build);
     this.p2Build = deepClone(this.p2Resolved.build);
     this.currentOdds = computeOdds(this.p1Build, this.p2Build, this.tuningData);
+    const con = this.econ.contracts || {};
+    this.dares = this.econ.dares ? pickDares(this.contractIds(), this.p2Build.archetype, this.econ.dares, this.rng).sort((a, b) => con[a].mult - con[b].mult) : [];
     this.state = CASINO_STATES.PRE_MATCH;
   }
 
@@ -421,7 +468,7 @@ export class CasinoManager {
     // 加條件：每條都要做到才算贏，倍率相乘
     const conDefs = this.econ.contracts || {};
     const picked = Array.isArray(contracts) ? [...new Set(contracts)] : [];
-    if (picked.length > (this.econ.maxContracts ?? 3) || picked.some(id => !conDefs[id])) {
+    if (picked.length > (this.econ.maxContracts ?? 3) || picked.some(id => !conDefs[id] || (this._allowed('contracts') && !this._allowed('contracts').includes(id)))) {
       return { ok: false, reason: 'INVALID_CONTRACTS', chips: this.chips };
     }
 
@@ -442,6 +489,7 @@ export class CasinoManager {
         if (!def) {
           return { ok: false, reason: 'UNKNOWN_SIDE_BET', key: k, chips: this.chips };
         }
+        if (this._allowed('sideBets') && !this._allowed('sideBets').includes(k)) return { ok: false, reason: 'SIDE_BET_LOCKED', key: k, chips: this.chips };
         const sMin = def.minBet ?? minBet;
         if (typeof raw !== 'number' || !Number.isFinite(raw) || !Number.isInteger(raw) || raw < sMin) {
           return { ok: false, reason: 'INVALID_SIDE_AMOUNT', key: k, minBet: sMin, chips: this.chips };
@@ -468,6 +516,7 @@ export class CasinoManager {
         return { ok: false, reason: 'INVALID_PARLAY_AMOUNT', minBet, chips: this.chips };
       }
       const kind = parlay.kind === 'demolition_2' ? 'demolition_2' : 'main_win_2';
+      if (kind === 'demolition_2' && this._allowed('sideBets')) return { ok: false, reason: 'PARLAY_UNAVAILABLE', chips: this.chips };
       parlayStake = pAmt;
       newParlay = {
         kind,
@@ -613,6 +662,7 @@ export class CasinoManager {
     if (!def) {
       return { ok: false, reason: 'UNKNOWN_INTERVENTION', type, chips: this.chips };
     }
+    if (this._allowed('interventions') && !this._allowed('interventions').includes(type)) return { ok: false, reason: 'LOCKED', type, chips: this.chips };
     const now = Number(currentMatchTime);
     if (!Number.isFinite(now) || now < 0) {
       return { ok: false, reason: 'INVALID_MATCH_TIME', chips: this.chips };
@@ -766,7 +816,7 @@ export class CasinoManager {
 
     const mine = facts[wager.side] || {}, foe = facts[wager.side === 'p1' ? 'p2' : 'p1'] || {};
     const check = {
-      blitz: () => reason === 'ko' && (Number(matchElapsed) || 0) <= 15,
+      blitz: () => reason === 'ko' && (Number(matchElapsed) || 0) <= this.blitzSec(),
       intact: () => !(mine.limbsLost > 0),
       healthy: () => (mine.hp ?? 0) >= 0.5,
       maim: () => foe.limbsLost > 0,
@@ -967,6 +1017,8 @@ export class CasinoManager {
     const K = this.tuningData.skills;
     if (K && this.p1Build.skills) this.skillPoints += K.pointsPerRound + (this.lastSettlement.mainResult === 'win' ? K.winBonus : 0);
     this.draftChoices = generateDraftChoices(this.p1Build, this.roundIndex, this.tuningData, this.rng);
+    this.featured = this.p1Build.skills ? rollFeatured(this.p1Build, this.skillPoints, this.tuningData, this.rng, this.learnOptions(), this.nextStage) : [];
+    this.newMove = null;
     return {
       ok: true,
       state: this.state,
@@ -988,6 +1040,22 @@ export class CasinoManager {
     return { ok: true, kind, id, rank: this.p1Build[kind === 'skill' ? 'skills' : 'elements'][id], left: this.skillPoints };
   }
 
+  /** 升級瞬間的三選一：把那張卡的東西一次學完，價錢跟自己點一樣 */
+  pickFeatured(i) {
+    const c = this.featured && this.featured[i];
+    if (this.state !== CASINO_STATES.DRAFT || !c) return { ok: false, reason: 'INVALID_STATE' };
+    if (c.cost > this.skillPoints) return { ok: false, reason: 'NO_POINTS' };
+    for (const s of c.steps) { const r = this.learnSkill(s.kind, s.id); if (!r.ok) return r; }
+    this.featured = [];
+    this.newMove = c;     // 下一戰開場要用給你看
+    return { ok: true, pick: deepClone(c), left: this.skillPoints };
+  }
+  skipFeatured() { this.featured = []; }
+
+  /** 道場用：照現在的樣子算一次數值（還沒選下一場的卡，也不帶借款懲罰） */
+  previewP1() { return buildFighterFromState(deepClone(this.p1Build), this.tuningData, this.baseResolver); }
+  get nextStage() { return this.p1Build && this.p1Build.skills && this.roundIndex < this.roundsPerRun ? stageFor(this.roundIndex + 1, this.tuningData) : null; }
+
   /** 換元素：slot 0＝拳頭、1＝重擊與術式。同一種不能裝兩格，會自動對調 */
   equipElement(slot, id) {
     const b = this.p1Build;
@@ -1007,7 +1075,7 @@ export class CasinoManager {
   hireCrew(id) {
     const C = this.tuningData.crew, crew = this.p1Build && this.p1Build.crew, cost = this.hireCost(id);
     if (this.state !== CASINO_STATES.PRE_MATCH || this.activeWager || !crew || cost === null) return { ok: false, reason: 'INVALID_STATE' };
-    if (this.roundIndex < C.fromRound) return { ok: false, reason: 'TOO_EARLY' };
+    if (this.roundIndex < this.crewFrom()) return { ok: false, reason: 'TOO_EARLY' };
     if (crew.length >= C.max) return { ok: false, reason: 'CREW_FULL' };
     if (this.chips - cost < (this.econ.minBet ?? 50)) return { ok: false, reason: 'INSUFFICIENT_CHIPS' };
     this.chips -= cost;
@@ -1072,7 +1140,7 @@ export class CasinoManager {
   }
 
   getSnapshot(currentMatchTime = 0) {
-    const ivKeys = Object.keys(this.econ.interventions || {});
+    const ivOk = this._allowed('interventions'), ivKeys = Object.keys(this.econ.interventions || {}).filter(k => !ivOk || ivOk.includes(k));
     const interventions = ivKeys.map(k => this.getInterventionStatus(k, currentMatchTime));
     return {
       state: this.state,
@@ -1080,6 +1148,13 @@ export class CasinoManager {
       roundIndex: this.roundIndex,
       roundsPerRun: this.roundsPerRun,
       schedule: deepClone(this.currentSchedule),
+      stage: this.stage,
+      nextStage: this.nextStage,
+      featured: this.state === CASINO_STATES.DRAFT ? deepClone(this.featured || []) : [],
+      contractIds: this.contractIds(),
+      dares: (this.dares || []).slice(),
+      blitzSec: this.blitzSec(),
+      crewFrom: this.tuningData.crew ? this.crewFrom() : 0,
       p1Build: deepClone(this.p1Build),
       p2Build: deepClone(this.p2Build),
       p1SlotUsage: this.p1Resolved ? deepClone(this.p1Resolved.slotUsage) : null,

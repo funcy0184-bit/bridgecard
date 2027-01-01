@@ -126,6 +126,9 @@ export function think(W, e, dt) {
   // 睡著：睡飽、肚子餓爆、被吵醒才會起來
   if (e.asleep && !e.boss) { e.ctl.lat = e.ctl.x = e.ctl.y = 0; if (e.energy > 90 || (e.hunger < 6 && e.energy > 30)) { e.asleep = false; e.next = 0; } else return; }
   // 隨行夥伴：跟著格主走，離太遠會自己追上來
+  // 守關：夥伴自己衝上去圍著牠打，打的時機在 boss.js
+  if (e.mate && W.foe && !e.tired && Math.hypot(e.x - W.foe.x, e.y - W.foe.y) < 560) { const f = W.foe, sd = e.side ??= e.x < f.x ? -1 : 1, x = f.x + sd * (f.hw * 0.62 + 6 + e.mate * 15), y = is2D(e) ? f.y - 14 + e.mate * 12 : e.y; e.ctl.lat = 0; if (Math.abs(x - e.x) > 12 || (is2D(e) && Math.abs(y - e.y) > 14)) go(W, e, x, y, 2.6); else { e.ctl.x = e.ctl.y = 0; } e.face = Math.sign(f.x - e.x) || 1; return; }
+  if (!W.foe) e.side = null;
   if (e.mate && W.lead && !e.follow) { const L = W.lead, d = Math.abs(e.x - L.x) + Math.abs(e.y - L.y) * 0.7, gap = 50 + e.mate * 34; if (d > 640) { const p = W.free(e.sp, L.x - e.mate * 22, L.y); W.fx("pixel", e.x, e.y, 5); e.x = p.x; e.y = p.y; e.vx = e.vy = 0; W.fx("pixel", e.x, e.y, 5); } else if (d > gap + 60 || (e.chase && d > gap)) { e.chase = true; e.ctl.lat = 0; go(W, e, L.x, is2D(e) ? L.y - 20 : e.dx ? L.y : e.y, clamp(d / 130, 1.2, 3)); return; } e.chase = false; }
   // 暴走的大傢伙：往格主這邊衝，到了附近就來回踱步
   if (e.boss) { e.asleep = false; const L = W.lead; if (L && Math.abs(e.x - L.x) > 110) go(W, e, L.x, e.y, s.sticky ? 0.5 : 1.2); else roam(W, e, 70, s.zen ? 0.4 : 1.5); return; }

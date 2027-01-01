@@ -4,10 +4,14 @@ sys.dont_write_bytecode=True; sys.path.insert(0,os.path.dirname(os.path.abspath(
 from rig import G,S,C,TAU
 HERE=os.path.dirname(os.path.abspath(__file__)); DATA=os.path.join(HERE,"../../public/gewai/data/")
 
-class Low(G): # 整張往下移 14 格，頭頂才不會被切掉
+class Low(G): # 整張往下移 14 格，頭頂才不會被切掉（poly 逐格呼叫 p，不能再移一次）
+    def poly(s,P,c):
+        for j in range(-14,s.h-14):
+            X=sorted(x0+(j-y0)/(y1-y0)*(x1-x0) for (x0,y0),(x1,y1) in zip(P,P[1:]+P[:1]) if (y0<=j)!=(y1<=j))
+            for a,b in zip(X[::2],X[1::2]):
+                for i in range(int(math.ceil(a-.5)),int(math.floor(b+.5))+1): s.p(i,j,c)
     def p(s,x,y,c): super().p(x,y+14,c)
     def e(s,x,y,a,b,c): super().e(x,y+14,a,b,c)
-    def poly(s,P,c): super().poly([(x,y+14) for x,y in P],c)
 def overlord(p,pose=None):
     g=Low(116,106); q=S(TAU*p); down=pose=="down"; warn=pose=="warn"; b=q*1.2 if not down else 3; hy=(16 if down else -5 if warn else 0)+q*1.0
     # 遠側翅膀、尾巴
@@ -213,6 +217,15 @@ def snack(p,x=0):
     return g
 def fruit(p,x=0):
     g=ob(12,13); g.e(5.5,7.6,5.2,5,"r"); g.l(6,3,7,0,1,"w"); g.poly([(7,2),(11,0),(10,3)],"g"); g.r(3,5,2,2,"l"); g.l(8,10,9,8,1,"s"); return g
+def keeper(p,pose=None): # 格主：斗篷、圍巾、提著一顆發光的格子
+    g=G(26,32); m=0 if pose else 1; b=abs(S(TAU*p))*m; q=S(TAU*p); th=pose=="throw"
+    g.leg(11,23-b,31,p+.5,m,"d",2,4,.8,"k"); g.leg(14,23-b,31,p,m,"n",2,4,.8,"k")
+    g.poly([(12,12-b),(6,18-b+q),(1,17-b+q*2),(4,21-b+q),(1,24-b-q),(8,25-b),(13,22-b)],"r"); g.poly([(9,12-b),(16,12-b),(18,25-b),(7,26-b)],"c"); g.poly([(9,13-b),(11,13-b),(10,26-b),(7,26-b)],"s"); g.l(8,25-b,17,24-b,1,"y")
+    g.e(13,7-b,5.6,5.6,"h"); g.poly([(8,7-b),(4,2-b),(12,1-b)],"h"); g.e(15,8-b,3.6,3.4,"f"); g.r(15,7-b,1,2,"E"); g.r(18,7-b,1,2,"E"); g.l(8,12-b,17,12-b,2,"r"); g.l(9,3-b,16,2-b,1,"l")
+    if th: g.l(15,15-b,22,9,2,"s"); g.r(22,6,3,3,"f")
+    else: a=S(TAU*p)*1.5*m; g.l(15,15-b,19,19-b+a,2,"s"); g.r(18,20-b+a,7,7,"q"); g.r(19,21-b+a,5,5,"G"); g.r(21,20-b+a,1,7,"q"); g.r(18,23-b+a,7,1,"q")
+    return g
+KEEP=dict(d="#2a2140",n="#3a2e56",k="#1b1428",r="#d8433a",c="#3d5a86",s="#2b3f68",y="#e0a83e",h="#4a6fa0",l="#86a8d0",f="#f2cfae",q="#1e4a5e",G="#7ff0e0",E="#1a1220")
 OBJ=dict(campfire=(campfire,6,dict(o="#e8622a",G="#ffc64a",w="#fff2c0",b="#7a4a34",d="#523028",t="#c98f5e",s="#5c5a78")),
  boba=(boba,1,dict(p="#e0508a",l="#f3eadf",m="#e3c6a2",t="#b98455",k="#2a1822",r="#e0508a")),
  boingshroom=(shroom,1,dict(r="#cf3f3f",s="#8e2a3a",w="#fbeedd",c="#ead2b4",n="#b08c80",E="#2a1c2c")),
@@ -233,6 +246,8 @@ def boss(k):
     f,P=BOSS[k]; A=trim([f(i/6).rows() for i in range(6)]+[f(0,"warn").rows(),f(0,"down").rows()]); return dict(anim="none",palette=pal(A,P),frames=A[:6],poses=dict(warn=dict(rows=A[6]),down=dict(rows=A[7])))
 def obj(k):
     f,n,P=OBJ[k]; A=trim([f(i/n).rows() for i in range(n)]); return dict(palette=pal(A,P),frames=A)
+def keep():
+    A=trim([keeper(0,"idle").rows()]+[keeper(i/6).rows() for i in range(6)]+[keeper(0,"throw").rows()]); return dict(palette=pal(A,KEEP),frames=A[:1],walk=A[1:7],poses=dict(throw=dict(rows=A[7])))
 if __name__=="__main__":
     if "--write" in sys.argv:
         J=lambda v:json.dumps(v,ensure_ascii=False)
@@ -245,14 +260,15 @@ if __name__=="__main__":
                 d+=(s[j]=="{")-(s[j]=="}")
                 if d==0 and s[j]=="}": break
             s=s[:i]+t+s[j+1:]; json.loads(s); open(f,"w",encoding="utf8").write(s)
+        json.dump(dict(id="keeper",name="格主",text="就是你。",elements=["spirit"],tags=["lamp"],sprite=keep()),open(DATA+"keeper.json","w",encoding="utf8"),ensure_ascii=False,indent=1)
         for k in OBJ: put(DATA+f"species/{k}.json",obj(k))
         for k in BOSS:
             if os.path.exists(DATA+f"bosses/{k}.json"): put(DATA+f"bosses/{k}.json",boss(k))
     else:
         from PIL import Image
         im=Image.new("RGB",(1640,1500),(66,60,100)); x=y=8; H=0
-        for sp in [boss(k) for k in BOSS]+[obj(k) for k in OBJ]:
-            for a in [sp["frames"][0]]+[sp["frames"][len(sp["frames"])//3]]*(len(sp["frames"])>1)+[v["rows"] for v in sp.get("poses",{}).values()]:
+        for sp in [keep()]+[boss(k) for k in BOSS]+[obj(k) for k in OBJ]:
+            for a in [sp["frames"][0]]+[sp["frames"][len(sp["frames"])//3]]*(len(sp["frames"])>1)+sp.get("walk",[])[1:4]+[v["rows"] for v in sp.get("poses",{}).values()]:
                 if x+len(a[0])*4>1630: x=8;y+=H+10;H=0
                 H=max(H,len(a)*4 if len(a)<40 else len(a)*3); z=4 if len(a)<40 else 3
                 for j,r in enumerate(a):

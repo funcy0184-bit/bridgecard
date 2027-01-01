@@ -41,6 +41,14 @@ export function installLevelGates(g) {
     return isArch(a[0], 'OVERCHARGE') && locked(a[0], 'canImpBowling') ? false : orig.apply(this, a);
   });
   // 還不會碎鏡：長按就當成一般架鏡，查克拉不會白花
+  // 鏡界折角衝刺撞到人時，身體互推會先把兩人隔開 2px，突襲就永遠判定不到。賭場裡讓身體往前貼上去
+  wrap(g.prism, 'update', function (orig, a) {
+    for (const f of this.g.fighters) {
+      const o = f.opp;
+      if (f.aiCapabilities && f.prismStrikeT > 0 && f.state === 'dodge' && o && !o.ko && Math.abs(o.y - f.y) < 80 && (o.x - f.x) * f.vx > 0 && Math.abs(o.x - f.x) < (f.w + o.w) / 2 + 12) f.x = o.x - Math.sign(f.vx) * (f.w + o.w) / 2;
+    }
+    return orig.apply(this, a);
+  });
   wrap(g.prism, 'shatterNova', function (orig, a) {
     return locked(a[0], 'canShatterNova') ? this.placeMirror(a[0], 0) : orig.apply(this, a);
   });
@@ -48,7 +56,12 @@ export function installLevelGates(g) {
   wrap(g.abilities, 'castHyakki', function (orig, a) {
     const f = a[0];
     if (locked(f, 'canSummonGiant')) a[1] = Math.min(a[1] || 0, 0.94);
-    const r = orig.apply(this, a);
+    const had = new Set(this.shikigami), r = orig.apply(this, a), o = f && f.opp;
+    // 賭場前幾戰打不高：學了冥鴉，人只要還在空中就叫得出來
+    if (f && f.aiCapabilities && f.aiCapabilities.canSummonCrow === true && isArch(f, 'SUMMONER') && o && !o.onGround && o.launched) {
+      const s = this.shikigami.find(x => x.owner === f && !had.has(x) && x.species === 'hound');
+      if (s) { s.species = s.role = 'crow'; s.y -= 96; }
+    }
     if (locked(f, 'canSummonCrow')) {
       for (const s of this.shikigami) if (s.owner === f && s.species === 'crow') s.species = s.role = 'hound';
     }

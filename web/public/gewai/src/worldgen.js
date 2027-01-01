@@ -98,7 +98,7 @@ export function generate(db, dim, seed = 1) {
   }
   // 地上的小東西：草尖、小花、碎糖
   for (const { b, x0, x1 } of spans) if (b.tufts) for (let x = x0 + 2; x < x1 - 2; x++) if (!C.pond?.[x] && r() < b.tufts.chance) { const y = surf[x], n = 1 + (r() < 0.5) + (r() < 0.2), v = b.tufts.cells[r() * b.tufts.cells.length | 0]; if (C.get(x, y - 1) === 0 && db.M.block[C.get(x, y)]) for (let j = 1; j <= n; j++) if (!C.get(x, y - j)) put(x, y - j, id[j === n ? v : b.tufts.cells[0]]); }
-  if (camp) { for (const [s, dx] of dim.camp.stamps) stamp(db.stamps.stamps[s], camp.x + dx, true); tree({ trunk: "wood", leaf: "leaf", h: [15, 16], r: [11, 12], fruit: 0.06 }, camp.x + 46, true); }
+  if (camp) { for (const [s, dx] of dim.camp.stamps) stamp(db.stamps.stamps[s], camp.x + dx, true); if (dim.camp.tree !== false) tree({ trunk: "wood", leaf: "leaf", h: [15, 16], r: [11, 12], fruit: 0.06 }, camp.x + 46, true); }
   // 404 界：把地圖切塊亂放，留下破洞
   if (dim.shatter) for (let k = 0; k < w * h / 2600 * dim.shatter; k++) {
     const bw = 8 + r() * 30 | 0, bh = 6 + r() * 20 | 0, sx = 4 + r() * (w - bw - 8) | 0, sy = 4 + r() * (h - bh - 8) | 0, dx = clamp(sx + (r() - 0.5) * 90 | 0, 4, w - bw - 4), dy = clamp(sy + (r() - 0.5) * 120 | 0, 4, h - bh - 4);

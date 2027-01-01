@@ -5,6 +5,8 @@
 //   - 完整相容 ES Module 與 window.OverdriveCasinoUI 全域掛載
 // =====================================================================
 
+import { DEMOS } from './levelUp.js';
+import { LOOKS, learnedCount } from './looks.js';
 import { reactionKey } from './elements.js';
 
 const P = 'odc';
@@ -157,10 +159,17 @@ class CasinoAudio {
       o.start(t); o.stop(t + dur + 0.02);
     } catch { /* ignore */ }
   }
-  sfxChip() {
+  // 推得越多聲音越高
+  sfxChip(u = 0) {
     this.unlock();
-    this._tone(1680, 2120, 0.055, 'triangle', 0.11, 0);
-    this._tone(2460, 2240, 0.045, 'sine', 0.07, 0.03);
+    const k = 1 + u * 0.5;
+    this._tone(1680 * k, 2120 * k, 0.055, 'triangle', 0.11, 0);
+    this._tone(2460 * k, 2240 * k, 0.045, 'sine', 0.07, 0.03);
+  }
+  sfxDare() {
+    this.unlock();
+    this._tone(150, 62, 0.2, 'sawtooth', 0.2, 0);
+    this._tone(392, 588, 0.14, 'square', 0.06, 0.09);
   }
   sfxSiren() {
     this.unlock();
@@ -248,6 +257,7 @@ export class CasinoOverlayUI {
     screen.className = `${P}-screen`;
     screen.style.display = 'none';
     screen.addEventListener('click', e => this._onClick(e));
+    screen.addEventListener('input', e => { if (e.target.id === `${P}Amt` && this._setBet(Number(e.target.value) * 50)) this.cb.onRefresh?.(); });
 
     const live = document.createElement('div');
     live.className = `${P}-live`;
@@ -291,6 +301,7 @@ export class CasinoOverlayUI {
     if (this.screenEl) this.screenEl.style.display = 'none';
     if (this.liveEl) this.liveEl.style.display = 'none';
     this.hideTakeoverSplash();
+    this.hideMoment();
     this.visible = false;
     this._detachKeys();
   }
@@ -330,7 +341,7 @@ export class CasinoOverlayUI {
       parlayAmount: 100,
       contracts: [],
     };
-    this.shopOpen = false;
+    this.shopOpen = this.dossierOpen = false;
     this.errorMsg = '';
   }
 
@@ -341,7 +352,7 @@ export class CasinoOverlayUI {
 
     if (snap.state !== this.lastState) {
       if (snap.state === 'PRE_MATCH') this.resetPreMatchForm(snap);
-      if (snap.state === 'DRAFT') this.draftStep = 'train';
+      if (snap.state === 'DRAFT') this.draftStep = 'train';   // 有三選一時會先擋在修練前面
       if (snap.state === 'SETTLEMENT' && snap.lastSettlement && snap.lastSettlement.totalPayout > 0) this.sfx.sfxWin();
       this.lastState = snap.state;
     }
@@ -425,7 +436,6 @@ export class CasinoOverlayUI {
     this.liveEl.classList?.toggle(`${P}-humanlive`, isHuman);
     const size = this.hudSize();
     for (const k of ['full', 'small', 'tiny']) this.liveEl.classList?.toggle(`${P}-hud-${k}`, k === size);
-    const conDefs = (this._tuning && this._tuning.casinoEconomy && this._tuning.casinoEconomy.contracts) || {};
     const mult = wager.contractMult || 1;
     const html = `
       <div class="${P}-lgrp">
@@ -433,7 +443,7 @@ export class CasinoOverlayUI {
           <span>R${snap.roundIndex}/${snap.roundsPerRun}</span>
           <span>籌碼 <b data-count="${snap.chips}" data-count-key="bank">${snap.chips}</b></span>
           <span>押 <b>${wager.side === 'p1' ? '紅1P' : '藍2P'} ${wager.amount}</b> @ ${fmtOdds(effOdds * mult)}</span>
-          ${(wager.contracts || []).length ? `<span class="${P}-livecon">條件 ${wager.contracts.map(id => esc(conDefs[id] ? conDefs[id].name : id)).join('、')}</span>` : ''}
+          ${(ctx.dares || []).map(d => `<span class="${P}-livedare ${d.tone}" data-key="${d.id}${d.tone}">狠話：${esc(d.text)}</span>`).join('')}
           ${snap.liveTopUp ? `<span>追單 +${snap.liveTopUp.amount}@${fmtOdds(snap.liveTopUp.odds)}</span>` : ''}
           ${parlayBadge}
         </div>
@@ -490,27 +500,49 @@ export class CasinoOverlayUI {
     }).join('');
   }
 
-  _fighterHtml(side, build, info, odds, extra) {
-    const m = ARCH_META[build.archetype] || ARCH_META.OVERCHARGE;
-    const on = this.form.side === side;
-    return `<article class="${P}-fighter ${side}${on ? ' on' : ''}" data-side="${side}" data-tilt="5" style="--c:${m.color}">
-      <div class="${P}-emblem">${emblem(build.archetype)}</div>
-      <div class="${P}-finfo">
-        <div class="${P}-fname"><b>${m.zh}</b><span class="${P}-lv">Lv.${build.level}</span></div>
-        <p>${esc(info ? info.title.replace(/^Lv\d+・/, '') : '')}</p>
-        ${this._statsHtml(build.stats)}
-        ${this._learnedHtml(build)}
-        ${this._crewLine(build.crew)}
-        <div class="${P}-minis">${build.cards.length || !(build.stats || build.skills) ? this._cardPillsHtml(build.cards) : ''}</div>
-        ${extra}
-      </div>
-      <button type="button" class="${P}-pickside" data-side="${side}" aria-pressed="${on}">
-        <span>${on ? '押這邊' : side === 'p1' ? '改押紅方' : '改押藍方'}</span><b>×${Number(odds).toFixed(2)}</b>
-      </button>
-    </article>`;
+  // 一眼看懂他會什麼：最強的三招＋元素
+  _canHtml(b) {
+    const T = this._tuning && this._tuning.skills, E = this._tuning && this._tuning.elements;
+    if (!T || !b.skills) return `Lv.${b.level}`;
+    const got = T.trees[b.archetype].filter(s => b.skills[s.id] > 0).sort((x, y) => b.skills[y.id] - b.skills[x.id]);
+    if (!got.length) return '只會拳頭和格擋';
+    const els = (b.equip || []).filter(Boolean).map(id => E.list[id].name).join('');
+    return `會${got.slice(0, 3).map(s => s.name).join('、')}${got.length > 3 ? `等 ${got.length} 招` : ''}${els ? `，帶${els}` : ''}`;
   }
 
-  // 素質條：四項各 10 格，5 和 10 是突破點
+  _cornerHtml(side, build, odds, extra, line) {
+    const m = ARCH_META[build.archetype] || ARCH_META.OVERCHARGE, on = this.form.side === side;
+    return `<div class="${P}-corner ${side}${on ? ' on' : ''}" style="--c:${m.color}">
+      <button type="button" class="${P}-cside" data-side="${side}" aria-pressed="${on}">
+        <span class="${P}-emblem">${emblem(build.archetype)}</span>
+        <span class="${P}-who"><small>${side === 'p1' ? '你的人' : '對手'}${build.crew && build.crew.length ? `，帶 ${build.crew.length} 個小弟` : ''}</small><strong>${m.zh}</strong>${on && line ? `<q data-key="${esc(line)}">${esc(line)}</q>` : `<span>${esc(this._canHtml(build))}</span>`}</span>
+        <span class="${P}-odds"><small>${on ? '押這邊' : '賠'}</small><b>×${Number(odds).toFixed(2)}</b></span>
+      </button>${extra}
+    </div>`;
+  }
+
+  // 兩邊的底細：素質、招式、卡片、小弟，想看才打開
+  _dossierHtml(snap) {
+    if (!this.dossierOpen) return '';
+    const col = (side, b, info) => {
+      const m = ARCH_META[b.archetype];
+      return `<div class="${P}-dos ${side}" style="--c:${m.color}"><h3>${side === 'p1' ? '你的人' : '對手'}：${m.zh}<small>Lv.${b.level} ${esc(info ? info.title.replace(/^Lv\d+・/, '') : '')}</small></h3>
+        ${this._statsHtml(b.stats)}${this._learnedHtml(b) || '<p>還沒學任何招式</p>'}${this._crewLine(b.crew)}
+        ${b.cards.length ? `<ul>${b.cards.map(id => { const c = this._cardMap.get(id); return c ? `<li><b>${esc(c.name)}</b>${esc(c.desc || '')}</li>` : ''; }).join('')}</ul>` : ''}</div>`;
+    };
+    const e = (snap.odds && snap.odds.matchupEdge) || 0;
+    return `<div class="${P}-shop" data-act="dossier-close"><section role="dialog" aria-label="兩邊底細">
+      <header><h2>兩邊底細</h2><span>${Math.abs(e) < 0.15 ? '流派互不相剋' : e > 0 ? '你的流派剋他' : '他的流派剋你'}</span><button type="button" class="${P}-b quiet" data-act="dossier-close">關閉</button></header>
+      <div class="${P}-dossier">${col('p1', snap.p1Build, snap.p1LevelInfo)}${col('p2', snap.p2Build, snap.p2LevelInfo)}</div>
+    </section></div>`;
+  }
+
+  // 狠話是對著你沒押的那個人說的
+  dareLine(id, side, snap) {
+    const D = this._tuning.casinoEconomy.dares, foe = snap[side === 'p1' ? 'p2Build' : 'p1Build'], sig = foe && D.signature[foe.archetype];
+    return sig && sig[0] === id ? sig[1] : D.lines[id];
+  }
+
   _statsHtml(stats) {
     const T = this._tuning && this._tuning.training;
     if (!T || !stats) return '';
@@ -558,7 +590,7 @@ export class CasinoOverlayUI {
     const skills = tree.map(s => {
       const n = b.skills[s.id] || 0;
       const why = !b.skills[core.id] && s !== core ? `先學${core.name}` : s.need && !b.skills[s.need] ? `先學${name(s.need)}` : '';
-      return node('skill', s.id, s.name, n, n === 0 ? s.desc : n < 3 ? `下一階：${s.up[n - 1]}` : s.up[1], can('skill', s.id), why, ARCH_META[b.archetype].color);
+      return node('skill', s.id, s.name, n, n === 0 ? s.desc + (s.walls && snap.nextStage && snap.nextStage.walls === 'none' ? '（第三戰起拆得動）' : '') : n < 3 ? `下一階：${s.up[n - 1]}` : s.up[1], can('skill', s.id), why, ARCH_META[b.archetype].color);
     }).join('');
     const els = Object.keys(E.list).map(id => {
       const n = b.elements[id] || 0, d = E.list[id];
@@ -573,7 +605,7 @@ export class CasinoOverlayUI {
         <div class="${P}-elnodes">${els}</div>
         <div class="${P}-mix">
           <div class="${P}-slots">${slot(0, '拳頭')}<u>＋</u>${slot(1, '重擊與術式')}</div>
-          <p>${key ? `<b>${esc(E.reactions[key].name)}</b>${esc(E.reactions[key].desc)}。先用一種打中，再用另一種引爆。` : '兩格裝不同元素，先後打中就會爆出反應。'}</p>
+          <p>${key ? `<b>${esc(E.reactions[key].name)}</b>${esc(E.reactions[key].desc)}。先用一種打中，再用另一種引爆。${snap.nextStage && !snap.nextStage.react ? '第三戰才解開。' : ''}` : '兩格裝不同元素，先後打中就會爆出反應。'}</p>
           <ul>${Object.keys(E.reactions).map(k => { const [x, y] = k.split('+'); return `<li class="${k === key ? 'on' : ''}" title="${esc(E.reactions[k].desc)}"><i style="color:${E.list[x].color}">${E.list[x].name}</i><i style="color:${E.list[y].color}">${E.list[y].name}</i>${esc(E.reactions[k].name)}</li>`; }).join('')}</ul>
         </div>
       </section>`;
@@ -617,91 +649,68 @@ export class CasinoOverlayUI {
     return { side, parlay, total: this.form.mainAmount + side + parlay, room: Math.max(0, snap.chips - side - parlay) };
   }
 
+  // 改押注金額：不會超過手上的
+  _setBet(want) {
+    const room = this._stakes({ chips: this.cb.getChips ? this.cb.getChips() : 1000 }).room, next = Math.max(0, Math.min(room, want));
+    if (next === this.form.mainAmount) return false;
+    this.form.mainAmount = next;
+    this.errorMsg = '';
+    this.sfx.sfxChip(room ? next / room : 0);
+    return true;
+  }
+
+  // 三個動作：選人、推錢、放一句狠話
   _renderPreMatch(snap) {
     const p1 = snap.p1Build || { archetype: 'OVERCHARGE', level: 1, cards: [] };
     const p2 = snap.p2Build || { archetype: 'SUMMONER', level: 1, cards: [] };
-    const odds = snap.odds || { p1: 1.8, p2: 1.8, matchupEdge: 0 };
-    const sched = snap.schedule || { label: `R${snap.roundIndex}・地下擂台` };
-    const econ = (this._tuning && this._tuning.casinoEconomy) || {};
-    const sideDefs = econ.sideBets || {};
-    const minBet = econ.minBet || 50;
-    const st = this._stakes(snap), bet = this.form.mainAmount;
-    const conDefs = econ.contracts || {}, cons = this.form.contracts || [], maxCon = econ.maxContracts || 3;
-    const boost = cons.reduce((m, id) => m * (conDefs[id] ? conDefs[id].mult : 1), 1);
-    const CR = this._tuning && this._tuning.crew, myCrew = p1.crew;
-    const chosen = Math.round((this.form.side === 'p1' ? odds.p1 : odds.p2) * boost * 100) / 100;
-
+    const odds = snap.odds || { p1: 1.8, p2: 1.8 }, F = this.form;
+    const econ = (this._tuning && this._tuning.casinoEconomy) || {}, minBet = econ.minBet || 50, conDefs = econ.contracts || {};
+    const st = this._stakes(snap), bet = F.mainAmount, dare = (F.contracts || [])[0];
+    const raw = odds[F.side] * (dare ? conDefs[dare].mult : 1), mult = Math.round(raw * 100) / 100, pay = Math.round(bet * raw);   // 跟結算同一條算式，差一枚都不行
+    const line = id => this.dareLine(id, F.side, { p1Build: p1, p2Build: p2 });
+    const CR = this._tuning && this._tuning.crew, ok = bet >= minBet && st.total <= snap.chips, all = ok && bet === st.room;
     const picker = snap.roundIndex === 1 && !snap.activeWager
-      ? `<div class="${P}-picker" role="group" aria-label="選你的鬥士">${ARCH_ORDER.map(id => `<button type="button" data-pick-arch="${id}" class="${p1.archetype === id ? 'on' : ''}" style="--c:${ARCH_META[id].color}" title="${ARCH_META[id].zh}" aria-label="${ARCH_META[id].zh}">${emblem(id)}</button>`).join('')}</div>`
+      ? `<div class="${P}-picker" role="group" aria-label="選你的鬥士">${ARCH_ORDER.map(id => `<button type="button" data-pick-arch="${id}" class="${p1.archetype === id ? 'on' : ''}" style="--c:${ARCH_META[id].color}" title="${ARCH_META[id].zh}" aria-label="${ARCH_META[id].zh}" aria-pressed="${p1.archetype === id}">${emblem(id)}</button>`).join('')}</div>`
       : '';
-
-    const seg = (attr, cur, opts, wide = '') => `<div class="${P}-seg${wide}">${opts.map(([v, t]) => `<button type="button" data-${attr}="${v[0]}" class="${cur === v[1] ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-    const featured = (snap.featuredSideBets && snap.featuredSideBets.length) ? snap.featuredSideBets : ['dismember', 'demolition3Plus'];
-    const tickets = featured.map(k => {
-      const def = sideDefs[k] || { multiplier: 2.0 };
-      const lbl = SIDE_BET_LABELS[k] || { title: def.name || k, desc: '' };
-      const cur = Number(this.form.sideBets[k]) || 0;
-      return `<div class="${P}-ticket${cur ? ' on' : ''}">
-        <div><b>${esc(lbl.title)}</b><small>${esc(lbl.desc)}</small></div>
-        <span class="${P}-mult">×${Number(def.multiplier).toFixed(1)}</span>
-        ${seg('sbet', cur, [0, 50, 100, 200].map(a => [[`${k}:${a}`, a], a || '不押']))}
-      </div>`;
-    }).join('');
-
-    const parlayOk = snap.roundIndex >= (econ.parlayEnabledFromRound || 2)
-      && (snap.roundsPerRun - snap.roundIndex + 1) >= (econ.parlayLegs || 2) && !snap.activeParlay;
-    const ap = snap.activeParlay;
-    const parlay = ap
-      ? `<div class="${P}-ticket on"><div><b>串關進行中</b><small>${ap.kind === 'demolition_2' ? '連兩場拆三棟樓' : '連贏兩場'}，本金 ${ap.stake}，過了 ${ap.legsCompleted}/${ap.legsNeeded} 關</small></div><span class="${P}-mult">×${Number(ap.accumulatedMult).toFixed(2)}</span></div>`
-      : parlayOk
-        ? `<div class="${P}-ticket${this.form.parlayKind ? ' on' : ''}"><div><b>兩關串關，本金 100</b><small>連中兩場倍率相乘，斷一場全沒</small></div>
-            ${seg('parlay', this.form.parlayKind, [[['', ''], '不串'], [['main_win_2', 'main_win_2'], '連贏兩場'], [['demolition_2', 'demolition_2'], '連拆三棟']], ' wide')}</div>`
-        : '';
-
     const pen = (snap.activeMatchPenalties || []).map(p => (PENALTY_LABELS[p] && PENALTY_LABELS[p].name) || p).join('、');
-    const edge = odds.matchupEdge || 0;
-    const note = Math.abs(edge) >= 0.15 ? (edge > 0 ? '紅方剋藍方' : '藍方剋紅方') : '勢均力敵';
-    const ok = bet >= minBet && st.total <= snap.chips;
+    const steps = Math.max(1, Math.ceil(st.room / 50)), at = Math.min(steps, Math.ceil(bet / 50)), win = Math.round((odds.p1WinProb ?? 0.5) * 100);
 
     this._tone('table');
     this._paint(`
       <header class="${P}-bar">
-        <div class="${P}-ttl"><h2>${esc(sched.label.replace(/^R\d+・/, ''))}</h2>${this._roundsHtml(snap)}</div>
-        ${CR && myCrew && snap.roundIndex >= CR.fromRound ? `<button type="button" class="${P}-b gold" data-act="shop">小弟 ${myCrew.length}/${CR.max}</button>` : ''}
+        <div class="${P}-ttl"><h2>${esc(((snap.schedule && snap.schedule.label) || '地下擂台').replace(/^R\d+・/, ''))}</h2>${this._roundsHtml(snap)}${snap.stage ? `<p class="${P}-verb"><b>${esc(snap.stage.verb)}</b>${esc(snap.stage.desc)}</p>` : ''}</div>
+        ${CR && p1.crew && snap.roundIndex >= (snap.crewFrom || CR.fromRound) ? `<button type="button" class="${P}-b gold" data-act="shop">小弟 ${p1.crew.length}/${CR.max}</button>` : ''}
         ${this._bankHtml(snap.chips)}
         <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
       </header>
-      <section class="${P}-ring">
-        ${this._fighterHtml('p1', p1, snap.p1LevelInfo, odds.p1, picker)}
-        <div class="${P}-versus"><b>VS</b><small>${note}</small></div>
-        ${this._fighterHtml('p2', p2, snap.p2LevelInfo, odds.p2, '')}
+      <section class="${P}-corners">
+        ${this._cornerHtml('p1', p1, odds.p1, picker, dare && line(dare))}
+        <div class="${P}-versus"><b>VS</b><button type="button" class="${P}-b quiet" data-act="dossier">看底細</button></div>
+        ${this._cornerHtml('p2', p2, odds.p2, '', dare && line(dare))}
+        <div class="${P}-tug" style="--w:${win}%" role="img" aria-label="莊家看好你的人 ${win}%，對手 ${100 - win}%"><span>${win}%</span><i>莊家看好誰贏</i><span>${100 - win}%</span></div>
       </section>
-      ${pen ? `<p class="${P}-alert">血債生效：${esc(pen)}</p>` : `<p class="${P}-alert" hidden></p>`}
-      <section class="${P}-table">
-        <div class="${P}-felt">
-          <div class="${P}-calc" aria-live="polite">
-            <div class="${P}-box bet"><small>押注</small><b data-count="${bet}" data-count-key="bet">${bet}</b>${this._stackHtml(bet)}</div>
-            <em>×</em>
-            <div class="${P}-box odds"><small>賠率</small><b data-count="${chosen}" data-dec="2" data-count-key="odds">${chosen}</b></div>
-            <em>=</em>
-            <div class="${P}-box pay"><small>贏了拿回</small><b data-count="${Math.round(bet * chosen)}" data-count-key="pay">${Math.round(bet * chosen)}</b></div>
-          </div>
-          <div class="${P}-tray">
-            ${[50, 100, 500].map(v => `<button type="button" class="${P}-chip d${v}" data-add="${v}" ${bet + v > st.room ? 'disabled' : ''} aria-label="加押 ${v}">${v}</button>`).join('')}
-            <button type="button" class="${P}-b gold" data-amt="ALL" ${st.room < minBet ? 'disabled' : ''}>全押</button>
-            <button type="button" class="${P}-b quiet" data-amt="0" ${bet ? '' : 'disabled'}>收回</button>
-          </div>
-          <div class="${P}-cons">
-            <p>${cons.length ? `<b>×${boost.toFixed(2)}</b> ${cons.length} 個條件都要做到，差一個就算押中也沒收` : `加條件，賠率往上乘（最多 ${maxCon} 個）`}</p>
-            ${Object.keys(conDefs).map(id => `<button type="button" data-con="${id}" class="${cons.includes(id) ? 'on' : ''}" aria-pressed="${cons.includes(id)}" ${!cons.includes(id) && cons.length >= maxCon ? 'disabled' : ''}><strong>${esc(conDefs[id].name)}<em>×${conDefs[id].mult}</em></strong><small>${esc(conDefs[id].desc)}</small></button>`).join('')}
-          </div>
+      <p class="${P}-alert" ${pen ? '' : 'hidden'}>血債生效：${esc(pen)}</p>
+      <section class="${P}-pot">
+        <div class="${P}-sum" aria-live="polite">
+          <div class="${P}-box bet">${this._stackHtml(bet)}<span><small>押</small><b data-count="${bet}" data-count-key="bet">${bet}</b></span></div>
+          <div class="${P}-box odds${dare ? ' hot' : ''}"><small>${dare ? '賠率 × 狠話' : '賠率'}</small><b data-count="${mult}" data-dec="2" data-count-key="odds">${mult}</b></div>
+          <div class="${P}-box pay">${this._stackHtml(pay)}<span><small>贏了拿</small><b data-count="${pay}" data-count-key="pay">${pay}</b></span></div>
         </div>
-        <div class="${P}-tickets">${tickets}${parlay}</div>
+        <div class="${P}-push">
+          <button type="button" class="${P}-b quiet" data-add="-50" aria-label="少押 50" ${bet > minBet ? '' : 'disabled'}>-</button>
+          <input type="range" id="${P}Amt" min="1" max="${steps}" step="1" value="${at}" style="--v:${steps > 1 ? (at - 1) / (steps - 1) : 1}" aria-label="推籌碼" aria-valuetext="押 ${bet}">
+          <button type="button" class="${P}-b quiet" data-add="50" aria-label="多押 50" ${bet < st.room ? '' : 'disabled'}>+</button>
+          <button type="button" class="${P}-b gold" data-amt="ALL" ${bet < st.room ? '' : 'disabled'}>全押</button>
+        </div>
       </section>
+      ${(snap.dares || []).length ? `<section class="${P}-dares"><p>${dare ? '話放出去了：做到就照上面賠，沒做到，贏了也整注沒收' : '放一句狠話？做到賠更多，沒做到，贏了也整注沒收'}</p>
+        ${snap.dares.map((id, i) => `<button type="button" data-dare="${id}" class="${dare === id ? 'on' : ''}" aria-pressed="${dare === id}"><i class="${P}-key">${i + 1}</i><strong>「${esc(line(id))}」</strong><small>${esc(id === 'blitz' && snap.blitzSec ? `${snap.blitzSec} 秒內打完` : conDefs[id].desc)}</small><em>×${conDefs[id].mult}</em></button>`).join('')}</section>` : ''}
       <footer class="${P}-go">
-        <p>共押 <b data-count="${st.total}" data-count-key="stake">${st.total}</b>，開打後可以按掀桌親自接管，越晚接管賠率扣越少。<span class="${P}-err">${esc(this.errorMsg)}</span></p>
-        <button type="button" class="${P}-b cta" data-act="lock-and-fight" ${ok ? '' : 'disabled'}>${bet < minBet ? '先放籌碼' : st.total > snap.chips ? '籌碼不夠' : `下注開打<i class="${P}-key"> Enter</i>`}</button>
-      </footer>${this._shopHtml(snap)}`, `pre${snap.roundIndex}`);
+        <span class="${P}-err">${esc(this.errorMsg)}</span>
+        <button type="button" class="${P}-b cta${all ? ' all' : ''}" data-act="lock-and-fight" ${ok ? '' : 'disabled'}>${bet < minBet ? '先推籌碼' : st.total > snap.chips ? '籌碼不夠' : `${all ? '全押' : '押'} <b data-count="${st.total}" data-count-key="stake">${st.total}</b> 開打<i class="${P}-key"> Enter</i>`}</button>
+      </footer>${this._shopHtml(snap)}${this._dossierHtml(snap)}`, `pre${snap.roundIndex}`);
+    const range = this.screenEl.querySelector(`#${P}Amt`);
+    if (range) range.value = at;   // 按鈕或鍵盤改金額時，拉桿要跟著走
   }
 
   _renderSettlement(snap) {
@@ -709,8 +718,8 @@ export class CasinoOverlayUI {
     const net = s.netProfit || 0, won = net >= 0;
     const rows = [];
     const add = (label, val, note) => rows.push({ label, val, note });
-    add(`主盤押${s.mainSide === 'p1' ? '紅方' : '藍方'}　${s.mainStake} × ${(Number(s.mainOddsUsed || 1) * (s.contractMult || 1)).toFixed(2)}`, s.mainPayout || 0);
-    for (const c of s.contracts || []) add(`條件「${c.name}」×${c.mult}`, 0, c.hit ? '做到' : s.mainResult === 'broken' ? '沒做到，主盤沒收' : '沒做到');
+    add(`主盤押${s.mainSide === 'p1' ? '紅方' : '藍方'}　${s.mainStake} × ${(Number(s.mainOddsUsed || 1) * (s.contractMult || 1)).toFixed(2)}`, s.mainPayout || 0, s.mainResult === 'broken' ? '押中，但沒收' : undefined);
+    for (const c of s.contracts || []) add(`狠話「${this.dareLine(c.id, s.mainSide, snap)}」×${c.mult}`, 0, c.hit ? '做到' : s.mainResult === 'broken' ? '沒做到，整注沒收' : '沒做到');
     if (s.clutchBonus > 0) add('絕境接管逆轉小費', s.clutchBonus);
     if (s.topUpStake > 0) add(`開打後追單　本金 ${s.topUpStake}`, s.topUpPayout || 0);
     for (const k of Object.keys(s.sidePayouts || {})) {
@@ -740,6 +749,7 @@ export class CasinoOverlayUI {
         <ul class="${P}-facts">${facts.map(([k, v]) => `<li>${k} <b>${v}</b></li>`).join('')}</ul>
         <ol class="${P}-lines">${rows.map((r, i) => `<li style="--d:${START + i * STEP}ms"><span>${esc(r.label)}</span><b class="${r.val > 0 ? 'up' : r.val < 0 ? 'down' : 'zero'}">${r.note || (r.val > 0 ? `+${r.val}` : r.val < 0 ? r.val : '沒中')}</b></li>`).join('')}</ol>
         <div class="${P}-net"><small>這場${won ? '賺' : '賠'}</small><b data-count="${net}" data-from="0" data-sign data-wait="${endAt}">${net}</b>${this._bankHtml(snap.chips, '手上籌碼')}</div>
+        ${s.nextState === 'DRAFT' && snap.nextStage ? `<p class="${P}-stage next"><small>下一戰解開</small><b>${esc(snap.nextStage.verb)}</b>${esc(snap.nextStage.unlock)}</p>` : ''}
         ${dbl}${loan}
         <footer><button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
         <button type="button" class="${P}-b cta" data-act="proceed">${next}<i class="${P}-key"> Enter</i></button></footer>
@@ -747,7 +757,78 @@ export class CasinoOverlayUI {
     if (fresh) rows.forEach((r, i) => this.sfx.sfxTally(i, r.val > 0, (START + i * STEP) / 1000));
   }
 
+  // ───── 升級瞬間 ─────
+  _pickInfo(c, archetype) {
+    const T = this._tuning.skills.trees[archetype], E = this._tuning.elements.list, s = c.kind === 'skill' ? T.find(x => x.id === c.id) : E[c.id];
+    return {
+      name: s.name, color: c.kind === 'skill' ? ARCH_META[archetype].color : s.color,
+      desc: c.kind === 'element' ? (c.rank > 1 ? `${s.desc}，效果更強` : `拳頭帶${s.name}，打中${s.desc}`) : c.rank > 1 ? s.up[c.rank - 2] : s.desc,
+      core: c.steps.length > 1 ? T[0].name : '',
+    };
+  }
+  pickTitle(c, archetype) { const p = this._pickInfo(c, archetype); return c.rank > 1 ? `${p.name} ${'ⅠⅡⅢ'[c.rank - 1]}` : p.name; }
+
+  _renderFeatured(snap) {
+    const b = snap.p1Build, mid = (snap.featured.length - 1) / 2, n0 = learnedCount(b);
+    this._paint(`
+      <header class="${P}-bar">
+        <div class="${P}-ttl"><h2>選一個新本事</h2>${this._roundsHtml(snap)}</div>
+        ${this._bankHtml(snap.chips)}
+        <button type="button" class="${P}-b quiet" data-act="exit-lobby">離開<i class="${P}-key"> Esc</i></button>
+      </header>
+      <section class="${P}-hand pick">${snap.featured.map((c, i) => {
+        const p = this._pickInfo(c, b.archetype), gain = c.steps.filter(s => s.kind === 'skill' && !b.skills[s.id]).length, look = LOOKS[Math.min(LOOKS.length, n0 + gain) - 1];
+        return `<button type="button" class="${P}-card up" data-feat="${i}" data-tilt="12" style="--i:${i};--r:${(i - mid) * 3}deg;--y:${Math.abs(i - mid) * 10}px;--c:${p.color}">
+          <span class="${P}-ctag">${c.rank > 1 ? '升階' : c.kind === 'skill' ? '新招' : '新元素'}</span><span class="${P}-cart">${c.kind === 'skill' ? emblem(b.archetype) : `<b class="${P}-glyph">${p.name}</b>`}</span>
+          <strong>${esc(this.pickTitle(c, b.archetype))}</strong>
+          <span class="${P}-cdesc">${esc(p.desc)}</span>
+          ${p.core || gain ? `<span class="${P}-plus">${[p.core && `一起學會${p.core}`, gain && look && `外型多了${look}`].filter(Boolean).map(esc).join('<br>')}</span>` : ''}
+          <span class="${P}-cup">${c.cost} 點</span>
+        </button>`;
+      }).join('')}</section>
+      <footer class="${P}-go"><p>選了馬上變身，先示範一次，再換你試打。你有 ${snap.skillPoints} 點招式點，花剩的等等自己分配。</p>
+        <button type="button" class="${P}-b quiet" data-act="skip-featured">不選，自己分配</button></footer>`, `feat${snap.roundIndex}`);
+  }
+
+  showMoment(c, build, touch) {
+    if (!this.root) return;
+    this.hideMoment();
+    const p = this._pickInfo(c, build.archetype), n = learnedCount(build), look = c.steps.some(s => s.kind === 'skill') && c.rank === 1 || c.steps.length > 1 ? LOOKS[Math.min(LOOKS.length, n) - 1] : '';
+    const key = touch ? { J: '攻', K: '術', L: '防', S: '防' } : { J: 'J', K: 'K', L: 'L', S: 'Shift' };
+    const el = document.createElement('div');
+    el.className = `${P}-moment freeze`;
+    el.style.setProperty('--c', p.color);
+    el.innerHTML = `<i class="${P}-mflash"></i>
+      <div class="${P}-mtop"><h2>${esc(this.pickTitle(c, build.archetype))}</h2><p>${esc(p.desc)}${look ? `<br><em>外型多了${esc(look)}</em>` : ''}</p></div>
+      <div class="${P}-mbar"><div><small data-mphase>看好了</small><p>${esc(touch && DEMOS[c.id].touch || DEMOS[c.id].tip).replace(/\{(\w)\}/g, (_, k) => `<kbd>${key[k]}</kbd>`)}</p></div>
+        <span class="${P}-mdmg"><small>這套傷害</small><b>0</b></span>
+        <button type="button" class="${P}-b quiet" data-moment="demo">再示範</button>
+        <button type="button" class="${P}-b red" data-moment="done">繼續${touch ? '' : `<i class="${P}-key"> Enter</i>`}</button></div>`;
+    el.addEventListener('click', e => { const b = e.target.closest('[data-moment]'); if (b) { b.blur(); this.sfx.sfxChip(); this.cb.onMoment?.(b.dataset.moment); } });
+    this.root.appendChild(el);
+    this.momentEl = el;
+    this.screenEl.style.display = 'none';
+    this.sfx.sfxWin();
+  }
+  momentPhase(phase) {
+    const el = this.momentEl;
+    if (!el) return;
+    el.classList.remove('freeze');
+    el.classList.toggle('try', phase === 'try');
+    el.querySelector('[data-mphase]').textContent = phase === 'try' ? '換你試' : '示範中';
+    this._mdmg = 0; el.querySelector(`.${P}-mdmg b`).textContent = '0';
+  }
+  momentDamage(v) {
+    const n = Math.round(v);
+    if (!this.momentEl || n === this._mdmg) return;
+    const b = this.momentEl.querySelector(`.${P}-mdmg b`), up = n > (this._mdmg || 0);
+    this._mdmg = n; b.textContent = n;
+    if (up) juice()?.pop(b, 1.18);
+  }
+  hideMoment() { this.momentEl?.remove(); this.momentEl = null; }
+
   _renderDraft(snap) {
+    if (snap.featured && snap.featured.length) { this._tone('draft'); this._renderFeatured(snap); return; }
     const choices = snap.draftChoices || [];
     const slot = snap.p1SlotUsage || { graftUsed: 0, graftMax: 1, modUsed: 0, modMax: 3 };
     const p1 = snap.p1Build || { archetype: 'OVERCHARGE', level: 1 };
@@ -830,13 +911,13 @@ export class CasinoOverlayUI {
       return;
     }
 
-    const conBtn = t.closest('[data-con]');
-    if (conBtn) {
-      const id = conBtn.dataset.con, list = this.form.contracts;
-      this.sfx.sfxTally(list.length * 2, true, 0);
-      this.form.contracts = list.includes(id) ? list.filter(x => x !== id) : [...list, id];
-      juice()?.pop(this.screenEl && this.screenEl.querySelector(`.${P}-box.odds`), 1.07);
-      if (this.cb.onRefresh) this.cb.onRefresh();
+    const dareBtn = t.closest('[data-dare]');
+    if (dareBtn) {
+      const id = dareBtn.dataset.dare, off = this.form.contracts[0] === id;
+      if (off) this.sfx.sfxChip(); else this.sfx.sfxDare();
+      this.form.contracts = off ? [] : [id];
+      this.cb.onRefresh?.();
+      if (!off) { juice()?.pop(dareBtn, 1.06); juice()?.shake(this.screenEl.querySelector(`.${P}-corner:not(.on) .${P}-emblem`)); }   // 被嗆的那個人抖一下
       return;
     }
     const learnBtn = t.closest('[data-learn]');
@@ -879,36 +960,7 @@ export class CasinoOverlayUI {
     const addBtn = t.closest('[data-add]');
     const amtBtn = t.closest('[data-amt]');
     if (addBtn || amtBtn) {
-      const chips = this.cb.getChips ? this.cb.getChips() : 1000;
-      const room = this._stakes({ chips }).room;
-      const want = addBtn ? this.form.mainAmount + Number(addBtn.dataset.add) : amtBtn.dataset.amt === 'ALL' ? room : Number(amtBtn.dataset.amt);
-      this.sfx.sfxChip();
-      const box = this.screenEl && this.screenEl.querySelector(`.${P}-box.bet`);
-      if (want > this.form.mainAmount) juice()?.fly(addBtn || this.screenEl.querySelector(`.${P}-chip.d500`), box, this.root);
-      this.form.mainAmount = Math.min(room, want);
-      this.errorMsg = '';
-      if (this.cb.onRefresh) this.cb.onRefresh();
-      return;
-    }
-
-    const sbetBtn = t.closest('[data-sbet]');
-    if (sbetBtn) {
-      this.sfx.sfxChip();
-      const [k, v] = sbetBtn.dataset.sbet.split(':');
-      const num = Number(v) || 0;
-      if (num <= 0) delete this.form.sideBets[k];
-      else this.form.sideBets[k] = num;
-      this.errorMsg = '';
-      if (this.cb.onRefresh) this.cb.onRefresh();
-      return;
-    }
-
-    const parlayBtn = t.closest('[data-parlay]');
-    if (parlayBtn) {
-      this.sfx.sfxChip();
-      this.form.parlayKind = parlayBtn.dataset.parlay || '';
-      this.errorMsg = '';
-      if (this.cb.onRefresh) this.cb.onRefresh();
+      if (this._setBet(addBtn ? this.form.mainAmount + Number(addBtn.dataset.add) : amtBtn.dataset.amt === 'ALL' ? Infinity : Number(amtBtn.dataset.amt))) this.cb.onRefresh?.();
       return;
     }
 
@@ -926,6 +978,19 @@ export class CasinoOverlayUI {
       return;
     }
 
+    const featBtn = t.closest('[data-feat]');
+    if (featBtn) {
+      if (this._picking) return;
+      const i = Number(featBtn.dataset.feat), J = juice(), go = () => { this._picking = false; const r = this.cb.onFeatured?.(i); if (r && !r.ok && this.cb.onRefresh) this.cb.onRefresh(); };
+      this.sfx.sfxCard();
+      if (!J || J.reduced() || !featBtn.animate) { go(); return; }
+      // 選中的那張衝到眼前，直接接上定格
+      this._picking = true;
+      const f = { duration: 300, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' };
+      for (const c of featBtn.parentElement.children) c.animate(c === featBtn ? [{}, { scale: 0.92, offset: 0.35 }, { scale: 2.6, opacity: 0 }] : [{}, { translate: '0 60vh', rotate: '12deg', opacity: 0 }], f);
+      setTimeout(go, 290);
+      return;
+    }
     const draftBtn = t.closest('[data-draft]');
     if (draftBtn) {
       if (this._picking) return;
@@ -959,6 +1024,13 @@ export class CasinoOverlayUI {
       this.sfx.sfxCard();
       this.shopOpen = act === 'shop';
       if (this.cb.onRefresh) this.cb.onRefresh();
+    } else if (act === 'dossier' || act === 'dossier-close') {
+      this.sfx.sfxCard();
+      this.dossierOpen = act === 'dossier';
+      this.cb.onRefresh?.();
+    } else if (act === 'skip-featured') {
+      this.sfx.sfxCard();
+      this.cb.onSkipFeatured?.();
     } else if (act === 'to-cards' || act === 'to-train') {
       this.sfx.sfxCard();
       this.draftStep = act === 'to-cards' ? 'card' : 'train';
@@ -1000,8 +1072,12 @@ export class CasinoOverlayUI {
       const st = this.lastState;
       const k = e.code;
 
+      if (this.momentEl) {   // 道場裡：Enter／Esc 繼續，其他鍵留給出招
+        if (k === 'Enter' || k === 'NumpadEnter' || k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.cb.onMoment?.('done'); }
+        return;
+      }
       if (st === 'LIVE_MATCH' && k === 'KeyH') { e.preventDefault(); e.stopImmediatePropagation(); this.cycleHud(); return; }
-      if (k === 'Escape' && this.shopOpen) { e.preventDefault(); e.stopImmediatePropagation(); this.shopOpen = false; if (this.cb.onRefresh) this.cb.onRefresh(); return; }
+      if (k === 'Escape' && (this.shopOpen || this.dossierOpen)) { e.preventDefault(); e.stopImmediatePropagation(); this.shopOpen = this.dossierOpen = false; if (this.cb.onRefresh) this.cb.onRefresh(); return; }
       if (k === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1010,6 +1086,15 @@ export class CasinoOverlayUI {
       }
 
       if (st === 'PRE_MATCH') {
+        if (this.shopOpen || this.dossierOpen) return;
+        const step = { ArrowLeft: -50, ArrowRight: 50 }[k], side = { KeyA: 'p1', KeyD: 'p2' }[k], n = /^Digit[1-3]$/.test(k) ? Number(k.slice(-1)) : 0;
+        if (step || side || n) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (step) { if (this._setBet(Math.max(50, this.form.mainAmount + step))) this.cb.onRefresh?.(); }
+          else this.screenEl?.querySelectorAll(side ? `[data-side="${side}"]` : '[data-dare]')[side ? 0 : n - 1]?.click();
+          return;
+        }
         if (k === 'Enter' || k === 'NumpadEnter') {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -1035,7 +1120,7 @@ export class CasinoOverlayUI {
           e.preventDefault();
           e.stopImmediatePropagation();
           const idx = Number(k.slice(-1)) - 1;
-          const cards = this.screenEl && this.screenEl.querySelectorAll('[data-draft]');
+          const cards = this.screenEl && this.screenEl.querySelectorAll('[data-draft],[data-feat]');
           if (cards && cards[idx]) cards[idx].click();
         }
         const si = ['KeyQ', 'KeyW', 'KeyE', 'KeyR'].indexOf(k);

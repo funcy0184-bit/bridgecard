@@ -1,6 +1,6 @@
 // 存檔 gewai.save.v1。讀進來的一律先洗過：壞掉、過期、被改過的欄位換成預設值，不能讓遊戲開不起來。
 const KEY = "gewai.save.v1", obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {}, list = v => Array.isArray(v) ? v : [], num = (v, a, b, d) => Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d;
-export const STEPS = 6;
+export const STEPS = 3;
 export const fresh = () => ({ v: 1, mode: "player", step: 1, dex: [], rules: [], counters: {}, owned: [], next: 1, dims: ["ingrid"], mats: [], parts: [], bag: [], flown: 0, fog: {}, clock: 96 });
 export function clean(raw, db) {
   const s = obj(raw), f = fresh(); if (s.v !== 1) return f; const ids = new Set(), step = s.step === "done" ? "done" : Math.round(num(s.step, 1, STEPS, 1));
