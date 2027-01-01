@@ -1,5 +1,7 @@
 // 《拳刃交鋒》節奏對決：規則單元測試（node web/test/fist-beat.mjs）
 import { Match, BeatAI, BEAT, judge, showTime } from "../public/fist/src/beat/rules.js";
+import { BeatNetGame, NET_GRACE, NET_LEAD } from "../public/fist/src/beat/netgame.js";
+import { LESSONS } from "../public/fist/src/beat/lessons.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ " + m); } };
@@ -88,6 +90,37 @@ console.log("電腦");
   for (let i = 0; i < 400; i++) { const ai = new BeatAI("easy"); ai.plan_(m); if (ai.plan.skip) misses++; }
   ok(misses > 0 && misses < 120, `輕鬆電腦在拍子很快時偶爾來不及出（400 回合 ${misses} 次）`);
   const hard = new BeatAI("hard"); hard.plan_(m); ok(!hard.plan.skip && hard.plan.at < m.deadline, "高手電腦再快都來得及");
+}
+
+console.log("線上對局（伺服器端）");
+{
+  const g = new BeatNetGame(); const all = [];
+  const run = sec => { for (let i = 0; i < sec * 120; i++) all.push(...g.step(1 / 120)); };
+  ok(g.pick(0, "rock").length === 0 && g.m.picks[0] === null, "「準備」時間按的不算");
+  run(NET_LEAD + 0.01);
+  ok(all.some(e => e.type === "round" && e.first), "準備結束：送出第 1 回合開始");
+  ok(!all.some(e => e.type === "beat"), "拍點不廣播（前端自己用伺服器時間數拍）");
+  const ev = g.pick(0, "rock");
+  ok(ev.length === 1 && ev[0].private === 0, "按招只產生給本人的私密事件");
+  ok(g.viewFor(0).myPick === "rock" && g.viewFor(1).myPick === null, "畫面資料：自己看得到自己的招，對手看不到");
+  run(2 * g.m.interval + BEAT.grace + NET_GRACE / 2);
+  ok(g.m.phase === "beat", `畫面上關窗後，伺服器還多收 ${NET_GRACE}s（網路延遲）`);
+  g.pick(1, "paper");
+  run(0.2);
+  const r = all.find(e => e.type === "resolve");
+  ok(r && r.picks.join() === "rock,paper" && r.win === 1, "延遲寬容內抵達的招有算到：布贏石頭");
+  const f = new BeatNetGame(); f.step(2);
+  const o = f.forceOver(1);
+  ok(o[0].type === "over" && o[0].winner === 1 && o[0].forced && f.over && f.forceOver(0).length === 0, "斷線／離開判勝：直接結束，而且只結束一次");
+}
+
+console.log("互動教學關卡");
+{
+  ok(LESSONS.length === 4 && LESSONS.every(L => L.title && L.tip && L.goal && L.need >= 1 && ["rock", "scissors", "paper"].includes(L.cpu)), "4 關，每關都有標題、提示、目標、師兄出的招");
+  ok(LESSONS.slice(0, 3).every(L => L.accel === 1) && LESSONS[3].accel < 1, "前 3 關不加速，第 4 關才加速");
+  const p = { wins: 0, changedWins: 0, timeouts: 0, breaks: 0 };
+  ok(LESSONS.every(L => L.count(p) === 0), "沒玩之前每關進度都是 0");
+  ok(LESSONS[3].need === 1 && LESSONS[3].count({ ...p, breaks: 1 }) === 1, "第 4 關：打出 1 次 BREAK! 就過");
 }
 
 console.log(`\n${fail ? "✗" : "✓"} 節奏對決規則：${pass} 過、${fail} 沒過`);

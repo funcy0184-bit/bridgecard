@@ -11,7 +11,7 @@
   html, body { margin: 0; height: 100%; background: #0b0f1c; color: var(--ink); font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
   #app { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   #view { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
-  #cv { display: block; width: min(100%, calc((100dvh - var(--pad) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9)); aspect-ratio: 16 / 9; image-rendering: pixelated; image-rendering: crisp-edges; border-radius: 6px; background: #101625; }
+  #cv { display: block; width: min(100%, calc((100dvh - var(--pad) - var(--pad2, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9)); aspect-ratio: 16 / 9; image-rendering: pixelated; image-rendering: crisp-edges; border-radius: 6px; background: #101625; }
   #hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 10px; pointer-events: none; gap: 8px; }
   .side { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .side.r { align-items: flex-end; }
@@ -55,6 +55,7 @@
   .g.nope { animation: nope .25s; }
   @keyframes nope { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
   @media (hover: none) { .g kbd { display: none; } }
+  body:not(.two) .g kbd::after { content: ""; }
   /* 橫拿矮螢幕：按鈕縮到兩側，不擋畫面 */
   @media (orientation: landscape) and (max-height: 520px) {
     :root { --pad: 0px; }
@@ -95,22 +96,73 @@
     .btn.hot { padding: 10px; font-size: 16px; } .row { margin-top: 6px; } .row .btn { padding: 9px 8px; }
     .stats { margin: 6px 0; gap: 3px 12px; }
   }
+  /* 模式切換、房間、教學 */
+  #modes { display: flex; gap: 4px; justify-content: center; margin: -4px 0 10px; }
+  #modes a { flex: 1; padding: 6px 0; border-radius: 999px; font: 700 12px system-ui; color: var(--muted); text-decoration: none; box-shadow: inset 0 0 0 1px var(--edge); }
+  #modes a[aria-current="true"] { color: #1b1206; background: var(--gold); box-shadow: none; }
+  .box { background: #0c1322; border-radius: 12px; padding: 10px; margin: 10px 0; }
+  .join { display: flex; gap: 8px; margin-top: 8px; }
+  .join input { flex: 1; min-width: 0; border: 0; border-radius: 10px; padding: 10px; background: #0b111e; color: var(--ink); font: 700 16px ui-monospace, monospace; letter-spacing: .12em; box-shadow: inset 0 0 0 2px var(--edge); user-select: text; -webkit-user-select: text; }
+  #lbLink { font-size: 11px; letter-spacing: 0; }
+  .join .btn { flex: none; padding: 10px 14px; }
+  .err { color: #ff9a8a !important; min-height: 1em; font-size: 13px !important; }
+  .code { font: 900 44px/1 ui-monospace, monospace; letter-spacing: .25em; color: var(--gold); margin: 2px 0 6px; }
+  .seats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 6px; }
+  .seats div { background: #0c1322; border-radius: 10px; padding: 8px; font-size: 12px; color: var(--muted); }
+  .seats div b { display: block; color: var(--ink); font-size: 14px; }
+  .seats div.me { box-shadow: inset 0 0 0 2px var(--gold); }
+  #lbReady { width: 100%; margin-top: 6px; }
+  .tut { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+  .tut .btn { font-size: 13px; padding: 8px 6px; }
+  .tut small { color: var(--muted); font-size: 11px; }
+  #ping { font-size: 10px; opacity: .7; }
+  body:not(.m-online) #ping { display: none; }
+  #netBanner { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); background: rgba(120, 30, 30, .9); color: #fff; padding: 8px 14px; border-radius: 10px; font: 700 14px system-ui; white-space: nowrap; }
+  #netBanner[hidden], #coach[hidden] { display: none; }
+  #coach { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: min(560px, calc(100% - 20px)); background: rgba(10, 15, 28, .88); border: 1px solid var(--edge); border-radius: 12px; padding: 8px 12px; text-align: center; pointer-events: none; }
+  #coach b { color: var(--gold); font-size: 13px; }
+  #coach p { margin: 3px 0; font-size: 13px; line-height: 1.4; color: #e8edf5; }
+  #coach span { font: 700 12px system-ui; color: #9ff5c6; }
+  @media (orientation: landscape) and (max-height: 520px) { #coach { bottom: 6px; width: min(440px, calc(100% - 250px)); padding: 5px 10px; } #coach p { font-size: 12px; margin: 2px 0; } }
+  .card [hidden] { display: none !important; }
+  @media (max-height: 460px) { body:not(.m-ai) .card > p:not(.box):not(.err) { display: none; } #tutHelp p { display: none; } }
+  /* 同機雙人：P2 的鍵。直拿在上方、倒過來（面對面）；橫拿兩人各佔一邊 */
+  #pad2 { display: none; }
+  body.two #pad2 { display: grid; height: var(--pad); grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 8px 12px 10px; transform: rotate(180deg); }
+  body.two { --pad2: var(--pad); }
+  body.two #pad .g.sel { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--p1); }
+  body.two #pad2 .g.sel { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--p2); background: linear-gradient(#1c4a35, #10291d); }
+  @media (orientation: landscape) {
+    body.two { --pad: 0px; --pad2: 0px; }
+    body.two #pad, body.two #pad2 { position: fixed; z-index: 3; top: 0; bottom: 0; height: auto; width: auto; transform: none; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left)); pointer-events: none; }
+    body.two #pad { left: 0; right: auto; }
+    body.two #pad2 { right: 0; left: auto; }
+    body.two #pad .g, body.two #pad2 .g { pointer-events: auto; margin: 0 !important; width: clamp(60px, 18vh, 104px); height: clamp(60px, 18vh, 104px); border-radius: 50%; background: rgba(22, 31, 49, .8); }
+    body.two #pad .g small, body.two #pad2 .g small { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) { #cueWord.on, #msg.show, #msg.brk, .hearts i.pop { animation-duration: .01s; } }
 </style>
 </head>
 <body>
 <div id="app">
+  <div id="pad2" data-p="1" aria-label="P2 按鍵">
+    <button class="g" data-g="rock" aria-label="P2 石頭"><kbd>J</kbd><span>✊</span><small>石頭</small></button>
+    <button class="g" data-g="scissors" aria-label="P2 剪刀"><kbd>K</kbd><span>✌️</span><small>剪刀</small></button>
+    <button class="g" data-g="paper" aria-label="P2 布"><kbd>L</kbd><span>✋</span><small>布</small></button>
+  </div>
   <div id="view">
     <canvas id="cv" aria-label="節奏對決畫面"></canvas>
     <div id="hud">
-      <div class="side"><b style="color:var(--p1)">你</b><div class="hearts" id="h0"></div><div class="streak" id="s0"></div></div>
-      <div id="mid"><b id="round">第 1 回合</b><span id="bpm">97 BPM</span><div id="top" hidden><button class="tiny" id="pauseBtn">暫停</button><button class="tiny" id="muteBtn">聲音：開</button></div></div>
-      <div class="side r"><b style="color:var(--p2)" id="cpuName">電腦</b><div class="hearts" id="h1"></div><div class="streak" id="s1"></div></div>
+      <div class="side"><b style="color:var(--p1)" id="n0">你</b><div class="hearts" id="h0"></div><div class="streak" id="s0"></div></div>
+      <div id="mid"><b id="round">第 1 回合</b><span id="bpm">97 BPM</span> <span id="ping"></span><div id="top" hidden><button class="tiny" id="pauseBtn">暫停</button><button class="tiny" id="muteBtn">聲音：開</button></div></div>
+      <div class="side r"><b style="color:var(--p2)" id="n1">電腦</b><div class="hearts" id="h1"></div><div class="streak" id="s1"></div></div>
     </div>
     <div id="cue"><div id="cueWord"></div><div id="dots"><i></i><i></i><i class="go"></i></div><div id="ring"></div></div>
     <div id="msg"></div>
+    <div id="netBanner" hidden></div>
+    <div id="coach" hidden><b id="cTitle"></b><p id="cTip"></p><span id="cGoal"></span></div>
   </div>
-  <div id="pad">
+  <div id="pad" data-p="0">
     <button class="g" data-g="rock" aria-label="石頭"><kbd>A</kbd><span>✊</span><small>石頭</small></button>
     <button class="g" data-g="scissors" aria-label="剪刀"><kbd>S</kbd><span>✌️</span><small>剪刀</small></button>
     <button class="g" data-g="paper" aria-label="布"><kbd>D</kbd><span>✋</span><small>布</small></button>
@@ -118,8 +170,9 @@
 </div>
 <section class="ov" id="title">
   <div class="card">
-    <h1>節奏對決</h1>
-    <h2>拳刃交鋒・剪刀石頭布</h2>
+    <nav id="modes"><a data-m="ai" href="?mode=ai">單人</a><a data-m="local2p" href="?mode=local2p">同機</a><a data-m="online" href="?mode=online">線上</a><a data-m="tutorial" href="?mode=tutorial">教學</a></nav>
+    <h1 id="tTitle">節奏對決</h1>
+    <h2 id="tSub">拳刃交鋒・剪刀石頭布</h2>
     <div class="rule"><span>拍！</span><span>拍！</span><span><b>出！</b></span></div>
     <p>跟著拍子，在「<b>出！</b>」之前按下 ✊ ✌️ ✋，最後按的算數。<br>沒出就直接輸，<b>拍子會越來越快</b>。</p>
     <p>連贏 3 回合打出 <b>BREAK!</b>，一次扣 2 顆心。先把對手 5 顆心打光就贏。</p>
@@ -128,8 +181,35 @@
       <button data-lv="normal">普通<small>會記你的習慣</small></button>
       <button data-lv="hard">高手<small>專抓慣性</small></button>
     </div>
+    <p id="twoHelp" class="box" hidden>兩人用同一支手機／電腦：<b style="color:var(--p1)">P1</b> 用左邊（鍵盤 A S D），<b style="color:var(--p2)">P2</b> 用右邊（鍵盤 J K L）。<br>直拿手機時 P2 的按鍵在上方、倒過來，面對面坐著玩。</p>
+    <div id="netBox" class="box" hidden>
+      <button class="btn hot" id="mkRoom">建立房間</button>
+      <div class="join"><input id="roomIn" maxlength="4" placeholder="輸入 4 碼房號" autocomplete="off" autocapitalize="characters" inputmode="text"><button class="btn" id="joinBtn">加入</button></div>
+      <p class="err" id="netErr"></p>
+    </div>
+    <div id="tutHelp" hidden><p>4 關、每關一個觀念，師兄每回合出同一招讓你專心練。</p><div class="tut" id="tutList"></div></div>
     <button class="btn hot" id="start">開打！</button>
     <div class="row"><a class="btn" href="./">← 拳刃交鋒</a><a class="btn" href="/">回大廳</a></div>
+  </div>
+</section>
+<section class="ov" id="lobby" hidden>
+  <div class="card">
+    <h1>線上房間</h1>
+    <h2>房號</h2>
+    <div class="code" id="lbCode">----</div>
+    <div class="join"><input id="lbLink" readonly aria-label="邀請連結"><button class="btn" id="lbCopy">📋 複製邀請連結</button></div>
+    <div class="seats" id="lbSeats"></div>
+    <p id="netMsg">連線中…</p>
+    <button class="btn hot" id="lbReady" hidden>我準備好了！</button>
+    <div class="row"><button class="btn" id="lbLeave">離開房間</button></div>
+  </div>
+</section>
+<section class="ov" id="lessonCard" hidden>
+  <div class="card">
+    <h1 id="lcTitle">過關！</h1>
+    <p id="lcText"></p>
+    <button class="btn hot" id="lcNext">下一關</button>
+    <div class="row"><button class="btn" id="lcAgain">再練一次</button><a class="btn" href="?mode=tutorial">關卡列表</a></div>
   </div>
 </section>
 <section class="ov" id="over" hidden>

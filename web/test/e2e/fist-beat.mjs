@@ -1,5 +1,5 @@
 // 拳刃交鋒・節奏對決 瀏覽器驗收
-//   用法：node test/e2e/fist-beat.mjs [網址，預設 http://127.0.0.1:8790/fist/] [截圖資料夾]
+//   用法：node test/e2e/fist-beat.mjs [網址，預設 http://127.0.0.1:8790/fist/] [截圖資料夾]（線上那段要有後端：wrangler dev 或正式站）
 //   檢查：主選單入口、標題在各尺寸塞得下、按下瞬間就出招、最後按的算數、沒出＝太慢了、拍子越來越快、
 //         BREAK!／K.O. 演出、結算畫面與再來一局、切背景自動暫停、三顆鍵夠大不出畫面、沒有錯誤
 import { createRequire } from "node:module";
@@ -21,8 +21,11 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
 {
   const p = await phone(844, 390);
   await p.goto(base); await p.waitForTimeout(500);
-  ok(await p.locator("#beatLink").isVisible(), "拳刃交鋒主選單有「節奏對決」入口");
-  await p.locator("#beatLink").click(); await p.waitForURL(/\/beat(\.html)?(\?|$)/); await p.waitForTimeout(700);   // 正式站會把 beat.html 轉成 /fist/beat
+  ok(await p.locator("#bm").isVisible(), "拳刃交鋒主選單＝節奏版選單");
+  const links = await p.$$eval("#bm a[data-m]", as => as.map(a => a.dataset.m + "→" + a.getAttribute("href")));
+  ok(["tutorial", "ai", "local2p", "online"].every(m => links.includes(`${m}→beat.html?mode=${m}`)), "四個模式（教學／AI／同機／線上）全部通往節奏版：" + links.join("、"));
+  ok(await p.locator("#toClassic").isVisible(), "選單底部有「經典版」入口");
+  await p.locator('#bm a[data-m="ai"]').click(); await p.waitForURL(/\/beat(\.html)?\?mode=ai/); await p.waitForTimeout(700);   // 正式站會把 beat.html 轉成 /fist/beat
   ok(await p.locator("#title").isVisible() && await p.locator("#start").isVisible(), "進得去，看到標題與「開打！」");
   await p.evaluate(() => __beat.setNoAI(true));
   await p.tap("#start"); await inBeat(p);
@@ -30,18 +33,18 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
 
   // 按下瞬間就登記（不用等放開）
   await p.evaluate(() => __beat.match.pick(1, "scissors"));
-  const box = await p.locator('.g[data-g="rock"]').boundingBox();
+  const box = await p.locator('#pad .g[data-g="rock"]').boundingBox();
   await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   ok(await p.evaluate(() => __beat.match.picks[0] === "rock"), "點 ✊：按下當下就登記石頭");
-  ok(await p.locator('.g[data-g="rock"]').evaluate(e => e.classList.contains("sel")), "選到的鍵會亮起來");
-  await p.tap('.g[data-g="paper"]');
+  ok(await p.locator('#pad .g[data-g="rock"]').evaluate(e => e.classList.contains("sel")), "選到的鍵會亮起來");
+  await p.tap('#pad .g[data-g="paper"]');
   ok(await p.evaluate(() => __beat.match.picks[0] === "paper"), "拍子內可以改招，最後按的算數");
-  await p.tap('.g[data-g="rock"]');
+  await p.tap('#pad .g[data-g="rock"]');
   await toShow(p);
   ok(await p.evaluate(() => __beat.match.last.win === 0), "第三拍判定：石頭贏剪刀");
   await p.waitForTimeout(500);
   ok(await p.evaluate(() => __beat.match.hp[1] === 4) && (await p.locator("#h1 i.gone").count()) === 1, "電腦扣 1 顆心，HUD 同步");
-  ok(await p.locator('.g[data-g="rock"]').evaluate(e => e.classList.contains("shut")), "判定後三顆鍵變暗（這回合不能再按）");
+  ok(await p.locator('#pad .g[data-g="rock"]').evaluate(e => e.classList.contains("shut")), "判定後三顆鍵變暗（這回合不能再按）");
 
   // 沒出＝太慢了
   await inBeat(p);
@@ -69,12 +72,12 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   // 連贏 3 回合＝BREAK!（電腦剩 4 顆：1＋1＋2＝剛好 K.O.，第 3 擊同時是 BREAK! 和 K.O.）
   for (let k = 0; k < 2; k++) {
     if (k) await inBeat(p);
-    await p.evaluate(() => __beat.match.pick(1, "rock")); await p.tap('.g[data-g="paper"]'); await toShow(p);
+    await p.evaluate(() => __beat.match.pick(1, "rock")); await p.tap('#pad .g[data-g="paper"]'); await toShow(p);
   }
   await p.waitForFunction(() => /勝/.test(document.getElementById("msg").textContent), null, { timeout: 3000 }).then(() => ok(true, "一般勝利跳「勝！」"), () => ok(false, "一般勝利跳「勝！」"));
   await inBeat(p);
   ok(/下一擊 BREAK/.test(await p.locator("#s0").innerText()), "2 連勝：HUD 提示「下一擊 BREAK!」");
-  await p.evaluate(() => __beat.match.pick(1, "rock")); await p.tap('.g[data-g="paper"]'); await toShow(p);
+  await p.evaluate(() => __beat.match.pick(1, "rock")); await p.tap('#pad .g[data-g="paper"]'); await toShow(p);
   ok(await p.evaluate(() => __beat.match.last.brk && __beat.match.last.dmg === 2 && __beat.match.last.ko), "連贏第 3 回合：BREAK!，扣 2 顆，剛好 K.O.");
   await p.waitForFunction(() => /K\.O\./.test(document.getElementById("msg").textContent), null, { timeout: 3000 }).then(() => ok(true, "畫面跳「K.O.!」大字"), () => ok(false, "畫面跳「K.O.!」大字"));
   if (shots) await p.screenshot({ path: `${shots}/beat-ko.png` });
@@ -86,7 +89,7 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   // 新的一局連贏 3 回合（1＋1＋2＝4，還沒 K.O.）：單純的 BREAK!
   for (let k = 0; k < 3; k++) {
     if (k) await inBeat(p);
-    await p.evaluate(() => __beat.match.pick(1, "scissors")); await p.tap('.g[data-g="rock"]'); await toShow(p);
+    await p.evaluate(() => __beat.match.pick(1, "scissors")); await p.tap('#pad .g[data-g="rock"]'); await toShow(p);
   }
   ok(await p.evaluate(() => __beat.match.last.brk && !__beat.match.last.ko && __beat.match.hp[1] === 1), "新局連贏 3 回合：BREAK! 扣 2 顆（電腦剩 1 顆）");
   await p.waitForFunction(() => /BREAK/.test(document.getElementById("msg").textContent), null, { timeout: 3000 }).then(() => ok(true, "畫面跳「BREAK!」大字"), () => ok(false, "畫面跳「BREAK!」大字"));
@@ -103,7 +106,7 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   const seen = [];
   for (let r = 0; r < 6; r++) {
     await inBeat(p); seen.push(await p.evaluate(() => __beat.match.interval));
-    await p.tap(`.g[data-g="${["rock", "scissors", "paper"][r % 3]}"]`);
+    await p.tap(`#pad .g[data-g="${["rock", "scissors", "paper"][r % 3]}"]`);
     await toShow(p);
     if (await p.evaluate(() => __beat.match.winner !== null)) break;
   }
@@ -113,6 +116,124 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   await p.context().close();
 }
 
+// ---- 2b. 經典版入口：舊規則的選單還在 ----
+{
+  const p = await phone(844, 390);
+  await p.goto(base + "?classic=1"); await p.waitForTimeout(600);
+  ok(!(await p.locator("#bm").isVisible()) && await p.locator('#menu [data-go="local2p"]').isVisible(), "?classic=1：直接是經典版選單（舊規則四模式＋訓練場）");
+  await p.goto(base + "?room=ZZZZ"); await p.waitForTimeout(500);
+  ok(!(await p.locator("#bm").isVisible()), "經典版的邀請連結（?room=）不會被節奏選單擋住");
+  await p.context().close();
+}
+
+// ---- 2c. 同機雙人：兩組鍵、各按各的 ----
+for (const [w, h] of [[390, 844], [844, 390]]) {
+  const p = await phone(w, h);
+  await p.goto(base + "beat.html?mode=local2p"); await p.waitForTimeout(500);
+  ok(!(await p.locator("#lvs").isVisible()) && await p.locator("#twoHelp").isVisible(), `${w}×${h} 同機：沒有難度選擇、有兩人操作說明`);
+  await p.tap("#start"); await inBeat(p);
+  ok(await p.evaluate(() => document.getElementById("n0").textContent === "P1" && document.getElementById("n1").textContent === "P2"), "HUD 顯示 P1／P2");
+  // 兩人同時按（多指）
+  const b1 = await p.locator('#pad .g[data-g="scissors"]').boundingBox(), b2 = await p.locator('#pad2 .g[data-g="rock"]').boundingBox();
+  const cdp = await p.context().newCDPSession(p);
+  const pt = b => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...pt(b1), id: 0 }, { ...pt(b2), id: 1 }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  ok(await p.evaluate(() => __beat.match.picks.join() === "scissors,rock"), "兩人同時按（兩指）：P1 剪刀、P2 石頭，各算各的");
+  ok(await p.evaluate(() => document.querySelector('#pad .g.sel')?.dataset.g === "scissors" && document.querySelector('#pad2 .g.sel')?.dataset.g === "rock"), "兩組鍵各自亮自己選的");
+  await toShow(p);
+  ok(await p.evaluate(() => __beat.match.last.win === 1), "判定：P2 石頭贏 P1 剪刀");
+  await p.waitForFunction(() => /P2 勝/.test(document.getElementById("msg").textContent), null, { timeout: 3000 }).then(() => ok(true, "畫面跳「P2 勝！」"), () => ok(false, "畫面跳「P2 勝！」"));
+  const r = await p.evaluate(() => { const q = s => [...document.querySelectorAll(s + " .g")].map(e => e.getBoundingClientRect()); const all = [...q("#pad"), ...q("#pad2")]; return { big: all.every(g => g.width >= 44 && g.height >= 44), inside: all.every(g => g.left >= 0 && g.top >= 0 && g.right <= innerWidth + 1 && g.bottom <= innerHeight + 1), overlap: all.some((a, i) => all.some((c, j) => i < j && a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom)) }; });
+  ok(r.big && r.inside && !r.overlap, `${w}×${h} 同機：6 顆鍵都 ≥44px、不重疊、不出畫面`);
+  // 鍵盤：P1 A S D、P2 J K L
+  await inBeat(p);
+  await p.keyboard.press("KeyD"); await p.keyboard.press("KeyK");
+  ok(await p.evaluate(() => __beat.match.picks.join() === "paper,scissors"), "鍵盤：D＝P1 布、K＝P2 剪刀");
+  ok(!p.errs.length, "沒有錯誤 " + p.errs.join(" | "));
+  await p.context().close();
+}
+
+// ---- 2d. 互動教學：4 關打通 ----
+{
+  const p = await phone(390, 844);
+  await p.goto(base + "beat.html?mode=tutorial"); await p.waitForTimeout(500);
+  ok(await p.locator("#tutList button").count() === 4, "教學：4 關列表");
+  await p.tap("#start"); await inBeat(p);
+  ok(await p.locator("#coach").isVisible() && /第 1 關/.test(await p.locator("#cTitle").innerText()), "第 1 關：有教練提示框");
+  ok(await p.evaluate(() => __beat.match.C.accel === 1), "前 3 關拍子不加速");
+  const playRound = async g => { await inBeat(p); if (g) { for (const x of [].concat(g)) await p.tap(`#pad .g[data-g="${x}"]`); } await toShow(p); };
+  await playRound("rock"); await playRound("rock");
+  await p.waitForSelector("#lessonCard:not([hidden])", { timeout: 5000 });
+  ok(/過關/.test(await p.locator("#lcTitle").innerText()), "第 1 關：用石頭贏 2 次 → 過關");
+  await p.tap("#lcNext"); await inBeat(p);
+  ok(await p.evaluate(() => __beat.lesson === 1), "進第 2 關");
+  await playRound("paper");
+  ok(await p.evaluate(() => __beat.prog.changedWins === 0), "第 2 關：沒改招就贏不算數");
+  await playRound(["scissors", "paper"]);
+  await p.waitForSelector("#lessonCard:not([hidden])", { timeout: 5000 });
+  ok(true, "第 2 關：先按剪刀再改布贏 → 過關");
+  await p.tap("#lcNext");
+  await playRound(null);
+  await p.waitForSelector("#lessonCard:not([hidden])", { timeout: 5000 });
+  ok(await p.evaluate(() => __beat.lesson === 2 && __beat.prog.timeouts === 1), "第 3 關：故意不出 → 過關");
+  await p.tap("#lcNext"); await inBeat(p);
+  ok(await p.evaluate(() => __beat.match.C.accel < 1), "第 4 關：拍子會加速");
+  for (let k = 0; k < 3; k++) await playRound("scissors");
+  await p.waitForSelector("#lessonCard:not([hidden])", { timeout: 6000 });
+  ok(/全部過關/.test(await p.locator("#lcTitle").innerText()), "第 4 關：連贏 3 回合 BREAK! → 全部過關");
+  ok(!p.errs.length, "教學沒有錯誤 " + p.errs.join(" | "));
+  await p.context().close();
+}
+
+// ---- 2e. 線上對戰：兩支手機從建房打到結算 ----
+{
+  const A = await phone(390, 844), B = await phone(844, 390);
+  await A.goto(base + "beat.html?mode=online"); await A.waitForTimeout(400);
+  ok(await A.locator("#mkRoom").isVisible() && !(await A.locator("#start").isVisible()), "線上：有「建立房間」、沒有單機開打鈕");
+  await A.tap("#mkRoom");
+  await A.waitForFunction(() => __beat.lobby?.game === "beat", null, { timeout: 8000 });
+  const code = (await A.locator("#lbCode").innerText()).trim(), link = await A.locator("#lbLink").inputValue();
+  ok(/^[A-Z2-9]{4}$/.test(code) && link.includes("room=" + code), `建房 ${code}、邀請連結帶房號`);
+  await B.goto(link);
+  await B.waitForFunction(() => __beat.me === 1 && __beat.lobby?.seats?.[0]?.taken, null, { timeout: 8000 });
+  ok(true, "朋友點邀請連結：直接進同一間、坐 1 號");
+  await A.waitForFunction(() => __beat.lobby?.seats?.[1]?.taken);
+  await A.tap("#lbReady"); await B.tap("#lbReady");
+  await A.waitForFunction(() => __beat.lobby?.status === "countdown", null, { timeout: 5000 });
+  ok(/秒後開打/.test(await A.locator("#netMsg").innerText()), "兩人都準備：倒數");
+  const onlineBeat = q => q.waitForFunction(() => __beat.running && __beat.match?.phase === "beat" && __beat.match.lead <= 0 && __beat.match.t > 0.15 && __beat.match.t < __beat.match.interval * 1.5, null, { timeout: 15000 });
+  await onlineBeat(A); await onlineBeat(B);
+  ok(await A.evaluate(() => document.getElementById("n0").textContent === "你") && await B.evaluate(() => document.getElementById("n1").textContent === "你"), "各自的 HUD 把自己標成「你」");
+  // 第 1 回合：A 布、B 石頭
+  await A.tap('#pad .g[data-g="paper"]'); await B.tap('#pad .g[data-g="rock"]');
+  await A.waitForTimeout(150);
+  ok(await B.evaluate(() => __beat.match.picks[0] === null) && await A.evaluate(() => __beat.match.picks[1] === null), "藏招：判定前雙方畫面都看不到對手出什麼");
+  await A.waitForFunction(() => __beat.match.phase === "show", null, { timeout: 4000 }); await B.waitForFunction(() => __beat.match.phase === "show", null, { timeout: 4000 });
+  const ra = await A.evaluate(() => __beat.match.last), rb = await B.evaluate(() => __beat.match.last);
+  ok(ra.picks.join() === "paper,rock" && ra.win === 0 && rb.win === 0 && rb.picks.join() === "paper,rock", "判定：兩支手機同時看到「布 贏 石頭」");
+  await A.waitForFunction(() => /勝/.test(document.getElementById("msg").textContent), null, { timeout: 3000 }).then(() => ok(true, "贏的那支跳「勝！」"), () => ok(false, "贏的那支跳「勝！」"));
+  await B.waitForFunction(() => /被打中/.test(document.getElementById("msg").textContent), null, { timeout: 3000 }).then(() => ok(true, "輸的那支跳「被打中！」"), () => ok(false, "輸的那支跳「被打中！」"));
+  // 打到結束：A 一直贏（4 顆心：1+1+2）
+  for (let k = 0; k < 3; k++) {
+    await onlineBeat(A); await onlineBeat(B);
+    await A.tap('#pad .g[data-g="paper"]'); await B.tap('#pad .g[data-g="rock"]');
+    await A.waitForFunction(() => __beat.match.phase !== "beat", null, { timeout: 4000 });
+  }
+  await A.waitForSelector("#over:not([hidden])", { timeout: 10000 }); await B.waitForSelector("#over:not([hidden])", { timeout: 10000 });
+  ok(/你贏了/.test(await A.locator("#oTitle").innerText()) && /對手贏了/.test(await B.locator("#oTitle").innerText()), "結算：一邊「你贏了」、一邊「對手贏了」");
+  // 再來一局
+  await A.tap("#again"); await B.tap("#again");
+  await onlineBeat(A);
+  ok(await A.evaluate(() => __beat.match.round === 1 && __beat.match.hp.join() === "5,5"), "兩人都按「再來一局」：重新開打");
+  // 對手離開
+  await B.evaluate(() => __beat.sock.leave());
+  await A.waitForSelector("#over:not([hidden])", { timeout: 8000 });
+  ok(/判你獲勝/.test(await A.locator("#oSub").innerText()), "對手中途離開：判你獲勝");
+  ok(!A.errs.length && !B.errs.length, "兩支手機都沒有錯誤 " + [...A.errs, ...B.errs].join(" | "));
+  await A.context().close(); await B.context().close();
+}
+
 // ---- 3. 各種螢幕：標題塞得下、三顆鍵夠大、不出畫面 ----
 for (const [w, h] of [[390, 844], [844, 390], [568, 320], [667, 375], [1280, 720]]) {
   const p = await phone(w, h);
@@ -120,7 +241,7 @@ for (const [w, h] of [[390, 844], [844, 390], [568, 320], [667, 375], [1280, 720
   const t = await p.evaluate(() => { const r = document.getElementById("start").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
   await p.tap("#start"); await inBeat(p);
   const r = await p.evaluate(() => {
-    const gs = [...document.querySelectorAll(".g")].map(e => e.getBoundingClientRect()), cv = document.getElementById("cv").getBoundingClientRect();
+    const gs = [...document.querySelectorAll("#pad .g")].map(e => e.getBoundingClientRect()), cv = document.getElementById("cv").getBoundingClientRect();
     const overlap = gs.some((a, i) => gs.some((q, j) => i < j && a.left < q.right && q.left < a.right && a.top < q.bottom && q.top < a.bottom));
     return { big: gs.every(g => g.width >= 44 && g.height >= 44), inside: gs.every(g => g.left >= 0 && g.right <= innerWidth + 1 && g.bottom <= innerHeight + 1), overlap, cv: cv.width > 200 && cv.bottom <= innerHeight + 1, scroll: document.documentElement.scrollWidth > innerWidth };
   });

@@ -1,21 +1,36 @@
 // beat/main.js — 節奏對決：主迴圈、輸入、HUD、流程（標題 → 對戰 → 結算）
-import { Match, BeatAI, AI_LEVELS, NAME } from "./rules.js";
+//   模式（網址 ?mode=）：ai（單人打電腦，預設）／local2p（同機雙人）／online（線上對戰，?room=XXXX 直接進房）／tutorial（互動教學 4 關）
+//   所有模式都是同一套「拍！拍！出！」規則（rules.js）；線上版的勝負在伺服器（netgame.js），前端用 remote.js 鏡像
+import { Match, BeatAI, AI_LEVELS } from "./rules.js";
 import { Stage, preload } from "./stage.js";
 import { Sound } from "./sound.js";
+import { BeatSocket, RemoteMatch, createBeatRoom, beatInvite, isRoomCode } from "./remote.js";
+import { LESSONS } from "./lessons.js";
 
 const $ = id => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const MODES = ["ai", "local2p", "online", "tutorial"];
+const mode = MODES.includes(Q.get("mode")) ? Q.get("mode") : (isRoomCode(Q.get("room")?.toUpperCase()) ? "online" : "ai");
+document.body.classList.add("m-" + mode);
+if (mode === "local2p") document.body.classList.add("two");
+
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const stage = new Stage($("cv"), { reduceMotion: reduce, onCue });
 const sfx = new Sound();
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 
 let lv = localStorage.getItem("fist.beat.lv") || "normal";
-let noAI = false, match = null, ai = null, running = false, paused = false, lead = 0, pending = null;
+let noAI = false, match = null, ai = null, running = false, paused = false, lead = 0;
+let me = mode === "local2p" ? -1 : 0;           // 「你」是幾號（同機雙人沒有「你」）
+let names = mode === "local2p" ? ["P1", "P2"] : ["你", "電腦"];
+let sock = null, lobby = null;                  // 線上
+let lesson = 0, prog = null, roundPicks = 0;    // 教學
 
 // ---------- HUD ----------
 function hearts(i, hp, popAt = -1) {
   const el = $("h" + i), max = match.C.hearts;
   el.innerHTML = "";
+  if (max > 9) return;                          // 教學：無限心，不畫
   for (let k = 0; k < max; k++) { const h = document.createElement("i"); h.textContent = "❤️"; if (k >= hp) h.className = "gone" + (k === popAt || (popAt >= 0 && k > popAt && k < popAt + 2 && k < max) ? " pop" : ""); el.appendChild(h); }
 }
 function streaks() { for (const i of [0, 1]) $("s" + i).textContent = match.streak[i] >= 2 ? `${match.streak[i]} 連勝${match.streak[i] % 3 === 2 ? "・下一擊 BREAK!" : ""}` : ""; }
@@ -23,18 +38,24 @@ function tempo() {
   $("round").textContent = `第 ${match.round} 回合`;
   const bpm = Math.round(60 / match.interval); $("bpm").textContent = `${bpm} BPM`; $("bpm").className = bpm >= 150 ? "hot" : "";
 }
+function nameUI() {
+  $("n0").textContent = names[0]; $("n1").textContent = names[1];
+  $("n0").classList.toggle("me", me === 0); $("n1").classList.toggle("me", me === 1);
+}
 function cue(n) {
   const w = $("cueWord"); w.className = ""; void w.offsetWidth;
   w.textContent = n === 2 ? "出！" : "拍"; w.className = "on" + (n === 2 ? " go" : "");
   [...$("dots").children].forEach((d, k) => d.classList.toggle("on", k <= n));
-  // 「出！」前的縮圈：第二拍開始往內縮，縮到剛好就是出招時間
-  const r = $("ring");
+  const r = $("ring");   // 「出！」前的縮圈：第二拍開始往內縮，縮到剛好就是出招時間
   if (n === 1 && !reduce) r.animate([{ transform: "scale(2.4)", opacity: 0.2 }, { transform: "scale(1)", opacity: 1 }, { transform: "scale(.9)", opacity: 0 }], { duration: match.interval * 1000 * 1.15, easing: "linear" });
 }
 function say(html, cls = "", color = "#fff") {
   const m = $("msg"); m.className = ""; void m.offsetWidth; m.innerHTML = html; m.style.color = color; m.className = "show " + cls;
 }
-function setSel(g) { document.querySelectorAll(".g").forEach(b => b.classList.toggle("sel", b.dataset.g === g)); }
+const pads = () => [$("pad"), $("pad2")];
+function padOf(who) { return mode === "local2p" ? pads()[who] : $("pad"); }
+function setSel(who, g) { const p = padOf(who); if (!p) return; p.querySelectorAll(".g").forEach(b => b.classList.toggle("sel", b.dataset.g === g)); }
+function clearSel() { for (const p of pads()) p.querySelectorAll(".g").forEach(b => b.classList.remove("sel")); }
 function setOpen(o) { document.querySelectorAll(".g").forEach(b => b.classList.toggle("shut", !o)); }
 
 // ---------- 演出時間點（畫面告訴我們：命中、拼刀、落地…）----------
@@ -46,34 +67,55 @@ function onCue(kind, r) {
     sfx.play(kind, hot); buzz(kind === "break" ? [50, 30, 70] : 28);
     const l = 1 - r.win; hearts(l, r.hp[l], r.hp[l]); streaks();
     if (r.brk || r.ko) say(r.ko ? "K.O.!" : "BREAK!", "brk");
-    else say(r.win === 0 ? "勝！" : "被打中！", "", r.win === 0 ? "#ffe08a" : "#ff8a7a");
+    else if (me < 0) say(`${names[r.win]} 勝！`, "", r.win === 0 ? "#ffcf8a" : "#9ff5c6");
+    else say(r.win === me ? "勝！" : "被打中！", "", r.win === me ? "#ffe08a" : "#ff8a7a");
   }
   if (kind === "clash") { sfx.play("clash"); buzz(18); say("平手！<small>拼招彈開</small>", "", "#dfe8ff"); }
   if (kind === "land") sfx.play("land");
 }
 
 // ---------- 流程 ----------
-async function start() {
+function begin(m) {
   sfx.unlock();
-  $("title").hidden = true; $("over").hidden = true; $("top").hidden = false;
-  match = new Match(); ai = new BeatAI(lv);
-  $("cpuName").textContent = `電腦・${AI_LEVELS[lv].label}`;
-  stage.reset(); hearts(0, match.hp[0]); hearts(1, match.hp[1]); streaks(); tempo(); setSel(null); setOpen(true);
+  for (const id of ["title", "over", "lobby", "lessonCard", "paused"]) $(id).hidden = true;
+  $("top").hidden = false; $("pauseBtn").hidden = mode === "online";
+  match = m;
+  stage.reset(); hearts(0, match.hp[0]); hearts(1, match.hp[1]); streaks(); tempo(); clearSel(); setOpen(true); nameUI();
   $("cueWord").className = ""; $("msg").className = ""; $("cue").classList.remove("off");
-  running = true; paused = false; lead = 0.9;   // 開打前留一下呼吸
+  running = true; paused = false;
   say("準備", "", "#dfe8ff");
 }
+function start() {
+  if (mode === "online") return;
+  if (mode === "tutorial") return startLesson(lesson);
+  ai = mode === "ai" ? new BeatAI(lv) : null;
+  names = mode === "ai" ? ["你", `電腦・${AI_LEVELS[lv].label}`] : ["P1", "P2"];
+  begin(new Match()); lead = 0.9;
+}
 function over(e) {
-  running = false; $("top").hidden = true;
-  const win = e.winner === 0, S = e.stats;
-  sfx.play(win ? "win" : "lose");
-  $("oTitle").textContent = win ? "勝負已分・你贏了！" : "勝負已分・電腦贏了";
-  $("oSub").textContent = `${AI_LEVELS[lv].label}難度・撐到第 ${S.rounds} 回合`;
-  const rows = [["回合數", S.rounds], ["最快拍速", `${Math.round(60 / S.fastest)} BPM`], ["你贏的回合", S.wins[0]], ["平手", S.draws], ["最長連勝", S.best[0]], ["BREAK!", S.breaks[0]], ["太慢沒出", S.timeouts[0]], ["電腦贏的回合", S.wins[1]]];
+  running = false; $("top").hidden = true; $("netBanner").hidden = true;
+  if (mode === "tutorial") return;
+  const S = e.stats, w = e.winner;
+  let title, sub;
+  if (me < 0) { title = `勝負已分・${names[w]} 獲勝！`; sub = `同機雙人・打到第 ${S.rounds} 回合`; sfx.play("win"); }
+  else {
+    const win = w === me; sfx.play(win ? "win" : "lose");
+    const who = mode === "online" ? "對手" : "電腦";
+    title = win ? "勝負已分・你贏了！" : `勝負已分・${who}贏了`;
+    sub = mode === "online" ? `線上對戰・打到第 ${S.rounds} 回合` : `${AI_LEVELS[lv].label}難度・撐到第 ${S.rounds} 回合`;
+    if (e.forced) sub = win ? "對手離開或斷線太久，判你獲勝" : "斷線太久，這局判輸";
+  }
+  $("oTitle").textContent = title; $("oSub").textContent = sub;
+  const a = me < 0 ? 0 : me, b = 1 - a;
+  const A = me < 0 ? names[0] : "你", B = me < 0 ? names[1] : (mode === "online" ? "對手" : "電腦");
+  const rows = [["回合數", S.rounds], ["最快拍速", `${Math.round(60 / S.fastest)} BPM`], [`${A}贏的回合`, S.wins[a]], [`${B}贏的回合`, S.wins[b]], [`${A}最長連勝`, S.best[a]], [`${A} BREAK!`, S.breaks[a]], [`${A}太慢沒出`, S.timeouts[a]], ["平手", S.draws]];
   $("oStats").innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+  $("again").textContent = mode === "online" ? "再來一局" : "再來一局";
+  $("again").disabled = false;
+  $("toTitle").textContent = mode === "ai" ? "換難度" : mode === "online" ? "離開房間" : "回標題";
   setTimeout(() => { $("over").hidden = false; }, 350);
 }
-function pause() { if (!running || paused) return; paused = true; $("paused").hidden = false; }
+function pause() { if (!running || paused || mode === "online") return; paused = true; $("paused").hidden = false; }
 function resume() { paused = false; $("paused").hidden = true; last = performance.now(); }
 
 function handle(e) {
@@ -81,17 +123,27 @@ function handle(e) {
     stage.onBeat(e); cue(e.n);
     const hot = Math.min(1, Math.max(0, (0.62 - e.interval) / 0.32));
     sfx.play(e.n === 2 ? "go" : "clap", hot); buzz(e.n === 2 ? 14 : 6);
+  } else if (e.type === "start") {
+    $("msg").className = "";
   } else if (e.type === "pick") {
-    if (e.who === 0) { setSel(e.g); sfx.play("pick"); }
+    if (mode === "tutorial" && e.who === 0) roundPicks++;
+    const show = me < 0 || e.who === me;          // 電腦／對手按了什麼不能亮
+    if (show) { setSel(e.who, e.g); sfx.play("pick"); }
   } else if (e.type === "resolve") {
-    stage.onResolve(e); ai.observe(e, 0); setOpen(false); $("cue").classList.add("off");
-    if (e.timeout[0] && e.timeout[1]) say("都沒出！", "", "#ffb1a8");
-    else if (e.timeout[0]) { say("太慢了！", "", "#ff8a7a"); sfx.play("miss"); }
-    else if (e.timeout[1]) say("電腦慢了！", "", "#ffe08a");
+    stage.onResolve(e); ai?.observe(e, 0); setOpen(false); $("cue").classList.add("off");
+    const [t0, t1] = e.timeout;
+    if (t0 && t1) say("都沒出！", "", "#ffb1a8");
+    else if (me < 0) { if (t0 || t1) { say(`${names[t0 ? 0 : 1]} 太慢了！`, "", "#ff8a7a"); sfx.play("miss"); } }
+    else if (e.timeout[me]) { say("太慢了！", "", "#ff8a7a"); sfx.play("miss"); }
+    else if (e.timeout[1 - me]) say(mode === "online" ? "對手慢了！" : mode === "tutorial" ? "師兄慢了！" : "電腦慢了！", "", "#ffe08a");
     if (!e.result) streaks();
+    if (mode === "tutorial") lessonResolve(e);
   } else if (e.type === "round") {
-    stage.onRound(e); setSel(null); setOpen(true); tempo(); streaks(); $("cue").classList.remove("off");
-    if (e.round % 4 === 0) say("加速！", "", "#ff9a6a");
+    stage.onRound(e); clearSel(); setOpen(true); tempo(); streaks(); $("cue").classList.remove("off");
+    roundPicks = 0;
+    if (e.round % 4 === 0 && match.C.accel < 1) say("加速！", "", "#ff9a6a");
+  } else if (e.type === "resync") {
+    stage.onRound(e); clearSel(); setOpen(e.phase === "beat"); tempo(); streaks(); hearts(0, match.hp[0]); hearts(1, match.hp[1]);
   } else if (e.type === "over") over(e);
 }
 
@@ -99,11 +151,11 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (running && !paused) {
-    if (lead > 0) lead -= dt;
+    if (lead > 0) { lead -= dt; if (lead <= 0) $("msg").className = ""; }
+    else if (mode === "online") match.update(dt);                 // 線上：時間跟著伺服器走，不等畫面定格
     // 畫面在定格（hitstop）時，拍子也一起等，演出才不會被下一拍切掉
-    else if (!(match.phase === "show" && stage.stop > 0)) { match.update(dt); if (!noAI) ai.update(match, 1); }
+    else if (!(match.phase === "show" && stage.stop > 0)) { match.update(dt); if (!noAI) { ai?.update(match, 1); tutorBot(); } }
     for (const e of match.drain()) handle(e);
-    if (pending) { match.pick(0, pending); pending = null; for (const e of match.drain()) handle(e); }
   }
   if (!paused) stage.update(dt);
   stage.draw();
@@ -111,45 +163,203 @@ function loop(now) {
 }
 
 // ---------- 輸入（按下當下就算，不等放開）----------
-function press(g, btn) {
+const mySeat = () => (me < 0 ? 0 : me);
+function press(g, btn, who = mySeat()) {
   sfx.unlock();
   if (!running || paused) return;
-  if (btn) { btn.classList.add("down"); }
+  if (btn) btn.classList.add("down");
   if (lead > 0 || !match.open) { btn?.classList.remove("nope"); void btn?.offsetWidth; btn?.classList.add("nope"); return; }
-  match.pick(0, g);
+  match.pick(who, g);
   for (const e of match.drain()) handle(e);
 }
 document.querySelectorAll(".g").forEach(b => {
-  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); press(b.dataset.g, b); });
+  const who = () => mode === "local2p" ? +(b.closest("[data-p]")?.dataset.p ?? 0) : mySeat();
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); press(b.dataset.g, b, who()); });
   const up = () => b.classList.remove("down");
   b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up); b.addEventListener("lostpointercapture", up);
   b.addEventListener("contextmenu", e => e.preventDefault());
 });
-const KEYS = { KeyA: "rock", KeyJ: "rock", Digit1: "rock", KeyS: "scissors", KeyK: "scissors", Digit2: "scissors", KeyD: "paper", KeyL: "paper", Digit3: "paper" };
+// 單人／線上：A S D、J K L、1 2 3 都能按；同機雙人：P1＝A S D（1 2 3），P2＝J K L（7 8 9）
+const KEYS = { KeyA: ["rock", 0], KeyS: ["scissors", 0], KeyD: ["paper", 0], Digit1: ["rock", 0], Digit2: ["scissors", 0], Digit3: ["paper", 0], KeyJ: ["rock", 1], KeyK: ["scissors", 1], KeyL: ["paper", 1], Digit7: ["rock", 1], Digit8: ["scissors", 1], Digit9: ["paper", 1] };
+const keyWho = k => mode === "local2p" ? k[1] : mySeat();
+const keyBtn = (g, p) => padOf(p)?.querySelector(`.g[data-g="${g}"]`);
 addEventListener("keydown", e => {
-  if (e.repeat) return;
-  if (KEYS[e.code]) { e.preventDefault(); press(KEYS[e.code], document.querySelector(`.g[data-g="${KEYS[e.code]}"]`)); }
+  if (e.repeat || e.target.closest?.("input")) return;
+  const k = KEYS[e.code];
+  if (k) { e.preventDefault(); const p = keyWho(k); press(k[0], keyBtn(k[0], p), p); }
   else if (e.code === "Escape" || e.code === "KeyP") paused ? resume() : pause();
-  else if ((e.code === "Enter" || e.code === "Space") && !$("title").hidden) start();
+  else if ((e.code === "Enter" || e.code === "Space") && !$("title").hidden && mode !== "online") start();
 });
-addEventListener("keyup", e => { if (KEYS[e.code]) document.querySelector(`.g[data-g="${KEYS[e.code]}"]`)?.classList.remove("down"); });
+addEventListener("keyup", e => { const k = KEYS[e.code]; if (k) keyBtn(k[0], keyWho(k))?.classList.remove("down"); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 addEventListener("blur", () => pause());
 for (const ev of ["gesturestart", "dblclick"]) document.addEventListener(ev, e => e.preventDefault());
 document.addEventListener("touchmove", e => { if (!e.target.closest(".card")) e.preventDefault(); }, { passive: false });   // 選單卡片太高時還能滑
 
-// ---------- 選單 ----------
+// ---------- 標題畫面（依模式換內容）----------
+const TITLE = {
+  ai: ["單人對戰", "拳刃交鋒・節奏對決"],
+  local2p: ["同機雙人", "拳刃交鋒・節奏對決"],
+  online: ["線上對戰", "拳刃交鋒・節奏對決"],
+  tutorial: ["互動教學", "拳刃交鋒・節奏對決・4 關學會"],
+};
+$("tTitle").textContent = TITLE[mode][0]; $("tSub").textContent = TITLE[mode][1]; document.title = `拳刃交鋒・節奏對決・${TITLE[mode][0]}`;
+$("lvs").hidden = mode !== "ai";
+$("twoHelp").hidden = mode !== "local2p";
+$("netBox").hidden = mode !== "online";
+$("tutHelp").hidden = mode !== "tutorial";
+$("start").hidden = mode === "online";
+$("start").textContent = mode === "tutorial" ? "從第 1 關開始" : "開打！";
+document.querySelectorAll("#modes a").forEach(a => a.setAttribute("aria-current", String(a.dataset.m === mode)));
+nameUI();
+
 function lvUI() { document.querySelectorAll("#lvs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lv === lv))); }
 document.querySelectorAll("#lvs button").forEach(b => b.addEventListener("click", () => { lv = b.dataset.lv; localStorage.setItem("fist.beat.lv", lv); lvUI(); sfx.unlock(); sfx.play("ui"); }));
-$("start").addEventListener("click", start);
-$("again").addEventListener("click", start);
-$("toTitle").addEventListener("click", () => { $("over").hidden = true; $("title").hidden = false; });
+$("start").addEventListener("click", () => { if (mode === "tutorial") lesson = 0; start(); });
+$("again").addEventListener("click", () => {
+  if (mode === "online") { sock?.rematch(); $("again").disabled = true; $("again").textContent = "等對手也按「再來一局」…"; return; }
+  start();
+});
+$("toTitle").addEventListener("click", () => {
+  if (mode === "online") { leaveRoom(); return; }
+  $("over").hidden = true; $("title").hidden = false;
+});
 $("resume").addEventListener("click", resume);
-$("quit").addEventListener("click", () => { running = false; paused = false; $("paused").hidden = true; $("top").hidden = true; $("title").hidden = false; stage.reset(); });
+$("quit").addEventListener("click", () => { running = false; paused = false; $("paused").hidden = true; $("top").hidden = true; $("title").hidden = false; $("coach").hidden = true; stage.reset(); });
 $("pauseBtn").addEventListener("click", pause);
 const muteUI = () => { $("muteBtn").textContent = sfx.muted ? "聲音：關" : "聲音：開"; };
 $("muteBtn").addEventListener("click", () => { sfx.unlock(); sfx.setMute(!sfx.muted); muteUI(); });
 lvUI(); muteUI();
+
+// ---------- 線上對戰 ----------
+function netMsg(t) { $("netMsg").textContent = t; }
+async function hostRoom() {
+  sfx.unlock(); $("netErr").textContent = ""; $("mkRoom").disabled = true;
+  try { const code = await createBeatRoom(); joinRoom(code); }
+  catch (err) { $("netErr").textContent = err instanceof TypeError || /JSON|Unexpected/.test(String(err)) ? "連不上伺服器，稍後再試" : err.message; }
+  finally { $("mkRoom").disabled = false; }
+}
+function joinRoom(raw) {
+  const code = String(raw || "").toUpperCase().trim();
+  if (!isRoomCode(code)) { $("netErr").textContent = "房號是 4 碼英數字（不會有 0、O、1、I）"; return; }
+  sfx.unlock(); $("netErr").textContent = "";
+  history.replaceState(null, "", beatInvite(code));
+  sock?.close(); match = null; lobby = null;
+  sock = new BeatSocket(code, { onLobby, onState, onStatus });
+  $("title").hidden = true; $("lobby").hidden = false;
+  $("lbCode").textContent = code; $("lbLink").value = beatInvite(code);
+  netMsg("連線中…"); renderLobby();
+}
+function leaveRoom() {
+  sock?.leave(); sock = null; lobby = null; match = null; running = false;
+  for (const id of ["over", "lobby", "netBanner"]) $(id).hidden = true;
+  $("top").hidden = true; $("title").hidden = false; stage.reset();
+  history.replaceState(null, "", location.pathname + "?mode=online");
+}
+function onStatus(s) {
+  if (s.state === "joined") { me = s.seat; names = me === 0 ? ["你", "對手"] : ["對手", "你"]; nameUI(); renderLobby(); }
+  else if (s.state === "reconnecting") { netMsg(`連線中斷，重新連線中…（第 ${s.retry} 次）`); if (running) { $("netBanner").hidden = false; $("netBanner").textContent = "連線不穩，重新連線中…"; } }
+  else if (s.state === "ping") { $("ping").textContent = `${s.rtt} ms`; }
+  else if (s.state === "error") { netMsg(s.msg); $("netErr").textContent = s.msg; if (s.code === "no_room" || s.code === "full") { $("lobby").hidden = true; $("title").hidden = false; sock = null; } }
+}
+function onLobby(l) {
+  lobby = l;
+  if (l.game && l.game !== "beat") { $("netErr").textContent = "這個房號是經典版的房間，請到「經典版」加入"; sock.close(); sock = null; $("lobby").hidden = true; $("title").hidden = false; return; }
+  if (l.status === "countdown") { match = null; $("over").hidden = true; }   // 新的一局要開始了
+  if (l.status === "paused") {
+    if (match) match.frozen = true;
+    $("netBanner").hidden = false; $("netBanner").textContent = l.pauseSeat === me ? "重新連線中…" : "對手斷線了，等他回來（15 秒）…";
+  } else { if (match) match.frozen = false; $("netBanner").hidden = true; }
+  renderLobby();
+}
+function onState(m) {
+  if (!sock) return;
+  if (!match) {
+    if (m.view.phase === "over") return;                             // 上一局的尾巴
+    begin(new RemoteMatch(sock));
+    names = me === 0 ? ["你", "對手"] : ["對手", "你"]; nameUI();
+  }
+  match.apply(m);
+  for (const e of match.drain()) handle(e);
+}
+let cdTimer = null;
+function renderLobby() {
+  if (!sock) return;
+  const l = lobby, st = l?.status ?? "lobby";
+  const showLobby = st === "countdown" || (st === "lobby" && !running);
+  $("lobby").hidden = !showLobby;
+  if (st === "lobby" && !running) $("over").hidden = true;          // 對手離開：回到等人畫面
+  clearInterval(cdTimer);
+  if (!l) return;
+  const seats = l.seats ?? [];
+  $("lbSeats").innerHTML = seats.map((s, i) => `<div class="${i === me ? "me" : ""}"><b>${i === me ? "你" : "對手"}</b><span>${!s.taken ? "還沒進來" : !s.online ? "斷線中" : s.ready ? "✅ 準備好了" : "在房間裡"}</span></div>`).join("");
+  const mine = seats[me], other = seats[1 - me];
+  $("lbReady").hidden = me < 0 || st === "countdown";
+  $("lbReady").textContent = mine?.ready ? "取消準備" : "我準備好了！";
+  $("lbReady").classList.toggle("hot", !mine?.ready);
+  if (st === "countdown") {
+    const tick = () => { const s = Math.max(0, Math.ceil((l.countdownEnd - sock.serverNow()) / 1000)); netMsg(`${s} 秒後開打！`); };
+    tick(); cdTimer = setInterval(tick, 200);
+  } else if (st === "over") {
+    const o = seats[1 - me];
+    if ($("again").disabled) $("again").textContent = o?.rematch ? "馬上開始…" : "等對手也按「再來一局」…";
+    else if (o?.rematch) $("again").textContent = "對手想再來一局！按這裡";
+    if (!o?.taken) { $("again").disabled = true; $("again").textContent = "對手離開房間了"; }
+  } else if (!other?.taken) netMsg("把房號或邀請連結傳給朋友，等他進來");
+  else if (!mine?.ready) netMsg(other.ready ? "對手準備好了，換你按！" : "兩個人都按「準備」就開打");
+  else netMsg("等對手按準備…");
+}
+$("mkRoom").addEventListener("click", hostRoom);
+$("joinBtn").addEventListener("click", () => joinRoom($("roomIn").value));
+$("roomIn").addEventListener("input", e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); });
+$("roomIn").addEventListener("keydown", e => { if (e.key === "Enter") joinRoom(e.target.value); });
+$("lbReady").addEventListener("click", () => { sfx.unlock(); sfx.play("ui"); sock?.ready(!lobby?.seats?.[me]?.ready); });
+$("lbCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("lbLink").value); $("lbCopy").textContent = "✅ 已複製"; } catch { $("lbLink").select(); $("lbCopy").textContent = "請長按複製"; } setTimeout(() => { $("lbCopy").textContent = "📋 複製邀請連結"; }, 1600); });
+$("lbLeave").addEventListener("click", leaveRoom);
+if (mode === "online") {
+  const qr = Q.get("room")?.toUpperCase();
+  if (isRoomCode(qr)) { $("roomIn").value = qr; joinRoom(qr); }
+}
+
+// ---------- 互動教學 ----------
+function startLesson(i) {
+  lesson = i; roundPicks = 0; const L = LESSONS[i];
+  prog = { wins: 0, changedWins: 0, timeouts: 0, breaks: 0, picked: 0 };
+  ai = null; names = ["你", "師兄"];
+  begin(new Match({ startInterval: L.interval, accel: L.accel, hearts: 99 }));
+  lead = 1.1;
+  $("coach").hidden = false; $("cTitle").textContent = L.title; $("cTip").textContent = L.tip;
+  coachGoal();
+}
+function coachGoal() { const L = LESSONS[lesson]; $("cGoal").textContent = `目標：${L.goal}（${Math.min(L.need, L.count(prog))}／${L.need}）`; }
+function tutorBot() {
+  if (mode !== "tutorial" || !match || match.phase !== "beat") return;
+  if (!match.picks[1] && match.t >= match.interval * 0.6) match.pick(1, LESSONS[lesson].cpu);
+}
+function lessonResolve(e) {
+  const L = LESSONS[lesson];
+  if (e.win === 0) { prog.wins++; if (roundPicks >= 2) prog.changedWins++; if (e.brk) prog.breaks++; }
+  if (e.timeout[0]) prog.timeouts++; else prog.picked++;
+  coachGoal();
+  const hint = L.hint?.(e, roundPicks);
+  if (hint) $("cTip").textContent = hint;
+  if (L.count(prog) < L.need) return;
+  const at = lesson;
+  setTimeout(() => {
+    if (!running || lesson !== at) return;
+    running = false; $("top").hidden = true; $("coach").hidden = true;
+    const lastOne = lesson === LESSONS.length - 1;
+    $("lcTitle").textContent = lastOne ? "🎓 全部過關！" : `✅ ${L.title.split("：")[0]} 過關！`;
+    $("lcText").textContent = lastOne ? "拍子、改招、太慢、BREAK! 全都會了。去跟電腦或朋友打一場吧！" : L.done;
+    $("lcNext").textContent = lastOne ? "去打電腦" : `下一關：${LESSONS[lesson + 1].title.split("：")[1]}`;
+    $("lcNext").onclick = () => { if (lastOne) location.href = "?mode=ai"; else startLesson(lesson + 1); };
+    $("lcAgain").onclick = () => startLesson(lesson);
+    $("lessonCard").hidden = false; sfx.play("win");
+    try { localStorage.setItem("fist.beat.tut", String(Math.max(+(localStorage.getItem("fist.beat.tut") || 0), lesson + 1))); } catch {}
+  }, Math.max(600, (e.show ?? 1.2) * 1000 * 0.85));
+}
+$("tutList").innerHTML = LESSONS.map((L, i) => `<button class="btn" data-l="${i}">${L.title.replace("：", "<br><small>")}</small></button>`).join("");
+$("tutList").querySelectorAll("button").forEach(b => b.addEventListener("click", () => startLesson(+b.dataset.l)));
 
 // 標題畫面後面放一場電腦對電腦的示範，讓人一進來就看到動起來的樣子
 preload().then(() => {
@@ -159,7 +369,7 @@ preload().then(() => {
 function demo() {
   const m = new Match({ hearts: 99 }), a = new BeatAI("normal"), b = new BeatAI("normal");
   const tick = () => {
-    if (running || $("title").hidden) { if (!running) setTimeout(tick, 300); return; }
+    if (running || ($("title").hidden && $("lobby").hidden)) { setTimeout(tick, 300); return; }   // 對戰中／結算畫面：不要動到台上的角色
     m.update(1 / 30); a.update(m, 0); b.update(m, 1);
     for (const e of m.drain()) { if (e.type === "beat") stage.onBeat(e); else if (e.type === "resolve") stage.onResolve(e); else if (e.type === "round") { stage.onRound(e); if (m.interval < 0.4) { m.interval = 0.62; } } }
     setTimeout(tick, 1000 / 30);
@@ -167,4 +377,8 @@ function demo() {
   tick();
 }
 
-window.__beat = { get match() { return match; }, stage, start, press, pause, resume, get running() { return running; }, get lead() { return lead; }, setLv: v => { lv = v; }, setNoAI: v => { noAI = v; } };   // setNoAI：測試用，關掉電腦自己出招
+window.__beat = {
+  get match() { return match; }, stage, start, press, pause, resume, get running() { return running; }, get lead() { return lead; },
+  setLv: v => { lv = v; }, setNoAI: v => { noAI = v; },                 // setNoAI：測試用，關掉電腦自己出招
+  get mode() { return mode; }, get me() { return me; }, get lobby() { return lobby; }, get sock() { return sock; }, get lesson() { return lesson; }, get prog() { return prog; }, startLesson, LESSONS,
+};

@@ -13,6 +13,10 @@
   .panel { width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; }
   h1 { margin: 0 0 4px; font-size: 34px; letter-spacing: .2em; text-align: center; color: var(--focus); text-shadow: 3px 3px 0 #10121B; }
   .sub { margin: 0 0 12px; text-align: center; color: var(--muted); font-size: 13px; }
+  #bm { z-index: 20; background: var(--bg, #0b0d14); overflow-y: auto; }
+  #bm .panel { margin: auto; }
+  a.btn { text-decoration: none; }
+  .classic { display: block; margin-top: 6px; text-align: center; font-size: 13px; color: var(--muted); text-decoration: none; padding: 8px; }
   .topline { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .beatLink { font-size: 13px; font-weight: 800; color: #1b1206; background: #ffd07a; border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 0 #8a5413; }
   .btn { display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--ink); background: var(--plate); border: 2px solid var(--edge); border-radius: 4px; padding: 12px 14px; cursor: pointer; box-shadow: 0 3px 0 #10121B; }
@@ -75,10 +79,27 @@
 </style>
 </head>
 <body>
+  <!-- 主選單（節奏版）：四個模式都是「拍！拍！出！」剪刀石頭布；舊規則收在「經典版」（?classic=1） -->
+  <section class="screen" id="bm" hidden>
+    <div class="panel">
+      <a class="back" href="/">← 回蟲洞遊樂場</a>
+      <h1>拳刃交鋒</h1>
+      <p class="sub">拍！拍！出！剪刀石頭布・拍子越來越快</p>
+      <a class="btn hot" data-m="tutorial" href="beat.html?mode=tutorial"><b>互動教學道場</b><small>4 關學會：跟拍出招、最後按的算、沒出就輸、BREAK!</small></a>
+      <a class="btn" data-m="ai" href="beat.html?mode=ai"><b>單人對戰 AI</b><small>輕鬆／普通／高手，電腦會記你的習慣</small></a>
+      <a class="btn" data-m="local2p" href="beat.html?mode=local2p"><b>同機雙人（Local 2P）</b><small>一支手機兩人面對面，P1 A／S／D　P2 J／K／L</small></a>
+      <a class="btn" data-m="online" href="beat.html?mode=online"><b>線上對戰</b><small>建立房間，或輸入 4 碼房號加入</small></a>
+      <a class="classic" id="toClassic" href="?classic=1">經典版（舊規則：過熱、四套拳、拼刀、訓練場）→</a>
+    </div>
+  </section>
+  <script>
+    // 沒帶 ?classic、也不是經典版的邀請連結（?room=）→ 顯示節奏版選單，蓋在經典版上面
+    (function () { var q = new URLSearchParams(location.search); if (!q.has("classic") && !q.has("room")) { document.getElementById("bm").hidden = false; document.documentElement.classList.add("beatMenu"); } })();
+  </script>
   <!-- 主選單 -->
   <section class="screen" id="menu" hidden>
     <div class="panel">
-      <div class="topline"><a class="back" id="homeLink" href="/">← 回蟲洞遊樂場</a><a class="beatLink" id="beatLink" href="beat.html">🥁 新模式：節奏對決 →</a></div>
+      <div class="topline"><a class="back" id="homeLink" href="/">← 回蟲洞遊樂場</a><a class="beatLink" id="toBeatMenu" href="./">🥁 回節奏版 →</a></div>
       <h1>拳刃交鋒</h1>
       <p class="sub">七格浮空擂台・猜拳讀心・連打收頭</p>
       <button class="btn hot" data-go="tutorial"><b>互動教學道場</b><small>四關微教學：讀心與過熱、連打彈反、五連斬拼刀、閃紅招</small></button>

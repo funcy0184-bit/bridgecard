@@ -26,10 +26,13 @@
 //     → { t: "ping", c }                      ← { t: "pong", c, s }
 //     → { t: "emote", i }                     ← { t: "emote", seat, i }（固定 8 個表情、每人 1.5 秒一次）
 //     → { t: "settings", guide }（只有房主）    ← lobby.settings
+//   節奏對決房（建房時 game=beat，存在 meta.game）：同一套大廳／倒數／斷線暫停流程，對局換成 beat/netgame.js
+//     → { t: "pick", g: "rock"|"scissors"|"paper" }   ← state.view = BeatNetGame.viewFor(自己)，事件：pick（只給本人）／resolve／round／over
 //   暱稱：join 時帶 name，伺服器清掉控制字元／零寬字元、最多 8 個字
 import { DurableObject } from "cloudflare:workers";
 import { Engine, PH, mulberry32 } from "../../../public/fist/src/engine.js";
 import { CONFIG } from "../../../public/fist/src/config.js";
+import { BeatNetGame } from "../../../public/fist/src/beat/netgame.js";
 
 const N = CONFIG.net, STEP = 1 / N.tickHz;
 const TICK_MS = 1000 / 60, BROADCAST_MS = 1000 / N.broadcastHz;
@@ -49,7 +52,7 @@ export class GameRoom extends DurableObject {
     this.seats = [seatInit(), seatInit()];
     this.conns = new Set();
     this.status = "lobby";                // lobby | countdown | playing | paused | over
-    this.engine = null; this.loop = null; this.acc = 0; this.last = 0; this.lastSent = 0;
+    this.engine = null; this.beat = null; this.loop = null; this.acc = 0; this.last = 0; this.lastSent = 0;
     this.countdownEnd = 0; this.countTimer = null;
     this.pauseSeat = -1; this.pauseUntil = 0; this.pauseTimer = null;
     this.winner = -1; this.reason = null;
@@ -61,7 +64,7 @@ export class GameRoom extends DurableObject {
     const url = new URL(req.url);
     if (url.pathname === "/init") {                          // 建房：沒被佔用才給
       if (await this.ctx.storage.get("meta")) return new Response("taken", { status: 409 });
-      this.meta = { code: url.searchParams.get("code"), createdAt: Date.now(), activeAt: Date.now() };
+      this.meta = { code: url.searchParams.get("code"), game: url.searchParams.get("game") === "beat" ? "beat" : "classic", createdAt: Date.now(), activeAt: Date.now() };
       await this.ctx.storage.put("meta", this.meta);
       await this.ctx.storage.setAlarm(Date.now() + N.roomIdleMin * 60e3);
       return new Response("ok");
@@ -114,8 +117,12 @@ export class GameRoom extends DurableObject {
     if (m.t === "join") { this.join(conn, typeof m.token === "string" ? m.token : null, m.name); return; }
     const seat = conn.seat;
     if (seat < 0 || this.seats[seat].ws !== conn.ws) return;    // 還沒入座／已被同座位的新分頁取代
-    if (m.t === "input") {
-      if (this.status !== "playing") return;                    // 暫停、倒數、待機中的按鍵一律不收
+    if (m.t === "pick") {
+      if (this.status !== "playing" || !this.beat) return;
+      const ev = this.beat.pick(seat, m.g);
+      if (ev.length) this.sendState(seat, ev.filter(e => e.private === seat));   // 只有自己知道按了什麼
+    } else if (m.t === "input") {
+      if (this.status !== "playing" || this.beat) return;                    // 暫停、倒數、待機中的按鍵一律不收
       if ((m.type === "down" || m.type === "up") && (m.btn === "L" || m.btn === "M" || m.btn === "R")) this.engine.input(seat, m.type, m.btn);
     } else if (m.t === "ready") {
       if (this.status !== "lobby" && this.status !== "countdown") return;
@@ -160,7 +167,7 @@ export class GameRoom extends DurableObject {
     this.send(conn.ws, { t: "welcome", seat, token: s.token, room: this.meta.code, serverTime: Date.now() });
     if (this.status === "paused" && this.pauseSeat === seat) this.resume();
     this.lobbyChanged();
-    if (this.engine) this.sendState(seat, []);                  // 重連：立刻補一張目前畫面（無縫接續）
+    if (this.engine || this.beat) this.sendState(seat, []);     // 重連：立刻補一張目前畫面（無縫接續）
   }
 
   onClose(conn) {
@@ -199,7 +206,7 @@ export class GameRoom extends DurableObject {
   }
   lobbyMsg() {
     return {
-      t: "lobby", status: this.status, room: this.meta?.code, serverTime: Date.now(),
+      t: "lobby", status: this.status, room: this.meta?.code, game: this.meta?.game ?? "classic", serverTime: Date.now(),
       seats: this.seats.map((s, i) => ({ taken: !!s.token, online: !!s.ws, ready: s.ready, rematch: s.rematch, name: s.token ? s.name || CONFIG.names[i] : "" })),
       settings: this.settings,
       countdownEnd: this.status === "countdown" ? this.countdownEnd : 0,
@@ -215,13 +222,14 @@ export class GameRoom extends DurableObject {
   }
   cancelCountdown() {
     clearTimeout(this.countTimer); this.countTimer = null;
-    this.status = this.engine && this.winner >= 0 ? "over" : "lobby";
+    this.status = (this.engine || this.beat) && this.winner >= 0 ? "over" : "lobby";
     this.countdownEnd = 0;
   }
   startMatch() {
     if (!this.seats.every(s => s.ws)) { this.cancelCountdown(); this.lobbyChanged(); return; }
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-    this.engine = new Engine({ rng: mulberry32(seed), windowGrace: N.windowGraceMs / 1000 });
+    if (this.meta?.game === "beat") { this.engine = null; this.beat = new BeatNetGame(); }
+    else { this.beat = null; this.engine = new Engine({ rng: mulberry32(seed), windowGrace: N.windowGraceMs / 1000 }); }
     for (const s of this.seats) { s.ready = false; s.rematch = false; }
     this.status = "playing"; this.winner = -1; this.reason = null;
     this.broadcast(this.lobbyMsg());
@@ -241,14 +249,20 @@ export class GameRoom extends DurableObject {
     const now = Date.now();
     this.acc += Math.min(250, now - this.last) / 1000; this.last = now;
     const events = [];
-    while (this.acc >= STEP) { events.push(...this.engine.step(STEP)); this.acc -= STEP; }
+    while (this.acc >= STEP) { events.push(...(this.beat ? this.beat.step(STEP) : this.engine.step(STEP))); this.acc -= STEP; }
     if (events.length || now - this.lastSent >= BROADCAST_MS) { for (const seat of [0, 1]) this.sendState(seat, events); this.lastSent = now; }
-    if (this.engine.phase === PH.GAMEOVER) this.finish(this.engine.winner, "ko");
+    if (this.beat ? this.beat.over : this.engine.phase === PH.GAMEOVER) this.finish(this.beat ? this.beat.winner : this.engine.winner, "ko");
   }
   sendState(seat, events) {
     const s = this.seats[seat];
-    if (!s.ws || !this.engine) return;
-    const view = this.engine.viewFor(seat), now = Date.now();
+    if (!s.ws || !(this.engine || this.beat)) return;
+    const now = Date.now();
+    if (this.beat) {
+      const vis = events.filter(e => e.private === undefined || e.private === seat);
+      this.send(s.ws, { t: "state", view: this.beat.viewFor(seat), events: vis, serverTime: now });
+      return;
+    }
+    const view = this.engine.viewFor(seat);
     const vis = events.filter(e => e.private === undefined || e.private === seat);   // 藏招／四套拳選拳：對手的私密事件絕不轉發
     this.send(s.ws, { t: "state", view, events: vis, serverTime: now, phaseEndTime: now + Math.max(0, view.dur - view.t) * 1000 });
   }
@@ -275,7 +289,9 @@ export class GameRoom extends DurableObject {
     this.stopLoop();
     clearTimeout(this.pauseTimer); this.pauseTimer = null;
     this.winner = winner; this.reason = reason; this.status = "over"; this.pauseSeat = -1;
-    if (this.engine && this.engine.phase !== PH.GAMEOVER) {     // 斷線／離開判勝：引擎直接進比賽結束
+    if (this.beat && !this.beat.over) { const ev = this.beat.forceOver(winner); for (const seat of [0, 1]) this.sendState(seat, ev); }
+    else if (this.beat) { /* 已經打完：over 事件在 tick 裡送過了 */ }
+    else if (this.engine && this.engine.phase !== PH.GAMEOVER) {     // 斷線／離開判勝：引擎直接進比賽結束
       this.engine.winner = winner;
       this.engine.go(PH.GAMEOVER, null, true);
       const ev = this.engine.step(0);
