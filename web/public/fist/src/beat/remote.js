@@ -83,14 +83,18 @@ export class RemoteMatch {
     this.picks = [null, null]; this.last = null; this.winner = null; this.events = []; this.beatsFired = 0;
     this.stats = { rounds: 0, wins: [0, 0], draws: 0, timeouts: [0, 0], breaks: [0, 0], best: [0, 0], fastest: this.interval };
     this.frozen = false;
+    this.clashes = 0; this.clash = null;
   }
   get deadline() { return 2 * this.interval + this.C.grace; }
-  get open() { return this.phase === "beat" && this.lead <= 0 && this.t < this.deadline; }
+  get open() {
+    if (this.phase === "clash") return !!this.clash && this.t >= this.C.clashIntro && this.t < this.C.clashIntro + this.C.cuts * this.C.cutTime + this.C.cutGrace;
+    return this.phase === "beat" && this.lead <= 0 && this.t < this.deadline;
+  }
 
   // 伺服器的畫面：對齊階段起點（伺服器時間），之後 t 一律用「伺服器現在時間」推算
   apply(msg) {
     const v = msg.view;
-    this.hp = v.hp; this.streak = v.streak;
+    this.hp = v.hp; this.streak = v.streak; if (v.clashes !== undefined) this.clashes = v.clashes;
     const startAt = msg.serverTime - v.t * 1000;
     if (v.lead > 0) { this.lead = v.lead - (this.sock.serverNow() - msg.serverTime) / 1000; this.leadEnd = msg.serverTime + v.lead * 1000; }
     else if (this.lead > 0 && !this.leadEnd) this.lead = 0;
@@ -100,19 +104,34 @@ export class RemoteMatch {
       this.round = v.round; this.interval = v.interval; this.phase = v.phase; this.picks = [v.myPick && this.me === 0 ? v.myPick : null, v.myPick && this.me === 1 ? v.myPick : null];
       this.anchor = startAt; this.t = (this.sock.serverNow() - startAt) / 1000;
       this.beatsFired = v.phase === "beat" ? Math.min(3, Math.floor(this.t / this.interval) + 1) : 3;
+      this.clash = v.phase === "clash" && v.clash ? { cut: v.clash.cut, beats: Math.max(0, Math.min(this.C.cuts, Math.floor((this.t - this.C.clashIntro) / this.C.cutTime) + 1)), picks: [null, null], wins: v.clash.wins } : null;
       this.events.push({ type: "resync", phase: v.phase, round: v.round, interval: v.interval });
     } else if (v.round === this.round && v.phase === this.phase) this.anchor = startAt;
     for (const e of msg.events ?? []) this.onEvent(e, startAt, v);
   }
   onEvent(e, startAt, v) {
     if (e.type === "pick") {
+      if (e.cut !== undefined) { if (this.clash && this.clash.picks[this.me] !== e.g) { this.clash.picks[this.me] = e.g; this.events.push({ type: "pick", who: this.me, g: e.g, cut: e.cut }); } return; }
       if (this.picks[this.me] !== e.g) { this.picks[this.me] = e.g; this.events.push({ type: "pick", who: this.me, g: e.g }); }
+    } else if (e.type === "clash") {
+      this.phase = "clash"; this.clashes = 0; this.beatsFired = 3;
+      this.clash = { cut: 0, beats: 0, picks: [null, null], wins: [0, 0] };
+      this.anchor = v.phase === "clash" ? startAt : this.sock.serverNow(); this.t = (this.sock.serverNow() - this.anchor) / 1000;
+      this.events.push(e);
+    } else if (e.type === "cut") {
+      if (this.clash) { this.clash.cut = e.n + 1; this.clash.wins = e.wins; this.clash.picks = [null, null]; }
+      this.events.push(e);
     } else if (e.type === "round") {
       this.round = e.round; this.interval = e.interval; this.phase = "beat"; this.beatsFired = 0; this.picks = [null, null];
       this.lead = 0; this.leadEnd = 0; this.anchor = v.phase === "beat" && v.round === e.round ? startAt : this.sock.serverNow();
       this.t = (this.sock.serverNow() - this.anchor) / 1000;
       if (!e.first) this.events.push(e);
       else this.events.push({ type: "start" });
+    } else if (e.type === "resolve" && e.clash) {
+      this.phase = "show"; this.last = e; this.hp = e.hp; this.clash = null;
+      this.anchor = v.phase === "show" && v.round === e.round ? startAt : this.sock.serverNow(); this.t = 0;
+      const S = this.stats; S.rounds++; if (e.win !== null) S.wins[e.win]++; else S.draws++;
+      this.events.push(e);
     } else if (e.type === "resolve") {
       // 伺服器判定：這一刻之後還沒響的拍子不補（避免判定後才響「出！」）
       this.beatsFired = 3;
@@ -122,7 +141,7 @@ export class RemoteMatch {
       const S = this.stats; S.rounds++;
       if (e.timeout[0]) S.timeouts[0]++;
       if (e.timeout[1]) S.timeouts[1]++;
-      if (!e.result) S.draws++; else { S.wins[e.win]++; S.best[e.win] = Math.max(S.best[e.win], e.streak); if (e.brk) S.breaks[e.win]++; }
+      if (!e.result) { S.draws++; if (e.clashes !== undefined) this.clashes = e.clashes; } else { S.wins[e.win]++; S.best[e.win] = Math.max(S.best[e.win], e.streak); if (e.brk) S.breaks[e.win]++; }
       this.events.push(e);
     } else if (e.type === "over") {
       this.winner = e.winner; this.phase = "over";
@@ -133,6 +152,7 @@ export class RemoteMatch {
   pick(i, g) {
     if (i !== this.me || !this.open || !GESTURES.includes(g)) return false;
     this.sock.pick(g);
+    if (this.phase === "clash") { if (this.clash.picks[i] !== g) { this.clash.picks[i] = g; this.events.push({ type: "pick", who: i, g, cut: this.clash.cut }); } return true; }
     if (this.picks[i] !== g) { this.picks[i] = g; this.events.push({ type: "pick", who: i, g }); }
     return true;
   }
@@ -140,6 +160,13 @@ export class RemoteMatch {
     if (this.phase === "over" || this.frozen) return;
     if (this.lead > 0) { this.lead = this.leadEnd ? (this.leadEnd - this.sock.serverNow()) / 1000 : this.lead - dt; if (this.lead > 0) return; this.lead = 0; }
     this.t = this.anchor !== null ? (this.sock.serverNow() - this.anchor) / 1000 : this.t + dt;
+    if (this.phase === "clash" && this.clash) {
+      const c = this.clash, C = this.C;
+      while (c.beats < C.cuts && this.t >= C.clashIntro + c.beats * C.cutTime) {
+        if (this.t - (C.clashIntro + c.beats * C.cutTime) < 0.2) this.events.push({ type: "cutbeat", n: c.beats, cutTime: C.cutTime });
+        c.beats++;
+      }
+    }
     if (this.phase === "beat") {
       while (this.beatsFired < 3 && this.t >= this.beatsFired * this.interval) {
         // 太晚才對到的拍（重連、切回分頁）就靜靜跳過，不要一口氣響三聲

@@ -10,7 +10,7 @@ export const NET_LEAD = 1.2;          // 開打前的「準備」
 
 export class BeatNetGame {
   constructor() {
-    this.m = new Match({ grace: BEAT.grace + NET_GRACE });
+    this.m = new Match({ grace: BEAT.grace + NET_GRACE, cutGrace: BEAT.cutGrace + NET_GRACE });
     this.lead = NET_LEAD;
     this.over = false; this.winner = null;
   }
@@ -34,7 +34,7 @@ export class BeatNetGame {
   drain() {
     const out = [];
     for (const e of this.m.drain()) {
-      if (e.type === "beat") continue;
+      if (e.type === "beat" || e.type === "cutbeat") continue;   // 拍點前端自己數
       if (e.type === "pick") { out.push({ ...e, private: e.who }); continue; }
       if (e.type === "over") { this.over = true; this.winner = e.winner; }
       out.push(e);
@@ -52,7 +52,8 @@ export class BeatNetGame {
     return {
       game: "beat", lead: Math.max(0, this.lead), phase: this.over ? "over" : m.phase, t: m.t, round: m.round, interval: m.interval,
       hp: [...m.hp], streak: [...m.streak], myPick: seat === 0 || seat === 1 ? m.picks[seat] : null,
-      show: m.phase === "show" ? m.showFor : 0, winner: this.winner,
+      show: m.phase === "show" ? m.showFor : 0, winner: this.winner, clashes: m.clashes,
+      clash: m.clash ? { cut: m.clash.cut, wins: [...m.clash.wins], myPick: seat === 0 || seat === 1 ? m.clash.picks[seat] : null } : null,
     };
   }
 }

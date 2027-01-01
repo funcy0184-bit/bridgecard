@@ -38,6 +38,12 @@ export class Sound {
       case "miss": this.tone(t, 0.25, 300, 120, 0.3, "triangle"); break;
       case "win": [523, 659, 784, 1046].forEach((f, i) => this.tone(t + i * 0.09, 0.22, f, f, 0.22, "square")); break;
       case "lose": [392, 330, 262].forEach((f, i) => this.tone(t + i * 0.14, 0.26, f, f * 0.98, 0.2, "triangle")); break;
+      // ⚔️ 拼刀
+      case "slash": this.noise(t, 0.07, 5200, 1.4, 0.55, "bandpass", 1800); this.tone(t, 0.09, 2400 + Math.random() * 600, 1400, 0.08, "square"); break;
+      case "lock": this.noise(t, 0.35, 2600, 3, 0.5, "bandpass", 900); this.tone(t, 0.4, 1560, 1500, 0.16, "square"); this.tone(t, 0.5, 98, 60, 0.6, "triangle"); break;
+      case "cutbeat": this.tone(t, 0.16, 110 + hot * 40, 48, 0.9, "sine"); this.noise(t, 0.05, 300, 0.7, 0.5); break;
+      case "cut": this.noise(t, 0.08, 4200, 1.2, 0.7, "bandpass", 1400); this.noise(t + 0.02, 0.1, 800, 0.7, 0.6); this.tone(t, 0.12, 200, 70, 0.6); break;
+      case "finisher": this.noise(t, 0.35, 400, 0.6, 0.6, "bandpass", 6000); this.tone(t, 0.35, 180, 900, 0.18, "sawtooth"); break;
       case "ui": this.tone(t, 0.05, 520, 700, 0.12, "triangle"); break;
     }
   }

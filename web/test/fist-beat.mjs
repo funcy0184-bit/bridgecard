@@ -41,7 +41,7 @@ console.log("三拍節奏");
 
 console.log("越來越快");
 {
-  const m = new Match(), seen = [m.interval];
+  const m = new Match({ clashAfter: 99 }), seen = [m.interval];   // 2027-01 加了拼刀（同招兩次就拼刀）；這段只測加速，關掉拼刀，拼刀另有一段測
   for (let r = 0; r < 30; r++) { step(m, 0.05); m.pick(0, "rock"); m.pick(1, "rock"); untilPhase(m, "show"); untilPhase(m, "beat"); seen.push(m.interval); }
   ok(seen.every((v, i) => i === 0 || v <= seen[i - 1] + 1e-9), "每回合拍距都不會變慢");
   ok(Math.abs(seen[1] - BEAT.startInterval * BEAT.accel) < 1e-9, "第二回合拍距＝0.62×0.94");
@@ -90,6 +90,58 @@ console.log("電腦");
   for (let i = 0; i < 400; i++) { const ai = new BeatAI("easy"); ai.plan_(m); if (ai.plan.skip) misses++; }
   ok(misses > 0 && misses < 120, `輕鬆電腦在拍子很快時偶爾來不及出（400 回合 ${misses} 次）`);
   const hard = new BeatAI("hard"); hard.plan_(m); ok(!hard.plan.skip && hard.plan.at < m.deadline, "高手電腦再快都來得及");
+}
+
+console.log("⚔️ 拼刀（同招對碰兩次）");
+{
+  const m = new Match(); const ev = [];
+  const run = (sec, f) => { for (let i = 0; i < sec * 240; i++) { m.update(1 / 240); f?.(); ev.push(...m.drain()); } };
+  const playRound = (a, b) => { run(3, () => { if (m.phase === "beat" && m.t > m.interval * 1.5) { if (!m.picks[0]) m.pick(0, a); if (!m.picks[1]) m.pick(1, b); } }); };
+  // 跑到第 1 回合判定 → 同招
+  const until = (cond, f) => { for (let i = 0; i < 240 * 20 && !cond(); i++) { m.update(1 / 240); f?.(); ev.push(...m.drain()); } };
+  const picker = (a, b) => () => { if (m.phase === "beat" && m.t > m.interval * 1.5) { if (!m.picks[0]) m.pick(0, a); if (!m.picks[1]) m.pick(1, b); } };
+  until(() => ev.some(e => e.type === "resolve"), picker("rock", "rock"));
+  const r1 = ev.find(e => e.type === "resolve");
+  ok(r1.result === 0 && r1.clashes === 1 && !r1.clashNext, "第一次同招：平手，同招計數 1");
+  until(() => ev.filter(e => e.type === "resolve").length === 2, picker("paper", "paper"));
+  const r2 = ev.filter(e => e.type === "resolve")[1];
+  ok(r2.clashes === 2 && r2.clashNext, "第二次同招（不一定要同一招）：宣告下回合拼刀");
+  until(() => m.phase === "clash");
+  ok(ev.some(e => e.type === "clash" && e.cuts === BEAT.cuts), `進拼刀：${BEAT.cuts} 刀`);
+  ok(!m.open, "拼刀開場「鎖刀」那段不能按");
+  m.pick(0, "rock"); ok(m.clash.picks[0] === null, "鎖刀時按的不算");
+  // 五刀：你 剪刀贏、石頭贏、布平手、沒出、布贏 → 你 3 刀、對手 0 刀
+  const plan = [["scissors", "paper"], ["rock", "scissors"], ["paper", "paper"], [null, null], ["paper", "rock"]];
+  until(() => m.phase !== "clash", () => {
+    if (m.phase !== "clash" || !m.open) return;
+    const [a, b] = plan[m.clash.cut] ?? [];
+    if (a && !m.clash.picks[0]) m.pick(0, a);
+    if (b && !m.clash.picks[1]) m.pick(1, b);
+  });
+  const cuts = ev.filter(e => e.type === "cut");
+  ok(cuts.length === 5 && cuts.map(c => c.win).join() === "0,0,,,0", "每刀各自判定：贏／贏／平／都沒出／贏 " + cuts.map(c => c.win).join());
+  ok(ev.filter(e => e.type === "cutbeat").length === 5, "每刀都有一拍（咚）");
+  const fin = ev.filter(e => e.type === "resolve").at(-1);
+  ok(fin.clash && fin.win === 0 && fin.cutWins.join() === "3,0" && fin.dmg === BEAT.clashDmg && m.hp[1] === BEAT.hearts - BEAT.clashDmg, `拼刀勝：砍中比較多刀的人扣對手 ${BEAT.clashDmg} 顆心`);
+  ok(fin.g === "paper", "收尾大招用最後一刀砍中的招");
+  ok(m.clashes === 0 && m.stats.clashes === 1 && m.stats.clashWins[0] === 1, "拼刀後同招計數歸零，統計有記");
+  until(() => m.phase === "beat");
+  ok(m.phase === "beat" && m.round === 3 && m.stats.rounds === 3, "拼刀完回到一般回合（拼刀算在第 2 回合裡，統計算一回合）");
+  // 平手的拼刀：誰都不扣
+  const q = new Match(); q.clashNext = true; q.phase = "show"; q.t = 0; q.showFor = 0;
+  for (let i = 0; i < 240 * 6 && q.phase !== "beat"; i++) { q.update(1 / 240); if (q.phase === "clash" && q.open && !q.clash.picks[0]) { q.pick(0, "rock"); q.pick(1, "rock"); } q.drain(); }
+  ok(q.hp.join() === "5,5" && q.stats.clashes === 1, "五刀都刀碰刀：平分秋色，誰都不扣血");
+  // 電腦在拼刀也會出刀
+  const c = new Match(); c.clashNext = true; c.phase = "show"; c.t = 0; c.showFor = 0; const ai = new BeatAI("normal"); let aiCuts = 0;
+  for (let i = 0; i < 240 * 6 && c.phase !== "beat"; i++) { c.update(1 / 240); ai.update(c, 1); for (const e of c.drain()) if (e.type === "cut" && e.picks[1]) aiCuts++; }
+  ok(aiCuts >= 3, `電腦拼刀也會出刀（5 刀出了 ${aiCuts} 刀）`);
+  // 伺服器版：拼刀的按鍵也只給本人
+  const g = new BeatNetGame(); g.m.clashNext = true; g.m.phase = "show"; g.m.t = 0; g.m.showFor = 0; g.lead = 0;
+  let out = []; for (let i = 0; i < 240 * 2 && g.m.phase !== "clash"; i++) out.push(...g.step(1 / 240));
+  for (let i = 0; i < 240 * 1; i++) out.push(...g.step(1 / 240));
+  const pk = g.pick(1, "rock");
+  ok(out.some(e => e.type === "clash") && !out.some(e => e.type === "cutbeat") && pk.length === 1 && pk[0].private === 1 && pk[0].cut !== undefined, "線上拼刀：拼刀開始會廣播、刀拍不廣播、出刀只給本人");
+  ok(g.viewFor(1).clash?.myPick === "rock" && g.viewFor(0).clash?.myPick === null, "線上拼刀畫面資料：看不到對手這刀出什麼");
 }
 
 console.log("線上對局（伺服器端）");

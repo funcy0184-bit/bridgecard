@@ -140,6 +140,15 @@
     body.two #pad .g, body.two #pad2 .g { pointer-events: auto; margin: 0 !important; width: clamp(60px, 18vh, 104px); height: clamp(60px, 18vh, 104px); border-radius: 50%; background: rgba(22, 31, 49, .8); }
     body.two #pad .g small, body.two #pad2 .g small { display: none; }
   }
+  #clashM { margin-left: 6px; font: 800 11px system-ui; color: #ffe9a8; }
+  #clashM.hot { color: #1b1206; background: #ffd24a; padding: 1px 6px; border-radius: 999px; animation: cm .5s ease-in-out infinite alternate; }
+  @keyframes cm { to { box-shadow: 0 0 12px #ffd24a; } }
+  .clashRule { font-size: 12px; color: #ffe9a8; }
+  .opt { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .opt > span { flex: none; width: 34px; font: 700 12px system-ui; color: var(--muted); }
+  .seg { flex: 1; display: flex; gap: 4px; }
+  .seg button { flex: 1; padding: 7px 2px; border: 0; border-radius: 10px; font: 700 12px system-ui; color: #dfe8ff; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px var(--edge); cursor: pointer; }
+  .seg button[aria-pressed="true"] { color: #1b1206; background: var(--gold); box-shadow: none; }
   @media (prefers-reduced-motion: reduce) { #cueWord.on, #msg.show, #msg.brk, .hearts i.pop { animation-duration: .01s; } }
 </style>
 </head>
@@ -154,7 +163,7 @@
     <canvas id="cv" aria-label="節奏對決畫面"></canvas>
     <div id="hud">
       <div class="side"><b style="color:var(--p1)" id="n0">你</b><div class="hearts" id="h0"></div><div class="streak" id="s0"></div></div>
-      <div id="mid"><b id="round">第 1 回合</b><span id="bpm">97 BPM</span> <span id="ping"></span><div id="top" hidden><button class="tiny" id="pauseBtn">暫停</button><button class="tiny" id="muteBtn">聲音：開</button></div></div>
+      <div id="mid"><b id="round">第 1 回合</b><span id="bpm">97 BPM</span> <span id="ping"></span><span id="clashM"></span><div id="top" hidden><button class="tiny" id="pauseBtn">暫停</button><button class="tiny" id="dClash" hidden>⚔ 練拼刀</button><button class="tiny" id="muteBtn">聲音：開</button></div></div>
       <div class="side r"><b style="color:var(--p2)" id="n1">電腦</b><div class="hearts" id="h1"></div><div class="streak" id="s1"></div></div>
     </div>
     <div id="cue"><div id="cueWord"></div><div id="dots"><i></i><i></i><i class="go"></i></div><div id="ring"></div></div>
@@ -170,12 +179,13 @@
 </div>
 <section class="ov" id="title">
   <div class="card">
-    <nav id="modes"><a data-m="ai" href="?mode=ai">單人</a><a data-m="local2p" href="?mode=local2p">同機</a><a data-m="online" href="?mode=online">線上</a><a data-m="tutorial" href="?mode=tutorial">教學</a></nav>
+    <nav id="modes"><a data-m="ai" href="?mode=ai">單人</a><a data-m="local2p" href="?mode=local2p">同機</a><a data-m="online" href="?mode=online">線上</a><a data-m="tutorial" href="?mode=tutorial">教學</a><a data-m="dummy" href="?mode=dummy">木樁</a></nav>
     <h1 id="tTitle">節奏對決</h1>
     <h2 id="tSub">拳刃交鋒・剪刀石頭布</h2>
     <div class="rule"><span>拍！</span><span>拍！</span><span><b>出！</b></span></div>
     <p>跟著拍子，在「<b>出！</b>」之前按下 ✊ ✌️ ✋，最後按的算數。<br>沒出就直接輸，<b>拍子會越來越快</b>。</p>
     <p>連贏 3 回合打出 <b>BREAK!</b>，一次扣 2 顆心。先把對手 5 顆心打光就贏。</p>
+    <p class="clashRule">⚔ <b>同招對碰兩次</b>就進<b>拼刀</b>：五刀，每刀一次剪刀石頭布，砍中比較多刀的人大招扣 2 顆心。</p>
     <div class="lv" id="lvs">
       <button data-lv="easy">輕鬆<small>手比較慢</small></button>
       <button data-lv="normal">普通<small>會記你的習慣</small></button>
@@ -186,6 +196,11 @@
       <button class="btn hot" id="mkRoom">建立房間</button>
       <div class="join"><input id="roomIn" maxlength="4" placeholder="輸入 4 碼房號" autocomplete="off" autocapitalize="characters" inputmode="text"><button class="btn" id="joinBtn">加入</button></div>
       <p class="err" id="netErr"></p>
+    </div>
+    <div id="dumBox" class="box" hidden>
+      <div class="opt"><span>速度</span><div class="seg" id="dSpeed"><button data-v="slow">慢</button><button data-v="mid">中</button><button data-v="fast">快</button><button data-v="up">越來越快</button></div></div>
+      <div class="opt"><span>木樁</span><div class="seg" id="dMode"><button data-v="tell">先亮招</button><button data-v="random">亂出</button><button data-v="none">不出手</button></div></div>
+      <p>無限血、不會結束。每次按下去會告訴你比「出！」早或晚幾毫秒。對戰中按上面的「⚔ 練拼刀」直接練拼刀。</p>
     </div>
     <div id="tutHelp" hidden><p>4 關、每關一個觀念，師兄每回合出同一招讓你專心練。</p><div class="tut" id="tutList"></div></div>
     <button class="btn hot" id="start">開打！</button>

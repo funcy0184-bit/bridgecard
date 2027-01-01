@@ -14,6 +14,14 @@ export const BEAT = {
   showPerBeat: 2.4,      // 演出秒數＝拍距 × 2.4，夾在上面兩個之間
   breakExtra: 0.45,      // BREAK! 多演一下
   koExtra: 0.9,          // 最後一擊多演一下
+  // ⚔️ 拼刀：同招對碰（平手、兩邊都有出）累積 clashAfter 次 → 下一段進拼刀
+  clashAfter: 2,
+  clashIntro: 0.9,       // 「拼刀！」兩人貼上去鎖刀
+  cuts: 5,               // 五連斬：每一刀都是一次剪刀石頭布
+  cutTime: 0.5,          // 每一刀的出招時間
+  cutGrace: 0.06,        // 每刀多收一點（觸控延遲）
+  clashDmg: 2,           // 拼刀贏家的大招扣幾顆
+  clashExtra: 0.6,       // 拼刀大招多演一下
 };
 
 export const GESTURES = ["rock", "scissors", "paper"];
@@ -46,15 +54,29 @@ export class Match {
     this.winner = null;       // 0／1：整場結束
     this.events = [];
     this.beatsFired = 0;
-    this.stats = { rounds: 0, wins: [0, 0], draws: 0, timeouts: [0, 0], breaks: [0, 0], best: [0, 0], fastest: this.interval };
+    this.clashes = 0;          // 同招對碰累積（拼刀量表）
+    this.clashNext = false;
+    this.clash = null;         // 拼刀中：{ cut, picks, wins, log }
+    this.stats = { rounds: 0, wins: [0, 0], draws: 0, timeouts: [0, 0], breaks: [0, 0], best: [0, 0], fastest: this.interval, clashes: 0, clashWins: [0, 0] };
   }
   get deadline() { return 2 * this.interval + this.C.grace; }
-  get open() { return this.phase === "beat" && this.t < this.deadline; }
+  get open() {
+    if (this.phase === "clash") return this.t >= this.C.clashIntro && this.clash.cut < this.C.cuts;
+    return this.phase === "beat" && this.t < this.deadline;
+  }
+  // 拼刀第 c 刀的判定時間（從拼刀開始算）
+  cutEnd(c) { return this.C.clashIntro + (c + 1) * this.C.cutTime + this.C.cutGrace; }
   // 目前拍點：0＝第一拍之後、1＝第二拍之後、2＝「出！」之後
   get beatIndex() { return this.phase !== "beat" ? -1 : Math.min(2, Math.floor(this.t / this.interval)); }
 
   pick(i, g) {
     if (!this.open || !GESTURES.includes(g)) return false;
+    if (this.phase === "clash") {
+      const c = this.clash, changed = c.picks[i] !== g;
+      c.picks[i] = g;
+      if (changed) this.events.push({ type: "pick", who: i, g, cut: c.cut });
+      return true;
+    }
     const changed = this.picks[i] !== g;
     this.picks[i] = g; this.pickAt[i] = this.t;
     if (changed) this.events.push({ type: "pick", who: i, g });
@@ -70,8 +92,15 @@ export class Match {
         this.beatsFired++;
       }
       if (this.t >= this.deadline) this.resolve();
+    } else if (this.phase === "clash") {
+      const c = this.clash, C = this.C;
+      // 每一刀開始的拍點
+      while (c.beats < C.cuts && this.t >= C.clashIntro + c.beats * C.cutTime) { this.events.push({ type: "cutbeat", n: c.beats, cutTime: C.cutTime }); c.beats++; }
+      while (c.cut < C.cuts && this.t >= this.cutEnd(c.cut)) this.judgeCut();
+      if (c.cut >= C.cuts) this.finishClash();
     } else if (this.phase === "show" && this.t >= this.showFor) {
       if (this.winner !== null) { this.phase = "over"; this.events.push({ type: "over", winner: this.winner, stats: this.stats }); return; }
+      if (this.clashNext) { this.startClash(); return; }
       this.round++;
       this.interval = Math.max(this.C.minInterval, this.interval * this.C.accel);
       this.stats.fastest = Math.min(this.stats.fastest, this.interval);
@@ -87,8 +116,11 @@ export class Match {
     const res = { type: "resolve", round: this.round, picks: [a, b], result: r, win: r ? r - 1 : null, dmg: 0, brk: false, timeout: [!a, !b], ko: false, interval: this.interval };
     if (!a) S.timeouts[0]++;
     if (!b) S.timeouts[1]++;
-    if (r === 0) S.draws++;
-    else {
+    if (r === 0) {
+      S.draws++;
+      if (a && b) { this.clashes++; if (this.clashes >= this.C.clashAfter) { this.clashNext = true; res.clashNext = true; } }
+      res.clashes = this.clashes;
+    } else {
       const w = r - 1, l = 1 - w;
       this.streak[w]++; this.streak[l] = 0;
       S.wins[w]++; S.best[w] = Math.max(S.best[w], this.streak[w]);
@@ -103,6 +135,47 @@ export class Match {
     this.showFor = showTime(this.interval, this.C) + (res.brk ? this.C.breakExtra : 0) + (res.ko ? this.C.koExtra : 0);
     res.show = this.showFor;
     this.last = res;
+    this.phase = "show"; this.t = 0;
+    this.events.push(res);
+  }
+
+  // ---------- ⚔️ 拼刀 ----------
+  startClash() {
+    this.clashNext = false; this.clashes = 0;
+    this.phase = "clash"; this.t = 0;
+    this.clash = { cut: 0, beats: 0, picks: [null, null], wins: [0, 0], log: [] };
+    this.stats.clashes++;
+    this.events.push({ type: "clash", cuts: this.C.cuts, cutTime: this.C.cutTime, intro: this.C.clashIntro, round: this.round });
+  }
+  judgeCut() {
+    const c = this.clash, [a, b] = c.picks, r = judge(a, b);
+    const e = { type: "cut", n: c.cut, picks: [a, b], result: r, win: r ? r - 1 : null };
+    if (r) c.wins[r - 1]++;
+    e.wins = [...c.wins];
+    c.log.push(e);
+    c.cut++; c.picks = [null, null];
+    this.events.push(e);
+  }
+  finishClash() {
+    const c = this.clash, S = this.stats, [w0, w1] = c.wins;
+    const res = { type: "resolve", clash: true, round: this.round, cutWins: [w0, w1], cuts: c.log, picks: [null, null], timeout: [false, false], result: 0, win: null, dmg: 0, brk: false, ko: false, interval: this.interval };
+    S.rounds++;
+    if (w0 !== w1) {
+      const w = w0 > w1 ? 0 : 1, l = 1 - w;
+      // 大招用贏家最後一刀砍贏的招
+      const lastWin = [...c.log].reverse().find(x => x.win === w);
+      res.result = w + 1; res.win = w; res.dmg = this.C.clashDmg; res.g = lastWin?.picks[w] ?? "scissors";
+      res.picks = [w === 0 ? res.g : null, w === 1 ? res.g : null];
+      S.clashWins[w]++; S.wins[w]++;
+      this.streak[l] = 0;
+      this.hp[l] = Math.max(0, this.hp[l] - res.dmg);
+      res.streak = this.streak[w];
+      if (this.hp[l] === 0) { res.ko = true; this.winner = w; }
+    } else S.draws++;
+    res.hp = [...this.hp];
+    this.showFor = showTime(this.interval, this.C) + this.C.clashExtra + (res.ko ? this.C.koExtra : 0);
+    res.show = this.showFor;
+    this.last = res; this.clash = null;
     this.phase = "show"; this.t = 0;
     this.events.push(res);
   }
@@ -141,9 +214,20 @@ export class BeatAI {
     this.plan = { round: m.round, at, g, skip };
   }
   update(m, who = 1) {
+    if (m.phase === "clash") return this.cutUpdate(m, who);
     if (m.phase !== "beat") return;
     if (!this.plan || this.plan.round !== m.round) this.plan_(m);
     const p = this.plan;
+    if (!p.skip && !p.done && m.t >= p.at) { p.done = true; m.pick(who, p.g); }
+  }
+  // 拼刀：每一刀在那一刀的時間裡隨機按一下（手慢的偶爾漏刀）
+  cutUpdate(m, who) {
+    const c = m.clash; if (!c || c.cut >= m.C.cuts || m.t < m.C.clashIntro) return;
+    if (!this.cutPlan || this.cutPlan.key !== m.round * 10 + c.cut) {
+      const L = this.L, r = this.rng;
+      this.cutPlan = { key: m.round * 10 + c.cut, at: m.C.clashIntro + c.cut * m.C.cutTime + m.C.cutTime * (0.25 + r() * 0.65), g: GESTURES[Math.floor(r() * 3)], skip: r() < L.miss * 2 };
+    }
+    const p = this.cutPlan;
     if (!p.skip && !p.done && m.t >= p.at) { p.done = true; m.pick(who, p.g); }
   }
   observe(res, player = 0) { if (res.picks[player]) this.hist.push(res.picks[player]); }

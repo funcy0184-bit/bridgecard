@@ -2,7 +2,7 @@
 //   先起後端：cd web && npx wrangler dev --port 8790
 //   再跑：node test/fist-beat-online.mjs http://127.0.0.1:8790/fist/
 //   檢查：建節奏房、大廳標示 game=beat、READY → 倒數 → 開打、藏招（對手在判定前收不到你的招）、判定一起公佈、
-//         回合加速、太晚的按鍵不算、重連回原座位、經典房不收節奏按鍵、離開判勝
+//         回合加速、太晚的按鍵不算、重連回原座位、經典房不收節奏按鍵、離開判勝、拼刀（同招兩次、五刀、藏刀）
 const BASE = (process.argv[2] ?? "http://127.0.0.1:8790/fist/").replace(/\/?$/, "/");
 const WS = BASE.replace(/^http/, "ws");
 let pass = 0, fail = 0;
@@ -82,6 +82,39 @@ b2.send({ t: "leave" });
 await until(() => a.lobby.status === "lobby" || a.lobby.status === "over", 3000);
 await until(() => has(a, e => e.type === "over"), 3000);
 ok(a.events.find(e => e.type === "over").winner === 0, "對手離開：判留下的人獲勝");
+
+// ⚔️ 拼刀：同招對碰兩次 → 伺服器開拼刀，五刀各自判定，出刀一樣藏起來
+{
+  const c3 = await room("beat"), p = player(c3), q = player(c3);
+  await p.join(); await q.join();
+  await until(() => p.lobby?.seats?.[1]?.taken);
+  p.send({ t: "ready", on: true }); q.send({ t: "ready", on: true });
+  await until(() => p.view?.game === "beat", 9000);
+  for (const [n, g] of [[1, "rock"], [2, "paper"]]) {
+    await until(() => p.events.filter(e => e.type === "round").length >= n, 5000); await sleep(250);
+    p.send({ t: "pick", g }); q.send({ t: "pick", g });
+    await until(() => p.events.filter(e => e.type === "resolve").length >= n, 4000);
+  }
+  const rr = p.events.filter(e => e.type === "resolve");
+  ok(rr[0].clashes === 1 && rr[1].clashes === 2 && rr[1].clashNext, "線上：同招兩次，伺服器宣告下回合拼刀");
+  await until(() => has(p, e => e.type === "clash") && has(q, e => e.type === "clash"), 5000);
+  ok(p.view.phase === "clash" || has(p, e => e.type === "clash"), "兩邊都收到拼刀開始");
+  await sleep(900 + 150);
+  let leak = false;
+  for (let i = 0; i < 5; i++) {
+    p.send({ t: "pick", g: "scissors" }); await sleep(60);
+    if (q.events.some(e => e.type === "pick" && e.who === 0)) leak = true;
+    q.send({ t: "pick", g: "paper" });
+    await sleep(440);
+  }
+  await until(() => p.events.some(e => e.type === "resolve" && e.clash), 4000);
+  const cuts = p.events.filter(e => e.type === "cut"), fin = p.events.find(e => e.type === "resolve" && e.clash);
+  ok(!leak && !q.events.some(e => e.type === "pick" && e.who === 0), "拼刀時對手也收不到你這刀出什麼");
+  ok(cuts.length === 5 && cuts.every(c => c.wins), `五刀都有公佈判定（${cuts.map(c => c.win ?? "平").join(" ")}）`);
+  ok(fin.win === 0 && fin.cutWins[0] > fin.cutWins[1] && fin.hp[1] === 3, `拼刀勝：剪刀砍布 ${fin.cutWins.join(":")}，對手扣 2 顆心（剩 ${fin.hp[1]}）`);
+  ok(q.events.some(e => e.type === "resolve" && e.clash && e.win === 0), "兩邊收到同一個拼刀結果");
+  for (const x of [p, q]) x.ws.close();
+}
 
 // 經典房不收節奏按鍵
 const c2 = await room(); const x = player(c2); await x.join();

@@ -24,6 +24,7 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   ok(await p.locator("#bm").isVisible(), "拳刃交鋒主選單＝節奏版選單");
   const links = await p.$$eval("#bm a[data-m]", as => as.map(a => a.dataset.m + "→" + a.getAttribute("href")));
   ok(["tutorial", "ai", "local2p", "online"].every(m => links.includes(`${m}→beat.html?mode=${m}`)), "四個模式（教學／AI／同機／線上）全部通往節奏版：" + links.join("、"));
+  ok(links.includes("dummy→beat.html?mode=dummy"), "選單還有「打木樁訓練場」");
   ok(await p.locator("#toClassic").isVisible(), "選單底部有「經典版」入口");
   await p.locator('#bm a[data-m="ai"]').click(); await p.waitForURL(/\/beat(\.html)?\?mode=ai/); await p.waitForTimeout(700);   // 正式站會把 beat.html 轉成 /fist/beat
   ok(await p.locator("#title").isVisible() && await p.locator("#start").isVisible(), "進得去，看到標題與「開打！」");
@@ -232,6 +233,66 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
   ok(/判你獲勝/.test(await A.locator("#oSub").innerText()), "對手中途離開：判你獲勝");
   ok(!A.errs.length && !B.errs.length, "兩支手機都沒有錯誤 " + [...A.errs, ...B.errs].join(" | "));
   await A.context().close(); await B.context().close();
+}
+
+// ---- 2f. 打木樁訓練場＋拼刀（畫面上真的走一遍）----
+{
+  const p = await phone(844, 390);
+  await p.goto(new URL("beat.html?mode=dummy", base).href); await p.waitForTimeout(700);
+  ok(await p.locator("#dumBox").isVisible() && await p.locator("#dSpeed button").count() === 4 && await p.locator("#dMode button").count() === 3, "木樁標題：速度 4 種、木樁出招 3 種");
+  await p.tap('#dSpeed button[data-v="slow"]'); await p.tap('#dMode button[data-v="tell"]');
+  await p.tap("#start"); await inBeat(p);
+  ok(await p.evaluate(() => __beat.match.C.hearts === 99 && Math.abs(__beat.match.interval - 0.8) < 1e-9 && __beat.stage.a[1].dummy), "開練：無限血、慢速 0.8 秒一拍、右邊是木樁");
+  ok(await p.locator("#coach").isVisible() && await p.locator("#dClash").isVisible(), "有訓練資訊框、有「⚔ 練拼刀」鈕");
+  const tell = await p.evaluate(() => __beat.stage.tell?.g);
+  ok(["rock", "scissors", "paper"].includes(tell), `木樁先亮招：頭上亮 ${tell}`);
+  const beat = { rock: "paper", scissors: "rock", paper: "scissors" };
+  await p.waitForFunction(() => __beat.match.t > __beat.match.interval * 1.9, null, { timeout: 5000 });
+  await p.tap(`#pad .g[data-g="${beat[tell]}"]`);
+  ok(/完美|早|晚/.test(await p.locator("#cTip").textContent()), "按下去就告訴你時機：" + await p.locator("#cTip").textContent());
+  await p.waitForFunction(() => __beat.dStat.rounds >= 1, null, { timeout: 5000 });
+  ok(await p.evaluate(() => __beat.dStat.wins === 1 && __beat.match.hp[1] === 98), "出剋它的招：命中木樁");
+  ok(/回合 1・命中 1/.test(await p.locator("#cGoal").textContent()), "統計有更新：" + await p.locator("#cGoal").textContent());
+  // 練拼刀
+  await p.tap("#dClash");
+  await p.waitForFunction(() => __beat.match.phase === "clash", null, { timeout: 8000 });
+  ok(await p.locator("#clashM").textContent() === "⚔ 拼刀中", "按「練拼刀」→ 下一段直接進拼刀，上方顯示拼刀中");
+  await p.waitForFunction(() => __beat.match.open, null, { timeout: 3000 });
+  ok(await p.locator("#cueWord").textContent() === "第 1 刀", "提示字變成「第 1 刀」");
+  for (let i = 0; i < 5; i++) {
+    await p.waitForFunction(n => __beat.match.phase !== "clash" || (__beat.match.clash.cut === n && __beat.match.open), i, { timeout: 3000 });
+    if (await p.evaluate(() => __beat.match.phase !== "clash")) break;
+    await p.tap('#pad .g[data-g="rock"]');
+    ok(await p.evaluate(n => __beat.match.clash?.picks[0] === "rock" || __beat.match.clash?.cut > n, i), `第 ${i + 1} 刀：按下就算這一刀`);
+  }
+  await p.waitForFunction(() => __beat.match.phase !== "clash", null, { timeout: 5000 });
+  ok(await p.evaluate(() => __beat.match.stats.clashes === 1 && __beat.match.last.clash && __beat.match.last.cuts.length === 5), "五刀砍完、結算拼刀");
+  await p.waitForTimeout(1500);
+  ok(!p.errs.length, "整段沒有錯誤 " + p.errs.join(" "));
+  await p.close();
+}
+// ---- 2g. 對電腦：同招兩次自動進拼刀，電腦也會出刀 ----
+{
+  const p = await phone(390, 844);
+  await p.goto(new URL("beat.html?mode=ai", base).href); await p.waitForTimeout(600);
+  ok(await p.locator(".clashRule").isVisible(), "標題有寫拼刀規則");
+  await p.evaluate(() => __beat.setNoAI(true));
+  await p.tap("#start"); await inBeat(p);
+  for (const g of ["rock", "paper"]) {
+    await p.waitForFunction(() => __beat.match.phase === "beat" && __beat.lead <= 0 && __beat.match.t > __beat.match.interval * 1.3, null, { timeout: 8000 });
+    await p.evaluate(g => { __beat.press(g); __beat.match.pick(1, g); }, g);
+    await p.waitForFunction(() => __beat.match.phase === "show", null, { timeout: 4000 });
+    if (g === "rock") ok(/同招 1／2/.test(await p.locator("#clashM").textContent()), "同招一次：上方顯示「⚔ 同招 1／2」");
+  }
+  ok(await p.waitForFunction(() => /下回合拼刀/.test(document.getElementById("msg").textContent), null, { timeout: 2000 }).then(() => true, () => false), "同招兩次：碰撞那一下提示「下回合拼刀」");
+  await p.evaluate(() => __beat.setNoAI(false));
+  await p.waitForFunction(() => __beat.match.phase === "clash", null, { timeout: 6000 });
+  ok(true, "自動進拼刀");
+  await p.waitForFunction(() => __beat.match.phase !== "clash", null, { timeout: 8000 });
+  const L = await p.evaluate(() => __beat.match.last);
+  ok(L.clash && L.cuts.some(c => c.picks[1]), `電腦拼刀有出刀（${L.cuts.map(c => c.picks[1] ?? "-").join(" ")}）`);
+  ok(!p.errs.length, "沒有錯誤 " + p.errs.join(" "));
+  await p.close();
 }
 
 // ---- 3. 各種螢幕：標題塞得下、三顆鍵夠大、不出畫面 ----

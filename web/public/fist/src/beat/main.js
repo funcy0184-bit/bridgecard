@@ -1,5 +1,7 @@
 // beat/main.js — 節奏對決：主迴圈、輸入、HUD、流程（標題 → 對戰 → 結算）
 //   模式（網址 ?mode=）：ai（單人打電腦，預設）／local2p（同機雙人）／online（線上對戰，?room=XXXX 直接進房）／tutorial（互動教學 4 關）
+//     ／dummy（打木樁訓練場：無限血、選速度、木樁亮招、練拼刀、看按鍵時機）
+//   ⚔️ 拼刀：同招對碰（平手）累積 2 次 → 下一段進拼刀，五刀每刀一次剪刀石頭布，砍中比較多刀的人大招扣 2 顆心
 //   所有模式都是同一套「拍！拍！出！」規則（rules.js）；線上版的勝負在伺服器（netgame.js），前端用 remote.js 鏡像
 import { Match, BeatAI, AI_LEVELS } from "./rules.js";
 import { Stage, preload } from "./stage.js";
@@ -9,13 +11,13 @@ import { LESSONS } from "./lessons.js";
 
 const $ = id => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
-const MODES = ["ai", "local2p", "online", "tutorial"];
+const MODES = ["ai", "local2p", "online", "tutorial", "dummy"];
 const mode = MODES.includes(Q.get("mode")) ? Q.get("mode") : (isRoomCode(Q.get("room")?.toUpperCase()) ? "online" : "ai");
 document.body.classList.add("m-" + mode);
 if (mode === "local2p") document.body.classList.add("two");
 
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const stage = new Stage($("cv"), { reduceMotion: reduce, onCue });
+const stage = new Stage($("cv"), { reduceMotion: reduce, onCue, dummy: mode === "dummy" });
 const sfx = new Sound();
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 
@@ -25,6 +27,12 @@ let me = mode === "local2p" ? -1 : 0;           // 「你」是幾號（同機�
 let names = mode === "local2p" ? ["P1", "P2"] : ["你", "電腦"];
 let sock = null, lobby = null;                  // 線上
 let lesson = 0, prog = null, roundPicks = 0;    // 教學
+// 打木樁：速度、木樁怎麼出、統計
+const DSPEED = { slow: { iv: 0.8, accel: 1, label: "慢" }, mid: { iv: 0.62, accel: 1, label: "中" }, fast: { iv: 0.46, accel: 1, label: "快" }, up: { iv: 0.8, accel: 0.95, label: "越來越快" } };
+const DMODE = { tell: "先亮招", random: "亂出", none: "不出手" };
+let dSpeed = localStorage.getItem("fist.beat.dspeed") || "mid", dMode = localStorage.getItem("fist.beat.dmode") || "tell";
+if (!DSPEED[dSpeed]) dSpeed = "mid"; if (!DMODE[dMode]) dMode = "tell";
+let dStat = null, dBot = null, dPlan = null;
 
 // ---------- HUD ----------
 function hearts(i, hp, popAt = -1) {
@@ -37,6 +45,12 @@ function streaks() { for (const i of [0, 1]) $("s" + i).textContent = match.stre
 function tempo() {
   $("round").textContent = `第 ${match.round} 回合`;
   const bpm = Math.round(60 / match.interval); $("bpm").textContent = `${bpm} BPM`; $("bpm").className = bpm >= 150 ? "hot" : "";
+  clashMeter();
+}
+function clashMeter() {
+  const c = match?.clashes ?? 0, el = $("clashM");
+  el.textContent = match?.phase === "clash" ? "⚔ 拼刀中" : c > 0 ? `⚔ 同招 ${c}／${match.C.clashAfter}` : "";
+  el.className = match?.phase === "clash" || c >= match?.C.clashAfter ? "hot" : "";
 }
 function nameUI() {
   $("n0").textContent = names[0]; $("n1").textContent = names[1];
@@ -66,12 +80,24 @@ function onCue(kind, r) {
   if (kind === "hit" || kind === "break") {
     sfx.play(kind, hot); buzz(kind === "break" ? [50, 30, 70] : 28);
     const l = 1 - r.win; hearts(l, r.hp[l], r.hp[l]); streaks();
-    if (r.brk || r.ko) say(r.ko ? "K.O.!" : "BREAK!", "brk");
+    if (r.clash) say(r.ko ? "K.O.!" : me < 0 ? `${names[r.win]} 拼刀勝！` : r.win === me ? "拼刀勝！" : "拼刀輸了…", "brk", me >= 0 && r.win !== me ? "#ff8a7a" : "#fff");
+    else if (r.brk || r.ko) say(r.ko ? "K.O.!" : "BREAK!", "brk");
     else if (me < 0) say(`${names[r.win]} 勝！`, "", r.win === 0 ? "#ffcf8a" : "#9ff5c6");
     else say(r.win === me ? "勝！" : "被打中！", "", r.win === me ? "#ffe08a" : "#ff8a7a");
   }
-  if (kind === "clash") { sfx.play("clash"); buzz(18); say("平手！<small>拼招彈開</small>", "", "#dfe8ff"); }
+  if (kind === "clash") {
+    sfx.play("clash"); buzz(18);
+    if (r.clash) say("平分秋色！<small>五刀打平，誰都沒扣血</small>", "", "#dfe8ff");
+    else if (r.clashNext) say("同招兩次！<small>下回合拼刀</small>", "brk", "#ffd24a");
+    else if (r.clashes) say(`平手！<small>同招 ${r.clashes}／${match.C.clashAfter}，再一次就拼刀</small>`, "", "#dfe8ff");
+    else say("平手！<small>拼招彈開</small>", "", "#dfe8ff");
+  }
   if (kind === "land") sfx.play("land");
+  if (kind === "slash") sfx.play("slash");
+  if (kind === "lock") { sfx.play("lock"); buzz([20, 20, 40]); }
+  if (kind === "cut") { sfx.play("cut", hot); buzz(22); }
+  if (kind === "cutclash") { sfx.play("clash"); buzz(12); }
+  if (kind === "finisher") { sfx.play("finisher"); buzz([30, 20, 30, 20, 60]); }
 }
 
 // ---------- 流程 ----------
@@ -88,6 +114,7 @@ function begin(m) {
 function start() {
   if (mode === "online") return;
   if (mode === "tutorial") return startLesson(lesson);
+  if (mode === "dummy") return startDummy();
   ai = mode === "ai" ? new BeatAI(lv) : null;
   names = mode === "ai" ? ["你", `電腦・${AI_LEVELS[lv].label}`] : ["P1", "P2"];
   begin(new Match()); lead = 0.9;
@@ -108,7 +135,7 @@ function over(e) {
   $("oTitle").textContent = title; $("oSub").textContent = sub;
   const a = me < 0 ? 0 : me, b = 1 - a;
   const A = me < 0 ? names[0] : "你", B = me < 0 ? names[1] : (mode === "online" ? "對手" : "電腦");
-  const rows = [["回合數", S.rounds], ["最快拍速", `${Math.round(60 / S.fastest)} BPM`], [`${A}贏的回合`, S.wins[a]], [`${B}贏的回合`, S.wins[b]], [`${A}最長連勝`, S.best[a]], [`${A} BREAK!`, S.breaks[a]], [`${A}太慢沒出`, S.timeouts[a]], ["平手", S.draws]];
+  const rows = [["回合數", S.rounds], ["拼刀", `${S.clashes ?? 0} 次（${A}贏 ${S.clashWins?.[a] ?? 0}）`], ["最快拍速", `${Math.round(60 / S.fastest)} BPM`], [`${A}贏的回合`, S.wins[a]], [`${B}贏的回合`, S.wins[b]], [`${A}最長連勝`, S.best[a]], [`${A} BREAK!`, S.breaks[a]], [`${A}太慢沒出`, S.timeouts[a]], ["平手", S.draws]];
   $("oStats").innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
   $("again").textContent = mode === "online" ? "再來一局" : "再來一局";
   $("again").disabled = false;
@@ -129,8 +156,24 @@ function handle(e) {
     if (mode === "tutorial" && e.who === 0) roundPicks++;
     const show = me < 0 || e.who === me;          // 電腦／對手按了什麼不能亮
     if (show) { setSel(e.who, e.g); sfx.play("pick"); }
+  } else if (e.type === "clash") {
+    stage.onClash(e); clearSel(); setOpen(false); clashMeter();
+    const w = $("cueWord"); w.className = ""; void w.offsetWidth; w.textContent = "拼刀"; w.className = "on go";
+    [...$("dots").children].forEach(d => d.classList.remove("on"));
+    say("⚔ 拼刀！<small>五刀，每刀都是剪刀石頭布</small>", "brk", "#ffe9a8");
+    if (mode === "dummy") $("cTip").textContent = "拼刀：跟著「咚」每刀出一次，砍中比較多刀的人大招扣 2 顆心";
+  } else if (e.type === "cutbeat") {
+    stage.onCutBeat(e); setOpen(true); sfx.play("cutbeat"); buzz(8);
+    const w = $("cueWord"); w.className = ""; void w.offsetWidth; w.textContent = `第 ${e.n + 1} 刀`; w.className = "on go";
+    if (e.n === 0) $("msg").className = "";
+  } else if (e.type === "cut") {
+    stage.onCut(e); clearSel();
+    if (e.n >= match.C.cuts - 1) setOpen(false);
+  } else if (e.type === "resolve" && e.clash) {
+    stage.onResolve(e); setOpen(false); $("cue").classList.add("off"); clashMeter();
+    if (mode === "dummy") dummyResolve(e);
   } else if (e.type === "resolve") {
-    stage.onResolve(e); ai?.observe(e, 0); setOpen(false); $("cue").classList.add("off");
+    stage.onResolve(e); ai?.observe(e, 0); setOpen(false); $("cue").classList.add("off"); clashMeter();
     const [t0, t1] = e.timeout;
     if (t0 && t1) say("都沒出！", "", "#ffb1a8");
     else if (me < 0) { if (t0 || t1) { say(`${names[t0 ? 0 : 1]} 太慢了！`, "", "#ff8a7a"); sfx.play("miss"); } }
@@ -138,9 +181,11 @@ function handle(e) {
     else if (e.timeout[1 - me]) say(mode === "online" ? "對手慢了！" : mode === "tutorial" ? "師兄慢了！" : "電腦慢了！", "", "#ffe08a");
     if (!e.result) streaks();
     if (mode === "tutorial") lessonResolve(e);
+    if (mode === "dummy") dummyResolve(e);
   } else if (e.type === "round") {
     stage.onRound(e); clearSel(); setOpen(true); tempo(); streaks(); $("cue").classList.remove("off");
     roundPicks = 0;
+    if (mode === "dummy") dummyRound();
     if (e.round % 4 === 0 && match.C.accel < 1) say("加速！", "", "#ff9a6a");
   } else if (e.type === "resync") {
     stage.onRound(e); clearSel(); setOpen(e.phase === "beat"); tempo(); streaks(); hearts(0, match.hp[0]); hearts(1, match.hp[1]);
@@ -154,7 +199,7 @@ function loop(now) {
     if (lead > 0) { lead -= dt; if (lead <= 0) $("msg").className = ""; }
     else if (mode === "online") match.update(dt);                 // 線上：時間跟著伺服器走，不等畫面定格
     // 畫面在定格（hitstop）時，拍子也一起等，演出才不會被下一拍切掉
-    else if (!(match.phase === "show" && stage.stop > 0)) { match.update(dt); if (!noAI) { ai?.update(match, 1); tutorBot(); } }
+    else if (!(match.phase === "show" && stage.stop > 0)) { match.update(dt); if (!noAI) { ai?.update(match, 1); tutorBot(); dummyBot(); } }
     for (const e of match.drain()) handle(e);
   }
   if (!paused) stage.update(dt);
@@ -169,7 +214,8 @@ function press(g, btn, who = mySeat()) {
   if (!running || paused) return;
   if (btn) btn.classList.add("down");
   if (lead > 0 || !match.open) { btn?.classList.remove("nope"); void btn?.offsetWidth; btn?.classList.add("nope"); return; }
-  match.pick(who, g);
+  const ok = match.pick(who, g);
+  if (ok && mode === "dummy") dummyTiming();
   for (const e of match.drain()) handle(e);
 }
 document.querySelectorAll(".g").forEach(b => {
@@ -202,14 +248,17 @@ const TITLE = {
   local2p: ["同機雙人", "拳刃交鋒・節奏對決"],
   online: ["線上對戰", "拳刃交鋒・節奏對決"],
   tutorial: ["互動教學", "拳刃交鋒・節奏對決・4 關學會"],
+  dummy: ["打木樁訓練場", "拳刃交鋒・節奏對決・無限血慢慢練"],
 };
 $("tTitle").textContent = TITLE[mode][0]; $("tSub").textContent = TITLE[mode][1]; document.title = `拳刃交鋒・節奏對決・${TITLE[mode][0]}`;
 $("lvs").hidden = mode !== "ai";
 $("twoHelp").hidden = mode !== "local2p";
 $("netBox").hidden = mode !== "online";
 $("tutHelp").hidden = mode !== "tutorial";
+$("dumBox").hidden = mode !== "dummy";
+$("dClash").hidden = mode !== "dummy";
 $("start").hidden = mode === "online";
-$("start").textContent = mode === "tutorial" ? "從第 1 關開始" : "開打！";
+$("start").textContent = mode === "tutorial" ? "從第 1 關開始" : mode === "dummy" ? "開始練！" : "開打！";
 document.querySelectorAll("#modes a").forEach(a => a.setAttribute("aria-current", String(a.dataset.m === mode)));
 nameUI();
 
@@ -326,7 +375,7 @@ function startLesson(i) {
   lesson = i; roundPicks = 0; const L = LESSONS[i];
   prog = { wins: 0, changedWins: 0, timeouts: 0, breaks: 0, picked: 0 };
   ai = null; names = ["你", "師兄"];
-  begin(new Match({ startInterval: L.interval, accel: L.accel, hearts: 99 }));
+  begin(new Match({ startInterval: L.interval, accel: L.accel, hearts: 99, clashAfter: 99 }));   // 教學專心練基本功，不進拼刀
   lead = 1.1;
   $("coach").hidden = false; $("cTitle").textContent = L.title; $("cTip").textContent = L.tip;
   coachGoal();
@@ -361,6 +410,63 @@ function lessonResolve(e) {
 $("tutList").innerHTML = LESSONS.map((L, i) => `<button class="btn" data-l="${i}">${L.title.replace("：", "<br><small>")}</small></button>`).join("");
 $("tutList").querySelectorAll("button").forEach(b => b.addEventListener("click", () => startLesson(+b.dataset.l)));
 
+// ---------- 打木樁訓練場 ----------
+function startDummy() {
+  const S = DSPEED[dSpeed];
+  ai = null; names = ["你", "木樁"];
+  dBot = new BeatAI("normal"); dPlan = null;
+  dStat = { rounds: 0, wins: 0, lose: 0, late: 0, presses: 0, err: 0, perfect: 0 };
+  begin(new Match({ startInterval: S.iv, accel: S.accel, hearts: 99 }));
+  lead = 0.9;
+  $("coach").hidden = false; $("cTitle").textContent = `打木樁・${S.label}・木樁${DMODE[dMode]}`;
+  $("cTip").textContent = dMode === "tell" ? "木樁頭上會先亮它要出的招，出剋它的那招！" : dMode === "none" ? "木樁不出手，專心抓「出！」的時機" : "木樁亂出，練反應跟節奏";
+  dummyGoal(); dummyRound();
+}
+function dummyRound() {
+  if (mode !== "dummy" || !match) return;
+  dPlan = dMode === "none" ? null : { g: ["rock", "scissors", "paper"][Math.floor(Math.random() * 3)], at: match.interval * (0.35 + Math.random() * 0.5) };
+  stage.tell = dMode === "tell" && dPlan ? { who: 1, g: dPlan.g } : null;
+}
+function dummyBot() {
+  if (mode !== "dummy" || !match) return;
+  if (match.phase === "clash") { if (dMode !== "none") dBot.update(match, 1); return; }
+  if (match.phase !== "beat" || !dPlan || match.picks[1]) return;
+  if (match.t >= dPlan.at) match.pick(1, dPlan.g);
+}
+// 按下去的時機：跟「出！」那一拍差多少（負的＝早按，也算；正的＝寬容時間內晚按）
+function dummyTiming() {
+  if (match.phase !== "beat") return;
+  const d = match.t - 2 * match.interval, ms = Math.round(d * 1000);
+  dStat.presses++; dStat.err += Math.abs(d);
+  let t;
+  if (Math.abs(d) <= 0.06) { dStat.perfect++; t = `完美！剛好在「出！」（${ms >= 0 ? "+" : ""}${ms} ms）`; }
+  else if (d < 0) t = `早 ${-ms} ms（還可以改招，最後按的算）`;
+  else t = `晚 ${ms} ms（寬容時間內，有算到）`;
+  $("cTip").textContent = t;
+  dummyGoal();
+}
+function dummyResolve(e) {
+  dStat.rounds++;
+  if (e.win === 0) dStat.wins++; else if (e.win === 1) dStat.lose++;
+  if (e.timeout?.[0]) { dStat.late++; $("cTip").textContent = "太慢了！要在「出！」之前（或剛好）按"; }
+  dummyGoal();
+}
+function dummyGoal() {
+  const S = dStat, avg = S.presses ? Math.round(S.err / S.presses * 1000) : 0;
+  $("cGoal").textContent = `回合 ${S.rounds}・命中 ${S.wins}・被打 ${S.lose}・太慢 ${S.late}・完美 ${S.perfect}・平均誤差 ${avg} ms`;
+}
+function dumUI() {
+  document.querySelectorAll("#dSpeed button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === dSpeed)));
+  document.querySelectorAll("#dMode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === dMode)));
+}
+document.querySelectorAll("#dSpeed button").forEach(b => b.addEventListener("click", () => { dSpeed = b.dataset.v; localStorage.setItem("fist.beat.dspeed", dSpeed); dumUI(); sfx.unlock(); sfx.play("ui"); }));
+document.querySelectorAll("#dMode button").forEach(b => b.addEventListener("click", () => { dMode = b.dataset.v; localStorage.setItem("fist.beat.dmode", dMode); dumUI(); sfx.unlock(); sfx.play("ui"); }));
+$("dClash").addEventListener("click", () => {
+  if (!running || !match || mode !== "dummy") return;
+  sfx.unlock(); match.clashNext = true; say("下一回合直接拼刀！", "", "#ffd24a");
+});
+dumUI();
+
 // 標題畫面後面放一場電腦對電腦的示範，讓人一進來就看到動起來的樣子
 preload().then(() => {
   requestAnimationFrame(loop);
@@ -371,7 +477,7 @@ function demo() {
   const tick = () => {
     if (running || ($("title").hidden && $("lobby").hidden)) { setTimeout(tick, 300); return; }   // 對戰中／結算畫面：不要動到台上的角色
     m.update(1 / 30); a.update(m, 0); b.update(m, 1);
-    for (const e of m.drain()) { if (e.type === "beat") stage.onBeat(e); else if (e.type === "resolve") stage.onResolve(e); else if (e.type === "round") { stage.onRound(e); if (m.interval < 0.4) { m.interval = 0.62; } } }
+    for (const e of m.drain()) { if (e.type === "beat") stage.onBeat(e); else if (e.type === "resolve") stage.onResolve(e); else if (e.type === "clash") stage.onClash(e); else if (e.type === "cut") stage.onCut(e); else if (e.type === "cutbeat") stage.onCutBeat(e); else if (e.type === "round") { stage.onRound(e); if (m.interval < 0.4) { m.interval = 0.62; } } }
     setTimeout(tick, 1000 / 30);
   };
   tick();
@@ -381,4 +487,5 @@ window.__beat = {
   get match() { return match; }, stage, start, press, pause, resume, get running() { return running; }, get lead() { return lead; },
   setLv: v => { lv = v; }, setNoAI: v => { noAI = v; },                 // setNoAI：測試用，關掉電腦自己出招
   get mode() { return mode; }, get me() { return me; }, get lobby() { return lobby; }, get sock() { return sock; }, get lesson() { return lesson; }, get prog() { return prog; }, startLesson, LESSONS,
+  get dStat() { return dStat; }, get dPlan() { return dPlan; }, setDummy: (sp, md) => { if (sp) dSpeed = sp; if (md) dMode = md; dumUI(); },
 };
