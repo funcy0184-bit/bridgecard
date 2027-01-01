@@ -1,0 +1,150 @@
+// beat/rules.js — 《拳刃交鋒》節奏對決：純規則（不碰畫面，Node 測試可直接跑）
+//   一回合三拍：「拍」「拍」「出！」，第三拍判定。拍子一回合比一回合快。
+//   沒過熱、沒走位，只有剪刀石頭布。第三拍（＋寬限）前都能改招，最後按的算數；沒出＝直接輸。
+
+export const BEAT = {
+  startInterval: 0.62,   // 第一回合一拍幾秒
+  accel: 0.94,           // 每回合拍距 ×0.94（越來越快）
+  minInterval: 0.30,     // 最快一拍 0.3 秒
+  grace: 0.10,           // 第三拍之後還收招的寬限（手機觸控延遲）
+  hearts: 5,             // 每人幾顆心
+  breakStreak: 3,        // 連贏第 3 回合（之後每 3 回合）＝BREAK!，一次扣 2 顆
+  showMax: 1.45,         // 判定後演出秒數（慢的時候）
+  showMin: 0.82,         // 最快時的演出秒數（再短就看不清楚誰贏）
+  showPerBeat: 2.4,      // 演出秒數＝拍距 × 2.4，夾在上面兩個之間
+  breakExtra: 0.45,      // BREAK! 多演一下
+  koExtra: 0.9,          // 最後一擊多演一下
+};
+
+export const GESTURES = ["rock", "scissors", "paper"];
+export const NAME = { rock: "石頭", scissors: "剪刀", paper: "布" };
+export const BEATS = { rock: "scissors", scissors: "paper", paper: "rock" };   // 左邊贏右邊
+
+// 0＝平手（含兩邊都沒出），1＝左邊（0 號）贏，2＝右邊（1 號）贏
+export function judge(a, b) {
+  if (!a && !b) return 0;
+  if (!a) return 2;
+  if (!b) return 1;
+  if (a === b) return 0;
+  return BEATS[a] === b ? 1 : 2;
+}
+
+export const showTime = (interval, C = BEAT) => Math.min(C.showMax, Math.max(C.showMin, interval * C.showPerBeat));
+
+export class Match {
+  constructor(opts = {}) {
+    this.C = { ...BEAT, ...opts };
+    this.hp = [this.C.hearts, this.C.hearts];
+    this.streak = [0, 0];
+    this.round = 1;
+    this.interval = this.C.startInterval;
+    this.phase = "beat";      // beat（拍子中、可出招）→ show（演出）→ beat … → over
+    this.t = 0;               // 這個階段經過幾秒
+    this.picks = [null, null];
+    this.pickAt = [null, null];
+    this.last = null;         // 最近一次判定結果
+    this.winner = null;       // 0／1：整場結束
+    this.events = [];
+    this.beatsFired = 0;
+    this.stats = { rounds: 0, wins: [0, 0], draws: 0, timeouts: [0, 0], breaks: [0, 0], best: [0, 0], fastest: this.interval };
+  }
+  get deadline() { return 2 * this.interval + this.C.grace; }
+  get open() { return this.phase === "beat" && this.t < this.deadline; }
+  // 目前拍點：0＝第一拍之後、1＝第二拍之後、2＝「出！」之後
+  get beatIndex() { return this.phase !== "beat" ? -1 : Math.min(2, Math.floor(this.t / this.interval)); }
+
+  pick(i, g) {
+    if (!this.open || !GESTURES.includes(g)) return false;
+    const changed = this.picks[i] !== g;
+    this.picks[i] = g; this.pickAt[i] = this.t;
+    if (changed) this.events.push({ type: "pick", who: i, g });
+    return true;
+  }
+
+  update(dt) {
+    if (this.phase === "over") return;
+    this.t += dt;
+    if (this.phase === "beat") {
+      while (this.beatsFired < 3 && this.t >= this.beatsFired * this.interval) {
+        this.events.push({ type: "beat", n: this.beatsFired, interval: this.interval, round: this.round });
+        this.beatsFired++;
+      }
+      if (this.t >= this.deadline) this.resolve();
+    } else if (this.phase === "show" && this.t >= this.showFor) {
+      if (this.winner !== null) { this.phase = "over"; this.events.push({ type: "over", winner: this.winner, stats: this.stats }); return; }
+      this.round++;
+      this.interval = Math.max(this.C.minInterval, this.interval * this.C.accel);
+      this.stats.fastest = Math.min(this.stats.fastest, this.interval);
+      this.phase = "beat"; this.t = 0; this.beatsFired = 0;
+      this.picks = [null, null]; this.pickAt = [null, null];
+      this.events.push({ type: "round", round: this.round, interval: this.interval });
+    }
+  }
+
+  resolve() {
+    const [a, b] = this.picks, r = judge(a, b), S = this.stats;
+    S.rounds++;
+    const res = { type: "resolve", round: this.round, picks: [a, b], result: r, win: r ? r - 1 : null, dmg: 0, brk: false, timeout: [!a, !b], ko: false, interval: this.interval };
+    if (!a) S.timeouts[0]++;
+    if (!b) S.timeouts[1]++;
+    if (r === 0) S.draws++;
+    else {
+      const w = r - 1, l = 1 - w;
+      this.streak[w]++; this.streak[l] = 0;
+      S.wins[w]++; S.best[w] = Math.max(S.best[w], this.streak[w]);
+      res.brk = this.streak[w] % this.C.breakStreak === 0;
+      res.dmg = res.brk ? 2 : 1;
+      if (res.brk) S.breaks[w]++;
+      this.hp[l] = Math.max(0, this.hp[l] - res.dmg);
+      res.streak = this.streak[w];
+      if (this.hp[l] === 0) { res.ko = true; this.winner = w; }
+    }
+    res.hp = [...this.hp];
+    this.showFor = showTime(this.interval, this.C) + (res.brk ? this.C.breakExtra : 0) + (res.ko ? this.C.koExtra : 0);
+    res.show = this.showFor;
+    this.last = res;
+    this.phase = "show"; this.t = 0;
+    this.events.push(res);
+  }
+
+  drain() { const e = this.events; this.events = []; return e; }
+}
+
+// ---------------- 電腦 ----------------
+// 跟玩家一樣只能在拍子裡「按」，不偷看玩家這回合出什麼；只記得玩家「以前」的習慣。
+export const AI_LEVELS = {
+  easy:   { label: "輕鬆", think: [0.55, 1.75], read: 0.0,  miss: 0.14, missBelow: 0.40 },   // 手慢，拍子快了偶爾來不及出
+  normal: { label: "普通", think: [0.35, 1.55], read: 0.30, miss: 0.04, missBelow: 0.34 },
+  hard:   { label: "高手", think: [0.20, 1.40], read: 0.55, miss: 0,    missBelow: 0 },      // 會抓你的慣性
+};
+
+export class BeatAI {
+  constructor(level = "normal", rng = Math.random) {
+    this.L = AI_LEVELS[level] ?? AI_LEVELS.normal;
+    this.rng = rng;
+    this.hist = [];       // 玩家過去出的招
+    this.plan = null;
+  }
+  // 每回合開始呼叫：決定這回合什麼時候按、按什麼
+  plan_(m) {
+    const L = this.L, r = this.rng;
+    const at = (L.think[0] + r() * (L.think[1] - L.think[0])) * m.interval;
+    const skip = m.interval < L.missBelow && r() < L.miss;
+    let g = GESTURES[Math.floor(r() * 3)];
+    if (this.hist.length >= 2 && r() < L.read) {
+      // 玩家最常出的（最近 4 手）→ 出剋它的
+      const cnt = { rock: 0, scissors: 0, paper: 0 };
+      this.hist.slice(-4).forEach((h, i) => { cnt[h] += 1 + i * 0.5; });
+      const fav = GESTURES.reduce((a, b) => (cnt[b] > cnt[a] ? b : a));
+      g = GESTURES.find(x => BEATS[x] === fav);
+    }
+    this.plan = { round: m.round, at, g, skip };
+  }
+  update(m, who = 1) {
+    if (m.phase !== "beat") return;
+    if (!this.plan || this.plan.round !== m.round) this.plan_(m);
+    const p = this.plan;
+    if (!p.skip && !p.done && m.t >= p.at) { p.done = true; m.pick(who, p.g); }
+  }
+  observe(res, player = 0) { if (res.picks[player]) this.hist.push(res.picks[player]); }
+}

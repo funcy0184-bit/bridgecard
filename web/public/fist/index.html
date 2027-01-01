@@ -13,6 +13,8 @@
   .panel { width: min(440px, 100%); display: flex; flex-direction: column; gap: 10px; }
   h1 { margin: 0 0 4px; font-size: 34px; letter-spacing: .2em; text-align: center; color: var(--focus); text-shadow: 3px 3px 0 #10121B; }
   .sub { margin: 0 0 12px; text-align: center; color: var(--muted); font-size: 13px; }
+  .topline { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .beatLink { font-size: 13px; font-weight: 800; color: #1b1206; background: #ffd07a; border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 0 #8a5413; }
   .btn { display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--ink); background: var(--plate); border: 2px solid var(--edge); border-radius: 4px; padding: 12px 14px; cursor: pointer; box-shadow: 0 3px 0 #10121B; }
   .btn:hover, .btn:focus-visible { border-color: var(--focus); outline: none; }
   .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #10121B; }
@@ -76,7 +78,7 @@
   <!-- 主選單 -->
   <section class="screen" id="menu" hidden>
     <div class="panel">
-      <a class="back" id="homeLink" href="/">← 回蟲洞遊樂場</a>
+      <div class="topline"><a class="back" id="homeLink" href="/">← 回蟲洞遊樂場</a><a class="beatLink" id="beatLink" href="beat.html">🥁 新模式：節奏對決 →</a></div>
       <h1>拳刃交鋒</h1>
       <p class="sub">七格浮空擂台・猜拳讀心・連打收頭</p>
       <button class="btn hot" data-go="tutorial"><b>互動教學道場</b><small>四關微教學：讀心與過熱、連打彈反、五連斬拼刀、閃紅招</small></button>

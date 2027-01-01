@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f1c">
+<title>拳刃交鋒・節奏對決</title>
+<style>
+  :root { --ink: #f4f3ee; --muted: #8592a4; --plate: #101827; --edge: #2b3850; --p1: #ffcf8a; --p2: #9ff5c6; --gold: #ffe08a; --pad: clamp(96px, 24vh, 150px); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #0b0f1c; color: var(--ink); font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #view { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+  #cv { display: block; width: min(100%, calc((100dvh - var(--pad) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9)); aspect-ratio: 16 / 9; image-rendering: pixelated; image-rendering: crisp-edges; border-radius: 6px; background: #101625; }
+  #hud { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 8px 10px; pointer-events: none; gap: 8px; }
+  .side { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .side.r { align-items: flex-end; }
+  .side b { font-size: 13px; letter-spacing: .04em; text-shadow: 0 1px 0 #000; }
+  .hearts { font-size: clamp(14px, 3.4vmin, 22px); letter-spacing: 1px; line-height: 1; filter: drop-shadow(0 1px 0 #000); }
+  .hearts i { font-style: normal; display: inline-block; transition: transform .15s, opacity .15s, filter .15s; }
+  .hearts i.gone { opacity: .22; filter: grayscale(1); transform: scale(.8); }
+  .hearts i.pop { animation: pop .35s; }
+  @keyframes pop { 0% { transform: scale(1.8); } 100% { transform: scale(.8); } }
+  .streak { font: 800 11px/1 system-ui; color: var(--gold); min-height: 11px; text-shadow: 0 1px 0 #000; }
+  #mid { text-align: center; font-size: 12px; color: var(--muted); text-shadow: 0 1px 0 #000; }
+  #mid b { display: block; color: var(--ink); font-size: 13px; }
+  #bpm.hot { color: #ff8a6a; }
+  /* 拍子提示：三顆燈＋「出！」前縮進來的圈 */
+  #cue { position: absolute; left: 50%; top: max(25%, 104px); transition: opacity .15s; transform: translate(-50%, -50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  #cueWord { font: 900 clamp(28px, 9vmin, 64px)/1 system-ui, sans-serif; color: #fff; -webkit-text-stroke: 2px #0b0f1c; paint-order: stroke fill; text-shadow: 0 3px 0 #0b0f1c; opacity: 0; }
+  #cueWord.on { animation: beatIn .28s ease-out forwards; }
+  #cueWord.go { color: var(--gold); font-size: clamp(36px, 12vmin, 86px); }
+  @keyframes beatIn { 0% { transform: scale(1.7); opacity: 1; } 60% { transform: scale(.94); opacity: 1; } 100% { transform: scale(1); opacity: .9; } }
+  #cue.off { opacity: .25; }
+  #dots { display: flex; gap: 8px; }
+  #dots i { width: 11px; height: 11px; border-radius: 50%; background: #2b3850; box-shadow: inset 0 0 0 2px #0b0f1c; transition: background .06s, transform .06s; }
+  #dots i.on { background: #fff; transform: scale(1.25); }
+  #dots i.go.on { background: var(--gold); }
+  #ring { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 3px solid var(--gold); opacity: 0; }
+  #msg { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); pointer-events: none; font: 900 clamp(26px, 8vmin, 58px)/1 system-ui, sans-serif; white-space: nowrap; -webkit-text-stroke: 2px #0b0f1c; paint-order: stroke fill; text-shadow: 0 4px 0 #0b0f1c; opacity: 0; }
+  #msg.show { animation: msgIn .7s ease-out forwards; }
+  #msg.brk { font-size: clamp(40px, 15vmin, 110px); color: #fff; letter-spacing: .06em; font-family: ui-monospace, "Courier New", monospace; animation: brkIn .9s ease-out forwards; }
+  #msg small { display: block; font-size: .36em; margin-top: 6px; -webkit-text-stroke: 1px #0b0f1c; }
+  @keyframes msgIn { 0% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } 15% { transform: translate(-50%, -50%) scale(.95); opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(-50%, -62%) scale(1); opacity: 0; } }
+  @keyframes brkIn { 0% { transform: translate(-50%, -50%) scale(2.4) skewX(-12deg); opacity: 0; } 10% { transform: translate(-50%, -50%) scale(.9) skewX(-8deg); opacity: 1; } 20% { transform: translate(-48%, -50%) scale(1) skewX(-8deg); } 80% { opacity: 1; } 100% { transform: translate(-50%, -56%) scale(1.05) skewX(-8deg); opacity: 0; } }
+  /* 三顆大按鈕 */
+  #pad { height: var(--pad); display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 8px 12px 10px; }
+  .g { position: relative; border: 0; border-radius: 18px; background: linear-gradient(#26324a, #161f31); box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 2px var(--edge); color: var(--ink); font: 800 14px/1 system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; touch-action: none; cursor: pointer; transition: transform .05s, box-shadow .05s, background .1s; }
+  .g span { font-size: clamp(28px, 8vmin, 52px); line-height: 1; filter: drop-shadow(0 2px 0 #0a0f1a); }
+  .g kbd { position: absolute; right: 8px; top: 6px; font: 700 10px/1 ui-monospace, monospace; color: var(--muted); }
+  .g.down { transform: translateY(4px); box-shadow: 0 1px 0 #0a0f1a, inset 0 0 0 2px var(--edge); }
+  .g.sel { background: linear-gradient(#4a3a1a, #2a2010); box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--gold), 0 0 18px rgba(255, 224, 138, .35); }
+  .g.sel.down { box-shadow: 0 1px 0 #0a0f1a, inset 0 0 0 3px var(--gold); }
+  .g.shut { opacity: .55; }
+  .g.nope { animation: nope .25s; }
+  @keyframes nope { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  @media (hover: none) { .g kbd { display: none; } }
+  /* 橫拿矮螢幕：按鈕縮到兩側，不擋畫面 */
+  @media (orientation: landscape) and (max-height: 520px) {
+    :root { --pad: 0px; }
+    #pad { position: fixed; left: 0; right: 0; bottom: 0; height: auto; display: flex; justify-content: space-between; padding: 0 calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); pointer-events: none; }
+    #pad .g { pointer-events: auto; width: clamp(64px, 19vh, 96px); height: clamp(64px, 19vh, 96px); border-radius: 50%; background: rgba(22, 31, 49, .78); }
+    #pad .g:nth-child(1) { margin-right: auto; }
+    #pad .g:nth-child(2) { margin-right: 10px; }
+    #pad .g small { display: none; }
+  }
+  /* 覆蓋畫面 */
+  .ov { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 11, 20, .86); backdrop-filter: blur(3px); padding: 16px; z-index: 5; }
+  .ov[hidden] { display: none; }
+  .card { width: min(440px, 100%); max-height: 100%; overflow: auto; background: var(--plate); border: 1px solid var(--edge); border-radius: 16px; padding: 18px; text-align: center; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); }
+  .card h1 { margin: 0 0 2px; font-size: 26px; letter-spacing: .08em; }
+  .card h2 { margin: 0 0 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .card p { margin: 6px 0; font-size: 14px; line-height: 1.55; color: #cfd6e2; }
+  .rule { display: flex; justify-content: center; gap: 10px; font-size: 13px; color: #cfd6e2; margin: 10px 0; flex-wrap: wrap; }
+  .rule b { color: var(--gold); }
+  .lv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .lv button, .btn { border: 0; border-radius: 12px; padding: 12px 8px; background: #1c2740; color: var(--ink); font: 700 15px/1.1 system-ui, sans-serif; box-shadow: inset 0 0 0 2px var(--edge); cursor: pointer; }
+  .lv button small { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; font-weight: 500; }
+  .lv button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); background: #2a2a1c; }
+  .btn.hot { width: 100%; background: linear-gradient(#ffcf6a, #e89a2e); color: #1b1206; font-size: 18px; padding: 14px; box-shadow: 0 4px 0 #8a5413; margin-top: 4px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .row > * { flex: 1; }
+  a.btn { display: block; text-decoration: none; text-align: center; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 12px 0; font-size: 13px; text-align: left; }
+  .stats span { color: var(--muted); }
+  .stats b { float: right; color: var(--ink); }
+  #top { display: flex; gap: 6px; justify-content: center; margin-top: 4px; pointer-events: auto; }
+  #top[hidden] { display: none; }
+  .tiny { border: 0; border-radius: 8px; padding: 5px 9px; background: rgba(16, 24, 39, .8); color: var(--ink); font: 600 12px system-ui; box-shadow: inset 0 0 0 1px var(--edge); cursor: pointer; }
+  @media (max-height: 460px) {
+    .card { padding: 12px 14px; }
+    .card h1 { font-size: 21px; } .card h2 { margin-bottom: 4px; } .rule { display: none; }
+    .card p { font-size: 12.5px; margin: 3px 0; line-height: 1.45; }
+    .lv { margin: 8px 0; } .lv button { padding: 8px 6px; } .lv button small { display: none; }
+    .btn.hot { padding: 10px; font-size: 16px; } .row { margin-top: 6px; } .row .btn { padding: 9px 8px; }
+    .stats { margin: 6px 0; gap: 3px 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #cueWord.on, #msg.show, #msg.brk, .hearts i.pop { animation-duration: .01s; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <canvas id="cv" aria-label="節奏對決畫面"></canvas>
+    <div id="hud">
+      <div class="side"><b style="color:var(--p1)">你</b><div class="hearts" id="h0"></div><div class="streak" id="s0"></div></div>
+      <div id="mid"><b id="round">第 1 回合</b><span id="bpm">97 BPM</span><div id="top" hidden><button class="tiny" id="pauseBtn">暫停</button><button class="tiny" id="muteBtn">聲音：開</button></div></div>
+      <div class="side r"><b style="color:var(--p2)" id="cpuName">電腦</b><div class="hearts" id="h1"></div><div class="streak" id="s1"></div></div>
+    </div>
+    <div id="cue"><div id="cueWord"></div><div id="dots"><i></i><i></i><i class="go"></i></div><div id="ring"></div></div>
+    <div id="msg"></div>
+  </div>
+  <div id="pad">
+    <button class="g" data-g="rock" aria-label="石頭"><kbd>A</kbd><span>✊</span><small>石頭</small></button>
+    <button class="g" data-g="scissors" aria-label="剪刀"><kbd>S</kbd><span>✌️</span><small>剪刀</small></button>
+    <button class="g" data-g="paper" aria-label="布"><kbd>D</kbd><span>✋</span><small>布</small></button>
+  </div>
+</div>
+<section class="ov" id="title">
+  <div class="card">
+    <h1>節奏對決</h1>
+    <h2>拳刃交鋒・剪刀石頭布</h2>
+    <div class="rule"><span>拍！</span><span>拍！</span><span><b>出！</b></span></div>
+    <p>跟著拍子，在「<b>出！</b>」之前按下 ✊ ✌️ ✋，最後按的算數。<br>沒出就直接輸，<b>拍子會越來越快</b>。</p>
+    <p>連贏 3 回合打出 <b>BREAK!</b>，一次扣 2 顆心。先把對手 5 顆心打光就贏。</p>
+    <div class="lv" id="lvs">
+      <button data-lv="easy">輕鬆<small>手比較慢</small></button>
+      <button data-lv="normal">普通<small>會記你的習慣</small></button>
+      <button data-lv="hard">高手<small>專抓慣性</small></button>
+    </div>
+    <button class="btn hot" id="start">開打！</button>
+    <div class="row"><a class="btn" href="./">← 拳刃交鋒</a><a class="btn" href="/">回大廳</a></div>
+  </div>
+</section>
+<section class="ov" id="over" hidden>
+  <div class="card">
+    <h1 id="oTitle">勝負已分</h1>
+    <h2 id="oSub"></h2>
+    <div class="stats" id="oStats"></div>
+    <button class="btn hot" id="again">再來一局</button>
+    <div class="row"><button class="btn" id="toTitle">換難度</button><a class="btn" href="./">← 拳刃交鋒</a></div>
+  </div>
+</section>
+<section class="ov" id="paused" hidden>
+  <div class="card">
+    <h1>暫停</h1>
+    <p>拍子停住了，準備好再繼續。</p>
+    <button class="btn hot" id="resume">繼續</button>
+    <div class="row"><button class="btn" id="quit">結束這局</button></div>
+  </div>
+</section>
+<script type="module" src="./src/beat/main.js"></script>
+</body>
+</html>
