@@ -10,7 +10,7 @@ export const NET_LEAD = 1.2;          // 開打前的「準備」
 
 export class BeatNetGame {
   constructor() {
-    this.m = new Match({ grace: BEAT.grace + NET_GRACE, cutGrace: BEAT.cutGrace + NET_GRACE });
+    this.m = new Match({ grace: BEAT.grace + NET_GRACE, cutGrace: BEAT.cutGrace + NET_GRACE, openSlack: NET_GRACE });   // 判定區間前後都多收一點（網路時間差）
     this.lead = NET_LEAD;
     this.over = false; this.winner = null;
   }

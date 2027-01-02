@@ -4,7 +4,7 @@
 //     · 勝負、回合切換、藏招全由伺服器決定（resolve／round／over 事件從伺服器來）
 //     · 拍點在前端自己數：t＝伺服器這個階段開始到「伺服器現在時間」的秒數（ping 校時），聲音才準、不受封包抖動影響
 //     · 按下去畫面立刻亮（樂觀），同時送給伺服器；伺服器多收 0.14 秒，吸收網路延遲
-import { BEAT, GESTURES } from "./rules.js";
+import { BEAT, GESTURES, windowAt } from "./rules.js";
 import { CONFIG } from "../config.js";
 
 const store = {
@@ -88,8 +88,10 @@ export class RemoteMatch {
   get deadline() { return 2 * this.interval + this.C.grace; }
   get open() {
     if (this.phase === "clash") return !!this.clash && this.t >= this.C.clashIntro && this.t < this.C.clashIntro + this.C.cuts * this.C.cutTime + this.C.cutGrace;
-    return this.phase === "beat" && this.lead <= 0 && this.t < this.deadline;
+    return this.phase === "beat" && this.lead <= 0 && this.t >= this.openAt && this.t < this.deadline;
   }
+  get openAt() { return windowAt(this.interval, this.C); }
+  get early() { return this.phase === "beat" && this.t < this.openAt; }
 
   // 伺服器的畫面：對齊階段起點（伺服器時間），之後 t 一律用「伺服器現在時間」推算
   apply(msg) {

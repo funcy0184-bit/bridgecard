@@ -6,7 +6,7 @@
 ## 📌 版本資訊
 <!-- AUTO:version -->
 - 分支：`feature/fist-duel-proto`
-- 最新 commit：`ffef637`（2027-01-01）拳刃交鋒節奏版：拼刀、打木樁訓練場、特效大升級
+- 最新 commit：`d3b17bc`（2027-01-02）拳刃交鋒節奏版：演出分三檔，開場完整對打、越快越精簡
 - 本表產生：2027-01-02（`node web/scripts/fist-status.mjs`；commit 碼是產生當下的 HEAD，本次改動的 commit 會在它之後）
 - 正式站：`feature/web-online-v1` → https://bridgecard.funcy0184.workers.dev/fist/（部署需製作人同意）
 <!-- /AUTO:version -->

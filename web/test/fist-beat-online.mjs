@@ -3,6 +3,9 @@
 //   再跑：node test/fist-beat-online.mjs http://127.0.0.1:8790/fist/
 //   檢查：建節奏房、大廳標示 game=beat、READY → 倒數 → 開打、藏招（對手在判定前收不到你的招）、判定一起公佈、
 //         回合加速、太晚的按鍵不算、重連回原座位、經典房不收節奏按鍵、離開判勝、拼刀（同招兩次、五刀、藏刀）
+import { windowAt } from "../public/fist/src/beat/rules.js";
+// 2027-01 加了判定區間：「出！」前半拍才開始收招，太早送的不算。送招前先等到區間開（回合開始後幾毫秒）
+const toWin = iv => sleep(Math.round(windowAt(iv) * 1000) + 30);
 const BASE = (process.argv[2] ?? "http://127.0.0.1:8790/fist/").replace(/\/?$/, "/");
 const WS = BASE.replace(/^http/, "ws");
 let pass = 0, fail = 0;
@@ -44,7 +47,7 @@ ok(a.view.lead > 0 && a.view.hp.join() === "5,5", "開打：先「準備」、�
 // 第 1 回合：a 出石頭、b 出剪刀
 await until(() => has(a, e => e.type === "round"), 4000);
 ok(true, "準備結束，第 1 回合開始（round 事件）");
-await sleep(300);
+await toWin(a.events.find(e => e.type === "round").interval);
 a.send({ t: "pick", g: "paper" }); await sleep(40); a.send({ t: "pick", g: "rock" });
 await until(() => has(a, e => e.type === "pick" && e.g === "rock"));
 ok(a.view.myPick === "rock" || has(a, e => e.type === "pick" && e.g === "rock"), "自己收到自己按了什麼（改招，最後按的算）");
@@ -91,7 +94,7 @@ ok(a.events.find(e => e.type === "over").winner === 0, "對手離開：判留下
   p.send({ t: "ready", on: true }); q.send({ t: "ready", on: true });
   await until(() => p.view?.game === "beat", 9000);
   for (const [n, g] of [[1, "rock"], [2, "paper"]]) {
-    await until(() => p.events.filter(e => e.type === "round").length >= n, 5000); await sleep(250);
+    await until(() => p.events.filter(e => e.type === "round").length >= n, 5000); await toWin(p.events.filter(e => e.type === "round")[n - 1].interval);
     p.send({ t: "pick", g }); q.send({ t: "pick", g });
     await until(() => p.events.filter(e => e.type === "resolve").length >= n, 4000);
   }

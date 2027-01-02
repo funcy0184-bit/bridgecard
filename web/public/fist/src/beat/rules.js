@@ -1,12 +1,17 @@
 // beat/rules.js — 《拳刃交鋒》節奏對決：純規則（不碰畫面，Node 測試可直接跑）
 //   一回合三拍：「拍」「拍」「出！」，第三拍判定。拍子一回合比一回合快。
-//   沒過熱、沒走位，只有剪刀石頭布。第三拍（＋寬限）前都能改招，最後按的算數；沒出＝直接輸。
+//   沒過熱、沒走位，只有剪刀石頭布。沒出＝直接輸。
+//   判定區間：只有「出！」前一小段到「出！」後寬限內按的才算（太早按無效），區間內可以改招，最後按的算數。
 
 export const BEAT = {
   startInterval: 0.62,   // 第一回合一拍幾秒
   accel: 0.94,           // 每回合拍距 ×0.94（越來越快）
   minInterval: 0.30,     // 最快一拍 0.3 秒
   grace: 0.10,           // 第三拍之後還收招的寬限（手機觸控延遲）
+  windowLead: 0.5,       // 判定區間從「出！」前 半拍 開始（太早按不算）
+  windowMin: 0.16,       // 拍子再快，「出！」前至少還有 0.16 秒可以按
+  openSlack: 0,          // 伺服器多開一點點（網路時間差），單機是 0
+  perfect: 0.05,         // 「出！」前後 50ms 內＝完美
   hearts: 5,             // 每人幾顆心
   breakStreak: 3,        // 連贏第 3 回合（之後每 3 回合）＝BREAK!，一次扣 2 顆
   showMax: 2.6,          // 判定後演出秒數（開場慢拍：有空間演完整套對打——格擋、連打、抓起來摔）
@@ -37,6 +42,10 @@ export function judge(a, b) {
   return BEATS[a] === b ? 1 : 2;
 }
 
+// 判定區間開始時間（從回合開始算）＝「出！」前 max(半拍, 0.16 秒)
+export const windowAt = (interval, C = BEAT) => 2 * interval - Math.max(C.windowMin, interval * C.windowLead);
+// 按下時機評語：d＝跟「出！」差幾秒
+export const grade = (d, C = BEAT) => (Math.abs(d) <= C.perfect ? "perfect" : d < 0 ? "good" : "late");
 export const showTime = (interval, C = BEAT) => Math.min(C.showMax, Math.max(C.showMin, C.showMin + (interval - C.minInterval) * C.showSlope));
 
 export class Match {
@@ -60,10 +69,14 @@ export class Match {
     this.stats = { rounds: 0, wins: [0, 0], draws: 0, timeouts: [0, 0], breaks: [0, 0], best: [0, 0], fastest: this.interval, clashes: 0, clashWins: [0, 0] };
   }
   get deadline() { return 2 * this.interval + this.C.grace; }
+  // 判定區間開始（從這回合開始算幾秒）
+  get openAt() { return windowAt(this.interval, this.C) - this.C.openSlack; }
   get open() {
     if (this.phase === "clash") return this.t >= this.C.clashIntro && this.clash.cut < this.C.cuts;
-    return this.phase === "beat" && this.t < this.deadline;
+    return this.phase === "beat" && this.t >= this.openAt && this.t < this.deadline;
   }
+  // 還沒到判定區間（太早）
+  get early() { return this.phase === "beat" && this.t < this.openAt; }
   // 拼刀第 c 刀的判定時間（從拼刀開始算）
   cutEnd(c) { return this.C.clashIntro + (c + 1) * this.C.cutTime + this.C.cutGrace; }
   // 目前拍點：0＝第一拍之後、1＝第二拍之後、2＝「出！」之後
@@ -79,7 +92,7 @@ export class Match {
     }
     const changed = this.picks[i] !== g;
     this.picks[i] = g; this.pickAt[i] = this.t;
-    if (changed) this.events.push({ type: "pick", who: i, g });
+    if (changed) this.events.push({ type: "pick", who: i, g, d: this.t - 2 * this.interval });
     return true;
   }
 
@@ -186,9 +199,10 @@ export class Match {
 // ---------------- 電腦 ----------------
 // 跟玩家一樣只能在拍子裡「按」，不偷看玩家這回合出什麼；只記得玩家「以前」的習慣。
 export const AI_LEVELS = {
-  easy:   { label: "輕鬆", think: [0.55, 1.75], read: 0.0,  miss: 0.14, missBelow: 0.40 },   // 手慢，拍子快了偶爾來不及出
-  normal: { label: "普通", think: [0.35, 1.55], read: 0.30, miss: 0.04, missBelow: 0.34 },
-  hard:   { label: "高手", think: [0.20, 1.40], read: 0.55, miss: 0,    missBelow: 0 },      // 會抓你的慣性
+  // think：在判定區間裡什麼時候按（0＝區間一開、1＝寬限最後一刻）
+  easy:   { label: "輕鬆", think: [0.30, 0.95], read: 0.0,  miss: 0.14, missBelow: 0.40 },   // 手慢，拍子快了偶爾來不及出
+  normal: { label: "普通", think: [0.15, 0.85], read: 0.30, miss: 0.04, missBelow: 0.34 },
+  hard:   { label: "高手", think: [0.05, 0.75], read: 0.55, miss: 0,    missBelow: 0 },      // 會抓你的慣性
 };
 
 export class BeatAI {
@@ -201,7 +215,8 @@ export class BeatAI {
   // 每回合開始呼叫：決定這回合什麼時候按、按什麼
   plan_(m) {
     const L = this.L, r = this.rng;
-    const at = (L.think[0] + r() * (L.think[1] - L.think[0])) * m.interval;
+    const o = m.openAt, span = m.deadline - o;
+    const at = o + (L.think[0] + r() * (L.think[1] - L.think[0])) * span;
     const skip = m.interval < L.missBelow && r() < L.miss;
     let g = GESTURES[Math.floor(r() * 3)];
     if (this.hist.length >= 2 && r() < L.read) {

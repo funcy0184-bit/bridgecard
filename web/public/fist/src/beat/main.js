@@ -3,7 +3,7 @@
 //     ／dummy（打木樁訓練場：無限血、選速度、木樁亮招、練拼刀、看按鍵時機）
 //   ⚔️ 拼刀：同招對碰（平手）累積 2 次 → 下一段進拼刀，五刀每刀一次剪刀石頭布，砍中比較多刀的人大招扣 2 顆心
 //   所有模式都是同一套「拍！拍！出！」規則（rules.js）；線上版的勝負在伺服器（netgame.js），前端用 remote.js 鏡像
-import { Match, BeatAI, AI_LEVELS } from "./rules.js";
+import { Match, BeatAI, AI_LEVELS, grade } from "./rules.js";
 import { Stage, preload } from "./stage.js";
 import { Sound } from "./sound.js";
 import { BeatSocket, RemoteMatch, createBeatRoom, beatInvite, isRoomCode } from "./remote.js";
@@ -70,7 +70,29 @@ const pads = () => [$("pad"), $("pad2")];
 function padOf(who) { return mode === "local2p" ? pads()[who] : $("pad"); }
 function setSel(who, g) { const p = padOf(who); if (!p) return; p.querySelectorAll(".g").forEach(b => b.classList.toggle("sel", b.dataset.g === g)); }
 function clearSel() { for (const p of pads()) p.querySelectorAll(".g").forEach(b => b.classList.remove("sel")); }
-function setOpen(o) { document.querySelectorAll(".g").forEach(b => b.classList.toggle("shut", !o)); }
+function setOpen(o) { document.querySelectorAll(".g").forEach(b => { b.classList.toggle("shut", !o); b.classList.remove("live"); }); barLive = null; }
+// 判定條：每幀更新。拍子中只有判定區間內按鍵才會亮起來（區間外變暗＝按了不算）
+let barLive = null;
+function timingBar() {
+  const bar = $("tbar"), m = match;
+  const on = running && m && m.phase === "beat" && lead <= 0;
+  bar.style.visibility = on ? "visible" : "hidden";
+  if (!on) { if (barLive !== null && m?.phase !== "clash") { barLive = null; } return; }
+  const end = m.deadline, pct = v => `${Math.max(0, Math.min(100, v / end * 100))}%`;
+  $("tzone").style.left = pct(m.openAt); $("tzone").style.width = `${(end - m.openAt) / end * 100}%`;
+  $("tb0").style.left = "0%"; $("tb1").style.left = pct(m.interval); $("tgo").style.left = pct(2 * m.interval);
+  $("tmark").style.left = pct(m.t);
+  const live = m.open;
+  if (live !== barLive) {
+    barLive = live; bar.classList.toggle("open", live);
+    document.querySelectorAll(".g").forEach(b => { b.classList.toggle("shut", !live); b.classList.toggle("live", live); });
+  }
+}
+const GRADE = { perfect: ["完美！", "#ffe08a"], good: ["好！", "#bfe3ff"], late: ["壓線！", "#ffb38a"], early: ["太早！等亮起來", "#ff8a7a"] };
+function showGrade(k, at) {
+  const [txt, col] = GRADE[k], g = $("tgrade"); g.className = ""; void g.offsetWidth; g.textContent = txt; g.style.color = col; g.className = "on";
+  if (at !== undefined && match) { const t = $("ttick"); t.style.left = `${Math.max(0, Math.min(100, at / match.deadline * 100))}%`; t.style.background = col; t.className = "on"; }
+}
 
 // ---------- 演出時間點（畫面告訴我們：命中、拼刀、落地…）----------
 function onCue(kind, r) {
@@ -186,7 +208,7 @@ function handle(e) {
     if (mode === "tutorial") lessonResolve(e);
     if (mode === "dummy") dummyResolve(e);
   } else if (e.type === "round") {
-    stage.onRound(e); clearSel(); setOpen(true); tempo(); streaks(); $("cue").classList.remove("off");
+    stage.onRound(e); clearSel(); setOpen(false); barLive = null; $("ttick").className = ""; $("tgrade").className = ""; tempo(); streaks(); $("cue").classList.remove("off");
     roundPicks = 0;
     if (mode === "dummy") dummyRound();
     if (e.round % 4 === 0 && match.C.accel < 1) say("加速！", "", "#ff9a6a");
@@ -206,6 +228,7 @@ function loop(now) {
     for (const e of match.drain()) handle(e);
   }
   if (!paused) stage.update(dt);
+  timingBar();
   stage.draw();
   requestAnimationFrame(loop);
 }
@@ -216,8 +239,13 @@ function press(g, btn, who = mySeat()) {
   sfx.unlock();
   if (!running || paused) return;
   if (btn) btn.classList.add("down");
-  if (lead > 0 || !match.open) { btn?.classList.remove("nope"); void btn?.offsetWidth; btn?.classList.add("nope"); return; }
+  if (lead > 0 || !match.open) {
+    btn?.classList.remove("nope"); void btn?.offsetWidth; btn?.classList.add("nope");
+    if (lead <= 0 && match.early) { showGrade("early", match.t); sfx.play("miss"); if (mode === "dummy") { dStat.early = (dStat.early ?? 0) + 1; $("cTip").textContent = "太早了！判定條亮起來（「出！」前半拍）才算"; dummyGoal(); } }
+    return;
+  }
   const ok = match.pick(who, g);
+  if (ok && match.phase === "beat") showGrade(grade(match.t - 2 * match.interval, match.C), match.t);
   if (ok && mode === "dummy") dummyTiming();
   for (const e of match.drain()) handle(e);
 }
@@ -386,7 +414,7 @@ function startLesson(i) {
 function coachGoal() { const L = LESSONS[lesson]; $("cGoal").textContent = `目標：${L.goal}（${Math.min(L.need, L.count(prog))}／${L.need}）`; }
 function tutorBot() {
   if (mode !== "tutorial" || !match || match.phase !== "beat") return;
-  if (!match.picks[1] && match.t >= match.interval * 0.6) match.pick(1, LESSONS[lesson].cpu);
+  if (!match.picks[1] && match.open) match.pick(1, LESSONS[lesson].cpu);
 }
 function lessonResolve(e) {
   const L = LESSONS[lesson];
@@ -427,7 +455,7 @@ function startDummy() {
 }
 function dummyRound() {
   if (mode !== "dummy" || !match) return;
-  dPlan = dMode === "none" ? null : { g: ["rock", "scissors", "paper"][Math.floor(Math.random() * 3)], at: match.interval * (0.35 + Math.random() * 0.5) };
+  dPlan = dMode === "none" ? null : { g: ["rock", "scissors", "paper"][Math.floor(Math.random() * 3)], at: match.openAt + (match.deadline - match.openAt) * Math.random() * 0.6 };
   stage.tell = dMode === "tell" && dPlan ? { who: 1, g: dPlan.g } : null;
 }
 function dummyBot() {
@@ -443,7 +471,7 @@ function dummyTiming() {
   dStat.presses++; dStat.err += Math.abs(d);
   let t;
   if (Math.abs(d) <= 0.06) { dStat.perfect++; t = `完美！剛好在「出！」（${ms >= 0 ? "+" : ""}${ms} ms）`; }
-  else if (d < 0) t = `早 ${-ms} ms（還可以改招，最後按的算）`;
+  else if (d < 0) t = `早 ${-ms} ms（在判定區間內，有算到；還可以改招）`;
   else t = `晚 ${ms} ms（寬容時間內，有算到）`;
   $("cTip").textContent = t;
   dummyGoal();
@@ -456,7 +484,7 @@ function dummyResolve(e) {
 }
 function dummyGoal() {
   const S = dStat, avg = S.presses ? Math.round(S.err / S.presses * 1000) : 0;
-  $("cGoal").textContent = `回合 ${S.rounds}・命中 ${S.wins}・被打 ${S.lose}・太慢 ${S.late}・完美 ${S.perfect}・平均誤差 ${avg} ms`;
+  $("cGoal").textContent = `回合 ${S.rounds}・命中 ${S.wins}・被打 ${S.lose}・太早 ${S.early ?? 0}・太慢 ${S.late}・完美 ${S.perfect}・平均誤差 ${avg} ms`;
 }
 function dumUI() {
   document.querySelectorAll("#dSpeed button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === dSpeed)));

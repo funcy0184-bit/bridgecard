@@ -1,11 +1,13 @@
 // 《拳刃交鋒》節奏對決：規則單元測試（node web/test/fist-beat.mjs）
-import { Match, BeatAI, BEAT, judge, showTime } from "../public/fist/src/beat/rules.js";
+import { Match, BeatAI, BEAT, judge, showTime, windowAt, grade } from "../public/fist/src/beat/rules.js";
 import { BeatNetGame, NET_GRACE, NET_LEAD } from "../public/fist/src/beat/netgame.js";
 import { LESSONS } from "../public/fist/src/beat/lessons.js";
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ " + m); } };
 const step = (m, s, dt = 1 / 120) => { for (let t = 0; t < s; t += dt) m.update(dt); };
+// 2027-01 加了判定區間（「出！」前半拍才開始收招）：測試要按招時先走到區間裡
+const toWindow = m => { let t = 0; while (!m.open && t < 5) { m.update(1 / 120); t += 1 / 120; } };
 const untilPhase = (m, ph, max = 10) => { let t = 0; while (m.phase !== ph && t < max) { m.update(1 / 120); t += 1 / 120; } return t; };
 
 console.log("判定");
@@ -24,14 +26,14 @@ console.log("三拍節奏");
   step(m, BEAT.grace + 0.01); ok(m.phase === "show" && !m.open, "寬限過了就判定，不能再按");
 }
 {
-  const m = new Match(); step(m, 0.05);
+  const m = new Match(); toWindow(m);
   m.pick(0, "rock"); m.pick(0, "paper"); m.pick(1, "rock");
   untilPhase(m, "show");
   ok(m.last.picks[0] === "paper" && m.last.win === 0, "可以改招，最後按的算數（布贏石頭）");
   ok(!m.pick(0, "scissors") && m.last.picks[0] === "paper", "判定後再按無效");
 }
 {
-  const m = new Match(); step(m, 0.05); m.pick(1, "rock"); untilPhase(m, "show");
+  const m = new Match(); toWindow(m); m.pick(1, "rock"); untilPhase(m, "show");
   ok(m.last.win === 1 && m.last.timeout[0] && m.hp[0] === BEAT.hearts - 1, "玩家沒出：直接輸、扣一顆心");
 }
 {
@@ -39,10 +41,35 @@ console.log("三拍節奏");
   ok(m.last.win === 0, "「出！」之後寬限內按也算（手機觸控延遲）");
 }
 
+console.log("判定區間");
+{
+  const m = new Match(), o = windowAt(m.interval);
+  ok(Math.abs(m.openAt - o) < 1e-9 && Math.abs(o - (2 * m.interval - m.interval * BEAT.windowLead)) < 1e-9, "判定區間從「出！」前半拍開始");
+  step(m, o - 0.05);
+  ok(m.early && !m.open && !m.pick(0, "rock") && m.picks[0] === null, "太早按（第二拍附近）：不算、沒登記");
+  step(m, 0.06);
+  ok(m.open && m.pick(0, "rock") && m.picks[0] === "rock", "區間一開就能按");
+  ok(m.pick(0, "paper") && m.picks[0] === "paper", "區間內可以改招，最後按的算");
+  const f = new Match({ startInterval: BEAT.minInterval });
+  ok(Math.abs(2 * f.interval - f.openAt - BEAT.windowMin) < 1e-9, `拍子最快時「出！」前也至少有 ${BEAT.windowMin}s 可以按`);
+  ok(grade(0.01) === "perfect" && grade(-0.12) === "good" && grade(0.08) === "late", "按下時機評語：完美／好／壓線");
+  const g = new BeatNetGame();
+  ok(g.m.openAt < o && Math.abs(o - g.m.openAt - NET_GRACE) < 1e-9, `伺服器的判定區間提早 ${NET_GRACE}s 開（網路時間差不會誤判太早）`);
+}
+{
+  let inWin = 0, n = 0;
+  for (const lv of ["easy", "normal", "hard"]) for (let k = 0; k < 20; k++) {
+    const m = new Match(), ai = new BeatAI(lv);
+    for (let t = 0; t < m.deadline + 0.05 && m.phase === "beat"; t += 1 / 120) { m.update(1 / 120); ai.update(m, 1); }
+    if (m.last?.picks[1]) { n++; if (m.pickAt[1] >= m.openAt - 1e-9 && m.pickAt[1] <= m.deadline) inWin++; }
+  }
+  ok(n >= 55 && inWin === n, `電腦三種難度都在判定區間內出招（60 回合出了 ${n} 次，${inWin} 次在區間內）`);
+}
+
 console.log("越來越快");
 {
   const m = new Match({ clashAfter: 99 }), seen = [m.interval];   // 2027-01 加了拼刀（同招兩次就拼刀）；這段只測加速，關掉拼刀，拼刀另有一段測
-  for (let r = 0; r < 30; r++) { step(m, 0.05); m.pick(0, "rock"); m.pick(1, "rock"); untilPhase(m, "show"); untilPhase(m, "beat"); seen.push(m.interval); }
+  for (let r = 0; r < 30; r++) { toWindow(m); m.pick(0, "rock"); m.pick(1, "rock"); untilPhase(m, "show"); untilPhase(m, "beat"); seen.push(m.interval); }
   ok(seen.every((v, i) => i === 0 || v <= seen[i - 1] + 1e-9), "每回合拍距都不會變慢");
   ok(Math.abs(seen[1] - BEAT.startInterval * BEAT.accel) < 1e-9, "第二回合拍距＝0.62×0.94");
   ok(Math.abs(seen.at(-1) - BEAT.minInterval) < 1e-9, "最快停在 0.3 秒一拍，不會快到不能玩");
@@ -53,7 +80,7 @@ console.log("越來越快");
 console.log("連勝與 BREAK!");
 {
   const m = new Match(), log = [];
-  for (let r = 0; r < 4 && m.phase !== "over"; r++) { step(m, 0.05); m.pick(0, "rock"); m.pick(1, "scissors"); untilPhase(m, "show"); log.push(m.last); untilPhase(m, "beat"); }
+  for (let r = 0; r < 4 && m.phase !== "over"; r++) { toWindow(m); m.pick(0, "rock"); m.pick(1, "scissors"); untilPhase(m, "show"); log.push(m.last); untilPhase(m, "beat"); }
   ok(log[0].dmg === 1 && log[1].dmg === 1 && !log[0].brk, "前兩勝各扣 1 顆");
   ok(log[2].brk && log[2].dmg === 2 && log[2].streak === 3, "連贏第 3 回合 BREAK!，扣 2 顆");
   ok(m.hp[1] === 0 && log.at(-1).ko && m.winner === 0, "5 顆心打光＝KO，玩家獲勝");
@@ -61,7 +88,7 @@ console.log("連勝與 BREAK!");
 }
 {
   const m = new Match();
-  const play = (a, b) => { step(m, 0.05); m.pick(0, a); m.pick(1, b); untilPhase(m, "show"); const r = m.last; untilPhase(m, "beat"); return r; };
+  const play = (a, b) => { toWindow(m); m.pick(0, a); m.pick(1, b); untilPhase(m, "show"); const r = m.last; untilPhase(m, "beat"); return r; };
   play("rock", "scissors"); play("rock", "scissors"); play("rock", "paper");
   ok(m.streak[0] === 0 && m.streak[1] === 1, "輸一次連勝歸零");
   const r = play("rock", "scissors"); ok(!r.brk && r.dmg === 1, "歸零後重新累積，不會直接 BREAK!");
@@ -76,7 +103,7 @@ console.log("電腦");
 }
 {
   // 電腦不看玩家這回合的招：玩家先出或不出，電腦這回合出的都一樣
-  const run = first => { const m = new Match(); let s = 1; const ai = new BeatAI("hard", () => ((s = (s * 16807) % 2147483647) / 2147483647)); if (first) m.pick(0, first); for (let i = 0; i < 200; i++) { m.update(1 / 120); ai.update(m, 1); } return m.picks[1]; };
+  const run = first => { const m = new Match(); let s = 1; const ai = new BeatAI("hard", () => ((s = (s * 16807) % 2147483647) / 2147483647)); for (let i = 0; i < 200; i++) { m.update(1 / 120); if (first && m.open && !m.picks[0]) m.pick(0, first); ai.update(m, 1); } return m.picks[1]; };
   ok(run(null) === run("rock") && run("rock") === run("paper"), "電腦不偷看玩家這回合出什麼（同亂數種子結果相同）");
 }
 {
@@ -96,10 +123,10 @@ console.log("⚔️ 拼刀（同招對碰兩次）");
 {
   const m = new Match(); const ev = [];
   const run = (sec, f) => { for (let i = 0; i < sec * 240; i++) { m.update(1 / 240); f?.(); ev.push(...m.drain()); } };
-  const playRound = (a, b) => { run(3, () => { if (m.phase === "beat" && m.t > m.interval * 1.5) { if (!m.picks[0]) m.pick(0, a); if (!m.picks[1]) m.pick(1, b); } }); };
+  const playRound = (a, b) => { run(3, () => { if (m.phase === "beat" && m.open) { if (!m.picks[0]) m.pick(0, a); if (!m.picks[1]) m.pick(1, b); } }); };
   // 跑到第 1 回合判定 → 同招
   const until = (cond, f) => { for (let i = 0; i < 240 * 20 && !cond(); i++) { m.update(1 / 240); f?.(); ev.push(...m.drain()); } };
-  const picker = (a, b) => () => { if (m.phase === "beat" && m.t > m.interval * 1.5) { if (!m.picks[0]) m.pick(0, a); if (!m.picks[1]) m.pick(1, b); } };
+  const picker = (a, b) => () => { if (m.phase === "beat" && m.open) { if (!m.picks[0]) m.pick(0, a); if (!m.picks[1]) m.pick(1, b); } };
   until(() => ev.some(e => e.type === "resolve"), picker("rock", "rock"));
   const r1 = ev.find(e => e.type === "resolve");
   ok(r1.result === 0 && r1.clashes === 1 && !r1.clashNext, "第一次同招：平手，同招計數 1");
@@ -152,10 +179,11 @@ console.log("線上對局（伺服器端）");
   run(NET_LEAD + 0.01);
   ok(all.some(e => e.type === "round" && e.first), "準備結束：送出第 1 回合開始");
   ok(!all.some(e => e.type === "beat"), "拍點不廣播（前端自己用伺服器時間數拍）");
+  run(g.m.openAt - g.m.t + 0.01);                  // 走到判定區間（2027-01 起太早按不算）
   const ev = g.pick(0, "rock");
   ok(ev.length === 1 && ev[0].private === 0, "按招只產生給本人的私密事件");
   ok(g.viewFor(0).myPick === "rock" && g.viewFor(1).myPick === null, "畫面資料：自己看得到自己的招，對手看不到");
-  run(2 * g.m.interval + BEAT.grace + NET_GRACE / 2);
+  run(2 * g.m.interval + BEAT.grace + NET_GRACE / 2 - g.m.t);
   ok(g.m.phase === "beat", `畫面上關窗後，伺服器還多收 ${NET_GRACE}s（網路延遲）`);
   g.pick(1, "paper");
   run(0.2);

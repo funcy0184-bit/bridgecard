@@ -15,7 +15,8 @@ async function phone(w, h) {
   return p;
 }
 // 開場慢拍的演出拉長到 2.6 秒（含完整對打），中間又可能插一段拼刀，所以等下一拍的上限給 15 秒
-const inBeat = p => p.waitForFunction(() => __beat.lead <= 0 && __beat.match?.phase === "beat" && __beat.match.t > 0.02, null, { timeout: 15000 });
+// 2027-01 加了判定區間（「出！」前半拍才收招，太早按不算）：要按招就等到區間開
+const inBeat = p => p.waitForFunction(() => __beat.lead <= 0 && __beat.match?.phase === "beat" && __beat.match.open, null, { timeout: 15000 });
 const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null, { timeout: 8000 });
 
 // ---- 1. 入口與主流程（橫拿 844×390）----
@@ -97,6 +98,28 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   ok(await p.evaluate(() => __beat.match.last.brk && !__beat.match.last.ko && __beat.match.hp[1] === 1), "新局連贏 3 回合：BREAK! 扣 2 顆（電腦剩 1 顆）");
   await p.waitForFunction(() => /BREAK/.test(document.getElementById("msg").textContent), null, { timeout: 3000 }).then(() => ok(true, "畫面跳「BREAK!」大字"), () => ok(false, "畫面跳「BREAK!」大字"));
   if (shots) await p.screenshot({ path: `${shots}/beat-break.png` });
+  ok(!p.errs.length, "整段沒有任何錯誤 " + p.errs.join(" | "));
+  await p.context().close();
+}
+
+// ---- 1b. 判定區間：太早按不算、區間亮起來、按下去給評語 ----
+{
+  const p = await phone(844, 390);
+  await p.goto(base + "beat.html"); await p.waitForTimeout(500);
+  await p.evaluate(() => __beat.setNoAI(true)); await p.tap("#start");
+  await p.waitForFunction(() => __beat.lead <= 0 && __beat.match.phase === "beat" && __beat.match.t > 0.1 && __beat.match.t < __beat.match.openAt - 0.15, null, { timeout: 15000 });
+  ok(await p.locator("#tbar").isVisible() && !(await p.locator("#tbar").evaluate(e => e.classList.contains("open"))), "拍子中看得到判定條，區間還沒開");
+  ok(await p.locator('#pad .g[data-g="rock"]').evaluate(e => e.classList.contains("shut") && !e.classList.contains("live")), "區間外按鍵是暗的");
+  await p.tap('#pad .g[data-g="rock"]');
+  ok(await p.evaluate(() => __beat.match.picks[0] === null), "太早按（「出！」前半拍之前）：不算");
+  ok(/太早/.test(await p.locator("#tgrade").textContent()), "太早按會跳「太早！」");
+  await p.waitForFunction(() => __beat.match.open, null, { timeout: 3000 });
+  await p.waitForTimeout(40);
+  ok(await p.locator("#tbar").evaluate(e => e.classList.contains("open")) && await p.locator('#pad .g[data-g="rock"]').evaluate(e => e.classList.contains("live")), "區間一開：判定條亮起來、按鍵發亮");
+  await p.tap('#pad .g[data-g="rock"]');
+  ok(await p.evaluate(() => __beat.match.picks[0] === "rock"), "區間內按：有算到");
+  ok(/完美|好|壓線/.test(await p.locator("#tgrade").textContent()) && await p.locator("#ttick.on").count() === 1, "按下去給時機評語，判定條上標出按的位置：" + await p.locator("#tgrade").textContent());
+  if (shots) await p.screenshot({ path: `${shots}/beat-window.png` });
   ok(!p.errs.length, "整段沒有任何錯誤 " + p.errs.join(" | "));
   await p.context().close();
 }
@@ -205,7 +228,7 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
   await A.tap("#lbReady"); await B.tap("#lbReady");
   await A.waitForFunction(() => __beat.lobby?.status === "countdown", null, { timeout: 5000 });
   ok(/秒後開打/.test(await A.locator("#netMsg").innerText()), "兩人都準備：倒數");
-  const onlineBeat = q => q.waitForFunction(() => __beat.running && __beat.match?.phase === "beat" && __beat.match.lead <= 0 && __beat.match.t > 0.15 && __beat.match.t < __beat.match.interval * 1.5, null, { timeout: 15000 });
+  const onlineBeat = q => q.waitForFunction(() => __beat.running && __beat.match?.phase === "beat" && __beat.match.lead <= 0 && __beat.match.open && __beat.match.t < __beat.match.deadline - 0.12, null, { timeout: 15000 });
   await onlineBeat(A); await onlineBeat(B);
   ok(await A.evaluate(() => document.getElementById("n0").textContent === "你") && await B.evaluate(() => document.getElementById("n1").textContent === "你"), "各自的 HUD 把自己標成「你」");
   // 第 1 回合：A 布、B 石頭
@@ -281,7 +304,7 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
   await p.evaluate(() => __beat.setNoAI(true));
   await p.tap("#start"); await inBeat(p);
   for (const g of ["rock", "paper"]) {
-    await p.waitForFunction(() => __beat.match.phase === "beat" && __beat.lead <= 0 && __beat.match.t > __beat.match.interval * 1.3, null, { timeout: 8000 });
+    await p.waitForFunction(() => __beat.match.phase === "beat" && __beat.lead <= 0 && __beat.match.open, null, { timeout: 15000 });
     await p.evaluate(g => { __beat.press(g); __beat.match.pick(1, g); }, g);
     await p.waitForFunction(() => __beat.match.phase === "show", null, { timeout: 4000 });
     if (g === "rock") ok(/同招 1／2/.test(await p.locator("#clashM").textContent()), "同招一次：上方顯示「⚔ 同招 1／2」");
