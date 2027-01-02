@@ -1,7 +1,7 @@
 // beat/main.js — 節奏對決：主迴圈、輸入、HUD、流程（標題 → 對戰 → 結算）
 //   模式（網址 ?mode=）：ai（單人打電腦，預設）／local2p（同機雙人）／online（線上對戰，?room=XXXX 直接進房）／tutorial（互動教學 4 關）
 //     ／dummy（打木樁訓練場：無限血、選速度、木樁亮招、練拼刀、看按鍵時機）
-//   ⚔️ 拼刀：同招對碰（平手）累積 2 次 → 下一段進拼刀，五刀每刀一次剪刀石頭布，砍中比較多刀的人大招扣 2 顆心
+//   ⚔️ 拼刀：同招對碰（平手）累積 2 次 → 下一段進拼刀：先在 3.5 秒內快速輸入五招，輸完五刀一口氣演，砍中比較多刀的人大招扣 2 顆心
 //   所有模式都是同一套「拍！拍！出！」規則（rules.js）；線上版的勝負在伺服器（netgame.js），前端用 remote.js 鏡像
 import { Match, BeatAI, AI_LEVELS, grade } from "./rules.js";
 import { Stage, preload } from "./stage.js";
@@ -88,6 +88,28 @@ function timingBar() {
     document.querySelectorAll(".g").forEach(b => { b.classList.toggle("shut", !live); b.classList.toggle("live", live); });
   }
 }
+// 拼刀輸入畫面：上面提示詞、五格（自己看得到自己輸入的招；同機雙人只顯示填了幾格，不偷看）、剩餘時間條
+const GICON = { rock: "✊", scissors: "✌️", paper: "✋" };
+let seqKey = "";
+function clashUI() {
+  const box = $("seq"), m = match, c = m?.clash;
+  const on = running && m?.phase === "clash" && c && c.stage === "input";
+  if (box.hidden !== !on) box.hidden = !on;
+  if (!on) { seqKey = ""; return; }
+  const intro = m.t < m.C.clashIntro, two = mode === "local2p";
+  const rows = two ? [0, 1] : [mySeat()];
+  const seqs = rows.map(i => (c.seq[i] ?? []));
+  const key = `${intro}|${seqs.map(q => q.join(",")).join("/")}`;
+  if (key !== seqKey) {
+    seqKey = key;
+    const mine = seqs[0].length, n = m.C.cuts;
+    $("seqHint").textContent = intro ? "⚔ 鎖刀！準備連按五招…" : two ? `兩人各輸入五招（${seqs.map(q => q.length).join("／")}）` : mine >= n ? "輸入完成！等對手…" : `快速輸入五招！（${mine}／${n}）`;
+    $("seqRows").innerHTML = rows.map((who, r) => `<div class="seqRow${two ? " p" + who : ""}">${Array.from({ length: n }, (_, k) => { const g = seqs[r][k]; return `<b class="${g ? "on" : ""}${k === seqs[r].length && !intro ? " cur" : ""}">${g ? (two ? "●" : GICON[g]) : k + 1}</b>`; }).join("")}</div>`).join("");
+    document.querySelectorAll(".g").forEach(b => { const full = !two && mine >= n; b.classList.toggle("shut", intro || full); b.classList.toggle("live", !intro && !full); });
+  }
+  const left = Math.max(0, m.inputEnd - m.t), tot = m.inputEnd - m.C.clashIntro;
+  $("seqTime").firstElementChild.style.width = `${intro ? 100 : left / tot * 100}%`;
+}
 const GRADE = { perfect: ["完美！", "#ffe08a"], good: ["好！", "#bfe3ff"], late: ["壓線！", "#ffb38a"], early: ["太早！等亮起來", "#ff8a7a"] };
 function showGrade(k, at) {
   const [txt, col] = GRADE[k], g = $("tgrade"); g.className = ""; void g.offsetWidth; g.textContent = txt; g.style.color = col; g.className = "on";
@@ -117,6 +139,7 @@ function onCue(kind, r) {
   if (kind === "land") sfx.play("land");
   if (kind === "jab") { sfx.play("hit", 0); buzz(10); }          // 對打中的小拳小刀（不扣血、不跳字）
   if (kind === "block") { sfx.play("clash"); buzz(8); }
+  if (kind === "art") { sfx.play("finisher"); buzz([20, 30, 60]); }
   if (kind === "grab") { sfx.play("lock"); buzz([15, 15, 25]); }
   if (kind === "slash") sfx.play("slash");
   if (kind === "lock") { sfx.play("lock"); buzz([20, 20, 40]); }
@@ -180,20 +203,21 @@ function handle(e) {
   } else if (e.type === "pick") {
     if (mode === "tutorial" && e.who === 0) roundPicks++;
     const show = me < 0 || e.who === me;          // 電腦／對手按了什麼不能亮
-    if (show) { setSel(e.who, e.g); sfx.play("pick"); }
+    if (e.cut !== undefined) { if (show) { sfx.play("pick"); buzz(6); } }   // 拼刀輸入：填進下面的五格（clashUI 每幀畫）
+    else if (show) { setSel(e.who, e.g); sfx.play("pick"); }
   } else if (e.type === "clash") {
     stage.onClash(e); clearSel(); setOpen(false); clashMeter();
     const w = $("cueWord"); w.className = ""; void w.offsetWidth; w.textContent = "拼刀"; w.className = "on go";
     [...$("dots").children].forEach(d => d.classList.remove("on"));
-    say("⚔ 拼刀！<small>五刀，每刀都是剪刀石頭布</small>", "brk", "#ffe9a8");
-    if (mode === "dummy") $("cTip").textContent = "拼刀：跟著「咚」每刀出一次，砍中比較多刀的人大招扣 2 顆心";
-  } else if (e.type === "cutbeat") {
-    stage.onCutBeat(e); setOpen(true); sfx.play("cutbeat"); buzz(8);
-    const w = $("cueWord"); w.className = ""; void w.offsetWidth; w.textContent = `第 ${e.n + 1} 刀`; w.className = "on go";
-    if (e.n === 0) $("msg").className = "";
+    say("⚔ 拼刀！<small>快速輸入五招，輸完一起開打</small>", "brk", "#ffe9a8");
+    if (mode === "dummy") $("cTip").textContent = "拼刀：趁時間內連按五招（按一下填一格），兩邊輸完就五刀一起開打，砍中比較多刀的人大招扣 2 顆心";
+  } else if (e.type === "clashgo") {
+    stage.onClashGo(e); setOpen(false); sfx.play("clash"); buzz([30, 20, 50]);
+    const w = $("cueWord"); w.className = ""; void w.offsetWidth; w.textContent = "決！"; w.className = "on go";
+    $("msg").className = "";
   } else if (e.type === "cut") {
-    stage.onCut(e); clearSel();
-    if (e.n >= match.C.cuts - 1) setOpen(false);
+    stage.onCut(e); clearSel(); sfx.play("cutbeat"); buzz(8);
+    const w = $("cueWord"); w.className = ""; void w.offsetWidth; w.textContent = ["壹", "貳", "參", "肆", "伍"][e.n] ?? `第 ${e.n + 1} 刀`; w.className = "on go";
   } else if (e.type === "resolve" && e.clash) {
     stage.onResolve(e); setOpen(false); $("cue").classList.add("off"); clashMeter();
     if (mode === "dummy") dummyResolve(e);
@@ -229,6 +253,7 @@ function loop(now) {
   }
   if (!paused) stage.update(dt);
   timingBar();
+  clashUI();
   stage.draw();
   requestAnimationFrame(loop);
 }
@@ -241,7 +266,7 @@ function press(g, btn, who = mySeat()) {
   if (btn) btn.classList.add("down");
   if (lead > 0 || !match.open) {
     btn?.classList.remove("nope"); void btn?.offsetWidth; btn?.classList.add("nope");
-    if (lead <= 0 && match.early) { showGrade("early", match.t); sfx.play("miss"); if (mode === "dummy") { dStat.early = (dStat.early ?? 0) + 1; $("cTip").textContent = "太早了！判定條亮起來（「出！」前半拍）才算"; dummyGoal(); } }
+    if (lead <= 0 && match.early) { showGrade("early", match.t); sfx.play("miss"); if (mode === "dummy") { dStat.early = (dStat.early ?? 0) + 1; $("cTip").textContent = "太早了！第二聲「拍」之後、判定條亮起來才算"; dummyGoal(); } }
     return;
   }
   const ok = match.pick(who, g);
@@ -508,7 +533,7 @@ function demo() {
   const tick = () => {
     if (running || ($("title").hidden && $("lobby").hidden)) { setTimeout(tick, 300); return; }   // 對戰中／結算畫面：不要動到台上的角色
     m.update(1 / 30); a.update(m, 0); b.update(m, 1);
-    for (const e of m.drain()) { if (e.type === "beat") stage.onBeat(e); else if (e.type === "resolve") stage.onResolve(e); else if (e.type === "clash") stage.onClash(e); else if (e.type === "cut") stage.onCut(e); else if (e.type === "cutbeat") stage.onCutBeat(e); else if (e.type === "round") { stage.onRound(e); if (m.interval < 0.4) { m.interval = 0.62; } } }
+    for (const e of m.drain()) { if (e.type === "beat") stage.onBeat(e); else if (e.type === "resolve") stage.onResolve(e); else if (e.type === "clash") stage.onClash(e); else if (e.type === "cut") stage.onCut(e); else if (e.type === "clashgo") stage.onClashGo(e); else if (e.type === "round") { stage.onRound(e); if (m.interval < 0.4) { m.interval = 0.62; } } }
     setTimeout(tick, 1000 / 30);
   };
   tick();

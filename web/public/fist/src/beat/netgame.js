@@ -53,7 +53,7 @@ export class BeatNetGame {
       game: "beat", lead: Math.max(0, this.lead), phase: this.over ? "over" : m.phase, t: m.t, round: m.round, interval: m.interval,
       hp: [...m.hp], streak: [...m.streak], myPick: seat === 0 || seat === 1 ? m.picks[seat] : null,
       show: m.phase === "show" ? m.showFor : 0, winner: this.winner, clashes: m.clashes,
-      clash: m.clash ? { cut: m.clash.cut, wins: [...m.clash.wins], myPick: seat === 0 || seat === 1 ? m.clash.picks[seat] : null } : null,
+      clash: m.clash ? { stage: m.clash.stage, cut: m.clash.cut, wins: [...m.clash.wins], goAt: m.clash.goAt, mySeq: seat === 0 || seat === 1 ? [...m.clash.seq[seat]] : [] } : null,
     };
   }
 }

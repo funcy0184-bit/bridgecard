@@ -6,7 +6,7 @@ import { LESSONS } from "../public/fist/src/beat/lessons.js";
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ✓ " + m); } else { fail++; console.log("  ✗ " + m); } };
 const step = (m, s, dt = 1 / 120) => { for (let t = 0; t < s; t += dt) m.update(dt); };
-// 2027-01 加了判定區間（「出！」前半拍才開始收招）：測試要按招時先走到區間裡
+// 2027-01 加了判定區間（「出！」前 3/4 拍才開始收招）：測試要按招時先走到區間裡
 const toWindow = m => { let t = 0; while (!m.open && t < 5) { m.update(1 / 120); t += 1 / 120; } };
 const untilPhase = (m, ph, max = 10) => { let t = 0; while (m.phase !== ph && t < max) { m.update(1 / 120); t += 1 / 120; } return t; };
 
@@ -44,7 +44,7 @@ console.log("三拍節奏");
 console.log("判定區間");
 {
   const m = new Match(), o = windowAt(m.interval);
-  ok(Math.abs(m.openAt - o) < 1e-9 && Math.abs(o - (2 * m.interval - m.interval * BEAT.windowLead)) < 1e-9, "判定區間從「出！」前半拍開始");
+  ok(Math.abs(m.openAt - o) < 1e-9 && Math.abs(o - (2 * m.interval - m.interval * BEAT.windowLead)) < 1e-9, "判定區間從「出！」前 3/4 拍開始");
   step(m, o - 0.05);
   ok(m.early && !m.open && !m.pick(0, "rock") && m.picks[0] === null, "太早按（第二拍附近）：不算、沒登記");
   step(m, 0.06);
@@ -136,39 +136,64 @@ console.log("⚔️ 拼刀（同招對碰兩次）");
   until(() => m.phase === "clash");
   ok(ev.some(e => e.type === "clash" && e.cuts === BEAT.cuts), `進拼刀：${BEAT.cuts} 刀`);
   ok(!m.open, "拼刀開場「鎖刀」那段不能按");
-  m.pick(0, "rock"); ok(m.clash.picks[0] === null, "鎖刀時按的不算");
-  // 五刀：你 剪刀贏、石頭贏、布平手、沒出、布贏 → 你 3 刀、對手 0 刀
-  const plan = [["scissors", "paper"], ["rock", "scissors"], ["paper", "paper"], [null, null], ["paper", "rock"]];
-  until(() => m.phase !== "clash", () => {
-    if (m.phase !== "clash" || !m.open) return;
-    const [a, b] = plan[m.clash.cut] ?? [];
-    if (a && !m.clash.picks[0]) m.pick(0, a);
-    if (b && !m.clash.picks[1]) m.pick(1, b);
-  });
+  m.pick(0, "rock"); ok(m.clash.seq[0].length === 0, "鎖刀時按的不算");
+  // 2027-01 拼刀改成「先輸入五招、再一口氣演」：你 剪刀贏、石頭贏、布平手、（第 4 刀兩邊都沒輸入）、布贏 → 你 3 刀、對手 0 刀
+  until(() => m.open);
+  ok(m.clash.stage === "input", "鎖刀後進入輸入階段");
+  for (const g of ["scissors", "rock", "paper"]) m.pick(0, g);
+  for (const g of ["paper", "scissors", "paper"]) m.pick(1, g);
+  ok(m.clash.seq[0].join() === "scissors,rock,paper" && !ev.some(e => e.type === "cut"), "輸入中：按一下填一格，還沒開始砍");
+  until(() => m.clash?.stage === "play");
+  const goAt = m.t;
+  ok(Math.abs(goAt - m.inputEnd) < 0.01, "兩邊都沒填滿：輸入時間到才開打");
+  ok(!m.open && !m.pick(0, "rock"), "開打後不能再輸入");
+  ok(ev.some(e => e.type === "clashgo"), "開打有「決！」事件");
+  until(() => m.phase !== "clash");
   const cuts = ev.filter(e => e.type === "cut");
-  ok(cuts.length === 5 && cuts.map(c => c.win).join() === "0,0,,,0", "每刀各自判定：贏／贏／平／都沒出／贏 " + cuts.map(c => c.win).join());
-  ok(ev.filter(e => e.type === "cutbeat").length === 5, "每刀都有一拍（咚）");
+  ok(cuts.length === 5 && cuts.map(c => c.win).join() === "0,0,,,", "每刀照輸入順序各自判定：贏／贏／平／都沒出／都沒出 " + cuts.map(c => c.win).join());
   const fin = ev.filter(e => e.type === "resolve").at(-1);
-  ok(fin.clash && fin.win === 0 && fin.cutWins.join() === "3,0" && fin.dmg === BEAT.clashDmg && m.hp[1] === BEAT.hearts - BEAT.clashDmg, `拼刀勝：砍中比較多刀的人扣對手 ${BEAT.clashDmg} 顆心`);
-  ok(fin.g === "paper", "收尾大招用最後一刀砍中的招");
+  ok(fin.clash && fin.win === 0 && fin.cutWins.join() === "2,0" && fin.dmg === BEAT.clashDmg && m.hp[1] === BEAT.hearts - BEAT.clashDmg, `拼刀勝：砍中比較多刀的人扣對手 ${BEAT.clashDmg} 顆心`);
+  ok(fin.g === "rock", "收尾大招用最後一刀砍中的招");
   ok(m.clashes === 0 && m.stats.clashes === 1 && m.stats.clashWins[0] === 1, "拼刀後同招計數歸零，統計有記");
   until(() => m.phase === "beat");
   ok(m.phase === "beat" && m.round === 3 && m.stats.rounds === 3, "拼刀完回到一般回合（拼刀算在第 2 回合裡，統計算一回合）");
+  // 兩邊都填滿五招 → 馬上開打；第六下不算；播放時一刀一刀照順序
+  const f = new Match(); f.clashNext = true; f.phase = "show"; f.t = 0; f.showFor = 0; const fe = [];
+  const fu = cond => { for (let i = 0; i < 240 * 10 && !cond(); i++) { f.update(1 / 240); fe.push(...f.drain()); } };
+  fu(() => f.open);
+  const mine = ["scissors", "rock", "paper", "paper", "rock"], his = ["paper", "paper", "paper", "rock", "rock"];
+  mine.forEach(g => f.pick(0, g)); his.forEach(g => f.pick(1, g));
+  ok(!f.pick(0, "scissors") && f.clash.seq[0].length === 5, "填滿五格後再按不算");
+  fu(() => f.clash?.stage === "play");
+  ok(f.t < f.inputEnd - 1, `兩邊都輸完就提早開打（${f.t.toFixed(2)} 秒，不用等到 ${f.inputEnd.toFixed(2)}）`);
+  fu(() => f.phase !== "clash");
+  const fc = fe.filter(e => e.type === "cut");
+  ok(fc.map(c => c.picks.join("-")).join() === mine.map((g, i) => g + "-" + his[i]).join(), "播放的五刀就是兩邊輸入的順序");
+  ok(fc.map(c => c.win).join() === "0,1,,0,", "每刀各自判定：剪刀>布、石頭<布、平、布>石頭、平");
+  ok(fc.map(c => c.n).join() === "0,1,2,3,4", "五刀依序播放（第 1 到第 5 刀）");
   // 平手的拼刀：誰都不扣
   const q = new Match(); q.clashNext = true; q.phase = "show"; q.t = 0; q.showFor = 0;
-  for (let i = 0; i < 240 * 6 && q.phase !== "beat"; i++) { q.update(1 / 240); if (q.phase === "clash" && q.open && !q.clash.picks[0]) { q.pick(0, "rock"); q.pick(1, "rock"); } q.drain(); }
+  for (let i = 0; i < 240 * 10 && q.phase !== "beat"; i++) { q.update(1 / 240); if (q.phase === "clash" && q.open) { q.pick(0, "rock"); q.pick(1, "rock"); } q.drain(); }
   ok(q.hp.join() === "5,5" && q.stats.clashes === 1, "五刀都刀碰刀：平分秋色，誰都不扣血");
-  // 電腦在拼刀也會出刀
-  const c = new Match(); c.clashNext = true; c.phase = "show"; c.t = 0; c.showFor = 0; const ai = new BeatAI("normal"); let aiCuts = 0;
-  for (let i = 0; i < 240 * 6 && c.phase !== "beat"; i++) { c.update(1 / 240); ai.update(c, 1); for (const e of c.drain()) if (e.type === "cut" && e.picks[1]) aiCuts++; }
-  ok(aiCuts >= 3, `電腦拼刀也會出刀（5 刀出了 ${aiCuts} 刀）`);
+  // 電腦在拼刀也會輸入
+  for (const lv of ["easy", "normal", "hard"]) {
+    let full = 0, tot = 0;
+    for (let k = 0; k < 20; k++) {
+      const c = new Match(); c.clashNext = true; c.phase = "show"; c.t = 0; c.showFor = 0; let sd = k * 7919 + 13; const ai = new BeatAI(lv, () => ((sd = (sd * 16807) % 2147483647) / 2147483647)); let n = 0;
+      for (let i = 0; i < 240 * 10 && c.phase !== "beat"; i++) { c.update(1 / 240); ai.update(c, 1); for (const e of c.drain()) if (e.type === "cut" && e.picks[1]) n++; }
+      tot += n; if (n === 5) full++;
+    }
+    ok(tot / 20 >= 4 && full >= 10, `電腦（${lv}）拼刀也會輸入五招（平均 ${(tot / 20).toFixed(1)} 刀、填滿 ${full}/20 次）`);
+  }
   // 伺服器版：拼刀的按鍵也只給本人
   const g = new BeatNetGame(); g.m.clashNext = true; g.m.phase = "show"; g.m.t = 0; g.m.showFor = 0; g.lead = 0;
   let out = []; for (let i = 0; i < 240 * 2 && g.m.phase !== "clash"; i++) out.push(...g.step(1 / 240));
   for (let i = 0; i < 240 * 1; i++) out.push(...g.step(1 / 240));
   const pk = g.pick(1, "rock");
   ok(out.some(e => e.type === "clash") && !out.some(e => e.type === "cutbeat") && pk.length === 1 && pk[0].private === 1 && pk[0].cut !== undefined, "線上拼刀：拼刀開始會廣播、刀拍不廣播、出刀只給本人");
-  ok(g.viewFor(1).clash?.myPick === "rock" && g.viewFor(0).clash?.myPick === null, "線上拼刀畫面資料：看不到對手這刀出什麼");
+  ok(g.viewFor(1).clash?.mySeq.join() === "rock" && g.viewFor(0).clash?.mySeq.length === 0, "線上拼刀畫面資料：看不到對手輸入了什麼");
+  let out2 = []; for (let i = 0; i < 240 * 8; i++) out2.push(...g.step(1 / 240));
+  ok(out2.some(e => e.type === "clashgo") && out2.filter(e => e.type === "cut").length === 5, "線上拼刀：輸入時間到廣播開打，五刀都有判定");
 }
 
 console.log("線上對局（伺服器端）");

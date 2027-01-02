@@ -50,6 +50,17 @@
   #tgrade.on { animation: beatIn .25s ease-out forwards; }
   .g.live { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px rgba(255, 224, 138, .8), 0 0 16px rgba(255, 224, 138, .45); }
   .g.sel.live { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--gold), 0 0 22px rgba(255, 224, 138, .7); }
+  /* 拼刀輸入：五格＋剩餘時間 */
+  #seq { position: absolute; left: 50%; top: max(34%, 124px); transform: translate(-50%, -50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 2px; }
+  #seqHint { font: 900 clamp(14px, 4vmin, 22px)/1.1 system-ui, sans-serif; color: #ffe9a8; -webkit-text-stroke: 1px #0b0f1c; paint-order: stroke fill; text-shadow: 0 2px 0 #0b0f1c; }
+  #seq[hidden] { display: none; }
+  .seqRow { display: flex; gap: 5px; }
+  .seqRow b { width: clamp(26px, 7vmin, 38px); height: clamp(26px, 7vmin, 38px); border-radius: 8px; display: grid; place-items: center; background: rgba(11, 15, 28, .8); box-shadow: inset 0 0 0 2px #2b3850; color: #51627f; font: 800 clamp(12px, 3.4vmin, 18px)/1 system-ui, sans-serif; }
+  .seqRow b.on { background: linear-gradient(#4a3a1a, #2a2010); box-shadow: inset 0 0 0 2px var(--gold), 0 0 10px rgba(255, 224, 138, .5); color: #fff; font-size: clamp(16px, 4.6vmin, 24px); animation: beatIn .18s ease-out; }
+  .seqRow b.cur { box-shadow: inset 0 0 0 2px #fff; }
+  .seqRow.p0 b.on { box-shadow: inset 0 0 0 2px var(--p1); } .seqRow.p1 b.on { box-shadow: inset 0 0 0 2px var(--p2); }
+  #seqTime { width: clamp(150px, 38vmin, 240px); height: 6px; border-radius: 3px; background: rgba(11, 15, 28, .8); overflow: hidden; }
+  #seqTime i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff7a45, #ffd24a); }
   #ring { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 3px solid var(--gold); opacity: 0; }
   #msg { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); pointer-events: none; font: 900 clamp(26px, 8vmin, 58px)/1 system-ui, sans-serif; white-space: nowrap; -webkit-text-stroke: 2px #0b0f1c; paint-order: stroke fill; text-shadow: 0 4px 0 #0b0f1c; opacity: 0; }
   #msg.show { animation: msgIn .7s ease-out forwards; }
@@ -180,7 +191,7 @@
       <div id="mid"><b id="round">第 1 回合</b><span id="bpm">97 BPM</span> <span id="ping"></span><span id="clashM"></span><div id="top" hidden><button class="tiny" id="pauseBtn">暫停</button><button class="tiny" id="dClash" hidden>⚔ 練拼刀</button><button class="tiny" id="muteBtn">聲音：開</button></div></div>
       <div class="side r"><b style="color:var(--p2)" id="n1">電腦</b><div class="hearts" id="h1"></div><div class="streak" id="s1"></div></div>
     </div>
-    <div id="cue"><div id="cueWord"></div><div id="dots"><i></i><i></i><i class="go"></i></div><div id="ring"></div><div id="tbar" aria-hidden="true"><i id="tzone"></i><i class="tb" id="tb0"></i><i class="tb" id="tb1"></i><i id="tgo"></i><i id="tmark"></i><i id="ttick"></i></div><div id="tgrade"></div></div>
+    <div id="cue"><div id="cueWord"></div><div id="dots"><i></i><i></i><i class="go"></i></div><div id="ring"></div><div id="tbar" aria-hidden="true"><i id="tzone"></i><i class="tb" id="tb0"></i><i class="tb" id="tb1"></i><i id="tgo"></i><i id="tmark"></i><i id="ttick"></i></div><div id="tgrade"></div></div><div id="seq" hidden><div id="seqHint"></div><div id="seqRows"></div><div id="seqTime"><i></i></div></div>
     <div id="msg"></div>
     <div id="netBanner" hidden></div>
     <div id="coach" hidden><b id="cTitle"></b><p id="cTip"></p><span id="cGoal"></span></div>
@@ -199,7 +210,7 @@
     <div class="rule"><span>拍！</span><span>拍！</span><span><b>出！</b></span></div>
     <p>跟著拍子，判定條<b>亮起來</b>才按 ✊ ✌️ ✋，最後按的算數。<br>沒出就直接輸，<b>拍子會越來越快</b>。</p>
     <p>連贏 3 回合打出 <b>BREAK!</b>，一次扣 2 顆心。先把對手 5 顆心打光就贏。</p>
-    <p class="clashRule">⚔ <b>同招對碰兩次</b>就進<b>拼刀</b>：五刀，每刀一次剪刀石頭布，砍中比較多刀的人大招扣 2 顆心。</p>
+    <p class="clashRule">⚔ <b>同招對碰兩次</b>就進<b>拼刀</b>：先快速輸入<b>五招</b>，輸完五刀一起開打，砍中比較多刀的人大招扣 2 顆心。</p>
     <div class="lv" id="lvs">
       <button data-lv="easy">輕鬆<small>手比較慢</small></button>
       <button data-lv="normal">普通<small>會記你的習慣</small></button>

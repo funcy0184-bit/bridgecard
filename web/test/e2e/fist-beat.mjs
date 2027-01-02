@@ -15,7 +15,7 @@ async function phone(w, h) {
   return p;
 }
 // 開場慢拍的演出拉長到 2.6 秒（含完整對打），中間又可能插一段拼刀，所以等下一拍的上限給 15 秒
-// 2027-01 加了判定區間（「出！」前半拍才收招，太早按不算）：要按招就等到區間開
+// 2027-01 加了判定區間（「出！」前 3/4 拍才收招，太早按不算）：要按招就等到區間開
 const inBeat = p => p.waitForFunction(() => __beat.lead <= 0 && __beat.match?.phase === "beat" && __beat.match.open, null, { timeout: 15000 });
 const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null, { timeout: 8000 });
 
@@ -111,7 +111,7 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   ok(await p.locator("#tbar").isVisible() && !(await p.locator("#tbar").evaluate(e => e.classList.contains("open"))), "拍子中看得到判定條，區間還沒開");
   ok(await p.locator('#pad .g[data-g="rock"]').evaluate(e => e.classList.contains("shut") && !e.classList.contains("live")), "區間外按鍵是暗的");
   await p.tap('#pad .g[data-g="rock"]');
-  ok(await p.evaluate(() => __beat.match.picks[0] === null), "太早按（「出！」前半拍之前）：不算");
+  ok(await p.evaluate(() => __beat.match.picks[0] === null), "太早按（第二聲「拍」附近、區間開之前）：不算");
   ok(/太早/.test(await p.locator("#tgrade").textContent()), "太早按會跳「太早！」");
   await p.waitForFunction(() => __beat.match.open, null, { timeout: 3000 });
   await p.waitForTimeout(40);
@@ -283,15 +283,19 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
   await p.waitForFunction(() => __beat.match.phase === "clash", null, { timeout: 8000 });
   ok(await p.locator("#clashM").textContent() === "⚔ 拼刀中", "按「練拼刀」→ 下一段直接進拼刀，上方顯示拼刀中");
   await p.waitForFunction(() => __beat.match.open, null, { timeout: 3000 });
-  ok(await p.locator("#cueWord").textContent() === "第 1 刀", "提示字變成「第 1 刀」");
+  // 2027-01 拼刀改成先輸入五招：上面有提示詞＋五格，按一下填一格，輸完才開打
+  ok(await p.locator("#seq").isVisible() && /快速輸入五招/.test(await p.locator("#seqHint").textContent()), "拼刀輸入：上方出現提示詞「快速輸入五招」");
+  ok(await p.locator("#seqRows b").count() === 5, "拼刀輸入：有五格");
+  const seq = ["rock", "scissors", "paper", "rock", "paper"];
   for (let i = 0; i < 5; i++) {
-    await p.waitForFunction(n => __beat.match.phase !== "clash" || (__beat.match.clash.cut === n && __beat.match.open), i, { timeout: 3000 });
-    if (await p.evaluate(() => __beat.match.phase !== "clash")) break;
-    await p.tap('#pad .g[data-g="rock"]');
-    ok(await p.evaluate(n => __beat.match.clash?.picks[0] === "rock" || __beat.match.clash?.cut > n, i), `第 ${i + 1} 刀：按下就算這一刀`);
+    await p.tap(`#pad .g[data-g="${seq[i]}"]`);
+    ok(await p.evaluate(n => __beat.match.clash?.seq[0].length === n + 1 || __beat.match.clash?.stage === "play", i), `第 ${i + 1} 下：填進第 ${i + 1} 格`);
   }
+  ok(await p.evaluate(() => __beat.match.clash?.seq[0].join() === "rock,scissors,paper,rock,paper" || __beat.match.clash?.stage === "play"), "五格照按的順序填滿");
+  await p.waitForFunction(() => __beat.match.clash?.stage === "play" || __beat.match.phase !== "clash", null, { timeout: 6000 });
+  ok(await p.locator("#seq").isHidden(), "輸入完開打：五格收起來");
   await p.waitForFunction(() => __beat.match.phase !== "clash", null, { timeout: 5000 });
-  ok(await p.evaluate(() => __beat.match.stats.clashes === 1 && __beat.match.last.clash && __beat.match.last.cuts.length === 5), "五刀砍完、結算拼刀");
+  ok(await p.evaluate(() => __beat.match.stats.clashes === 1 && __beat.match.last.clash && __beat.match.last.cuts.length === 5 && __beat.match.last.cuts.map(c => c.picks[0]).join() === "rock,scissors,paper,rock,paper"), "五刀照輸入順序砍完、結算拼刀");
   await p.waitForTimeout(1500);
   ok(!p.errs.length, "整段沒有錯誤 " + p.errs.join(" "));
   await p.close();
@@ -313,7 +317,7 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
   await p.evaluate(() => __beat.setNoAI(false));
   await p.waitForFunction(() => __beat.match.phase === "clash", null, { timeout: 6000 });
   ok(true, "自動進拼刀");
-  await p.waitForFunction(() => __beat.match.phase !== "clash", null, { timeout: 8000 });
+  await p.waitForFunction(() => __beat.match.phase !== "clash", null, { timeout: 12000 });
   const L = await p.evaluate(() => __beat.match.last);
   ok(L.clash && L.cuts.some(c => c.picks[1]), `電腦拼刀有出刀（${L.cuts.map(c => c.picks[1] ?? "-").join(" ")}）`);
   ok(!p.errs.length, "沒有錯誤 " + p.errs.join(" "));
