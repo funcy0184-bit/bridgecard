@@ -14,7 +14,8 @@ async function phone(w, h) {
   p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.on("console", m => m.type() === "error" && p.errs.push(m.text()));
   return p;
 }
-const inBeat = p => p.waitForFunction(() => __beat.lead <= 0 && __beat.match?.phase === "beat" && __beat.match.t > 0.02, null, { timeout: 8000 });
+// 開場慢拍的演出拉長到 2.6 秒（含完整對打），中間又可能插一段拼刀，所以等下一拍的上限給 15 秒
+const inBeat = p => p.waitForFunction(() => __beat.lead <= 0 && __beat.match?.phase === "beat" && __beat.match.t > 0.02, null, { timeout: 15000 });
 const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null, { timeout: 8000 });
 
 // ---- 1. 入口與主流程（橫拿 844×390）----
@@ -43,7 +44,8 @@ const toShow = p => p.waitForFunction(() => __beat.match.phase === "show", null,
   await p.tap('#pad .g[data-g="rock"]');
   await toShow(p);
   ok(await p.evaluate(() => __beat.match.last.win === 0), "第三拍判定：石頭贏剪刀");
-  await p.waitForTimeout(500);
+  // 開場是完整對打，扣心的那一擊大約 1.3 秒才打中：等到打中再檢查（判斷條件不變）
+  await p.waitForFunction(() => document.querySelectorAll("#h1 i.gone").length > 0, null, { timeout: 3000 }).catch(() => {});
   ok(await p.evaluate(() => __beat.match.hp[1] === 4) && (await p.locator("#h1 i.gone").count()) === 1, "電腦扣 1 顆心，HUD 同步");
   ok(await p.locator('#pad .g[data-g="rock"]').evaluate(e => e.classList.contains("shut")), "判定後三顆鍵變暗（這回合不能再按）");
 

@@ -9,9 +9,9 @@ export const BEAT = {
   grace: 0.10,           // 第三拍之後還收招的寬限（手機觸控延遲）
   hearts: 5,             // 每人幾顆心
   breakStreak: 3,        // 連贏第 3 回合（之後每 3 回合）＝BREAK!，一次扣 2 顆
-  showMax: 1.45,         // 判定後演出秒數（慢的時候）
+  showMax: 2.6,          // 判定後演出秒數（開場慢拍：有空間演完整套對打——格擋、連打、抓起來摔）
   showMin: 0.82,         // 最快時的演出秒數（再短就看不清楚誰贏）
-  showPerBeat: 2.4,      // 演出秒數＝拍距 × 2.4，夾在上面兩個之間
+  showSlope: 5.6,        // 拍距每快 0.1 秒，演出短 0.56 秒：前幾回合演好演滿，越打越快越精簡
   breakExtra: 0.45,      // BREAK! 多演一下
   koExtra: 0.9,          // 最後一擊多演一下
   // ⚔️ 拼刀：同招對碰（平手、兩邊都有出）累積 clashAfter 次 → 下一段進拼刀
@@ -37,7 +37,7 @@ export function judge(a, b) {
   return BEATS[a] === b ? 1 : 2;
 }
 
-export const showTime = (interval, C = BEAT) => Math.min(C.showMax, Math.max(C.showMin, interval * C.showPerBeat));
+export const showTime = (interval, C = BEAT) => Math.min(C.showMax, Math.max(C.showMin, C.showMin + (interval - C.minInterval) * C.showSlope));
 
 export class Match {
   constructor(opts = {}) {

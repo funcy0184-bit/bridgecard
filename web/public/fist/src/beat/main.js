@@ -93,6 +93,9 @@ function onCue(kind, r) {
     else say("平手！<small>拼招彈開</small>", "", "#dfe8ff");
   }
   if (kind === "land") sfx.play("land");
+  if (kind === "jab") { sfx.play("hit", 0); buzz(10); }          // 對打中的小拳小刀（不扣血、不跳字）
+  if (kind === "block") { sfx.play("clash"); buzz(8); }
+  if (kind === "grab") { sfx.play("lock"); buzz([15, 15, 25]); }
   if (kind === "slash") sfx.play("slash");
   if (kind === "lock") { sfx.play("lock"); buzz([20, 20, 40]); }
   if (kind === "cut") { sfx.play("cut", hot); buzz(22); }

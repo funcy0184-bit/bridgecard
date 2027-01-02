@@ -8,6 +8,8 @@
 //   · ⚔️ 拼刀（同招對碰兩次）：兩人鎖刀在中間，五刀每刀一次剪刀石頭布，最後贏的人亂舞收尾
 //   · 2027-01 第二輪：拳頭煙塵（一團團翻滾的煙）、斬擊「畫面割裂」（整個畫面沿刀痕錯開再合起來）、
 //     鏡頭歪斜、BREAK 慢動作特寫、各武器專屬大招動作（錘＝跳起砸地、刀＝居合穿身、掌＝推飛滑地）、小招也有狀聲字
+//   · 2027-01 第三輪「演出分三檔」：開場拍子慢、演出時間長＝完整對打（對手先出手被格擋 → 連打 → 抓起來摔／挑空連斬／抓領口甩飛）；
+//     拍子變快後縮成「格一下＋出招」，最快時回到一衝一擊。檔位只看這回合有幾秒可演，規則不變
 import { CONFIG } from "../config.js";
 import { BEATS } from "./rules.js";
 
@@ -106,6 +108,7 @@ class Actor {
     this.flash = 0;                           // 受擊白閃
     this.down = false;                        // KO 倒地
     this.aura = 0;                            // 拼刀／連勝時身上的光
+    this.held = null;                         // 被抓住：{ by, dx, lift }，每幀黏在抓人的人手上
   }
   // 木樁沒有那麼多動作：出招一律用「木樁出拳」那列、挨打一律用「晃」
   animOf(name) {
@@ -174,7 +177,10 @@ export class Stage {
     this.split = null;                        // 畫面割裂 { ang, x, y, life, max, d }
     this.tilt = 0;                            // 鏡頭歪斜（弧度，會自己回正）
     this.cutUI = null;                        // 拼刀：五刀計分
+    this.tweens = [];                         // 連續變化（抓起來慢慢舉高…）
   }
+  // dur 秒內每幀呼叫 fn(0→1)（跟演出時鐘走，定格時也停）
+  tween(dur, fn) { this.tweens.push({ t0: this.clock, dur: Math.max(0.001, dur), fn }); fn(0); }
   // 在「演出時鐘」的 t 秒後做事（hitstop 期間演出時鐘也停，所以定格很乾淨）
   after(t, fn) { this.jobs.push({ t: this.clock + t, fn }); }
 
@@ -192,55 +198,180 @@ export class Stage {
     if (e.n === 0) this.badges = null;
   }
   onRound() {
-    for (const a of this.a) { a.down = false; if (!a.is("ready")) a.play("idle"); a.x = a.home; a.tw = null; if (a.aura < 1) a.aura = 0; }
+    this.tweens = [];
+    for (const a of this.a) { a.down = false; a.held = null; a.lift = 0; a.rot = 0; if (!a.is("ready")) a.play("idle"); a.x = a.home; a.tw = null; if (a.aura < 1) a.aura = 0; }
     this.badges = null; this.cutUI = null; this.dimTo = 0; this.zoomTo = 0;
   }
   onPick() {}
 
-  // 判定：排一整段演出。k＝演出加速倍率（拍子越快演出越緊湊）
+  // 判定：排一整段演出。先看這回合有幾秒可演，選演出檔位：
+  //   long（開場慢拍）＝完整對打；mid＝對手先出手被格一下再出招；short（拍子很快）＝一衝一擊
+  //   k＝在檔位內再加速的倍率，保證一定在 show 秒內演完
   onResolve(r) {
     this.tell = null;
     if (r.clash) return this.clashFinish(r);
-    for (const a of this.a) a.aura = 0;
-    const k = Math.max(1, 1.25 / Math.max(0.5, r.show - (r.brk ? 0.45 : 0) - (r.ko ? 0.9 : 0))), T = s => s / k;
+    for (const a of this.a) { a.aura = 0; a.held = null; }
+    const base = Math.max(0.5, r.show - (r.brk ? 0.45 : 0) - (r.ko ? 0.9 : 0));
     this.badges = { picks: r.picks, t: 0, win: r.win, timeout: r.timeout };
-    if (r.result === 0) return this.playDraw(r, T, k);
+    const anyDummy = this.a[0].dummy || this.a[1].dummy;
+    const tier = this.reduce ? "short" : base >= 2.0 && !anyDummy ? "long" : base >= 1.45 ? "mid" : "short";
+    const L = { long: 2.35, mid: 1.75, short: 1.25 }[tier];
+    const k = Math.max(1, L / base), T = s => s / k;
+    this.tier = tier;
+    if (r.result === 0) return this.playDraw(r, T, k, tier);
     const w = this.a[r.win], l = this.a[1 - r.win], g = r.picks[r.win];
+    const big = r.brk || r.ko;
+    if (r.timeout[l.i]) l.play("surprised"); else l.play("ready");
+    if (big) { this.dimTo = 0.45; this.after(T(tier === "long" ? 2.0 : tier === "mid" ? 1.3 : 0.9), () => { this.dimTo = 0; }); }
+    if (tier === "long") return this.brawl(r, w, l, g, k, T, big);
+    let t0 = 0;
+    if (tier === "mid") t0 = this.exchange(r, w, l, g, k, T);
+    this.after(t0, () => this.rush(r, w, l, g, k, T, big));
+  }
+  // 一衝一擊（原本的演出）：衝刺 → 出招 → 命中 → 擊飛 → 收招
+  rush(r, w, l, g, k, T, big) {
     const atk = r.brk ? "win_" + g : g, A0 = w.animOf(atk);
     const reach = g === "paper" ? 34 : g === "rock" ? 26 : 22;
     const cx = l.home - w.face * reach;
-    if (r.timeout[l.i]) l.play("surprised"); else l.play("ready");
-    const big = r.brk || r.ko;
-    if (big) { this.dimTo = 0.45; this.after(T(0.9), () => { this.dimTo = 0; }); }
-    // 1) 衝刺：一瞬間貼上去，拖殘影（大招各武器有專屬動作：錘＝跳起來砸、刀＝居合一閃穿過去、掌＝低身滑步）
     w.play("dash", k); w.ghost = T(0.3); w.squash(1.25, 0.82);
     if (big && g === "rock" && !w.dummy) w.move(cx, T(0.11), "out", 26);
     else if (big && g === "scissors" && !w.dummy) { w.move(l.home + w.face * 16, T(0.09), "in"); w.ghost = T(0.45); }
     else w.move(cx, T(0.11), "out");
-    this.dust(w.home, w.face);
+    this.dust(w.x, w.face);
     this.onCue("dash", r);
     if (big) this.speed = 0.5;
-    // 2) 出招
     this.after(T(0.11), () => { w.play(atk, k); w.ghost = T(0.25); });
     const tc = T(0.11) + A0.contact / (A0.fps * k);
-    // 3) 命中：定格、白閃、武器招牌特效、鏡頭衝擊
-    this.after(tc, () => {
-      const hx = (w.x + l.x) / 2 + w.face * 6, hy = FLOOR - 22;
-      const extra = this.hit(hx, hy, g, big, w.face, w.i, l, r);
-      l.play("hitstun"); l.flash = 0.12; l.squash(0.8, 1.18);
-      this.onCue(r.brk ? "break" : "hit", r);
-      // 4) 擊飛（定格結束後才動；刀的多段斬要先砍完）
-      this.after(0.001 + extra, () => this.knock(l, r, k, T));
-      // 贏家收招彈回原位
-      const rest = Math.max(extra, (A0.n - A0.contact) / (A0.fps * k));
-      this.after(rest, () => {
-        w.play("dash", k); w.ghost = T(0.14); w.move(w.home, T(0.18), "inOut");
-        this.after(T(0.19), () => w.play(r.ko ? "victory" : "idle"));
-      });
+    this.after(tc, () => this.finish(r, w, l, g, k, T, big, (w.x + l.x) / 2 + w.face * 6, FLOOR - 22, A0));
+  }
+  // 決定性的一擊：定格、白閃、武器招牌特效、擊飛、贏家收招回位
+  finish(r, w, l, g, k, T, big, hx, hy, A0, kopt = {}) {
+    l.held = null;
+    const extra = this.hit(hx, hy, g, big, w.face, w.i, l, r);
+    l.play("hitstun"); l.flash = 0.12; l.squash(0.8, 1.18);
+    this.onCue(r.brk ? "break" : "hit", r);
+    this.after(0.001 + extra, () => this.knock(l, r, k, T, kopt.far, kopt));
+    const rest = Math.max(extra, A0 ? (A0.n - A0.contact) / (A0.fps * k) : T(0.2));
+    this.after(rest + (kopt.hold ?? 0), () => {
+      w.play("dash", k); w.ghost = T(0.14); w.move(w.home, T(0.18), "inOut"); w.lift = 0;
+      this.after(T(0.19), () => w.play(r.ko ? "victory" : "idle"));
     });
   }
-  knock(l, r, k, T, far0) {
+  // 小動作：拉近距離（不拖殘影的小碎步）
+  step(a, x, d) { a.play("dash", 1.2); a.move(x, d, "out"); this.puff(a.x, FLOOR - 2, 2, 12, 4, [150, 150, 160], 6); }
+  // 對打中的輕擊：不扣血，只有小火花、小震、小定格
+  jab(w, l, g, word) {
+    const hx = (w.x + l.x) / 2 + w.face * 4, hy = FLOOR - 24 - l.lift;
+    this.stop = Math.max(this.stop, 0.035); this.shake = Math.max(this.shake, 2); this.white = Math.max(this.white, 0.15); this.punch = 0.03; this.px = hx; this.py = hy;
+    this.spark(hx, hy, 8, w.face, GCOL[g]);
+    this.glow.push({ kind: "burst", x: hx, y: hy, life: 0.12, max: 0.12, r: 16, c: GCOL[g] });
+    if (g === "rock") this.puff(hx, hy + 4, 3, 16, 5, [190, 180, 170], 14);
+    if (g === "paper") this.shock(hx, hy, 22, GLOW.paper, 0.2, 1);
+    if (g === "scissors") this.slash(hx, hy, rnd(-1.2, 1.2), rnd(40, 60), GLOW.scissors, 2.2);
+    if (!l.held) { l.play("hitstun", 1.4); l.move(l.x - l.face * 4, 0.06, "out"); }
+    l.flash = 0.07; l.squash(0.86, 1.1);
+    if (word) this.stamp(word, GLOW[g], 0.4, 14, hx + w.face * 16, hy - 18);
+    this.onCue("jab");
+  }
+  // 格擋：對手先出手，被贏家擋掉／撥開（兩人中間爆一下火花）
+  block(w, l, lp, word = "擋！") {
+    const mx = (w.x + l.x) / 2;
+    l.play(lp, 1.6); l.ghost = 0.12; l.move(l.x + l.face * 6, 0.06, "out");
+    this.after(0.08, () => {
+      w.play("recoil", 1.6); w.squash(0.85, 1.12);
+      this.clashFx(mx, FLOOR - 24, lp, false, true);
+      this.stamp(word, "#dfe8ff", 0.4, 14, mx, FLOOR - 52);
+      this.onCue("block");
+      this.after(0.1, () => { l.play("recoil", 1.4); l.move(l.x - l.face * 8, 0.12, "out"); });
+    });
+  }
+  // mid 檔：拉近 → 對手先出手被格掉（沒出招的那個就是傻站著被拉近）→ 回傳幾秒後接一衝一擊
+  exchange(r, w, l, g, k, T) {
+    const lp = r.picks[l.i];
+    this.step(w, l.home - w.face * 40, T(0.12)); this.onCue("dash", r);
+    if (!lp) { this.after(T(0.14), () => { l.play("surprised", 1.4); l.squash(0.9, 1.1); }); return T(0.32); }
+    this.after(T(0.12), () => this.block(w, l, lp));
+    return T(0.5);
+  }
+  // long 檔：完整對打，各武器不同招式（大約 1.2～1.4 秒後接決定性一擊）
+  brawl(r, w, l, g, k, T, big) {
+    const lp = r.picks[l.i], away = -l.face, F = w.face;
+    const at = (t, fn) => this.after(T(t), fn);
+    this.step(w, l.home - F * 30, T(0.13)); this.dust(w.home, F); this.onCue("dash", r);
+    if (lp) at(0.02, () => this.step(l, l.home - l.face * 6, T(0.1)));
+    // ① 對手先出手，被擋掉；沒出招＝被嚇到傻站
+    if (lp) at(0.15, () => this.block(w, l, lp, g === "scissors" ? "鏘！" : "擋！"));
+    else at(0.15, () => { l.play("surprised", 1.3); l.squash(0.9, 1.1); this.stamp("？！", "#fff", 0.5, 16, l.x, FLOOR - 56); });
+    if (g === "rock") {
+      // ✊ 錘：左右兩拳 → 一把抓起來舉過頭 → 往地上砸（煙塵爆開）
+      at(0.44, () => { w.play("rock", 2); this.after(T(0.06), () => this.jab(w, l, "rock", "咚！")); });
+      at(0.64, () => { w.play("rock", 2.2); this.after(T(0.06), () => this.jab(w, l, "rock", "砰！")); });
+      at(0.86, () => {
+        w.play("draw", 1.1); w.move(l.x - F * 15, T(0.06), "out");
+        this.after(T(0.06), () => {
+          l.held = { by: w, dx: 15, lift: 0, rot: 0 }; l.play("knock", 1.2); l.ghost = T(0.3);
+          this.stamp("抓！", "#ffd58c", 0.5, 18, l.x, FLOOR - 60); this.onCue("grab");
+          this.tween(T(0.28), q => { if (l.held) { l.held.lift = ease.out(q) * 36; l.held.dx = 15 - q * 9; l.held.rot = -away * 0.9 * q; } });
+          w.squash(0.9, 1.15);
+        });
+      });
+      at(1.24, () => {
+        w.play(big ? "win_rock" : "rock", 1.8); w.squash(1.2, 0.8);
+        this.tween(T(0.08), q => { if (l.held) { l.held.lift = 36 * (1 - ease.in(q)); l.held.dx = 6 + q * 14; l.held.rot = -away * (0.9 + q * 0.7); } });
+        this.after(T(0.08), () => {
+          l.rot = 0; l.lift = 0;
+          this.finish(r, w, l, "rock", k, T, big, l.x, FLOOR - 10, null, { far: big ? 58 : 30, up: big ? 34 : 18, hold: T(0.15) });
+          this.puff(l.x, FLOOR - 4, big ? 20 : 12, big ? 80 : 56, 12, [140, 122, 104], 40);
+          this.landDust(l.x);
+        });
+      });
+      return;
+    }
+    if (g === "scissors") {
+      // ✌️ 刀：格開 → 唰唰唰三連斬 → 上挑把人挑上天 → 跳起來空中亂砍 → 往下一刀劈回地面
+      for (let i = 0; i < 3; i++) at(0.44 + i * 0.11, () => { w.play("scissors", 2.6); w.move(w.x + F * 2, 0.04, "out"); this.after(T(0.05), () => this.jab(w, l, "scissors", i === 2 ? "唰唰唰！" : null)); });
+      at(0.8, () => {
+        w.play("win_scissors", 2.2); w.squash(0.8, 1.2);
+        this.slash(l.x, FLOOR - 24, -1.35, 90, "#ffffff", 3.6); this.onCue("slash");
+        l.play("knock", 1.2); l.ghost = T(0.5); l.flash = 0.1;
+        l.move(l.x + away * 6, T(0.56), "lin", 44, away * 0.4);
+        this.stamp("挑！", GLOW.scissors, 0.45, 18, l.x, FLOOR - 70);
+        this.after(T(0.08), () => { w.play("dash", 1.6); w.move(w.x + F * 6, T(0.46), "lin", 36); w.ghost = T(0.45); });
+      });
+      for (let i = 0; i < 5; i++) at(0.96 + i * 0.065, () => {
+        const y = FLOOR - 24 - l.lift;
+        w.play("scissors", 3);
+        this.slash(l.x + rnd(-5, 5), y + rnd(-6, 6), rnd(-1.3, 1.3), rnd(50, 80), i % 2 ? GLOW.scissors : "#ffffff", 2.6);
+        this.spark(l.x, y, 6, i % 2 ? 1 : -1, "#cfffff"); l.flash = 0.05; this.shake = Math.max(this.shake, 2); this.onCue("slash");
+      });
+      at(1.36, () => {
+        w.play(big ? "win_scissors" : "scissors", 2);
+        this.slash(l.x, FLOOR - 30 - l.lift, 1.2 * F, 110, "#ffffff", 4);
+        this.after(T(0.04), () => this.finish(r, w, l, "scissors", k, T, big, l.x, FLOOR - 18, null, { far: big ? 56 : 30, up: big ? 26 : 12, hold: T(0.1) }));
+      });
+      return;
+    }
+    // ✋ 掌：撥開 → 啪啪兩掌打胸口 → 抓住領口提起來 → 一掌把人甩飛出去（空中翻滾、落地拖煙）
+    at(0.44, () => { w.play("paper", 2); this.after(T(0.07), () => this.jab(w, l, "paper", "啪！")); });
+    at(0.64, () => { w.play("paper", 2.2); this.after(T(0.07), () => this.jab(w, l, "paper", "啪！")); });
+    at(0.86, () => {
+      w.play("draw", 1.1); w.move(l.x - F * 14, T(0.06), "out");
+      this.after(T(0.06), () => {
+        l.held = { by: w, dx: 14, lift: 0, rot: 0 }; l.play("hitstun", 0.6);
+        this.stamp("抓！", "#c8ffb0", 0.5, 18, l.x, FLOOR - 58); this.onCue("grab");
+        this.tween(T(0.24), q => { if (l.held) { l.held.lift = ease.out(q) * 12; l.held.rot = Math.sin(q * 18) * 0.06; } });
+        // 蓄力：手上掌風越捲越大
+        for (let i = 0; i < 4; i++) this.after(T(0.05 * i), () => this.glow.push({ kind: "wind", x: w.x + F * 8, y: FLOOR - 26, face: F, life: 0.25, max: 0.25, r: 8 + i * 4, d: 10, c: GLOW.paper }));
+      });
+    });
+    at(1.2, () => {
+      w.play(big ? "win_paper" : "paper", 1.8); w.squash(1.25, 0.8);
+      this.finish(r, w, l, "paper", k, T, big, l.x - F * 2, FLOOR - 24 - l.lift, null, { far: big ? 84 : 52, up: big ? 44 : 30, air: true, spin: away * 1.2, hold: T(0.1) });
+    });
+  }
+  knock(l, r, k, T, far0, opt = {}) {
     const big = r.brk || r.ko;
+    l.held = null;
     if (l.dummy) {                           // 木樁：釘在地上，只會晃（大招會整個被打爛再彈回來）
       l.play(big ? "ko" : "hit"); l.squash(0.75, 1.2);
       l.move(l.home - l.face * (big ? 14 : 6), T(0.12), "out");
@@ -248,13 +379,13 @@ export class Stage {
       this.after(T(big ? 0.9 : 0.36), () => l.play("idle"));
       return;
     }
-    const away = -l.face, far = far0 ?? (r.ko ? 86 : big ? 62 : 38), up = r.ko ? 52 : big ? 40 : 22;
+    const away = -l.face, far = far0 ?? (r.ko ? 86 : big ? 62 : 38), up = opt.up ?? (r.ko ? 52 : big ? 40 : 22);
     l.play("knock", k); l.ghost = T(big ? 0.4 : 0.22);
     const slide = r.g === "paper" || (r.picks && r.picks[r.win] === "paper");
-    if (slide && !r.ko) {                                  // 掌：推飛貼地滑出去，一路拖煙
+    if (slide && !r.ko && !opt.air) {                                  // 掌：推飛貼地滑出去，一路拖煙
       l.move(l.home + away * far, T(0.38), "out", 6, 0);
       for (let i = 0; i < 6; i++) this.after(T(0.04 + i * 0.05), () => this.puff(l.x - away * 4, FLOOR - 2, 2, 18, 5, [160, 175, 160], 8));
-    } else l.move(l.home + away * far, T(r.ko ? 0.5 : 0.34), "out", up, big ? away * 0.5 : 0);
+    } else l.move(l.home + away * far, T(r.ko ? 0.5 : 0.34), "out", up, opt.spin ?? (big ? away * 0.5 : 0));
     this.after(T(r.ko ? 0.5 : 0.34), () => {
       this.landDust(l.x); l.squash(1.3, 0.72); this.onCue("land", r); this.shake = Math.max(this.shake, r.ko ? 5 : 2);
       if (big) { this.crack(l.x, r.ko ? 1 : 0.6, "#ff9a5a"); this.tilt = 0.04 * away; }
@@ -263,14 +394,26 @@ export class Stage {
       this.after(T(0.27), () => l.play("idle"));
     });
   }
-  playDraw(r, T, k) {
+  playDraw(r, T, k, tier = "short") {
     if (!r.picks[0] && !r.picks[1]) { for (const a of this.a) { a.play("surprised"); a.squash(0.9, 1.1); } this.after(T(0.6), () => { for (const a of this.a) a.play("idle"); }); return; }
     const g = r.picks[0], mid = W / 2;
     const A0 = this.a[0].animOf(g);
     for (const a of this.a) { a.play("dash", k); a.ghost = T(0.28); a.squash(1.25, 0.82); a.move(mid - a.face * 20, T(0.11), "out"); this.dust(a.home, a.face); }
     this.onCue("dash", r);
-    this.after(T(0.11), () => { for (const a of this.a) { a.play(g, k); a.ghost = T(0.2); } });
-    this.after(T(0.11) + A0.contact / (A0.fps * k), () => {
+    // 慢拍時先你來我往互打幾下（一樣的招＝一直對撞），最後一下才大力彈開
+    const ex = tier === "long" ? 3 : tier === "mid" ? 1 : 0, gap = 0.2;
+    for (let i = 0; i < ex; i++) this.after(T(0.13 + i * gap), () => {
+      for (const a of this.a) { a.play(g, 1.8); a.move(mid - a.face * 14, T(0.05), "out"); }
+      this.after(T(0.06), () => {
+        this.clashFx(mid, FLOOR - 22 - rnd(-5, 7), g, false, true); this.onCue("block");
+        for (const a of this.a) { a.play("recoil", 1.8); a.move(mid - a.face * 22, T(0.1), "out"); }
+        if (i === 0) this.stamp(g === "scissors" ? "鏘鏘鏘！" : g === "rock" ? "碰碰碰！" : "啪啪啪！", "#dfe8ff", 0.6, 16, mid, FLOOR - 56);
+      });
+    });
+    const t1 = ex ? T(0.13 + ex * gap) : 0;
+    this.after(t1, () => { for (const a of this.a) { a.play("dash", k); a.move(mid - a.face * 20, T(0.05), "out"); } });
+    this.after(t1 + T(0.11), () => { for (const a of this.a) { a.play(g, k); a.ghost = T(0.2); } });
+    this.after(t1 + T(0.11) + A0.contact / (A0.fps * k), () => {
       this.clashFx(mid, FLOOR - 24, g, r.clashNext);
       this.onCue("clash", r);
       this.after(0.001, () => {
@@ -508,6 +651,11 @@ export class Stage {
     const due = this.jobs.filter(j => j.t <= this.clock); this.jobs = this.jobs.filter(j => j.t > this.clock);
     due.forEach(j => j.fn());
     for (const a of this.a) a.update(d);
+    if (this.tweens.length) {
+      for (const w of this.tweens) w.fn(Math.min(1, (this.clock - w.t0) / w.dur));
+      this.tweens = this.tweens.filter(w => this.clock - w.t0 < w.dur);
+    }
+    for (const a of this.a) if (a.held) { const h = a.held; a.x = h.by.x + h.by.face * h.dx; a.lift = h.lift; a.rot = h.rot ?? 0; }
     for (const f of this.fx) f.life -= d;
     this.fx = this.fx.filter(f => f.life > 0);
     for (const f of this.glow) f.life -= d;
