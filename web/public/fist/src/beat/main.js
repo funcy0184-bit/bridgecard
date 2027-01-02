@@ -110,6 +110,29 @@ function clashUI() {
   const left = Math.max(0, m.inputEnd - m.t), tot = m.inputEnd - m.C.clashIntro;
   $("seqTime").firstElementChild.style.width = `${intro ? 100 : left / tot * 100}%`;
 }
+// 手感評分（只在畫面這邊算，不影響勝負）：每回合最後按的那一下算分，連續「好」以上疊連擊
+const PTS = { perfect: 100, good: 60, late: 30 };
+const score = [null, null];
+function resetScore() { for (const i of [0, 1]) score[i] = { pts: 0, combo: 0, best: 0, n: 0, perfect: 0, ink: 0 }; lastG[0] = lastG[1] = null; scoreHud(); }
+const lastG = [null, null], lastD = [null, null];
+const localSeat = i => me < 0 || i === me;
+function scoreHud(pop) {
+  for (const i of [0, 1]) {
+    const el = $("sc" + i); if (!el) continue;
+    const S = score[i]; if (!S || !running || !localSeat(i) || mode === "tutorial") { el.textContent = ""; continue; }
+    el.innerHTML = `手感 <b>${S.pts.toLocaleString()}</b>${S.combo >= 2 ? ` <i>×${S.combo} 連</i>` : ""}`;
+    if (pop === i) { el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
+  }
+}
+function rank(S) { if (!S || !S.n) return "—"; const a = S.pts / S.n; return a >= 120 ? "S" : a >= 85 ? "A" : a >= 55 ? "B" : "C"; }
+// 這回合贏家那一拳的手感 → 有機率出「墨雷」（黑色雷光的會心一擊，純演出）
+function inkRoll(e) {
+  if (e.win === null || e.clash) return false;
+  const w = e.win, d = localSeat(w) && lastD[w] !== null ? lastD[w] : (match.pickAt?.[w] != null ? match.pickAt[w] - 2 * match.interval : null);
+  if (d === null) return false;
+  const g = grade(d, match.C), p = g === "perfect" ? 0.4 : g === "good" ? 0.08 : 0;
+  return Math.random() < p;
+}
 const GRADE = { perfect: ["完美！", "#ffe08a"], good: ["好！", "#bfe3ff"], late: ["壓線！", "#ffb38a"], early: ["太早！等亮起來", "#ff8a7a"] };
 function showGrade(k, at) {
   const [txt, col] = GRADE[k], g = $("tgrade"); g.className = ""; void g.offsetWidth; g.textContent = txt; g.style.color = col; g.className = "on";
@@ -140,6 +163,7 @@ function onCue(kind, r) {
   if (kind === "jab") { sfx.play("hit", 0); buzz(10); }          // 對打中的小拳小刀（不扣血、不跳字）
   if (kind === "block") { sfx.play("clash"); buzz(8); }
   if (kind === "art") { sfx.play("finisher"); buzz([20, 30, 60]); }
+  if (kind === "ink") { sfx.play("break", 1); sfx.play("finisher"); buzz([80, 40, 120]); say("墨雷！<small>會心一擊・手感分數 ×2</small>", "brk", "#ff4a4a"); }
   if (kind === "grab") { sfx.play("lock"); buzz([15, 15, 25]); }
   if (kind === "slash") sfx.play("slash");
   if (kind === "lock") { sfx.play("lock"); buzz([20, 20, 40]); }
@@ -156,7 +180,7 @@ function begin(m) {
   match = m;
   stage.reset(); hearts(0, match.hp[0]); hearts(1, match.hp[1]); streaks(); tempo(); clearSel(); setOpen(true); nameUI();
   $("cueWord").className = ""; $("msg").className = ""; $("cue").classList.remove("off");
-  running = true; paused = false;
+  running = true; paused = false; resetScore();
   say("準備", "", "#dfe8ff");
 }
 function start() {
@@ -183,7 +207,7 @@ function over(e) {
   $("oTitle").textContent = title; $("oSub").textContent = sub;
   const a = me < 0 ? 0 : me, b = 1 - a;
   const A = me < 0 ? names[0] : "你", B = me < 0 ? names[1] : (mode === "online" ? "對手" : "電腦");
-  const rows = [["回合數", S.rounds], ["拼刀", `${S.clashes ?? 0} 次（${A}贏 ${S.clashWins?.[a] ?? 0}）`], ["最快拍速", `${Math.round(60 / S.fastest)} BPM`], [`${A}贏的回合`, S.wins[a]], [`${B}贏的回合`, S.wins[b]], [`${A}最長連勝`, S.best[a]], [`${A} BREAK!`, S.breaks[a]], [`${A}太慢沒出`, S.timeouts[a]], ["平手", S.draws]];
+  const sc = score[a], rows = [...(sc && mode !== "tutorial" ? [[`${A}手感評分`, `${rank(sc)}（${sc.pts.toLocaleString()} 分）`], [`${A}完美／最長連擊`, `${sc.perfect} 次／${sc.best} 連`], [`${A}墨雷`, `${sc.ink} 次`]] : []), ["回合數", S.rounds], ["拼刀", `${S.clashes ?? 0} 次（${A}贏 ${S.clashWins?.[a] ?? 0}）`], ["最快拍速", `${Math.round(60 / S.fastest)} BPM`], [`${A}贏的回合`, S.wins[a]], [`${B}贏的回合`, S.wins[b]], [`${A}最長連勝`, S.best[a]], [`${A} BREAK!`, S.breaks[a]], [`${A}太慢沒出`, S.timeouts[a]], ["平手", S.draws]];
   $("oStats").innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
   $("again").textContent = mode === "online" ? "再來一局" : "再來一局";
   $("again").disabled = false;
@@ -222,6 +246,15 @@ function handle(e) {
     stage.onResolve(e); setOpen(false); $("cue").classList.add("off"); clashMeter();
     if (mode === "dummy") dummyResolve(e);
   } else if (e.type === "resolve") {
+    const ink = inkRoll(e); if (ink) { stage.inkNext = true; if (score[e.win]) score[e.win].ink++; }
+    for (const i of [0, 1]) {
+      const S = score[i]; if (!S || !localSeat(i)) continue;
+      const k = e.timeout[i] ? null : lastG[i];
+      if (k) { S.n++; S.combo = k === "late" ? 0 : S.combo + 1; S.best = Math.max(S.best, S.combo); if (k === "perfect") S.perfect++; S.pts += Math.round(PTS[k] * (1 + Math.min(S.combo, 10) * 0.1) * (ink && e.win === i ? 2 : 1)); }
+      else { S.n++; S.combo = 0; }
+      scoreHud(k ? i : undefined);
+    }
+    lastG[0] = lastG[1] = null; lastD[0] = lastD[1] = null;
     stage.onResolve(e); ai?.observe(e, 0); setOpen(false); $("cue").classList.add("off"); clashMeter();
     const [t0, t1] = e.timeout;
     if (t0 && t1) say("都沒出！", "", "#ffb1a8");
@@ -270,7 +303,7 @@ function press(g, btn, who = mySeat()) {
     return;
   }
   const ok = match.pick(who, g);
-  if (ok && match.phase === "beat") showGrade(grade(match.t - 2 * match.interval, match.C), match.t);
+  if (ok && match.phase === "beat") { const d = match.t - 2 * match.interval, k = grade(d, match.C); showGrade(k, match.t); lastG[who] = k; lastD[who] = d; }
   if (ok && mode === "dummy") dummyTiming();
   for (const e of match.drain()) handle(e);
 }

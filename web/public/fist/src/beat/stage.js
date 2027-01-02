@@ -25,13 +25,6 @@ const COLORS = [
 const GCOL = { rock: "#ff7a45", scissors: "#5ad1ff", paper: "#8cf07a" };
 const GLOW = { rock: "#ffb347", scissors: "#8fe9ff", paper: "#b6ff9a" };
 const STAMP = { rock: "碎", scissors: "斬", paper: "破" };
-// 大招招式名（原創）：字卡上大字＋小字
-const ART = {
-  rock:     { name: "崩山・碎岳", sub: "錘之型 ─ 奧義", c: "#ff8a3c", c2: "#ffd58c" },
-  scissors: { name: "月影・千裂斬", sub: "刀之型 ─ 奧義", c: "#4fc8ff", c2: "#e6fbff" },
-  paper:    { name: "嵐掌・颶風破", sub: "掌之型 ─ 奧義", c: "#6fe08a", c2: "#eaffe0" },
-  clash:    { name: "終之型・百花亂刃", sub: "拼刀 ─ 決著", c: "#ffd24a", c2: "#fff6d6" },
-};
 // 光帶配色：外圈、內芯
 const RIB = { scissors: ["#48c6ff", "#eafcff"], rock: ["#ff6a2a", "#ffe0a0"], paper: ["#5ee08a", "#efffe8"] };
 const SFXW = { rock: ["咚！", "砰！"], scissors: ["唰！", "鏘！"], paper: ["轟！", "呼！"] };
@@ -479,7 +472,6 @@ export class Stage {
     this.after(0.16, () => {
       for (const a of this.a) { a.play("draw"); a.squash(0.85, 1.12); }
       this.clashFx(MID, FLOOR - 24, "scissors", false, true);
-      this.monoFlash(2, 0.06);
       this.onCue("lock", e);
     });
     this.after(0.55, () => { for (const a of this.a) a.play("ready"); });
@@ -487,7 +479,7 @@ export class Stage {
   // 五招輸入完 →「決！」：黑白閃、兩人彈開再拉開架式，接著五刀一口氣演
   onClashGo() {
     this.cutUI = { n: this.cutN ?? 5, res: [], t: 0 };
-    this.monoFlash(4, 0.07); this.beatGlow = 1; this.shake = 4;
+    this.white = 0.6; this.beatGlow = 1; this.shake = 4;
     this.stamp("決", "#ffffff", 0.7, 48, MID, FLOOR - 56);
     this.glow.push({ kind: "cross", x: MID, y: FLOOR - 24, life: 0.3, max: 0.3 });
     for (const a of this.a) {
@@ -520,7 +512,6 @@ export class Stage {
       const hx = MID + w.face * 6, hy = FLOOR - 22;
       this.weaponFx(hx, hy, g, w.face, false, 1);
       this.flow(hx, hy, g, w.face, true);
-      this.monoFlash(e.n >= 4 ? 3 : 1, 0.06);
       this.stop = this.reduce ? 0.02 : 0.07; this.white = 0.25; this.shake = 4; this.punch = 0.06; this.px = hx; this.py = hy;
       l.play("hitstun"); l.flash = 0.1; l.squash(0.82, 1.15);
       l.move(MID - l.face * 26, 0.12, "out");
@@ -543,7 +534,7 @@ export class Stage {
     }
     const w = this.a[r.win], l = this.a[1 - r.win], g = r.g;
     l.aura = 0; w.aura = 1.5;
-    this.cutUI = null; this.artCard("clash", w.face); this.monoFlash(3, 0.08);
+    this.cutUI = null; this.artCard("clash", w.face);
     this.stamp(STAMP[g] ?? "斬", GLOW[g] ?? "#fff", 1.1, 40, l.x - w.face * 4, FLOOR - 52);
     this.onCue("finisher", r);
     // 退半步蓄力 → 穿過對手（亂舞八刀）→ 回頭收刀
@@ -561,6 +552,7 @@ export class Stage {
       this.after(T(0.14), () => w.play("win_" + g, 1.4));
       this.after(T(0.02 + n * 0.045), () => {
         this.hit(l.x, FLOOR - 22, g, true, w.face, w.i, l, { ...r, brk: true }, true);
+        if (!r.ko) this.monoFlash(3, 0.08);   // 拼刀決勝那一下（K.O. 的話 hit 裡已經閃了）
         this.cutScreen(l.x, FLOOR - 24, rnd(-0.5, 0.5), 10, 0.4);
         if (g === "rock") this.puff(l.x, FLOOR - 4, 18, 70, 14, [140, 122, 104], 46);
         this.onCue("break", r);
@@ -585,6 +577,9 @@ export class Stage {
     const sm = VFX["smear_" + g];
     this.flow(x, y, g, face, big);
     if (big && !noFollow && !this.cutUI) this.artCard(g, face);
+    // 黑白閃只留給最重的一擊：K.O.、拼刀決勝、墨雷
+    if (this.inkNext) { this.inkNext = false; this.inkStrike(x, y, g, face, l); }
+    else if (r?.ko) this.monoFlash(3, 0.07);
     this.fx.push({ kind: "smear", g, x, y, face, life: 0.2, max: 0.2, big });
     if (sm) this.fx.push({ kind: "sheet", v: sm, x: x - face * 6, y, face, life: 0.16, max: 0.16, s: big ? 1.6 : 1.2 });
     this.glow.push({ kind: "burst", x, y, life: big ? 0.3 : 0.18, max: big ? 0.3 : 0.18, r: big ? 52 : 30, c: GCOL[g] });
@@ -680,6 +675,22 @@ export class Stage {
     this.ribbon({ g, shape: "wave", x: x - face * L * 0.35, y, x1: x + face * L * 0.65, y1: y - 4, amp: big ? 9 : 6, freq: 1.3, w: big ? 6 : 3.8, c, core, life: big ? 0.5 : 0.34 });
     if (big) this.ribbon({ g, shape: "wave", x: x - face * 20, y: y + 10, x1: x + face * 80, y1: y + 6, amp: 6, freq: 1.8, w: 3, c, core, life: 0.45, ink: false });
   }
+  // 墨雷：手感好時機率觸發的會心一擊——畫面一暗、黑色雷光帶紅芯從命中點炸開、黑白正負片連閃、長定格
+  inkStrike(x, y, g, face, l) {
+    this.stop = this.reduce ? 0.08 : 0.32; this.shake = 11; this.punch = 0.22; this.zoomTo = 0.26; this.px = x; this.py = y;
+    this.dim = 0.85; this.monoFlash(5, 0.055);
+    const n = this.reduce ? 3 : 7;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd(-0.3, 0.3), len = rnd(38, 78);
+      this.glow.push({ kind: "bolt", x, y, ang: a, len, seg: 6 + (i % 3), life: 0.42, max: 0.42, seed: rnd(0, 99) });
+    }
+    this.glow.push({ kind: "bolt", x: x - face * 60, y: y - 20, ang: face > 0 ? 0.2 : Math.PI - 0.2, len: 130, seg: 10, life: 0.5, max: 0.5, seed: rnd(0, 99), big: true });
+    for (let i = 0; i < (this.reduce ? 8 : 26); i++) this.parts.push({ x, y, vx: rnd(-220, 220), vy: rnd(-200, 80), life: rnd(0.3, 0.7), max: 0.7, c: i % 3 ? "#ff2a3a" : "#ffffff", len: rnd(3, 8), glow: true });
+    this.stamp("墨雷", "#ff3040", 0.9, 44, x + face * 10, y - 38);
+    if (l) { l.flash = 0.2; l.squash(0.7, 1.3); }
+    this.after(0.35, () => { if (!this.cutUI) this.zoomTo = 0; });
+    this.onCue("ink");
+  }
   // 黑白閃：整個畫面變黑白高反差、正負片交替（拼刀專用）
   monoFlash(n = 3, gap = 0.07) {
     if (this.reduce) { this.mono = { t: 0.12, inv: false }; return; }
@@ -691,9 +702,9 @@ export class Stage {
     this.ribbon({ g, x, y, r, a0: a, a1: a + face * (big ? 3.6 : 2.4), w: big ? 7 : 4.5, c, core, flat: 0.78, wob: 0.08, life: big ? 0.55 : 0.4 });
   }
   // 招式名字卡（電影黑邊＋斜帶＋大字）
+  // 2027-01 製作人：字卡不用寫招式名 → 只留電影黑邊＋一道光掃過
   artCard(key, face) {
-    const A = ART[key]; if (!A) return;
-    this.cutin = { ...A, face, life: this.reduce ? 0.8 : 1.05, max: this.reduce ? 0.8 : 1.05 };
+    this.cutin = { face, life: this.reduce ? 0.5 : 0.7, max: this.reduce ? 0.5 : 0.7 };
     this.barsTo = 1; this.after(1.1, () => { this.barsTo = 0; });
     this.onCue("art");
   }
@@ -836,6 +847,18 @@ export class Stage {
   // 墨色筆觸：光帶底下一層深色、粗一點、邊緣毛毛的（像毛筆刷過）
   drawInk(L) {
     for (const f of this.glow) {
+      if (f.kind === "bolt") {
+        const k = 1 - f.life / f.max, grow = Math.min(1, k / 0.15), fade = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5;
+        const pts = [[0, 0]]; let sd = f.seed;
+        const r = () => { sd = (sd * 9301 + 49297) % 233280; return sd / 233280; };
+        for (let i = 1; i <= f.seg; i++) { const u = i / f.seg; pts.push([u * f.len * grow, (r() - 0.5) * f.len * 0.32 * (1 - u * 0.4)]); }
+        L.save(); L.translate(f.x, f.y); L.rotate(f.ang); L.lineJoin = "miter"; L.lineCap = "round";
+        const path = () => { L.beginPath(); L.moveTo(0, 0); for (const p of pts) L.lineTo(p[0], p[1]); };
+        L.globalAlpha = fade; L.strokeStyle = "#ff1e32"; L.lineWidth = f.big ? 7 : 5; L.shadowColor = "#ff1e32"; L.shadowBlur = 10 * K; path(); L.stroke();
+        L.shadowBlur = 0; L.strokeStyle = "#050308"; L.lineWidth = f.big ? 4 : 2.6; path(); L.stroke();
+        L.restore();
+        continue;
+      }
       if (f.kind !== "ribbon" || !f.ink) continue;
       const k = 1 - f.life / f.max; L.save(); L.globalAlpha = 0.55 * (1 - k);
       L.fillStyle = "#0a0814"; ribbonPath(L, f, k, 1.9, 1.5); L.fill();
@@ -848,27 +871,13 @@ export class Stage {
     const bh = H * K * 0.11 * ease.out(Math.min(1, this.bars));
     c.fillStyle = "#000"; c.fillRect(0, 0, W * K, bh); c.fillRect(0, H * K - bh, W * K, bh);
     const q = this.cutin;
-    if (q) {
-      const k = 1 - q.life / q.max, inK = ease.out(Math.min(1, k / 0.18)), out = k > 0.78 ? ease.in((k - 0.78) / 0.22) : 0;
-      const dir = q.face > 0 ? 1 : -1, slide = this.reduce ? 0 : (1 - inK) * -dir * W * K * 0.6 + out * dir * W * K * 0.7;
-      const cy = H * K * 0.245, bandH = H * K * 0.15;
-      c.translate(W * K / 2 + slide, cy); c.rotate(-0.06 * dir);
-      // 斜帶：深色底＋招式色的毛筆邊
-      c.globalAlpha = 0.88 * (1 - out); c.fillStyle = "#07060e";
-      c.beginPath(); c.moveTo(-W * K * 0.62, -bandH / 2); c.lineTo(W * K * 0.62, -bandH / 2 - 6 * K); c.lineTo(W * K * 0.6, bandH / 2); c.lineTo(-W * K * 0.6, bandH / 2 + 6 * K); c.closePath(); c.fill();
-      c.globalAlpha = 1 - out; c.fillStyle = q.c;
-      for (const sy of [-1, 1]) for (let i = 0; i < 26; i++) { const x = -W * K * 0.6 + i * W * K * 0.047, y = sy * (bandH / 2 + rndSeed(i + (sy > 0 ? 50 : 0)) * 3 * K); c.fillRect(x, y - K, W * K * 0.04, (1.2 + rndSeed(i * 3) * 1.6) * K); }
-      // 大字
-      const fs = Math.round(H * K * 0.105);
-      c.font = `900 ${fs}px "Noto Serif TC", "Songti TC", serif`; c.textAlign = "center"; c.textBaseline = "middle";
-      c.lineJoin = "round"; c.lineWidth = 7 * K / 3; c.strokeStyle = "#07060e"; c.strokeText(q.name, 0, 2 * K);
-      c.shadowColor = q.c; c.shadowBlur = 14 * K; c.fillStyle = q.c2; c.fillText(q.name, 0, 2 * K); c.shadowBlur = 0;
-      const nw = c.measureText(q.name).width;
-      c.font = `800 ${Math.round(fs * 0.34)}px system-ui, sans-serif`; c.fillStyle = q.c; c.textAlign = "right"; c.fillText(q.sub, -nw / 2 - 6 * K, 4 * K); c.textAlign = "center";
-      // 閃一道光掃過字
-      const sx = (-0.6 + k * 2.2) * W * K * 0.5; const g = c.createLinearGradient(sx - 40 * K, 0, sx + 40 * K, 0);
-      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.5, "rgba(255,255,255,.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
-      c.globalCompositeOperation = "lighter"; c.fillStyle = g; c.fillRect(-W * K * 0.6, -bandH / 2, W * K * 1.2, bandH);
+    if (q && !this.reduce) {
+      // 一道斜斜的光從出招方向掃過整個畫面
+      const k = 1 - q.life / q.max, dir = q.face > 0 ? 1 : -1, sx = W * K * (dir > 0 ? -0.2 + k * 1.4 : 1.2 - k * 1.4);
+      const g = c.createLinearGradient(sx - 60 * K, 0, sx + 60 * K, 0);
+      g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.5, `rgba(255,246,214,${(0.28 * (1 - k)).toFixed(3)})`); g.addColorStop(1, "rgba(255,255,255,0)");
+      c.globalCompositeOperation = "lighter"; c.setTransform(1, 0, 0, 1, 0, 0); c.translate(sx, H * K / 2); c.transform(1, 0, -0.35 * dir, 1, 0, 0); c.translate(-sx, -H * K / 2);
+      c.fillStyle = g; c.fillRect(sx - 60 * K, 0, 120 * K, H * K);
     }
     c.restore();
   }

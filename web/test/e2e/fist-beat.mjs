@@ -324,6 +324,42 @@ for (const [w, h] of [[390, 844], [844, 390]]) {
   await p.close();
 }
 
+// ---- 2h. 手感評分、墨雷、結算評級 ----
+{
+  const p = await phone(390, 844);
+  await p.goto(new URL("beat.html?mode=ai", base).href); await p.waitForTimeout(600);
+  await p.evaluate(() => __beat.setNoAI(true));
+  await p.tap("#start"); await inBeat(p);
+  ok((await p.locator("#sc0").textContent()).includes("手感 0"), "開打：左上顯示手感分數 0");
+  ok(await p.locator("#sc1").textContent() === "", "對電腦：電腦那邊不顯示手感分數");
+  // 在「出！」附近按 → 完美／好 → 有分數
+  await p.waitForFunction(() => __beat.match.phase === "beat" && __beat.match.t > 2 * __beat.match.interval - 0.03, null, { timeout: 15000 });
+  await p.tap('#pad .g[data-g="rock"]');
+  await p.evaluate(() => __beat.match.pick(1, "scissors"));
+  await p.waitForFunction(() => __beat.match.phase !== "beat", null, { timeout: 5000 });
+  const sc = await p.locator("#sc0").textContent();
+  ok(/手感 [1-9]/.test(sc), `按在出！附近：手感加分（${sc.trim()}）`);
+  // 強制下一擊出墨雷：畫面要跑黑雷、黑白閃，不能出錯
+  await p.waitForFunction(() => __beat.match.phase === "beat" && __beat.match.open, null, { timeout: 15000 });
+  await p.evaluate(() => { __beat.stage.inkNext = true; __beat.match.pick(0, "paper"); __beat.match.pick(1, "rock"); });
+  ok(await p.waitForFunction(() => __beat.stage.glow.some(f => f.kind === "bolt"), null, { timeout: 5000 }).then(() => true, () => false), "墨雷：命中時炸出黑色雷光");
+  ok(await p.waitForFunction(() => !!__beat.stage.mono, null, { timeout: 2000 }).then(() => true, () => false), "墨雷：同時黑白閃");
+  // 一般（非 K.O.、非墨雷）命中不黑白閃
+  await p.waitForFunction(() => __beat.match.phase === "beat" && __beat.match.open, null, { timeout: 15000 });
+  await p.evaluate(() => { __beat.stage.inkNext = false; window.__mono = false; __beat.match.pick(0, "rock"); __beat.match.pick(1, "scissors"); });
+  let sawMono = false;
+  for (let i = 0; i < 40; i++) { await p.waitForTimeout(40); if (await p.evaluate(() => !!__beat.stage.mono && __beat.match.hp[1] > 0)) sawMono = true; }
+  ok(!sawMono || await p.evaluate(() => __beat.match.last.ko), "普通命中不黑白閃（黑白閃只留給 K.O.／拼刀決勝／墨雷）");
+  // 打到結束：結算有手感評級
+  await p.evaluate(() => { __beat.match.hp[1] = 1; });
+  await p.waitForFunction(() => __beat.match.phase === "beat" && __beat.match.open, null, { timeout: 15000 });
+  await p.evaluate(() => { __beat.match.pick(0, "rock"); __beat.match.pick(1, "scissors"); });
+  await p.waitForSelector("#over:not([hidden])", { timeout: 20000 });
+  ok(/手感評分[SABC]/.test((await p.locator("#oStats").textContent()).replace(/\s/g, "")), "結算畫面有手感評級（S／A／B／C）");
+  ok(!p.errs.length, "沒有錯誤 " + p.errs.join(" "));
+  await p.close();
+}
+
 // ---- 3. 各種螢幕：標題塞得下、三顆鍵夠大、不出畫面 ----
 for (const [w, h] of [[390, 844], [844, 390], [568, 320], [667, 375], [1280, 720]]) {
   const p = await phone(w, h);

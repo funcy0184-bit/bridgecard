@@ -22,6 +22,10 @@
   .hearts i.pop { animation: pop .35s; }
   @keyframes pop { 0% { transform: scale(1.8); } 100% { transform: scale(.8); } }
   .streak { font: 800 11px/1 system-ui; color: var(--gold); min-height: 11px; text-shadow: 0 1px 0 #000; }
+  .score { font: 700 11px/1.2 system-ui, sans-serif; color: #cfd8e6; text-shadow: 0 1px 0 #000; min-height: 13px; }
+  .score b { color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .score i { font-style: normal; color: #ff9a6a; font-weight: 900; }
+  .score.pop b { animation: beatIn .3s ease-out; display: inline-block; }
   #mid { text-align: center; font-size: 12px; color: var(--muted); text-shadow: 0 1px 0 #000; }
   #mid b { display: block; color: var(--ink); font-size: 13px; }
   #bpm.hot { color: #ff8a6a; }
@@ -48,8 +52,6 @@
   #ttick.on { opacity: 1; }
   #tgrade { min-height: 1.1em; font: 900 clamp(13px, 3.6vmin, 20px)/1.1 system-ui, sans-serif; -webkit-text-stroke: 1px #0b0f1c; paint-order: stroke fill; opacity: 0; }
   #tgrade.on { animation: beatIn .25s ease-out forwards; }
-  .g.live { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px rgba(255, 224, 138, .8), 0 0 16px rgba(255, 224, 138, .45); }
-  .g.sel.live { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--gold), 0 0 22px rgba(255, 224, 138, .7); }
   /* 拼刀輸入：五格＋剩餘時間 */
   #seq { position: absolute; left: 50%; top: max(34%, 124px); transform: translate(-50%, -50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 2px; }
   #seqHint { font: 900 clamp(14px, 4vmin, 22px)/1.1 system-ui, sans-serif; color: #ffe9a8; -webkit-text-stroke: 1px #0b0f1c; paint-order: stroke fill; text-shadow: 0 2px 0 #0b0f1c; }
@@ -70,13 +72,32 @@
   @keyframes brkIn { 0% { transform: translate(-50%, -50%) scale(2.4) skewX(-12deg); opacity: 0; } 10% { transform: translate(-50%, -50%) scale(.9) skewX(-8deg); opacity: 1; } 20% { transform: translate(-48%, -50%) scale(1) skewX(-8deg); } 80% { opacity: 1; } 100% { transform: translate(-50%, -56%) scale(1.05) skewX(-8deg); opacity: 0; } }
   /* 三顆大按鈕 */
   #pad { height: var(--pad); display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 8px 12px 10px; }
-  .g { position: relative; border: 0; border-radius: 18px; background: linear-gradient(#26324a, #161f31); box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 2px var(--edge); color: var(--ink); font: 800 14px/1 system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; touch-action: none; cursor: pointer; transition: transform .05s, box-shadow .05s, background .1s; }
-  .g span { font-size: clamp(28px, 8vmin, 52px); line-height: 1; filter: drop-shadow(0 2px 0 #0a0f1a); }
-  .g kbd { position: absolute; right: 8px; top: 6px; font: 700 10px/1 ui-monospace, monospace; color: var(--muted); }
-  .g.down { transform: translateY(4px); box-shadow: 0 1px 0 #0a0f1a, inset 0 0 0 2px var(--edge); }
-  .g.sel { background: linear-gradient(#4a3a1a, #2a2010); box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--gold), 0 0 18px rgba(255, 224, 138, .35); }
-  .g.sel.down { box-shadow: 0 1px 0 #0a0f1a, inset 0 0 0 3px var(--gold); }
-  .g.shut { opacity: .55; }
+  /* 出招鍵：每招一個顏色（✊ 火橙、✌️ 水藍、✋ 青綠），玻璃底＋彩色內框＋上緣高光，按下縮一下，區間開時外圈發光呼吸 */
+  .g[data-g="rock"] { --c: #ff8a3c; --c2: #ffd58c; --cd: #3a1c0c; }
+  .g[data-g="scissors"] { --c: #4fc8ff; --c2: #d8f6ff; --cd: #0b2a3c; }
+  .g[data-g="paper"] { --c: #6fe08a; --c2: #e0ffe6; --cd: #0f3320; }
+  .g { position: relative; isolation: isolate; overflow: hidden; border: 0; border-radius: 20px; color: var(--ink);
+       background: radial-gradient(120% 90% at 50% 110%, color-mix(in srgb, var(--c) 30%, transparent), transparent 60%), linear-gradient(#222c42, #121a2b);
+       box-shadow: 0 5px 0 #070b14, 0 8px 18px rgba(0, 0, 0, .45), inset 0 0 0 2px color-mix(in srgb, var(--c) 55%, #2b3850), inset 0 1px 0 rgba(255, 255, 255, .12);
+       font: 800 13px/1 system-ui, sans-serif; letter-spacing: .12em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; touch-action: none; cursor: pointer; transition: transform .06s, box-shadow .08s, filter .1s, opacity .12s; }
+  .g::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 42%); pointer-events: none; }
+  .g::after { content: ""; position: absolute; left: 50%; top: 50%; width: 140%; aspect-ratio: 1; z-index: -1; border-radius: 50%; transform: translate(-50%, -50%) scale(0); background: radial-gradient(circle, color-mix(in srgb, var(--c) 70%, #fff) 0%, transparent 60%); opacity: 0; pointer-events: none; }
+  .g span { font-size: clamp(28px, 8vmin, 52px); line-height: 1; filter: drop-shadow(0 2px 0 #070b14) drop-shadow(0 0 10px color-mix(in srgb, var(--c) 45%, transparent)); transition: transform .08s; }
+  .g small { color: var(--c2); text-shadow: 0 1px 0 #000; }
+  .g kbd { position: absolute; right: 8px; top: 6px; font: 700 10px/1 ui-monospace, monospace; color: var(--muted); letter-spacing: 0; }
+  .g.down { transform: translateY(4px) scale(.96); box-shadow: 0 1px 0 #070b14, inset 0 0 0 2px var(--c), inset 0 0 18px color-mix(in srgb, var(--c) 40%, transparent); }
+  .g.down span { transform: scale(.9); }
+  .g.down::after { animation: gBurst .32s ease-out; }
+  @keyframes gBurst { 0% { transform: translate(-50%, -50%) scale(.2); opacity: .9; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+  .g.sel { background: radial-gradient(120% 100% at 50% 100%, color-mix(in srgb, var(--c) 70%, transparent), transparent 70%), linear-gradient(color-mix(in srgb, var(--c) 35%, #1a2236), var(--cd));
+           box-shadow: 0 5px 0 #070b14, 0 0 22px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 0 3px var(--c2), inset 0 1px 0 rgba(255, 255, 255, .25); }
+  .g.sel span { transform: scale(1.08); }
+  .g.sel.down { box-shadow: 0 1px 0 #070b14, inset 0 0 0 3px var(--c2); }
+  .g.live { box-shadow: 0 5px 0 #070b14, 0 0 18px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 0 3px var(--c), inset 0 1px 0 rgba(255, 255, 255, .18); animation: gLive .5s ease-in-out infinite alternate; }
+  .g.sel.live { box-shadow: 0 5px 0 #070b14, 0 0 28px color-mix(in srgb, var(--c) 75%, transparent), inset 0 0 0 3px var(--c2), inset 0 1px 0 rgba(255, 255, 255, .25); }
+  @keyframes gLive { to { filter: brightness(1.18); } }
+  .g.shut { opacity: .5; filter: saturate(.4); }
+  @media (prefers-reduced-motion: reduce) { .g.live { animation: none; } .g.down::after { animation: none; } }
   .g.nope { animation: nope .25s; }
   @keyframes nope { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
   @media (hover: none) { .g kbd { display: none; } }
@@ -85,7 +106,8 @@
   @media (orientation: landscape) and (max-height: 520px) {
     :root { --pad: 0px; }
     #pad { position: fixed; left: 0; right: 0; bottom: 0; height: auto; display: flex; justify-content: space-between; padding: 0 calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); pointer-events: none; }
-    #pad .g { pointer-events: auto; width: clamp(64px, 19vh, 96px); height: clamp(64px, 19vh, 96px); border-radius: 50%; background: rgba(22, 31, 49, .78); }
+    #pad .g { pointer-events: auto; width: clamp(64px, 19vh, 96px); height: clamp(64px, 19vh, 96px); border-radius: 50%; }
+    #pad .g:not(.sel) { background: radial-gradient(100% 80% at 50% 110%, color-mix(in srgb, var(--c) 35%, transparent), transparent 65%), rgba(18, 26, 43, .8); }
     #pad .g:nth-child(1) { margin-right: auto; }
     #pad .g:nth-child(2) { margin-right: 10px; }
     #pad .g small { display: none; }
@@ -155,14 +177,14 @@
   #pad2 { display: none; }
   body.two #pad2 { display: grid; height: var(--pad); grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 8px 12px 10px; transform: rotate(180deg); }
   body.two { --pad2: var(--pad); }
-  body.two #pad .g.sel { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--p1); }
-  body.two #pad2 .g.sel { box-shadow: 0 5px 0 #0a0f1a, inset 0 0 0 3px var(--p2); background: linear-gradient(#1c4a35, #10291d); }
+  body.two #pad .g.sel { box-shadow: 0 5px 0 #070b14, 0 0 18px color-mix(in srgb, var(--p1) 50%, transparent), inset 0 0 0 3px var(--p1); }
+  body.two #pad2 .g.sel { box-shadow: 0 5px 0 #070b14, 0 0 18px color-mix(in srgb, var(--p2) 50%, transparent), inset 0 0 0 3px var(--p2); }
   @media (orientation: landscape) {
     body.two { --pad: 0px; --pad2: 0px; }
     body.two #pad, body.two #pad2 { position: fixed; z-index: 3; top: 0; bottom: 0; height: auto; width: auto; transform: none; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left)); pointer-events: none; }
     body.two #pad { left: 0; right: auto; }
     body.two #pad2 { right: 0; left: auto; }
-    body.two #pad .g, body.two #pad2 .g { pointer-events: auto; margin: 0 !important; width: clamp(60px, 18vh, 104px); height: clamp(60px, 18vh, 104px); border-radius: 50%; background: rgba(22, 31, 49, .8); }
+    body.two #pad .g, body.two #pad2 .g { pointer-events: auto; margin: 0 !important; width: clamp(60px, 18vh, 104px); height: clamp(60px, 18vh, 104px); border-radius: 50%; }
     body.two #pad .g small, body.two #pad2 .g small { display: none; }
   }
   #clashM { margin-left: 6px; font: 800 11px system-ui; color: #ffe9a8; }
@@ -187,9 +209,9 @@
   <div id="view">
     <canvas id="cv" aria-label="節奏對決畫面"></canvas>
     <div id="hud">
-      <div class="side"><b style="color:var(--p1)" id="n0">你</b><div class="hearts" id="h0"></div><div class="streak" id="s0"></div></div>
+      <div class="side"><b style="color:var(--p1)" id="n0">你</b><div class="hearts" id="h0"></div><div class="streak" id="s0"></div><div class="score" id="sc0"></div></div>
       <div id="mid"><b id="round">第 1 回合</b><span id="bpm">97 BPM</span> <span id="ping"></span><span id="clashM"></span><div id="top" hidden><button class="tiny" id="pauseBtn">暫停</button><button class="tiny" id="dClash" hidden>⚔ 練拼刀</button><button class="tiny" id="muteBtn">聲音：開</button></div></div>
-      <div class="side r"><b style="color:var(--p2)" id="n1">電腦</b><div class="hearts" id="h1"></div><div class="streak" id="s1"></div></div>
+      <div class="side r"><b style="color:var(--p2)" id="n1">電腦</b><div class="hearts" id="h1"></div><div class="streak" id="s1"></div><div class="score" id="sc1"></div></div>
     </div>
     <div id="cue"><div id="cueWord"></div><div id="dots"><i></i><i></i><i class="go"></i></div><div id="ring"></div><div id="tbar" aria-hidden="true"><i id="tzone"></i><i class="tb" id="tb0"></i><i class="tb" id="tb1"></i><i id="tgo"></i><i id="tmark"></i><i id="ttick"></i></div><div id="tgrade"></div></div><div id="seq" hidden><div id="seqHint"></div><div id="seqRows"></div><div id="seqTime"><i></i></div></div>
     <div id="msg"></div>
